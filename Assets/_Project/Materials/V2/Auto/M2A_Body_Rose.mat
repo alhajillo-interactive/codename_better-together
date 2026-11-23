@@ -1,0 +1,50 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!21 &2100000
+Material:
+  serializedVersion: 8
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_Name: M2A_Body_Rose
+  m_Shader: {fileID: 4800000, guid: bd75912cc0367774ba542069463e9e07, type: 3}
+  m_Parent: {fileID: 0}
+  m_ModifiedSerializedProperties: 0
+  m_ValidKeywords: []
+  m_InvalidKeywords: []
+  m_LightmapFlags: 4
+  m_EnableInstancingVariants: 0
+  m_DoubleSidedGI: 0
+  m_CustomRenderQueue: -1
+  stringTagMap: {}
+  disabledShaderPasses: []
+  m_LockedProperties: 
+  m_SavedProperties:
+    serializedVersion: 3
+    m_TexEnvs:
+    - _BaseMap:
+        m_Texture: {fileID: 0}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _CrackMap:
+        m_Texture: {fileID: 2800000, guid: 97ef1d90e0392c347ad94610d8c1b799, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    m_Ints: []
+    m_Floats:
+    - _BandSoftness: 0.015
+    - _CrackScale: 0.25
+    - _CrackStrength: 0
+    - _LightInfluence: 0.35
+    - _MidMix: 0.4
+    - _MidThreshold: 0.5
+    - _RimDarken: 0.35
+    - _RimWidth: 0.22
+    - _ShadowThreshold: 0.12
+    m_Colors:
+    - _BaseColor: {r: 0.8856604, g: 0.3427756, b: 0.6280524, a: 1}
+    - _InkColor: {r: 0.23137255, g: 0.16470589, b: 0.36078432, a: 1}
+    - _ShadowColor: {r: 0.54910946, g: 0.112968855, b: 0.45495212, a: 1}
+  m_BuildTextureStacks: []
+  m_AllowLocking: 1
