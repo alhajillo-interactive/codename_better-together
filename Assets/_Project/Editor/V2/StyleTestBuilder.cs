@@ -570,6 +570,9 @@ namespace BetterTogether.EditorTools.V2
         private static Mesh _trapStem, _trapLobe, _trapTeethMesh, _trapLeaves, _pitcherBody, _pitcherLid, _pitcherLip, _mushroomCap, _mushroomStem;
 
         private const float TrapUnitHeight = 3f;
+        private const float JawWidth = 1.5f;
+        private const float JawLength = 1.9f;
+        private const float JawCup = 0.5f;
 
         private static void BuildCarnivoreMeshes()
         {
@@ -583,9 +586,14 @@ namespace BetterTogether.EditorTools.V2
             _trapSpine.Clear();
             _trapSpine.AddRange(spine);
             _trapStem = PlantMeshFactory.Tube("Trampa_Tallo", spine, Taper(17, 0.2f, 0.12f), 12);
-            _trapLobe = PlantMeshFactory.Lobe("Trampa_Mandibula", 2.0f, 1.5f, 0.6f, 10, 24);
-            _trapTeethMesh = PlantMeshFactory.Teeth("Trampa_Dientes", 2.0f, 1.5f, 0.6f, 21, 0.55f);
-            _trapLipMesh = PlantMeshFactory.Tube("Trampa_Labio", PlantMeshFactory.LobeRim(2.0f, 1.5f, 0.6f), Taper(25, 0.07f, 0.07f), 8);
+            // Pod jaws: a pointed mouth seen from the front, a closed bean pod when it bites.
+            _trapLobe = PlantMeshFactory.PodJaw("Trampa_Mandibula", JawWidth, JawLength, JawCup);
+            _trapTeethMesh = PlantMeshFactory.PodTeeth("Trampa_Dientes", JawWidth, JawLength, JawCup, 22, 0.5f);
+            var lip = PlantMeshFactory.PodRim(JawWidth, JawLength, JawCup);
+            var lipRadii = new float[lip.Count];
+            for (var i = 0; i < lipRadii.Length; i++)
+                lipRadii[i] = 0.075f * Mathf.Sin(Mathf.PI * Mathf.Lerp(0.08f, 0.92f, i / (float)(lipRadii.Length - 1)));
+            _trapLipMesh = PlantMeshFactory.Tube("Trampa_Labio", lip, lipRadii, 8);
             _trapCollar = PlantMeshFactory.Rosette("Trampa_Collar", 77, 7, 0.75f, 0.2f, 0.2f, 15f, -45f);
             _trapStemLeaf = PlantMeshFactory.Save(PlantMeshFactory.Frond(1.0f, 0.22f, 35f, -15f, 0.2f, 25f).ToMesh("Trampa_HojaTallo"));
             _trapLeaves = PlantMeshFactory.Rosette("Trampa_Hojas", 41, 8, 1.5f, 0.3f, 0.2f);
@@ -646,7 +654,7 @@ namespace BetterTogether.EditorTools.V2
             // Two leaves up the stem and a ruff of leaves under the head.
             Spawn(plant, "HojaTallo", _trapStemLeaf, _trapLeaf, _trapSpine[6], Quaternion.Euler(0f, 90f, 0f), 1f, local: true);
             Spawn(plant, "HojaTallo", _trapStemLeaf, _trapLeaf, _trapSpine[9], Quaternion.Euler(0f, -110f, 0f), 0.85f, local: true);
-            Spawn(plant, "Collar", _trapCollar, _trapLeaf, _trapSpine[^1] + Vector3.down * 0.15f, Quaternion.identity, 1f, local: true);
+            Spawn(plant, "Collar", _trapCollar, _trapLeaf, _trapSpine[^1] + Vector3.down * 0.35f, Quaternion.identity, 0.8f, local: true);
 
             // The head sits on the stem tip, tilted a little forward; jaws hinge at the back of the head.
             var head = new GameObject("Cabeza").transform;
@@ -655,6 +663,14 @@ namespace BetterTogether.EditorTools.V2
             head.localRotation = Quaternion.Euler(12f, 0f, 0f);
             var lower = Jaw(head, "MandibulaInferior", false);
             var upper = Jaw(head, "MandibulaSuperior", true);
+            // A short neck bulb fills the gap between the stem tip and the jaws.
+            var neck = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+            neck.name = "Cuello";
+            Object.DestroyImmediate(neck.GetComponent<Collider>());
+            neck.transform.SetParent(head, false);
+            neck.transform.localPosition = new Vector3(0f, 0.02f, 0.05f);
+            neck.transform.localScale = new Vector3(0.34f, 0.42f, 0.34f);
+            neck.GetComponent<Renderer>().sharedMaterial = _stem;
             plant.gameObject.AddComponent<CarnivoreTrap>().Configure(upper, lower, head, 38f);
             Alive(plant.gameObject, 2.5f, 0.2f, 0.015f).ConfigureReaction(0.6f, 0.06f, 6f, null, 0);
         }
@@ -663,7 +679,8 @@ namespace BetterTogether.EditorTools.V2
         {
             var jaw = new GameObject(name).transform;
             jaw.SetParent(head, false);
-            jaw.localPosition = new Vector3(0f, 0f, -0.7f);
+            // Hinge at the back of the head, a little behind the stem so the pod balances on it.
+            jaw.localPosition = new Vector3(0f, JawCup + 0.3f, -0.7f);
             jaw.localScale = new Vector3(1f, upper ? -1f : 1f, 1f);
             Spawn(jaw, "Piel", _trapLobe, _trapSkin, Vector3.zero, Quaternion.identity, 1f, local: true);
             Spawn(jaw, "Dientes", _trapTeethMesh, _trapTeeth, Vector3.zero, Quaternion.identity, 1f, local: true);

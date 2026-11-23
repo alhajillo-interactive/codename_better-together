@@ -387,6 +387,79 @@ namespace BetterTogether.EditorTools.V2
             }
         }
 
+        // ---------- Flytrap pod jaws ----------
+        // A jaw is half of a bean pod: an elliptical bowl whose back point is the hinge (origin) and whose tip points to +Z.
+        // Two of them, one mirrored, close into a pod and open into a pointed mouth with no corners sticking out.
+
+        /// <summary>Jaw bowl: <paramref name="width"/> across X, <paramref name="length"/> along +Z, sunk <paramref name="cup"/> at the centre.
+        /// Convex outside (−Y) is the front face; uv.y and |uv.x| reach 1 on the rim.</summary>
+        public static Mesh PodJaw(string name, float width, float length, float cup, int rings = 10, int sectors = 36)
+        {
+            var b = new MeshBuilder();
+            for (var r = 0; r <= rings; r++)
+            {
+                var rho = r / (float)rings;
+                for (var s = 0; s <= sectors; s++)
+                {
+                    var phi = s / (float)sectors * Mathf.PI * 2f;
+                    b.Add(PodPoint(width, length, cup, rho, phi), new Vector2(rho, rho), Color.white);
+                }
+            }
+
+            var row = sectors + 1;
+            for (var r = 0; r < rings; r++)
+            for (var s = 0; s < sectors; s++)
+                b.Quad(r * row + s, r * row + s + 1, (r + 1) * row + s + 1, (r + 1) * row + s);
+
+            var mesh = b.ToMesh(name);
+            if (mesh.normals[row * (rings / 2) + sectors / 2].y > 0f)
+            {
+                var triangles = mesh.triangles;
+                for (var i = 0; i < triangles.Length; i += 3)
+                    (triangles[i + 1], triangles[i + 2]) = (triangles[i + 2], triangles[i + 1]);
+                mesh.triangles = triangles;
+                mesh.RecalculateNormals();
+            }
+
+            return Save(mesh);
+        }
+
+        /// <summary>Point on the jaw bowl: rho 0 centre .. 1 rim, phi 0 at the hinge (back), PI at the tip.</summary>
+        public static Vector3 PodPoint(float width, float length, float cup, float rho, float phi)
+            => new(width * 0.5f * rho * Mathf.Sin(phi), -cup * (1f - rho * rho), length * 0.5f * (1f - rho * Mathf.Cos(phi)));
+
+        /// <summary>Rim of the jaw from just past the hinge round the tip and back, for a thick lip tube.</summary>
+        public static List<Vector3> PodRim(float width, float length, float cup, int points = 40)
+        {
+            var rim = new List<Vector3>();
+            for (var k = 0; k <= points; k++)
+                rim.Add(PodPoint(width, length, cup, 1f, Mathf.Lerp(0.1f, 1.9f, k / (float)points) * Mathf.PI));
+            return rim;
+        }
+
+        /// <summary>Curved cilia along the jaw rim (longest at the tip, none at the hinge) and trigger hairs inside the bowl.</summary>
+        public static Mesh PodTeeth(string name, float width, float length, float cup, int count, float size, int triggerHairs = 3)
+        {
+            var b = new MeshBuilder();
+            for (var k = 0; k < count; k++)
+            {
+                var phi = Mathf.Lerp(0.16f, 1.84f, (k + 0.5f) / count) * Mathf.PI;
+                var rim = PodPoint(width, length, cup, 1f, phi);
+                var outward = new Vector3(Mathf.Sin(phi) / (width * 0.5f), 0f, -Mathf.Cos(phi) / (length * 0.5f)).normalized;
+                var toTip = 0.5f * (1f - Mathf.Cos(phi));
+                Spike(b, rim, (outward + Vector3.up * 0.25f).normalized, Vector3.up, size * Mathf.Lerp(0.55f, 1.15f, toTip), 0.03f);
+            }
+
+            for (var k = 0; k < triggerHairs; k++)
+            {
+                var phi = Mathf.PI + (k - (triggerHairs - 1) * 0.5f) * 0.55f;
+                var basePoint = PodPoint(width, length, cup, 0.45f, phi);
+                Spike(b, basePoint, Vector3.up, Vector3.forward, size * 0.4f, 0.015f);
+            }
+
+            return Save(b.ToMesh(name));
+        }
+
         /// <summary>Rim curve of a <see cref="Lobe"/> (half ellipse at full radius), for a thick lip tube.</summary>
         public static List<Vector3> LobeRim(float width, float depth, float cup, int points = 24)
         {
