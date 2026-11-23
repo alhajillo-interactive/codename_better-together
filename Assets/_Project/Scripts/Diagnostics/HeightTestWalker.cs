@@ -31,15 +31,15 @@ namespace BetterTogether.Diagnostics
         [Tooltip("Camper role (design: jump 1 m, run 5 m/s).")]
         [SerializeField] private Profile _camper;
         [Tooltip("Jump from the top of a tower of 2 reaches this height above the ground (m).")]
-        [SerializeField] private float _tower2 = 1.4f + 0.1f;
+        [SerializeField] private float _tower2 = 0.85f + 0.08f;
         [Tooltip("Jump from the top of a tower of 3 (m).")]
-        [SerializeField] private float _tower3 = 2.0f + 0.1f;
+        [SerializeField] private float _tower3 = 1.25f + 0.08f;
         [Tooltip("Boost: a partner pushes you up this high (m).")]
-        [SerializeField] private float _boost = 1.8f + 0.1f;
+        [SerializeField] private float _boost = 1.2f + 0.08f;
         [Tooltip("Throw: apex height (m).")]
-        [SerializeField] private float _throwHeight = 3.5f;
+        [SerializeField] private float _throwHeight = 2.5f;
         [Tooltip("Throw: horizontal distance (m).")]
-        [SerializeField] private float _throwDistance = 5f;
+        [SerializeField] private float _throwDistance = 4f;
 
         private CharacterController _controller;
         private Camera _camera;
@@ -169,15 +169,15 @@ namespace BetterTogether.Diagnostics
             GUI.Label(new Rect(16, 12, 900, 22), $"{(_isCamper ? "CAMPISTA" : "GNOMO")}  ·  pies a {transform.position.y:0.00} m  ·  máximo del salto {_bestHeight:0.00} m");
             GUI.Label(new Rect(16, 32, 1100, 22), _isCamper
                 ? "WASD · Shift correr · Espacio saltar (1 m) · Tab cambiar a gnomo · clic derecho o Q/E cámara"
-                : "WASD · Shift · Espacio (0,5 m) · 1 torre de 2 · 2 torre de 3 · F aupar · G lanzar · Tab campista · clic derecho o Q/E");
+                : "WASD · Shift · Espacio (0,45 m) · 1 torre de 2 (0,85) · 2 torre de 3 (1,25) · F aupar (1,2) · G lanzar (2,5) · Tab campista · clic derecho o Q/E");
         }
 
 #if UNITY_EDITOR
         /// <summary>Editor only: wiring from the blockout builder.</summary>
         public void Configure(GameObject gnomeBody, GameObject camperBody)
         {
-            _gnome = new Profile { Body = gnomeBody, Height = 0.8f, Radius = 0.22f, Walk = 2f, Run = 3.5f, Jump = 0.5f + 0.05f, CameraDistance = 3.5f };
-            _camper = new Profile { Body = camperBody, Height = 1.6f, Radius = 0.35f, Walk = 3f, Run = 5f, Jump = 1f, CameraDistance = 5f };
+            _gnome = new Profile { Body = gnomeBody, Height = 0.45f, Radius = 0.13f, Walk = 2f, Run = 3.5f, Jump = 0.5f, CameraDistance = 2.6f };
+            _camper = new Profile { Body = camperBody, Height = 1.7f, Radius = 0.3f, Walk = 3f, Run = 5f, Jump = 1f, CameraDistance = 4.5f };
         }
 
         /// <summary>Editor/test only: switch role from a script.</summary>
