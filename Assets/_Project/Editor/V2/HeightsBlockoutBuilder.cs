@@ -52,6 +52,16 @@ namespace BetterTogether.EditorTools.V2
             RenderSettings.fogStartDistance = 22f;
             RenderSettings.fogEndDistance = 150f;
 
+            var root = BuildGeometry();
+            Player(root);
+
+            EditorSceneManager.SaveScene(scene, ScenePath);
+            Debug.Log($"{LogPrefix} {ScenePath} built.");
+        }
+
+        /// <summary>The whole level (floor, borders, props, helpers, prank markers) under a new "Alturas" root.</summary>
+        private static Transform BuildGeometry()
+        {
             var root = new GameObject("Alturas").transform;
             Floor(root);
             Camp(root);
@@ -59,10 +69,110 @@ namespace BetterTogether.EditorTools.V2
             South(root);
             East(root);
             Pranks(root);
-            Player(root);
+            return root;
+        }
 
-            EditorSceneManager.SaveScene(scene, ScenePath);
-            Debug.Log($"{LogPrefix} {ScenePath} built.");
+        // ---------- Network scene ----------
+
+        private const string NetworkScenePath = "Assets/_Project/Scenes/V2/AlturasRed.unity";
+        private const string MatchSourcePath = "Assets/_Project/Scenes/CampClaro.unity";
+        private const string GnomePrefabPath = "Assets/_Project/Prefabs/Gnome.prefab";
+        private static readonly Vector3[] GnomeSpawns = { new(-10.5f, 0.2f, -8.5f), new(-9.5f, 0.2f, -8.8f), new(-10.8f, 0.2f, -7.5f), new(-9.2f, 0.2f, -7.8f) };
+        private static readonly Vector3 CamperSpawn = new(1.8f, 0.2f, -2.2f);
+
+        /// <summary>
+        /// GnoMore/V2/Construir Alturas en red: copies CampClaro (match, HUD, spawner, camera, voice), swaps its level for the
+        /// heights blockout, moves the spawn points, makes it the gameplay scene of MainMenu and gives the gnome prefab its V2
+        /// cooperative moves (GnomeAssist). Idempotent: the copy is remade every time.
+        /// </summary>
+        [MenuItem("GnoMore/V2/Construir Alturas en red")]
+        public static void BuildNetwork()
+        {
+            if (SceneManager.GetActiveScene().isDirty)
+            {
+                Debug.LogError($"{LogPrefix} Save or discard the open scene first.");
+                return;
+            }
+
+            EnsureGnomeAssist();
+            LoadMaterials();
+            AssetDatabase.DeleteAsset(NetworkScenePath);
+            if (!AssetDatabase.CopyAsset(MatchSourcePath, NetworkScenePath))
+            {
+                Debug.LogError($"{LogPrefix} Could not copy {MatchSourcePath}.");
+                return;
+            }
+
+            var scene = EditorSceneManager.OpenScene(NetworkScenePath, OpenSceneMode.Single);
+            foreach (var go in scene.GetRootGameObjects())
+            {
+                if (go.name == "Claro" || go.GetComponentInChildren<Terrain>(true) != null)
+                    Object.DestroyImmediate(go);
+            }
+
+            foreach (var area in Object.FindObjectsByType<BetterTogether.UI.MinimapArea>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+                Object.DestroyImmediate(area.gameObject);
+
+            var root = BuildGeometry();
+            var environment = LayerMask.NameToLayer("Environment");
+            foreach (var t in root.GetComponentsInChildren<Transform>(true))
+                t.gameObject.layer = environment;
+
+            // The match's real fire and cage take the places of their blockout stand-ins; the Claro pond goes.
+            MoveRoot(scene, "Fireplace", Vector3.zero, root, "Fogata");
+            MoveRoot(scene, "GnomeCage", new Vector3(9f, 0f, 7f), root, "Jaula");
+            foreach (var go in scene.GetRootGameObjects())
+                if (go.name == "WaterSource" || go.name == "RiverAudio")
+                    Object.DestroyImmediate(go);
+
+            PlaceSpawn("CamperSpawn", CamperSpawn);
+            for (var i = 0; i < 8; i++)
+            {
+                PlaceSpawn($"GnomeSpawn{i + 1}", GnomeSpawns[i % GnomeSpawns.Length] + Vector3.right * (i / GnomeSpawns.Length) * 0.6f);
+                PlaceSpawn($"SpawnPoint{i + 1}", new Vector3(-3f + i * 0.9f, 0.2f, -7.5f));
+            }
+
+            EditorSceneManager.SaveScene(scene);
+            Debug.Log($"{LogPrefix} {NetworkScenePath} built. Remaining roots: {string.Join(", ", System.Array.ConvertAll(scene.GetRootGameObjects(), g => g.name))}");
+            AbrazoLevelBuilder.SetGameplayScene(NetworkScenePath);
+        }
+
+        private static void MoveRoot(Scene scene, string name, Vector3 position, Transform level, string standIn)
+        {
+            foreach (var go in scene.GetRootGameObjects())
+                if (go.name == name)
+                    go.transform.position = position;
+            foreach (var t in level.GetComponentsInChildren<Transform>(true))
+                if (t != null && t.name == standIn)
+                    Object.DestroyImmediate(t.gameObject);
+        }
+
+        private static void PlaceSpawn(string name, Vector3 position)
+        {
+            foreach (var t in Object.FindObjectsByType<Transform>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+            {
+                if (t.name != name)
+                    continue;
+                t.position = position;
+                t.rotation = Quaternion.LookRotation(new Vector3(-position.x, 0f, -position.z).normalized + Vector3.forward * 0.001f);
+            }
+        }
+
+        private static void EnsureGnomeAssist()
+        {
+            var contents = PrefabUtility.LoadPrefabContents(GnomePrefabPath);
+            try
+            {
+                if (contents.GetComponent<BetterTogether.Player.GnomeAssist>() != null)
+                    return;
+                contents.AddComponent<BetterTogether.Player.GnomeAssist>();
+                PrefabUtility.SaveAsPrefabAsset(contents, GnomePrefabPath);
+                Debug.Log($"{LogPrefix} GnomeAssist added to the gnome prefab.");
+            }
+            finally
+            {
+                PrefabUtility.UnloadPrefabContents(contents);
+            }
         }
 
         private static void LoadMaterials()

@@ -542,7 +542,7 @@ namespace BetterTogether.EditorTools
             return _scene.IsValid();
         }
 
-        private static void SetGameplayScene(string scenePath)
+        internal static void SetGameplayScene(string scenePath)
         {
             if (EditorApplication.isPlayingOrWillChangePlaymode)
             {

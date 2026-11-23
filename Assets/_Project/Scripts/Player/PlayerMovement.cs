@@ -123,6 +123,8 @@ namespace BetterTogether.Player
         // Set from OnControllerColliderHit during Move: standing on another player's capsule instead of real ground.
         private bool _onPlayerThisMove;
         private bool _onPlayerLastMove;
+        // Owner only, set during Move: the launch pad landed on this tick.
+        private LaunchPad _landedPad;
         // Same, for real ground (anything but another player) under the feet: only slide when the other player is the sole support.
         private bool _groundThisMove;
         private bool _groundLastMove;
@@ -461,6 +463,9 @@ namespace BetterTogether.Player
             if (!(other is CharacterController) || (_standUpPlayersMask & (1 << other.gameObject.layer)) == 0)
             {
                 _groundThisMove = true;
+                // Landing on a puffball, leaf see-saw or pitcher: launched after this Move (state authority only moves).
+                if (hit.normal.y > 0.5f && _verticalVelocity <= 0f && other.TryGetComponent<LaunchPad>(out var pad))
+                    _landedPad = pad;
                 return;
             }
 
@@ -494,6 +499,27 @@ namespace BetterTogether.Player
 
         /// <summary>Upward speed that reaches the given jump height with this player's gravity.</summary>
         public float JumpSpeedForHeight(float height) => Mathf.Sqrt(2f * Mathf.Max(0f, height) * -_gravity);
+
+        /// <summary>Downward acceleration as a positive number (m/s²).</summary>
+        public float Gravity => -_gravity;
+
+        /// <summary>
+        /// Upward speed whose apex, simulated tick by tick (gravity applied before each move), lands at <paramref name="height"/>:
+        /// solves h = v²/2g − v·dt/2, so designed launch heights match what players actually reach.
+        /// </summary>
+        public float LaunchSpeedForApex(float height)
+        {
+            var g = -_gravity;
+            var halfStep = g * (Runner != null ? Runner.DeltaTime : Time.fixedDeltaTime) * 0.5f;
+            return halfStep + Mathf.Sqrt(halfStep * halfStep + 2f * g * Mathf.Max(0f, height));
+        }
+
+        /// <summary>
+        /// Horizontal speed that covers <paramref name="distance"/> in <paramref name="flightTime"/> seconds despite the airborne
+        /// knockback drag (it decays linearly: d = v·t − drag·t²/2).
+        /// </summary>
+        public float KnockbackSpeedForDistance(float distance, float flightTime) =>
+            flightTime <= 0f ? 0f : (distance + 0.5f * _knockbackAirDrag * flightTime * flightTime) / flightTime;
 
         // Owner only: slowed while carrying an item together with another gnome (item looked up once per tick in TickHeavyCarry).
         private float PairCarryMultiplier
@@ -610,6 +636,13 @@ namespace BetterTogether.Player
             _controller.Move((PlanarVelocity(direction * speed) + _knockback + slide + Vector3.up * _verticalVelocity) * dt);
             _onPlayerLastMove = _onPlayerThisMove;
             _groundLastMove = _groundThisMove;
+            if (_landedPad != null)
+            {
+                // Values live on the pad, so every peer launches the same; the squash is local to the owner for now.
+                ApplyKnockback(_landedPad.Push + Vector3.up * LaunchSpeedForApex(_landedPad.Height), 0f);
+                _landedPad.Pop();
+                _landedPad = null;
+            }
 
             // A garden ornament doesn't turn when its player looks around (the camera orbits in third person meanwhile).
             if (_disguise == null || !_disguise.IsDisguised)

@@ -59,6 +59,12 @@ namespace BetterTogether.Player
         [Tooltip("Seconds after passing an item before this gnome can pass another one.")]
         [SerializeField, Min(0f)] private float _handOffCooldown = 0.35f;
 
+        [Header("Throw (V2)")]
+        [Tooltip("Apex of a thrown rider above the seat it leaves (m).")]
+        [SerializeField, Min(0f)] private float _throwHeight = 2.5f;
+        [Tooltip("Horizontal distance a thrown rider covers before coming back to seat height (m).")]
+        [SerializeField, Min(0f)] private float _throwDistance = 4f;
+
         [Header("Feedback")]
         [Tooltip("Field of view added for a moment on the local camera when climbing.")]
         [SerializeField] private float _mountFovPunch = 3f;
@@ -630,6 +636,61 @@ namespace BetterTogether.Player
             ClearMount();
             _movement.ApplyKnockback(forward * _dismountForward + Vector3.up * _movement.JumpSpeedForHeight(_towerJumpHeight), _dismountStun);
         }
+
+        // ---------------- Throw (V2): the gnome below launches its rider ----------------
+
+        /// <summary>
+        /// Mirror predicate of <see cref="RPC_Thrown"/>: this gnome (any level of a tower) has a rider and both can act.
+        /// The thrower checks it to show the prompt; the rider's authority checks it again before flying.
+        /// </summary>
+        public bool CanThrowRider(out GnomeStack rider)
+        {
+            rider = _isSpawned ? Rider : null;
+            return rider != null && rider._isSpawned && MatchManager.AllowsInteraction && !IsTowerFrozen && !_movement.IsStunned &&
+                !_movement.IsFrozen && !rider._movement.IsStunned && !rider._movement.IsFrozen;
+        }
+
+        /// <summary>Owner of the thrower: asks the rider's authority to leave the seat flying along <paramref name="direction"/>.</summary>
+        public void ThrowRider(Vector3 direction)
+        {
+            if (!HasStateAuthority || !CanThrowRider(out var rider))
+                return;
+
+            rider.RPC_Thrown(Id, direction);
+        }
+
+        [Rpc(RpcSources.All, RpcTargets.StateAuthority)]
+        private void RPC_Thrown(NetworkBehaviourId throwerId, Vector3 direction, RpcInfo info = default)
+        {
+            // Same predicate as the thrower, evaluated on this rider's authority with its own up-to-date mount.
+            if (!_isSpawned || !Runner.TryFindBehaviour(throwerId, out GnomeStack thrower) || Mount != thrower || !thrower.CanThrowRider(out var rider) || rider != this)
+                return;
+            // Only the gnome underneath may throw: a call made on this very peer carries no remote source.
+            // Note: the thrower's stun timer is not replicated, so a stunned thrower is only stopped by its own client's check.
+            if (info.Source != thrower.Object.StateAuthority && !(info.Source == PlayerRef.None && Runner.LocalPlayer == thrower.Object.StateAuthority))
+                return;
+
+            var flat = Vector3.ProjectOnPlane(direction, Vector3.up);
+            flat = flat.sqrMagnitude > 0.0001f ? flat.normalized : thrower.transform.forward;
+            var up = _movement.LaunchSpeedForApex(_throwHeight);
+            var flight = 2f * up / Mathf.Max(_movement.Gravity, 0.01f);
+            ClearMount();
+            _movement.ApplyKnockback(flat * _movement.KnockbackSpeedForDistance(_throwDistance, flight) + Vector3.up * up, 0f);
+            if (Telemetry.Enabled)
+                Telemetry.Begin("gnome_thrown").Send();
+        }
+
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        /// <summary>Test hook (multi-peer smoke test): climb onto a gnome as if it were aimed and clicked.</summary>
+        public bool TestClimbOnto(GnomeStack target)
+        {
+            if (!HasStateAuthority || target == null || !EvaluateClimb(target, out _))
+                return false;
+            SetMount(target.Top);
+            SetRidingBody(true);
+            return true;
+        }
+#endif
 
         private void SetMount(GnomeStack mount)
         {

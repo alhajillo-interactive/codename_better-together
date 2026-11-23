@@ -933,8 +933,8 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::BetterTogether.Networking.ConnectionManager
   _maxPlayers: 8
   _gameplayScene:
-    asset: {fileID: 102900000, guid: e4ddd33dd7b3b1a45a61ae3964353225, type: 3}
-    guid: e4ddd33dd7b3b1a45a61ae3964353225
+    asset: {fileID: 102900000, guid: 5432978b67195884e96d6c3c442180c9, type: 3}
+    guid: 5432978b67195884e96d6c3c442180c9
   _menuScene:
     asset: {fileID: 102900000, guid: c171c6aacc82eeacabeb3525857b2cac, type: 3}
     guid: c171c6aacc82eeacabeb3525857b2cac
@@ -2193,6 +2193,9 @@ MonoBehaviour:
   _dayAmbient: {r: 0.55, g: 0.6, b: 0.7, a: 1}
   _nightAmbient: {r: 0.06, g: 0.08, b: 0.15, a: 1}
   _horizonFadeDegrees: 12
+  _moonIntensity: 0
+  _moonColor: {r: 0.62, g: 0.72, b: 1, a: 1}
+  _moonFadeDegrees: 6
 --- !u!4 &595465578
 Transform:
   m_ObjectHideFlags: 0
