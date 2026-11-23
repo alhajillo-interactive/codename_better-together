@@ -1,0 +1,191 @@
+using BetterTogether.Environment;
+using UnityEngine;
+using UnityEngine.InputSystem;
+
+namespace BetterTogether.Diagnostics
+{
+    /// <summary>
+    /// Look-dev only (Scenes/V2/Alturas): one person tests the height blockout as a gnome or the camper, with real jumps and keys
+    /// that fake the cooperative moves (tower, boost, throw) at their design heights. Not networked, not used in matches.
+    /// WASD move, Shift run, Space jump, 1 tower-of-2 jump, 2 tower-of-3 jump, F boost, G throw, Tab gnome/camper, RMB or Q/E camera.
+    /// </summary>
+    [RequireComponent(typeof(CharacterController))]
+    public class HeightTestWalker : MonoBehaviour
+    {
+        private const float Gravity = 20f;
+
+        [System.Serializable]
+        private struct Profile
+        {
+            [Tooltip("Visual model for this role.")] public GameObject Body;
+            [Tooltip("Capsule height (m).")] public float Height;
+            [Tooltip("Capsule radius (m).")] public float Radius;
+            [Tooltip("Walk speed (m/s).")] public float Walk;
+            [Tooltip("Run speed (m/s).")] public float Run;
+            [Tooltip("Jump height (m).")] public float Jump;
+            [Tooltip("Camera distance (m).")] public float CameraDistance;
+        }
+
+        [Tooltip("Gnome role (design: jump 0.5 m, run 3.5 m/s).")]
+        [SerializeField] private Profile _gnome;
+        [Tooltip("Camper role (design: jump 1 m, run 5 m/s).")]
+        [SerializeField] private Profile _camper;
+        [Tooltip("Jump from the top of a tower of 2 reaches this height above the ground (m).")]
+        [SerializeField] private float _tower2 = 1.4f + 0.1f;
+        [Tooltip("Jump from the top of a tower of 3 (m).")]
+        [SerializeField] private float _tower3 = 2.0f + 0.1f;
+        [Tooltip("Boost: a partner pushes you up this high (m).")]
+        [SerializeField] private float _boost = 1.8f + 0.1f;
+        [Tooltip("Throw: apex height (m).")]
+        [SerializeField] private float _throwHeight = 3.5f;
+        [Tooltip("Throw: horizontal distance (m).")]
+        [SerializeField] private float _throwDistance = 5f;
+
+        private CharacterController _controller;
+        private Camera _camera;
+        private bool _isCamper;
+        private float _verticalSpeed;
+        private Vector3 _airVelocity;
+        private Vector3 _velocity;
+        private float _orbit;
+        private float _bestHeight;
+
+        private Profile Current => _isCamper ? _camper : _gnome;
+
+        private void Awake()
+        {
+            _controller = GetComponent<CharacterController>();
+            _camera = Camera.main;
+            ApplyProfile();
+        }
+
+        private void ApplyProfile()
+        {
+            var p = Current;
+            _controller.height = p.Height;
+            _controller.radius = p.Radius;
+            _controller.center = new Vector3(0f, p.Height * 0.5f, 0f);
+            _controller.stepOffset = Mathf.Min(0.2f, p.Height * 0.3f);
+            if (_gnome.Body != null)
+                _gnome.Body.SetActive(!_isCamper);
+            if (_camper.Body != null)
+                _camper.Body.SetActive(_isCamper);
+        }
+
+        private static float JumpSpeed(float height) => Mathf.Sqrt(2f * Gravity * Mathf.Max(height, 0f));
+
+        private void Update()
+        {
+            var dt = Mathf.Min(Time.deltaTime, 0.05f);
+            var keyboard = Keyboard.current;
+            var mouse = Mouse.current;
+            var p = Current;
+            var grounded = _controller.isGrounded;
+
+            var input = Vector2.zero;
+            var run = false;
+            if (keyboard != null)
+            {
+                input = new Vector2((keyboard.dKey.isPressed ? 1 : 0) - (keyboard.aKey.isPressed ? 1 : 0), (keyboard.wKey.isPressed ? 1 : 0) - (keyboard.sKey.isPressed ? 1 : 0));
+                run = keyboard.leftShiftKey.isPressed;
+                _orbit += ((keyboard.eKey.isPressed ? 1 : 0) - (keyboard.qKey.isPressed ? 1 : 0)) * 90f * dt;
+                if (keyboard.tabKey.wasPressedThisFrame)
+                {
+                    _isCamper = !_isCamper;
+                    ApplyProfile();
+                }
+
+                if (grounded)
+                {
+                    if (keyboard.spaceKey.wasPressedThisFrame)
+                        Launch(p.Jump, Vector3.zero);
+                    else if (!_isCamper && keyboard.digit1Key.wasPressedThisFrame)
+                        Launch(_tower2, Vector3.zero);
+                    else if (!_isCamper && keyboard.digit2Key.wasPressedThisFrame)
+                        Launch(_tower3, Vector3.zero);
+                    else if (!_isCamper && keyboard.fKey.wasPressedThisFrame)
+                        Launch(_boost, Vector3.zero);
+                    else if (!_isCamper && keyboard.gKey.wasPressedThisFrame)
+                        Launch(_throwHeight, transform.forward * (_throwDistance / (2f * JumpSpeed(_throwHeight) / Gravity)));
+                }
+            }
+
+            if (mouse != null && mouse.rightButton.isPressed)
+                _orbit += mouse.delta.ReadValue().x * 0.2f;
+
+            var yaw = Quaternion.Euler(0f, _orbit, 0f);
+            var wish = input.sqrMagnitude > 0f ? yaw * new Vector3(input.x, 0f, input.y).normalized * (run ? p.Run : p.Walk) : Vector3.zero;
+            _velocity = Vector3.MoveTowards(_velocity, wish, (grounded ? 20f : 6f) * dt);
+            if (wish.sqrMagnitude > 0.01f)
+                transform.rotation = Quaternion.Slerp(transform.rotation, Quaternion.LookRotation(wish), 1f - Mathf.Exp(-12f * dt));
+
+            if (grounded && _verticalSpeed < 0f)
+            {
+                _verticalSpeed = -2f;
+                _airVelocity = Vector3.zero;
+            }
+
+            _verticalSpeed -= Gravity * dt;
+            _controller.Move((_velocity + _airVelocity + Vector3.up * _verticalSpeed) * dt);
+            _bestHeight = grounded ? transform.position.y : Mathf.Max(_bestHeight, transform.position.y);
+        }
+
+        /// <summary>Starts a jump that peaks <paramref name="height"/> above the feet, with an optional horizontal push.</summary>
+        public void Launch(float height, Vector3 push)
+        {
+            _verticalSpeed = JumpSpeed(height);
+            _airVelocity = push;
+        }
+
+        private void OnControllerColliderHit(ControllerColliderHit hit)
+        {
+            // Landing on a launch pad (puffball, leaf see-saw, pitcher) throws you up.
+            if (hit.normal.y > 0.5f && _verticalSpeed <= 0f && hit.collider.TryGetComponent<LaunchPad>(out var pad))
+            {
+                Launch(pad.Height, pad.Push);
+                pad.Pop();
+            }
+        }
+
+        private void LateUpdate()
+        {
+            if (_camera == null)
+                return;
+
+            var p = Current;
+            var focus = transform.position + Vector3.up * (p.Height * 0.8f);
+            var yaw = Quaternion.Euler(0f, _orbit, 0f);
+            var wanted = focus - yaw * Vector3.forward * p.CameraDistance + Vector3.up * p.CameraDistance * 0.45f;
+            var toCamera = wanted - focus;
+            if (Physics.SphereCast(focus, 0.2f, toCamera.normalized, out var hit, toCamera.magnitude, ~0, QueryTriggerInteraction.Ignore) && hit.collider != _controller)
+                wanted = focus + toCamera.normalized * Mathf.Max(hit.distance - 0.1f, 0.4f);
+            var camera = _camera.transform;
+            camera.position = Vector3.Lerp(camera.position, wanted, 1f - Mathf.Exp(-8f * Time.deltaTime));
+            camera.rotation = Quaternion.LookRotation(focus - camera.position);
+        }
+
+        private void OnGUI()
+        {
+            GUI.Label(new Rect(16, 12, 900, 22), $"{(_isCamper ? "CAMPISTA" : "GNOMO")}  ·  pies a {transform.position.y:0.00} m  ·  máximo del salto {_bestHeight:0.00} m");
+            GUI.Label(new Rect(16, 32, 1100, 22), _isCamper
+                ? "WASD · Shift correr · Espacio saltar (1 m) · Tab cambiar a gnomo · clic derecho o Q/E cámara"
+                : "WASD · Shift · Espacio (0,5 m) · 1 torre de 2 · 2 torre de 3 · F aupar · G lanzar · Tab campista · clic derecho o Q/E");
+        }
+
+#if UNITY_EDITOR
+        /// <summary>Editor only: wiring from the blockout builder.</summary>
+        public void Configure(GameObject gnomeBody, GameObject camperBody)
+        {
+            _gnome = new Profile { Body = gnomeBody, Height = 0.8f, Radius = 0.22f, Walk = 2f, Run = 3.5f, Jump = 0.5f + 0.05f, CameraDistance = 3.5f };
+            _camper = new Profile { Body = camperBody, Height = 1.6f, Radius = 0.35f, Walk = 3f, Run = 5f, Jump = 1f, CameraDistance = 5f };
+        }
+
+        /// <summary>Editor/test only: switch role from a script.</summary>
+        public void SetCamper(bool camper)
+        {
+            _isCamper = camper;
+            ApplyProfile();
+        }
+#endif
+    }
+}
