@@ -34,7 +34,8 @@ namespace BetterTogether.EditorTools.V2
 
         private static Material _grass, _soil, _coral, _vanilla, _lilac, _lemon, _mint, _aubergine, _teal;
         private static Material _fernGold, _fernSunset, _fernTeal, _grassBlades, _trapSkin, _trapTeeth, _trapLeaf, _stem, _pitcher, _capPink, _capStem, _fiddle;
-        private static Material _pitcherLidMat, _lip, _spot, _trunk;
+        private static Material _pitcherLidMat, _lip, _spot, _trunk, _trapLip, _anemoneStalk, _anemoneDew;
+        private static Material _lanternCap, _lanternStem, _parasolCap, _parasolStem, _puff, _bracket, _twistCap, _twistStem;
         private static Vector3 _cameraPosition;
 
         [MenuItem("GnoMore/V2/Construir escena de estilo")]
@@ -124,6 +125,75 @@ namespace BetterTogether.EditorTools.V2
             _fiddle = Plant("Brote", "#1F8A57", "#C8F25A", "#C8F25A", 0f, "#FFFFFF", 0f, wind: 0f);
             _trapLeaf.SetFloat("_TouchStrength", 0.6f);
             _fiddle.SetFloat("_TouchStrength", 0.4f);
+            BuildMagicMaterials();
+        }
+
+        // Carnivores glow from the inside; mushrooms come in five more species, each with one magic trick.
+        private static void BuildMagicMaterials()
+        {
+            _trapSkin.SetColor("_SpotColor", new Color(0.62f, 0.06f, 0.24f, 0.75f));
+            _trapSkin.SetFloat("_SpotDensity", 9f);
+            _trapSkin.SetFloat("_SpotSize", 0.14f);
+            Glow(_trapSkin, new Color(1.7f, 0.25f, 0.85f), 0.35f, true, 2.2f);
+            _trapLip = Plant("TrampaLabio", "#B0154F", "#FF3D6E", "#FF3D6E", 0f, "#FFFFFF", 0f, wind: 0f);
+            Glow(_pitcher, new Color(1.5f, 0.3f, 1.0f), 0.78f, true, 1.6f);
+            _pitcherLidMat.SetColor("_SpotColor", new Color(0.45f, 0.08f, 0.4f, 0.8f));
+            _pitcherLidMat.SetFloat("_SpotDensity", 8f);
+            _pitcherLidMat.SetFloat("_SpotSize", 0.18f);
+            _pitcherLidMat.SetColor("_InnerColor", Hex("#FFB0D8"));
+            _pitcherLidMat.SetFloat("_InnerMix", 1f);
+
+            _anemoneStalk = Plant("AnemonaTallo", "#1F8A57", "#FF5FA8", "#FF5FA8", 0f, "#FFFFFF", 0f, wind: 0.06f, power: 1.6f);
+            _anemoneStalk.SetFloat("_TouchStrength", 1.2f);
+            _anemoneStalk.SetFloat("_GustStrength", 0.3f);
+            _anemoneDew = Plant("AnemonaRocio", "#FFD6F0", "#FFFFFF", "#FFFFFF", 0f, "#FFFFFF", 0f, wind: 0.06f);
+            _anemoneDew.SetFloat("_TouchStrength", 1.2f);
+            _anemoneDew.SetFloat("_GustStrength", 0.3f);
+            _anemoneDew.SetFloat("_Translucency", 0f);
+            Glow(_anemoneDew, new Color(2.4f, 0.75f, 1.7f), -1f, false, 2.6f);
+
+            _lanternCap = Plant("FarolilloSombrero", "#3B3FB8", "#7CF5FF", "#7CF5FF", 0f, "#FFFFFF", 0f, wind: 0f, power: 1.4f);
+            _lanternCap.SetColor("_InnerColor", Hex("#2A2F8F"));
+            _lanternCap.SetFloat("_InnerMix", 1f);
+            Glow(_lanternCap, new Color(0.3f, 1.6f, 1.8f), 0.55f, false, 1.8f);
+            _lanternStem = Plant("FarolilloPie", "#BFB2F0", "#F2FBFF", "#F2FBFF", 0f, "#FFFFFF", 0f, wind: 0f);
+
+            _parasolCap = Plant("ParasolSombrero", "#7A4FE0", "#F2D6FF", "#F2D6FF", 0f, "#FFFFFF", 0f, wind: 0f);
+            _parasolCap.SetColor("_SpotColor", new Color(1f, 0.97f, 0.9f, 0.9f));
+            _parasolCap.SetFloat("_SpotDensity", 2.4f);
+            _parasolCap.SetFloat("_SpotSize", 0.2f);
+            _parasolCap.SetColor("_InnerColor", Hex("#FFE9A8"));
+            _parasolCap.SetFloat("_InnerMix", 1f);
+            _parasolCap.SetColor("_GillColor", new Color(0.95f, 0.75f, 0.45f, 0.8f));
+            _parasolCap.SetFloat("_GillCount", 70f);
+            _parasolStem = Plant("ParasolPie", "#E3D4FF", "#FFFFFF", "#FFFFFF", 0f, "#FFFFFF", 0f, wind: 0f);
+
+            _puff = Plant("Bejin", "#1F9E95", "#C8FFF2", "#C8FFF2", 0f, "#FFFFFF", 0f, wind: 0f);
+            _puff.SetColor("_SpotColor", new Color(1f, 1f, 0.95f, 0.85f));
+            _puff.SetFloat("_SpotDensity", 6f);
+            _puff.SetFloat("_SpotSize", 0.22f);
+
+            _bracket = Plant("Repisa", "#E2552A", "#FFE45C", "#FFF3A0", 0.12f, "#FFFFFF", 0f, wind: 0f);
+            _bracket.SetColor("_InnerColor", Hex("#FFF1C9"));
+            _bracket.SetFloat("_InnerMix", 1f);
+            _bracket.SetColor("_GillColor", new Color(0.9f, 0.7f, 0.5f, 0.6f));
+            _bracket.SetFloat("_GillCount", 40f);
+
+            _twistCap = Plant("RetorcidoSombrero", "#FF4F6E", "#FFB84D", "#FFB84D", 0f, "#FFFFFF", 0f, wind: 0f);
+            _twistCap.SetColor("_SpotColor", new Color(1f, 1f, 0.9f, 0.85f));
+            _twistCap.SetFloat("_SpotDensity", 5f);
+            _twistCap.SetFloat("_SpotSize", 0.2f);
+            _twistCap.SetColor("_InnerColor", Hex("#FFE0C0"));
+            _twistCap.SetFloat("_InnerMix", 1f);
+            _twistStem = Plant("RetorcidoPie", "#FFD9A8", "#FFF6E0", "#FFF6E0", 0f, "#FFFFFF", 0f, wind: 0f);
+        }
+
+        private static void Glow(Material material, Color colour, float start, bool backOnly, float pulse)
+        {
+            material.SetColor("_GlowColor", colour);
+            material.SetFloat("_GlowStart", start);
+            material.SetFloat("_GlowBackOnly", backOnly ? 1f : 0f);
+            material.SetFloat("_GlowPulse", pulse);
         }
 
         private static Material Plant(string name, string root, string tip, string edge, float edgeWidth, string midrib, float midribStrength,
@@ -157,6 +227,10 @@ namespace BetterTogether.EditorTools.V2
             material.SetFloat("_InnerMix", 0f);
             material.SetFloat("_GustStrength", 0f);
             material.SetFloat("_TouchStrength", 0f);
+            material.SetColor("_GlowColor", Color.black);
+            material.SetFloat("_GlowStart", 0.7f);
+            material.SetFloat("_GlowBackOnly", 0f);
+            material.SetFloat("_GlowPulse", 1.5f);
             material.enableInstancing = true;
             EditorUtility.SetDirty(material);
             return material;
@@ -343,6 +417,7 @@ namespace BetterTogether.EditorTools.V2
             }
 
             var trunk = PlantMeshFactory.Tube("Helecho_Tronco", trunkSpine, Taper(trunkSpine.Count, 0.24f, 0.15f), 12);
+            _treeFernSpine = trunkSpine;
             TreeFern(root, trunk, trunkSpine[^1], crown, _fernTeal, new Vector3(-8.2f, 0f, 8.4f), 4.6f);
             TreeFern(root, trunk, trunkSpine[^1], crown, _fernSunset, new Vector3(9.4f, 0f, 12.6f), 5.2f);
             TreeFern(root, trunk, trunkSpine[^1], crown, _fernGold, new Vector3(11.6f, 0f, 0.4f), 3.8f);
@@ -356,6 +431,13 @@ namespace BetterTogether.EditorTools.V2
             Pitcher(root, new Vector3(3.7f, 0f, 4.8f), 1.8f, 20f);
             Pitcher(root, new Vector3(9.9f, 0f, 7.6f), 2.9f, 140f);
             Pitcher(root, new Vector3(6.3f, 0f, 2.9f), 1.3f, 260f);
+            Anemone(root, new Vector3(10.8f, 0f, 4.6f), 1.3f);
+            Anemone(root, new Vector3(11.4f, 0f, 10.2f), 1.0f);
+            Anemone(root, new Vector3(3.0f, 0f, 9.6f), 0.9f);
+
+            // Fireflies over the carnivorous corner.
+            Particles(root, "Luciernagas", new Vector3(6.5f, 1.6f, 6.5f), "#FFE45C", "#7CF5FF", new Vector2(0.06f, 0.12f), new Vector2(0.05f, 0.2f),
+                new Vector2(4f, 7f), 0f, 10f, ParticleSystemShapeType.Box, 1f, 0f, new Vector3(9f, 2.5f, 9f), 0.6f, 80, up: false, additive: true);
 
             // Giant mushrooms and fiddleheads curling out of the grass.
             BuildMushroomMeshes();
@@ -363,6 +445,15 @@ namespace BetterTogether.EditorTools.V2
             Mushroom(root, new Vector3(-8.2f, 0f, 3.0f), 2.0f);
             Mushroom(root, new Vector3(-4.4f, 0f, 11.2f), 4.4f);
             Mushroom(root, new Vector3(-3.6f, 0f, 2.6f), 0.9f);
+            BuildMushroomVariants();
+            LanternCluster(root, new Vector3(-9.6f, 0f, 5.6f), 7, 11);
+            LanternCluster(root, new Vector3(-4.2f, 0f, 7.0f), 5, 23);
+            Parasol(root, new Vector3(-12.0f, 0f, 9.5f), 4.2f);
+            Parasol(root, new Vector3(-7.8f, 0f, 12.8f), 3.4f);
+            Puffballs(root, new Vector3(-6.0f, 0f, 0.6f), 5, 31);
+            Puffballs(root, new Vector3(-7.4f, 0f, -2.4f), 4, 37);
+            Twisted(root, new Vector3(-5.2f, 0f, 4.2f), 2.2f, 20f);
+            Twisted(root, new Vector3(-9.8f, 0f, 1.4f), 1.6f, 200f);
             var fiddleSpine = PlantMeshFactory.FiddleheadSpine(1.2f, 0.32f);
             var fiddle = PlantMeshFactory.Tube("Brote", fiddleSpine, Taper(fiddleSpine.Count, 0.075f, 0.018f));
             foreach (var (pos, h) in new[] { (new Vector3(-1.2f, 0f, 1.9f), 1.0f), (new Vector3(1.9f, 0f, 0.4f), 0.8f), (new Vector3(-2.6f, 0f, 6.4f), 1.4f), (new Vector3(4.4f, 0f, 8.6f), 1.7f), (new Vector3(-0.2f, 0f, -1.6f), 0.7f) })
@@ -449,12 +540,30 @@ namespace BetterTogether.EditorTools.V2
         }
 
         private static readonly List<Vector3> _pitcherRim = new();
+        private static readonly List<Vector3> _trapSpine = new();
+        private static Mesh _trapLipMesh, _trapCollar, _trapStemLeaf, _pitcherTendril, _anemone, _anemoneDrops;
+        private static Mesh _lanternStemMesh, _lanternCapMesh, _parasolStemMesh, _parasolSkirt, _parasolCapMesh, _puffMesh, _bracketMesh, _twistStemMesh, _twistCapMesh;
+        private static Vector3 _twistTop;
         private static Vector3 _lidAnchor;
+        private static List<Vector3> _treeFernSpine;
+
         private static void TreeFern(Transform root, Mesh trunk, Vector3 top, Mesh crown, Material crownMaterial, Vector3 position, float height)
         {
             var yaw = Mathf.Repeat(position.x * 29f + position.z * 47f, 360f);
             var plant = Spawn(root, "HelechoArboreo", trunk, _trunk, position, Quaternion.Euler(0f, yaw, 0f), height / 4.3f);
             Spawn(plant.transform, "Copa", crown, crownMaterial, top, Quaternion.identity, 1f, local: true);
+            // Bracket fungi climbing the trunk.
+            if (_bracketMesh == null)
+                _bracketMesh = PlantMeshFactory.Lobe("Repisa", 1.3f, 0.85f, 0.16f);
+            for (var k = 0; k < 3; k++)
+            {
+                var point = _treeFernSpine[3 + k * 2];
+                var bracketYaw = yaw * 0.5f + k * 125f;
+                var outward = Quaternion.Euler(0f, bracketYaw, 0f) * Vector3.forward;
+                var bracket = Spawn(plant.transform, "Repisa", _bracketMesh, _bracket, point + outward * 0.14f, Quaternion.Euler(0f, bracketYaw, 0f), 1f, local: true);
+                var size = 1.1f - k * 0.22f;
+                bracket.transform.localScale = new Vector3(size, -size, size);
+            }
             Alive(plant, 1.8f, 0.15f, 0.012f).ConfigureReaction(0.7f, 0.04f, 4f, null, 0);
         }
 
@@ -471,9 +580,14 @@ namespace BetterTogether.EditorTools.V2
                 spine.Add(new Vector3(Mathf.Sin(t * Mathf.PI) * 0.25f, TrapUnitHeight * t, Mathf.Sin(t * Mathf.PI * 1.5f) * 0.3f));
             }
 
-            _trapStem = PlantMeshFactory.Tube("Trampa_Tallo", spine, Taper(17, 0.14f, 0.09f));
-            _trapLobe = PlantMeshFactory.Lobe("Trampa_Mandibula", 2.0f, 1.5f, 0.6f);
-            _trapTeethMesh = PlantMeshFactory.Teeth("Trampa_Dientes", 2.0f, 1.5f, 0.6f, 17, 0.45f);
+            _trapSpine.Clear();
+            _trapSpine.AddRange(spine);
+            _trapStem = PlantMeshFactory.Tube("Trampa_Tallo", spine, Taper(17, 0.2f, 0.12f), 12);
+            _trapLobe = PlantMeshFactory.Lobe("Trampa_Mandibula", 2.0f, 1.5f, 0.6f, 10, 24);
+            _trapTeethMesh = PlantMeshFactory.Teeth("Trampa_Dientes", 2.0f, 1.5f, 0.6f, 21, 0.55f);
+            _trapLipMesh = PlantMeshFactory.Tube("Trampa_Labio", PlantMeshFactory.LobeRim(2.0f, 1.5f, 0.6f), Taper(25, 0.07f, 0.07f), 8);
+            _trapCollar = PlantMeshFactory.Rosette("Trampa_Collar", 77, 7, 0.75f, 0.2f, 0.2f, 15f, -45f);
+            _trapStemLeaf = PlantMeshFactory.Save(PlantMeshFactory.Frond(1.0f, 0.22f, 35f, -15f, 0.2f, 25f).ToMesh("Trampa_HojaTallo"));
             _trapLeaves = PlantMeshFactory.Rosette("Trampa_Hojas", 41, 8, 1.5f, 0.3f, 0.2f);
 
             _pitcherRim.Clear();
@@ -482,9 +596,24 @@ namespace BetterTogether.EditorTools.V2
                 new Vector2(0.06f, 0f), new Vector2(0.34f, 0.1f), new Vector2(0.55f, 0.38f), new Vector2(0.58f, 0.7f),
                 new Vector2(0.44f, 1.05f), new Vector2(0.28f, 1.35f), new Vector2(0.24f, 1.55f), new Vector2(0.32f, 1.75f),
                 new Vector2(0.46f, 1.88f), new Vector2(0.56f, 1.95f),
-            }, 0.35f, 0.55f, _pitcherRim);
-            _pitcherLid = PlantMeshFactory.Save(PlantMeshFactory.Frond(0.8f, 0.42f, 75f, 15f, 0.15f).ToMesh("Jarra_Tapa"));
-            _pitcherLip = PlantMeshFactory.Tube("Jarra_Labio", _pitcherRim, Taper(_pitcherRim.Count, 0.08f, 0.08f), 8);
+            }, 0.35f, 0.55f, _pitcherRim, 48);
+            _pitcherLid = PlantMeshFactory.Lobe("Jarra_Tapa", 0.95f, 0.85f, 0.32f);
+            // Ribbed peristome: the lip swells and pinches every other point.
+            var ribs = new float[_pitcherRim.Count];
+            for (var i = 0; i < ribs.Length; i++)
+                ribs[i] = i % 2 == 0 ? 0.1f : 0.075f;
+            _pitcherLip = PlantMeshFactory.Tube("Jarra_Labio", _pitcherRim, ribs, 8);
+            var tendril = new List<Vector3>();
+            for (var i = 0; i <= 40; i++)
+            {
+                var t = i / 40f;
+                var a = t * Mathf.PI * 5f;
+                var r = 0.09f * (1f - t * 0.5f);
+                tendril.Add(new Vector3(0.62f + Mathf.Cos(a) * r, 1.25f * t, Mathf.Sin(a) * r));
+            }
+
+            _pitcherTendril = PlantMeshFactory.Tube("Jarra_Zarcillo", tendril, Taper(tendril.Count, 0.035f, 0.012f), 6);
+            _anemone = PlantMeshFactory.Anemone("Anemona", 91, 34, 1.3f, out _anemoneDrops);
             _lidAnchor = _pitcherRim[0];
             foreach (var point in _pitcherRim)
                 if (point.z < _lidAnchor.z)
@@ -514,11 +643,15 @@ namespace BetterTogether.EditorTools.V2
 
             Spawn(plant, "Hojas", _trapLeaves, _trapLeaf, Vector3.zero, Quaternion.identity, 1f, local: true);
             Spawn(plant, "Tallo", _trapStem, _stem, Vector3.zero, Quaternion.identity, 1f, local: true);
+            // Two leaves up the stem and a ruff of leaves under the head.
+            Spawn(plant, "HojaTallo", _trapStemLeaf, _trapLeaf, _trapSpine[6], Quaternion.Euler(0f, 90f, 0f), 1f, local: true);
+            Spawn(plant, "HojaTallo", _trapStemLeaf, _trapLeaf, _trapSpine[9], Quaternion.Euler(0f, -110f, 0f), 0.85f, local: true);
+            Spawn(plant, "Collar", _trapCollar, _trapLeaf, _trapSpine[^1] + Vector3.down * 0.15f, Quaternion.identity, 1f, local: true);
 
             // The head sits on the stem tip, tilted a little forward; jaws hinge at the back of the head.
             var head = new GameObject("Cabeza").transform;
             head.SetParent(plant, false);
-            head.localPosition = new Vector3(0f, TrapUnitHeight, 0f);
+            head.localPosition = _trapSpine[^1];
             head.localRotation = Quaternion.Euler(12f, 0f, 0f);
             var lower = Jaw(head, "MandibulaInferior", false);
             var upper = Jaw(head, "MandibulaSuperior", true);
@@ -534,6 +667,7 @@ namespace BetterTogether.EditorTools.V2
             jaw.localScale = new Vector3(1f, upper ? -1f : 1f, 1f);
             Spawn(jaw, "Piel", _trapLobe, _trapSkin, Vector3.zero, Quaternion.identity, 1f, local: true);
             Spawn(jaw, "Dientes", _trapTeethMesh, _trapTeeth, Vector3.zero, Quaternion.identity, 1f, local: true);
+            Spawn(jaw, "Labio", _trapLipMesh, _trapLip, Vector3.zero, Quaternion.identity, 1f, local: true);
             return jaw;
         }
 
@@ -541,8 +675,11 @@ namespace BetterTogether.EditorTools.V2
         {
             var plant = Spawn(root, "Jarra", _pitcherBody, _pitcher, position, Quaternion.Euler(0f, yaw, 0f), height / 1.95f);
             Spawn(plant.transform, "Labio", _pitcherLip, _lip, Vector3.zero, Quaternion.identity, 1f, local: true);
-            // The lid grows from the back of the rim and leans over the mouth.
-            Spawn(plant.transform, "Tapa", _pitcherLid, _pitcherLidMat, _lidAnchor, Quaternion.Euler(-5f, 0f, 0f), 1f, local: true);
+            // The lid grows from the back of the rim and leans over the mouth like a hood.
+            var lid = Spawn(plant.transform, "Tapa", _pitcherLid, _pitcherLidMat, _lidAnchor + Vector3.up * 0.04f, Quaternion.Euler(-58f, 0f, 0f), 1f, local: true);
+            lid.transform.localScale = new Vector3(1f, -1f, 1f);
+            Spawn(plant.transform, "Hojas", _trapLeaves, _trapLeaf, Vector3.zero, Quaternion.identity, 0.6f, local: true);
+            Spawn(plant.transform, "Zarcillo", _pitcherTendril, _stem, Vector3.zero, Quaternion.identity, 1f, local: true);
             // Bump a pitcher and it wobbles and burps bubbles out of its mouth.
             var mouth = Vector3.zero;
             foreach (var point in _pitcherRim)
@@ -579,6 +716,126 @@ namespace BetterTogether.EditorTools.V2
             var spores = Particles(plant.transform, "Esporas", new Vector3(0f, 1.95f, 0f), "#FFD6EE", "#FFF1C9", new Vector2(0.06f, 0.14f), new Vector2(0.4f, 1.3f),
                 new Vector2(2.5f, 4f), -0.04f, 0f, ParticleSystemShapeType.Circle, 1.1f, 0f, Vector3.one, 0.5f, 120);
             Alive(plant, 1.5f, 0.12f, 0.03f).ConfigureReaction(1.3f, 0.3f, 5f, spores, 30);
+        }
+
+        private static void Anemone(Transform root, Vector3 position, float size)
+        {
+            var yaw = Mathf.Repeat(position.x * 23f + position.z * 11f, 360f);
+            var plant = Spawn(root, "Anemona", _anemone, _anemoneStalk, position, Quaternion.Euler(0f, yaw, 0f), size);
+            Spawn(plant.transform, "Rocio", _anemoneDrops, _anemoneDew, Vector3.zero, Quaternion.identity, 1f, local: true);
+            Spawn(plant.transform, "Hojas", _trapLeaves, _trapLeaf, Vector3.zero, Quaternion.identity, 0.45f, local: true);
+            var sparks = Particles(plant.transform, "Destellos", new Vector3(0f, 1.1f, 0f), "#FF9AE0", "#FFFFFF", new Vector2(0.04f, 0.09f), new Vector2(0.6f, 1.6f),
+                new Vector2(0.8f, 1.6f), -0.05f, 0f, ParticleSystemShapeType.Sphere, 0.6f, 0f, Vector3.one, 0.5f, 60, up: false, additive: true);
+            Alive(plant, 3f, 0.3f, 0.03f).ConfigureReaction(1.1f, 0.18f, 12f, sparks, 18);
+        }
+
+        private static void BuildMushroomVariants()
+        {
+            var lanternSpine = new List<Vector3>();
+            for (var i = 0; i <= 8; i++)
+                lanternSpine.Add(new Vector3(Mathf.Sin(i / 8f * Mathf.PI) * 0.06f, i / 8f, 0f));
+            _lanternStemMesh = PlantMeshFactory.Tube("Farolillo_Pie", lanternSpine, Taper(9, 0.045f, 0.03f), 8);
+            // Profile from the top down so uv.y = 1 at the glowing rim.
+            _lanternCapMesh = PlantMeshFactory.Lathe("Farolillo_Sombrero", new[]
+            {
+                new Vector2(0f, 0.42f), new Vector2(0.1f, 0.41f), new Vector2(0.2f, 0.34f), new Vector2(0.27f, 0.2f),
+                new Vector2(0.3f, 0.07f), new Vector2(0.34f, 0f),
+            }, 20);
+
+            var parasolSpine = new List<Vector3>();
+            for (var i = 0; i <= 12; i++)
+            {
+                var t = i / 12f;
+                parasolSpine.Add(new Vector3(Mathf.Sin(t * Mathf.PI * 1.5f) * 0.18f, 3.2f * t, 0f));
+            }
+
+            _parasolStemMesh = PlantMeshFactory.Tube("Parasol_Pie", parasolSpine, Taper(13, 0.17f, 0.12f), 12);
+            _parasolSkirt = PlantMeshFactory.Lathe("Parasol_Falda", new[] { new Vector2(0.48f, -0.28f), new Vector2(0.3f, -0.08f), new Vector2(0.15f, 0f) }, 28, 0.25f, 10);
+            _parasolCapMesh = PlantMeshFactory.Lathe("Parasol_Sombrero", new[]
+            {
+                new Vector2(1.9f, 0f), new Vector2(1.8f, 0.12f), new Vector2(1.4f, 0.32f), new Vector2(0.8f, 0.46f),
+                new Vector2(0.3f, 0.52f), new Vector2(0f, 0.54f),
+            }, 72, 0.07f, 9);
+
+            _puffMesh = PlantMeshFactory.Lathe("Bejin", new[]
+            {
+                new Vector2(0f, 0f), new Vector2(0.3f, 0.05f), new Vector2(0.45f, 0.25f), new Vector2(0.43f, 0.5f),
+                new Vector2(0.26f, 0.68f), new Vector2(0f, 0.73f),
+            }, 22);
+
+            var twist = new List<Vector3>();
+            for (var i = 0; i <= 24; i++)
+            {
+                var t = i / 24f;
+                var a = t * Mathf.PI * 2.5f;
+                twist.Add(new Vector3(Mathf.Cos(a) * 0.2f * t, 2.2f * t, Mathf.Sin(a) * 0.2f * t));
+            }
+
+            _twistTop = twist[^1];
+            _twistStemMesh = PlantMeshFactory.Tube("Retorcido_Pie", twist, Taper(twist.Count, 0.14f, 0.09f), 10);
+            _twistCapMesh = PlantMeshFactory.Lathe("Retorcido_Sombrero", new[]
+            {
+                new Vector2(0.75f, 0f), new Vector2(0.6f, 0.18f), new Vector2(0.36f, 0.45f), new Vector2(0.16f, 0.75f),
+                new Vector2(0.05f, 0.95f), new Vector2(0f, 1f),
+            }, 24, 0.1f, 7);
+        }
+
+        /// <summary>Bell-capped lanterns of different heights whose rims glow and breathe.</summary>
+        private static void LanternCluster(Transform root, Vector3 centre, int count, int seed)
+        {
+            var random = new System.Random(seed);
+            for (var i = 0; i < count; i++)
+            {
+                var angle = (float)random.NextDouble() * Mathf.PI * 2f;
+                var reach = Mathf.Sqrt((float)random.NextDouble()) * 0.8f;
+                var position = centre + new Vector3(Mathf.Cos(angle), 0f, Mathf.Sin(angle)) * reach;
+                var height = Mathf.Lerp(0.6f, 1.9f, (float)random.NextDouble());
+                var lantern = new GameObject("Farolillo");
+                lantern.transform.SetParent(root);
+                lantern.transform.SetPositionAndRotation(position, Quaternion.Euler(((float)random.NextDouble() - 0.5f) * 14f, (float)random.NextDouble() * 360f, 0f));
+                var stem = Spawn(lantern.transform, "Pie", _lanternStemMesh, _lanternStem, Vector3.zero, Quaternion.identity, 1f, local: true);
+                stem.transform.localScale = new Vector3(1f, height, 1f);
+                var capSize = 0.8f + height * 0.35f;
+                Spawn(lantern.transform, "Sombrero", _lanternCapMesh, _lanternCap, new Vector3(0.06f * 0f, height - 0.05f, 0f), Quaternion.Euler(((float)random.NextDouble() - 0.5f) * 20f, 0f, 0f), capSize, local: true);
+                var motes = Particles(lantern.transform, "Motas", new Vector3(0f, height, 0f), "#7CF5FF", "#C8B4FF", new Vector2(0.03f, 0.07f), new Vector2(0.3f, 0.9f),
+                    new Vector2(1.2f, 2.4f), -0.08f, 0.6f, ParticleSystemShapeType.Sphere, 0.25f, 0f, Vector3.one, 0.5f, 30, up: false, additive: true);
+                Alive(lantern, 4f, 0.35f, 0.04f).ConfigureReaction(0.6f, 0.22f, 14f, motes, 10);
+            }
+        }
+
+        /// <summary>A tall parasol with a frilly lilac cap, cream spots and a ruffled skirt on the stem.</summary>
+        private static void Parasol(Transform root, Vector3 position, float height)
+        {
+            var plant = Spawn(root, "Parasol", _parasolStemMesh, _parasolStem, position, Quaternion.Euler(0f, position.x * 37f, 0f), height / 3.75f);
+            Spawn(plant.transform, "Falda", _parasolSkirt, _parasolStem, new Vector3(0.1f, 2.6f, 0f), Quaternion.identity, 1f, local: true);
+            Spawn(plant.transform, "Sombrero", _parasolCapMesh, _parasolCap, new Vector3(0.1f, 3.15f, 0f), Quaternion.Euler(5f, 0f, -4f), 1f, local: true);
+            var spores = Particles(plant.transform, "Esporas", new Vector3(0f, 3.05f, 0f), "#E6CCFF", "#FFF1C9", new Vector2(0.06f, 0.14f), new Vector2(0.3f, 1f),
+                new Vector2(3f, 5f), -0.03f, 0f, ParticleSystemShapeType.Circle, 1.6f, 0f, Vector3.one, 0.5f, 120);
+            Alive(plant, 1.2f, 0.1f, 0.02f).ConfigureReaction(1.2f, 0.12f, 4f, spores, 30);
+        }
+
+        /// <summary>A family of round puffballs that squash hard and puff a cloud when touched.</summary>
+        private static void Puffballs(Transform root, Vector3 centre, int count, int seed)
+        {
+            var random = new System.Random(seed);
+            for (var i = 0; i < count; i++)
+            {
+                var angle = (float)random.NextDouble() * Mathf.PI * 2f;
+                var position = centre + new Vector3(Mathf.Cos(angle), 0f, Mathf.Sin(angle)) * ((float)random.NextDouble() * 0.9f);
+                var size = Mathf.Lerp(0.5f, 1.3f, (float)random.NextDouble());
+                var ball = Spawn(root, "Bejin", _puffMesh, _puff, position, Quaternion.Euler(0f, (float)random.NextDouble() * 360f, 0f), size);
+                var puff = Particles(ball.transform, "Nube", new Vector3(0f, 0.7f, 0f), "#B8FFF0", "#FFFFFF", new Vector2(0.1f, 0.25f), new Vector2(0.6f, 1.8f),
+                    new Vector2(1.2f, 2.4f), -0.05f, 0f, ParticleSystemShapeType.Hemisphere, 0.2f, 0f, Vector3.one, 0.6f, 60);
+                Alive(ball, 0.5f, 0.2f, 0.05f).ConfigureReaction(0.7f, 0.4f, 6f, puff, 24);
+            }
+        }
+
+        /// <summary>A mushroom whose stem corkscrews up to a tilted witch-hat cap.</summary>
+        private static void Twisted(Transform root, Vector3 position, float height, float yaw)
+        {
+            var plant = Spawn(root, "Retorcido", _twistStemMesh, _twistStem, position, Quaternion.Euler(0f, yaw, 0f), height / 3.1f);
+            Spawn(plant.transform, "Sombrero", _twistCapMesh, _twistCap, _twistTop - Vector3.up * 0.1f, Quaternion.Euler(18f, 0f, 10f), 1f, local: true);
+            Alive(plant, 3f, 0.2f, 0.03f).ConfigureReaction(0.9f, 0.18f, 10f, null, 0);
         }
 
         private static float[] Taper(int count, float from, float to)
@@ -628,15 +885,17 @@ namespace BetterTogether.EditorTools.V2
 
         // ---------- Particles ----------
 
-        private static Material _particleSoft;
+        private static Material _particleSoft, _particleAdd;
 
         /// <summary>Soft-dot particle system. Rate 0 = burst only (LivingPlant.Kick emits); up = cone/hemisphere pointing up.</summary>
         private static ParticleSystem Particles(Transform parent, string name, Vector3 localPosition, string colourA, string colourB, Vector2 size,
             Vector2 speed, Vector2 life, float gravity, float rate, ParticleSystemShapeType shape, float radius, float angle, Vector3 box,
-            float noise, int max, bool up = true)
+            float noise, int max, bool up = true, bool additive = false)
         {
             if (_particleSoft == null)
                 _particleSoft = AssetDatabase.LoadAssetAtPath<Material>("Assets/_Project/Materials/Feel/FeelSoft.mat");
+            if (_particleAdd == null)
+                _particleAdd = AssetDatabase.LoadAssetAtPath<Material>("Assets/_Project/Materials/Feel/FeelAdd.mat");
 
             var go = new GameObject(name);
             go.transform.SetParent(parent, false);
@@ -687,7 +946,7 @@ namespace BetterTogether.EditorTools.V2
                 noiseModule.scrollSpeed = 0.25f;
             }
 
-            go.GetComponent<ParticleSystemRenderer>().sharedMaterial = _particleSoft;
+            go.GetComponent<ParticleSystemRenderer>().sharedMaterial = additive ? _particleAdd : _particleSoft;
             return system;
         }
 

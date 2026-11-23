@@ -33,6 +33,10 @@ Shader "GnoMore/StylizedPlant"
         _WindSpeed ("Wind Speed", Float) = 1.4
         _GustStrength ("Gust Strength (extra bend and tip sheen)", Range(0, 2)) = 0
         _TouchStrength ("Touch Strength (bend away from players)", Range(0, 2)) = 0
+        [HDR] _GlowColor ("Glow (HDR, unlit)", Color) = (0, 0, 0, 0)
+        _GlowStart ("Glow Starts at uv.y", Range(-1, 1)) = 0.7
+        _GlowBackOnly ("Glow Only on Back Face", Range(0, 1)) = 0
+        _GlowPulse ("Glow Pulse Speed", Float) = 1.5
     }
 
     SubShader
@@ -71,6 +75,10 @@ Shader "GnoMore/StylizedPlant"
             float _WindSpeed;
             half _GustStrength;
             half _TouchStrength;
+            half4 _GlowColor;
+            half _GlowStart;
+            half _GlowBackOnly;
+            float _GlowPulse;
         CBUFFER_END
 
         // Set by PlantInteractionHub: xyz touch point, w radius.
@@ -220,6 +228,11 @@ Shader "GnoMore/StylizedPlant"
                 colour += albedo * through * through * _Translucency * light.shadowAttenuation * (0.4h + 0.6h * along);
 
                 colour *= lerp(half3(1, 1, 1), light.color, 0.35h);
+
+                // Magic glow: unlit, breathing on the plant's own phase; strong enough to bloom.
+                half glowMask = smoothstep(_GlowStart, min(_GlowStart + 0.3h, 1.0h), along) * (front ? 1.0h - _GlowBackOnly : 1.0h);
+                half pulse = 0.7h + 0.3h * sin(_Time.y * _GlowPulse + input.color.a * 6.2831);
+                colour += _GlowColor.rgb * glowMask * pulse;
                 colour = MixFog(colour, input.fogFactor);
                 return half4(colour, 1);
             }

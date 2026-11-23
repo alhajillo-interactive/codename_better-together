@@ -233,17 +233,23 @@ namespace BetterTogether.EditorTools.V2
             return Save(b.ToMesh(name));
         }
 
-        /// <summary>Surface of revolution of a (radius, height) profile. uv.y follows the profile, uv.x = 0.</summary>
-        public static Mesh Lathe(string name, Vector2[] profile, int sides = 20)
+        /// <summary>
+        /// Surface of revolution of a (radius, height) profile. uv.y follows the profile, uv.x = 0. <paramref name="frill"/> makes
+        /// the first rings wavy (<paramref name="lobes"/> waves around), fading along the profile: frilly cap edges, skirts.
+        /// </summary>
+        public static Mesh Lathe(string name, Vector2[] profile, int sides = 20, float frill = 0f, int lobes = 8)
         {
             var b = new MeshBuilder();
             for (var i = 0; i < profile.Length; i++)
             {
                 var t = i / (float)(profile.Length - 1);
+                var wave = frill * Mathf.Pow(1f - t, 2f);
                 for (var s = 0; s <= sides; s++)
                 {
                     var a = s / (float)sides * Mathf.PI * 2f;
-                    b.Add(new Vector3(Mathf.Cos(a) * profile[i].x, profile[i].y, Mathf.Sin(a) * profile[i].x), new Vector2(0f, t), Color.white);
+                    var radius = profile[i].x * (1f + wave * Mathf.Sin(a * lobes));
+                    var y = profile[i].y + wave * 0.35f * profile[i].x * Mathf.Cos(a * lobes);
+                    b.Add(new Vector3(Mathf.Cos(a) * radius, y, Mathf.Sin(a) * radius), new Vector2(0f, t), Color.white);
                 }
             }
 
@@ -256,15 +262,19 @@ namespace BetterTogether.EditorTools.V2
 
         /// <summary>Tube along a spine with a radius per spine point. uv.y follows the spine.</summary>
         public static Mesh Tube(string name, IReadOnlyList<Vector3> spine, IReadOnlyList<float> radii, int sides = 10)
+            => Save(TubeBuilder(spine, radii, sides).ToMesh(name));
+
+        /// <summary>Tube geometry without saving, to merge many tubes in one mesh.</summary>
+        public static MeshBuilder TubeBuilder(IReadOnlyList<Vector3> spine, IReadOnlyList<float> radii, int sides = 10)
         {
             var b = new MeshBuilder();
             var reference = Vector3.forward;
             for (var i = 0; i < spine.Count; i++)
             {
                 var tangent = (spine[Mathf.Min(i + 1, spine.Count - 1)] - spine[Mathf.Max(i - 1, 0)]).normalized;
+                if (Mathf.Abs(Vector3.Dot(tangent, reference)) > 0.95f)
+                    reference = Vector3.right;
                 var normal = Vector3.Cross(tangent, reference).normalized;
-                if (normal.sqrMagnitude < 0.01f)
-                    normal = Vector3.Cross(tangent, Vector3.right).normalized;
                 reference = Vector3.Cross(normal, tangent).normalized;
                 var binormal = Vector3.Cross(tangent, normal);
                 var t = i / (float)(spine.Count - 1);
@@ -279,7 +289,7 @@ namespace BetterTogether.EditorTools.V2
             for (var i = 0; i < spine.Count - 1; i++)
             for (var s = 0; s < sides; s++)
                 b.Quad(i * ring + s, i * ring + s + 1, (i + 1) * ring + s + 1, (i + 1) * ring + s);
-            return Save(b.ToMesh(name));
+            return b;
         }
 
         /// <summary>
@@ -319,8 +329,11 @@ namespace BetterTogether.EditorTools.V2
             return Save(mesh);
         }
 
-        /// <summary>Teeth along the rim of a <see cref="Lobe"/> with the same size: thin spikes pointing out and up.</summary>
-        public static Mesh Teeth(string name, float width, float depth, float cup, int count, float length)
+        /// <summary>
+        /// Teeth for a <see cref="Lobe"/> of the same size: long curved cilia along the rim that bow toward the closing side, so
+        /// two jaws interlock like fingers, plus a few short trigger hairs standing inside the cup.
+        /// </summary>
+        public static Mesh Teeth(string name, float width, float depth, float cup, int count, float length, int triggerHairs = 3)
         {
             var b = new MeshBuilder();
             for (var k = 0; k < count; k++)
@@ -328,16 +341,113 @@ namespace BetterTogether.EditorTools.V2
                 var theta = (k + 0.5f) / count * Mathf.PI;
                 var rim = new Vector3(width * 0.5f * Mathf.Cos(theta), cup, depth * Mathf.Sin(theta));
                 var outward = new Vector3(rim.x, 0f, rim.z).normalized;
-                var side = Vector3.Cross(Vector3.up, outward);
-                var tip = rim + (outward * 0.75f + Vector3.up * 0.65f).normalized * length * (0.8f + 0.4f * Mathf.Sin(theta));
-                const float baseWidth = 0.035f;
-                var a = b.Add(rim - side * baseWidth, new Vector2(-1f, 0f), Color.white);
-                var c = b.Add(rim + side * baseWidth, new Vector2(1f, 0f), Color.white);
-                var t = b.Add(tip, new Vector2(0f, 1f), Color.white);
-                b.Tri(a, c, t);
+                var size = length * (0.75f + 0.45f * Mathf.Sin(theta));
+                Spike(b, rim, outward, Vector3.up, size, 0.03f);
+            }
+
+            for (var k = 0; k < triggerHairs; k++)
+            {
+                var theta = (k + 1f) / (triggerHairs + 1f) * Mathf.PI;
+                var basePoint = new Vector3(width * 0.22f * Mathf.Cos(theta), cup * 0.2f, depth * 0.45f * Mathf.Sin(theta));
+                Spike(b, basePoint, Vector3.up, Vector3.forward, length * 0.45f, 0.015f);
             }
 
             return Save(b.ToMesh(name));
+        }
+
+        // A tapered spike in 3 segments that starts along `direction` and curls toward `curl`; uv.y base -> tip.
+        private static void Spike(MeshBuilder b, Vector3 start, Vector3 direction, Vector3 curl, float length, float width)
+        {
+            var side = Vector3.Cross(direction, curl).normalized;
+            if (side.sqrMagnitude < 0.01f)
+                side = Vector3.right;
+            int previousL = -1, previousR = -1;
+            var p = start;
+            const int segments = 3;
+            for (var i = 0; i <= segments; i++)
+            {
+                var t = i / (float)segments;
+                var heading = Vector3.Slerp(direction, curl, t * 0.75f);
+                if (i > 0)
+                    p += heading * (length / segments);
+                if (i == segments)
+                {
+                    var tip = b.Add(p, new Vector2(0f, 1f), Color.white);
+                    b.Tri(previousL, previousR, tip);
+                    break;
+                }
+
+                var half = width * (1f - t);
+                var l = b.Add(p - side * half, new Vector2(-1f, t), Color.white);
+                var r = b.Add(p + side * half, new Vector2(1f, t), Color.white);
+                if (i > 0)
+                    b.Quad(previousL, previousR, r, l);
+                previousL = l;
+                previousR = r;
+            }
+        }
+
+        /// <summary>Rim curve of a <see cref="Lobe"/> (half ellipse at full radius), for a thick lip tube.</summary>
+        public static List<Vector3> LobeRim(float width, float depth, float cup, int points = 24)
+        {
+            var rim = new List<Vector3>();
+            for (var k = 0; k <= points; k++)
+            {
+                var theta = k / (float)points * Mathf.PI;
+                rim.Add(new Vector3(width * 0.5f * Mathf.Cos(theta), cup, depth * Mathf.Sin(theta)));
+            }
+
+            return rim;
+        }
+
+        /// <summary>
+        /// Anemone sundew: a bundle of thin stalks fanning up and out from one base, each ending in a dew drop.
+        /// Returns the stalks mesh; <paramref name="drops"/> receives a mesh with one sphere per stalk tip.
+        /// </summary>
+        public static Mesh Anemone(string name, int seed, int count, float height, out Mesh drops)
+        {
+            var random = new System.Random(seed);
+            var stalks = new MeshBuilder();
+            var dew = new MeshBuilder();
+            var probe = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+            var sphere = probe.GetComponent<MeshFilter>().sharedMesh;
+            var sphereVertices = sphere.vertices;
+            var sphereUvs = sphere.uv;
+            var sphereTriangles = sphere.triangles;
+            for (var n = 0; n < count; n++)
+            {
+                var yaw = n * 137.5f * Mathf.Deg2Rad + R(random) * 0.3f;
+                var spread = Mathf.Lerp(0.15f, 1f, R(random));
+                var length = height * Mathf.Lerp(0.55f, 1.05f, R(random));
+                var outward = new Vector3(Mathf.Cos(yaw), 0f, Mathf.Sin(yaw));
+                var spine = new List<Vector3>();
+                const int points = 9;
+                for (var i = 0; i < points; i++)
+                {
+                    var t = i / (float)(points - 1);
+                    // Rise, fan out, then nod the tip back in a little: a hand opening.
+                    var out1 = Mathf.Sin(t * Mathf.PI * 0.6f) * spread * length * 0.55f;
+                    spine.Add(outward * out1 + Vector3.up * (length * t) - outward * (t * t * t * 0.12f * length));
+                }
+
+                var radii = new float[points];
+                for (var i = 0; i < points; i++)
+                    radii[i] = Mathf.Lerp(0.035f, 0.012f, i / (float)(points - 1)) * Mathf.Max(height, 0.5f);
+                var phase = R(random);
+                stalks.Append(TubeBuilder(spine, radii, 6), Matrix4x4.identity, Color.white, phase);
+
+                var drop = 0.05f + R(random) * 0.04f;
+                var tip = spine[^1];
+                var offset = dew.Vertices.Count;
+                for (var v = 0; v < sphereVertices.Length; v++)
+                    dew.Add(tip + sphereVertices[v] * drop * 2f, new Vector2(0f, 1f), new Color(1f, 1f, 1f, phase));
+                foreach (var t in sphereTriangles)
+                    dew.Triangles.Add(t + offset);
+            }
+
+            Object.DestroyImmediate(probe);
+            drops = Save(dew.ToMesh(name + "_Rocio"));
+            return Save(stalks.ToMesh(name));
         }
 
         /// <summary>Spine of a fiddlehead: a leaning stem that curls into a shrinking spiral at the top.</summary>

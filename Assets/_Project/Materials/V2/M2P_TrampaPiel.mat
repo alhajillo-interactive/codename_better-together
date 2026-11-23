@@ -31,14 +31,17 @@ Material:
     - _CutWidth: 0
     - _EdgeWidth: 0.14
     - _GillCount: 48
+    - _GlowBackOnly: 1
+    - _GlowPulse: 2.2
+    - _GlowStart: 0.35
     - _GradientPower: 1
     - _GustStrength: 0
     - _InnerMix: 1
     - _LeafSlant: 2.2
     - _Leaflets: 0
     - _MidribWidth: 0.07
-    - _SpotDensity: 5
-    - _SpotSize: 0.2
+    - _SpotDensity: 9
+    - _SpotSize: 0.14
     - _TouchStrength: 0
     - _Translucency: 0.45
     - _WindSpeed: 1.4
@@ -47,11 +50,12 @@ Material:
     m_Colors:
     - _EdgeColor: {r: 1, g: 0.18039216, b: 0.3529412, a: 1}
     - _GillColor: {r: 0, g: 0, b: 0, a: 0}
+    - _GlowColor: {r: 1.7, g: 0.25, b: 0.85, a: 1}
     - _InnerColor: {r: 1, g: 0.23921569, b: 0.5254902, a: 1}
     - _MidribColor: {r: 1, g: 1, b: 1, a: 0}
     - _RootColor: {r: 0.12156863, g: 0.5411765, b: 0.34117648, a: 1}
     - _ShadowTint: {r: 0.54999995, g: 0.41999996, b: 0.72, a: 1}
-    - _SpotColor: {r: 0, g: 0, b: 0, a: 0}
+    - _SpotColor: {r: 0.62, g: 0.06, b: 0.24, a: 0.75}
     - _TipColor: {r: 0.72156864, g: 0.9411765, b: 0.2901961, a: 1}
   m_BuildTextureStacks: []
   m_AllowLocking: 1
