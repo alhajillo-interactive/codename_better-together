@@ -304,7 +304,7 @@ namespace BetterTogether.EditorTools.V2
 
         // ---------- Scene ----------
 
-        private static void SetupLightingAndSky()
+        internal static void SetupLightingAndSky()
         {
             var sky = AssetDatabase.LoadAssetAtPath<Material>($"{MaterialFolder}/M2_Cielo.mat");
             if (sky == null)
@@ -1042,7 +1042,7 @@ namespace BetterTogether.EditorTools.V2
         }
 
         /// <summary>Places a character model with the materials its gameplay prefab gives it (matched by renderer name), converted.</summary>
-        private static GameObject ModelConverted(Transform parent, string model, string prefab, Vector3 position, float height, float yaw)
+        internal static GameObject ModelConverted(Transform parent, string model, string prefab, Vector3 position, float height, float yaw)
         {
             var instance = Place(parent, model, position, height, yaw);
             if (instance == null)
@@ -1111,7 +1111,7 @@ namespace BetterTogether.EditorTools.V2
 
         private static Color Hex(string hex) => ColorUtility.TryParseHtmlString(hex, out var colour) ? colour : Color.magenta;
 
-        private static void EnsureFolder(string path)
+        internal static void EnsureFolder(string path)
         {
             if (AssetDatabase.IsValidFolder(path))
                 return;

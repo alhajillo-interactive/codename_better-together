@@ -6,7 +6,8 @@ namespace BetterTogether.Diagnostics
     /// <summary>
     /// Look-dev only (Scenes/V2/StyleTest): walks a character model through the set so the reactive vegetation can be felt
     /// without the network stack. WASD to move, Shift to run, Space to hop, right mouse or Q/E to orbit. With autopilot on it
-    /// loops through waypoints until a movement key is pressed. Flat ground, no collisions. Not used in matches.
+    /// loops through waypoints until a movement key is pressed. Flat ground; collides with walls when a CharacterController is
+    /// present. Not used in matches.
     /// </summary>
     public class StyleTestWalker : MonoBehaviour
     {
@@ -30,6 +31,7 @@ namespace BetterTogether.Diagnostics
         [SerializeField] private Vector3[] _waypoints = System.Array.Empty<Vector3>();
 
         private Camera _camera;
+        private CharacterController _controller;
         private Vector3 _velocity;
         private float _height;
         private float _verticalSpeed;
@@ -57,6 +59,7 @@ namespace BetterTogether.Diagnostics
         private void Awake()
         {
             _camera = Camera.main;
+            _controller = GetComponent<CharacterController>();
             if (_body != null)
             {
                 _bodyBase = _body.localRotation;
@@ -105,7 +108,15 @@ namespace BetterTogether.Diagnostics
             }
 
             _velocity = Vector3.MoveTowards(_velocity, wish, 18f * dt);
-            transform.position += _velocity * dt;
+            if (_controller != null)
+            {
+                _controller.Move(_velocity * dt + Vector3.down * 2f * dt);
+                _velocity = new Vector3(_controller.velocity.x, 0f, _controller.velocity.z).magnitude < _velocity.magnitude * 0.3f ? _velocity * 0.5f : _velocity;
+            }
+            else
+            {
+                transform.position += _velocity * dt;
+            }
 
             // Hop: plain ballistic arc on flat ground; landing squashes the body.
             if (_height > 0f || _verticalSpeed > 0f)
@@ -155,6 +166,11 @@ namespace BetterTogether.Diagnostics
             var yaw = Quaternion.Euler(0f, _orbit, 0f);
             var focus = transform.position + Vector3.up * 1.1f;
             var wanted = focus - yaw * Vector3.forward * _cameraDistance + Vector3.up * (_cameraHeight - 1.1f);
+            // Keep the camera out of walls: pull it in front of whatever is between it and the character.
+            var toCamera = wanted - focus;
+            if (Physics.SphereCast(focus, 0.25f, toCamera.normalized, out var hit, toCamera.magnitude, ~0, QueryTriggerInteraction.Ignore)
+                && (_controller == null || hit.collider != _controller))
+                wanted = focus + toCamera.normalized * Mathf.Max(hit.distance - 0.1f, 0.5f);
             var camera = _camera.transform;
             camera.position = Vector3.Lerp(camera.position, wanted, 1f - Mathf.Exp(-6f * Time.deltaTime));
             camera.rotation = Quaternion.LookRotation(focus - camera.position);
