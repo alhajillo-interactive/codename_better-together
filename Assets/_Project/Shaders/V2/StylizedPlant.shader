@@ -31,6 +31,8 @@ Shader "GnoMore/StylizedPlant"
         _GillCount ("Gill Count", Float) = 48
         _WindStrength ("Wind Strength (m at tip)", Float) = 0.08
         _WindSpeed ("Wind Speed", Float) = 1.4
+        _GustStrength ("Gust Strength (extra bend and tip sheen)", Range(0, 2)) = 0
+        _TouchStrength ("Touch Strength (bend away from players)", Range(0, 2)) = 0
     }
 
     SubShader
@@ -67,7 +69,20 @@ Shader "GnoMore/StylizedPlant"
             float _GillCount;
             float _WindStrength;
             float _WindSpeed;
+            half _GustStrength;
+            half _TouchStrength;
         CBUFFER_END
+
+        // Set by PlantInteractionHub: xyz touch point, w radius.
+        float4 _GnoTouchers[8];
+        int _GnoTouchCount;
+
+        // Wide bands of wind that roll across the field: 0 calm, 1 in the gust.
+        float Gust(float3 positionWS)
+        {
+            float wave = sin(dot(positionWS.xz, float2(0.16, 0.09)) - _Time.y * 1.3);
+            return smoothstep(0.55, 1.0, wave);
+        }
 
         float3 Wind(float3 positionWS, float along, float phase)
         {
@@ -75,7 +90,25 @@ Shader "GnoMore/StylizedPlant"
             float t = _Time.y * _WindSpeed + phase * 6.2831;
             float sway = sin(t + dot(positionWS.xz, float2(0.35, 0.21)));
             float flutter = cos(t * 0.83 + phase * 4.1 + positionWS.x * 0.27);
-            return positionWS + float3(sway, -abs(sway) * 0.3, flutter * 0.6) * bend;
+            float3 bent = positionWS + float3(sway, -abs(sway) * 0.3, flutter * 0.6) * bend;
+
+            // A gust leans everything the same way, so the band reads as one wave.
+            float gust = Gust(positionWS) * _GustStrength * along * along;
+            bent += float3(0.16, -0.05, 0.09) * gust * 1.2;
+
+            // Players part the vegetation: blades bend away from each touch point and press down a little.
+            for (int i = 0; i < _GnoTouchCount; i++)
+            {
+                float4 touch = _GnoTouchers[i];
+                float2 away = positionWS.xz - touch.xz;
+                float distance = length(away);
+                float push = saturate(1.0 - distance / touch.w) * saturate(1.5 - abs(positionWS.y - touch.y) / max(touch.w, 0.01));
+                push *= push * _TouchStrength * along;
+                bent.xz += away / max(distance, 1e-3) * push * touch.w * 0.7;
+                bent.y -= push * touch.w * 0.45;
+            }
+
+            return bent;
         }
 
         void Leaflets(float2 uv)
@@ -164,6 +197,8 @@ Shader "GnoMore/StylizedPlant"
                 half rib = (1.0h - smoothstep(_MidribWidth * 0.5h, _MidribWidth, across)) * smoothstep(0.02h, 0.15h, along) * (1.0h - smoothstep(0.75h, 1.0h, along));
                 albedo = lerp(albedo, _MidribColor.rgb, rib * _MidribColor.a);
                 albedo *= input.color.rgb;
+                // Gust sheen: tips catch the light as the wave passes.
+                albedo += _TipColor.rgb * Gust(input.positionWS) * _GustStrength * along * along * 0.2h;
                 albedo = lerp(albedo, _SpotColor.rgb, Spots(input.positionOS) * _SpotColor.a);
                 if (!front)
                 {

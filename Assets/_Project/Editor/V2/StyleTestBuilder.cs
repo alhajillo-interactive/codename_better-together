@@ -4,11 +4,13 @@
 // Idempotent: materials and generated meshes are overwritten in place and the scene is rebuilt from scratch every time.
 using System.Collections.Generic;
 using System.IO;
+using BetterTogether.Diagnostics;
 using BetterTogether.Environment;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.Rendering;
+using UnityEngine.Rendering.Universal;
 using UnityEngine.SceneManagement;
 
 namespace BetterTogether.EditorTools.V2
@@ -85,6 +87,15 @@ namespace BetterTogether.EditorTools.V2
             _grassBlades = Plant("CespedVivo", "#2F9A80", "#C2F26E", "#C2F26E", 0f, "#FFFFFF", 0f, wind: 0.07f);
             _grassBlades.SetFloat("_Translucency", 0.7f);
             _grassBlades.SetColor("_ShadowTint", new Color(0.78f, 0.74f, 0.9f));
+            // Juice: gusts roll over the grass and everything parts around the players.
+            _grassBlades.SetFloat("_GustStrength", 0.6f);
+            _grassBlades.SetFloat("_TouchStrength", 1.3f);
+            foreach (var fern in new[] { _fernGold, _fernSunset, _fernTeal })
+            {
+                fern.SetFloat("_GustStrength", 0.35f);
+                fern.SetFloat("_TouchStrength", 0.9f);
+            }
+
             _trapSkin = Plant("TrampaPiel", "#1F8A57", "#B8F04A", "#FF2E5A", 0.14f, "#FFFFFF", 0f, wind: 0f);
             _trapSkin.SetColor("_InnerColor", Hex("#FF3D86"));
             _trapSkin.SetFloat("_InnerMix", 1f);
@@ -111,6 +122,8 @@ namespace BetterTogether.EditorTools.V2
             _capPink.SetFloat("_GillCount", 56f);
             _capStem = Plant("PieSeta", "#D9C2F0", "#FFF6E0", "#FFF6E0", 0f, "#FFFFFF", 0f, wind: 0f);
             _fiddle = Plant("Brote", "#1F8A57", "#C8F25A", "#C8F25A", 0f, "#FFFFFF", 0f, wind: 0f);
+            _trapLeaf.SetFloat("_TouchStrength", 0.6f);
+            _fiddle.SetFloat("_TouchStrength", 0.4f);
         }
 
         private static Material Plant(string name, string root, string tip, string edge, float edgeWidth, string midrib, float midribStrength,
@@ -142,6 +155,8 @@ namespace BetterTogether.EditorTools.V2
             material.SetFloat("_WindStrength", wind);
             material.SetFloat("_GradientPower", power);
             material.SetFloat("_InnerMix", 0f);
+            material.SetFloat("_GustStrength", 0f);
+            material.SetFloat("_TouchStrength", 0f);
             material.enableInstancing = true;
             EditorUtility.SetDirty(material);
             return material;
@@ -262,6 +277,7 @@ namespace BetterTogether.EditorTools.V2
             _cameraPosition = camera.transform.position;
             camera.transform.LookAt(new Vector3(0f, 1.4f, 4f));
             camera.AddComponent<AudioListener>();
+            SetupPostProcess(cam);
         }
 
         private static void BuildSet()
@@ -372,8 +388,30 @@ namespace BetterTogether.EditorTools.V2
             Model(root, "NewAssets/SM_Rock_03", new Vector3(30f, 0f, 110f), 34f, 30f, _coral);
 
             // Players: auto-converted materials keep their colours, pushed a bit more vivid.
-            ModelConverted(root, "campista", "Prefabs/Camper", new Vector3(0.9f, 0f, 1.6f), 1.75f, 170f);
-            ModelConverted(root, "gnomo1", "Prefabs/Gnome", new Vector3(-1.4f, 0f, 3.2f), 0.9f, 160f);
+            var camper = ModelConverted(root, "campista", "Prefabs/Camper", new Vector3(0.9f, 0f, 1.6f), 1.75f, 170f);
+            var gnome = ModelConverted(root, "gnomo1", "Prefabs/Gnome", new Vector3(-1.4f, 0f, 3.2f), 0.9f, 160f);
+            if (gnome != null)
+                gnome.AddComponent<PlantToucher>();
+
+            // Look-dev walker: WASD through the set to feel the vegetation react. Autopilot route for unattended captures.
+            var player = new GameObject("Jugador");
+            player.transform.SetParent(root);
+            player.transform.SetPositionAndRotation(new Vector3(0.9f, 0f, 1.6f), Quaternion.Euler(0f, 170f, 0f));
+            if (camper != null)
+                camper.transform.SetParent(player.transform, true);
+            player.AddComponent<PlantToucher>();
+            player.AddComponent<StyleTestWalker>().Configure(camper != null ? camper.transform : null, new[]
+            {
+                new Vector3(0.6f, 0f, -3.5f), new Vector3(-2.6f, 0f, -3.2f), new Vector3(-1.7f, 0f, -0.4f), new Vector3(-5.4f, 0f, 5.6f),
+                new Vector3(-0.6f, 0f, 4.2f), new Vector3(2.4f, 0f, 2.8f), new Vector3(4.6f, 0f, 3.6f), new Vector3(5.3f, 0f, 4.6f),
+                new Vector3(3.6f, 0f, -1.8f),
+            }, false);
+
+            new GameObject("InteraccionPlantas").AddComponent<PlantInteractionHub>();
+
+            // Pollen drifting over the whole clearing.
+            Particles(root, "Polen", new Vector3(0f, 1.6f, 5f), "#FFF39A", "#FFC2E8", new Vector2(0.04f, 0.1f), new Vector2(0.05f, 0.25f),
+                new Vector2(6f, 10f), -0.01f, 30f, ParticleSystemShapeType.Box, 1f, 0f, new Vector3(30f, 3f, 26f), 0.35f, 400, up: false);
         }
 
         // ---------- Vegetation ----------
@@ -404,7 +442,10 @@ namespace BetterTogether.EditorTools.V2
         {
             var yaw = Mathf.Repeat(position.x * 53f + position.z * 31f, 360f);
             var go = Spawn(root, "Helecho", mesh, material, position, Quaternion.Euler(0f, yaw, 0f), size);
-            Alive(go, 1.2f, 0.3f, 0.02f);
+            // Brushing a fern shakes it and throws a few bright flecks in its own colours.
+            var flecks = Particles(go.transform, "Hojitas", new Vector3(0f, 0.35f, 0f), HexOf(material, "_TipColor"), HexOf(material, "_EdgeColor"),
+                new Vector2(0.05f, 0.1f), new Vector2(1f, 2.4f), new Vector2(0.7f, 1.3f), 0.8f, 0f, ParticleSystemShapeType.Hemisphere, 0.5f, 0f, Vector3.one, 0.3f, 60);
+            Alive(go, 1.2f, 0.3f, 0.02f).ConfigureReaction(1.0f, 0.1f, 10f, flecks, 10);
         }
 
         private static readonly List<Vector3> _pitcherRim = new();
@@ -414,7 +455,7 @@ namespace BetterTogether.EditorTools.V2
             var yaw = Mathf.Repeat(position.x * 29f + position.z * 47f, 360f);
             var plant = Spawn(root, "HelechoArboreo", trunk, _trunk, position, Quaternion.Euler(0f, yaw, 0f), height / 4.3f);
             Spawn(plant.transform, "Copa", crown, crownMaterial, top, Quaternion.identity, 1f, local: true);
-            Alive(plant, 1.8f, 0.15f, 0.012f);
+            Alive(plant, 1.8f, 0.15f, 0.012f).ConfigureReaction(0.7f, 0.04f, 4f, null, 0);
         }
 
         private static Mesh _trapStem, _trapLobe, _trapTeethMesh, _trapLeaves, _pitcherBody, _pitcherLid, _pitcherLip, _mushroomCap, _mushroomStem;
@@ -482,7 +523,7 @@ namespace BetterTogether.EditorTools.V2
             var lower = Jaw(head, "MandibulaInferior", false);
             var upper = Jaw(head, "MandibulaSuperior", true);
             plant.gameObject.AddComponent<CarnivoreTrap>().Configure(upper, lower, head, 38f);
-            Alive(plant.gameObject, 2.5f, 0.2f, 0.015f);
+            Alive(plant.gameObject, 2.5f, 0.2f, 0.015f).ConfigureReaction(0.6f, 0.06f, 6f, null, 0);
         }
 
         private static Transform Jaw(Transform head, string name, bool upper)
@@ -502,7 +543,14 @@ namespace BetterTogether.EditorTools.V2
             Spawn(plant.transform, "Labio", _pitcherLip, _lip, Vector3.zero, Quaternion.identity, 1f, local: true);
             // The lid grows from the back of the rim and leans over the mouth.
             Spawn(plant.transform, "Tapa", _pitcherLid, _pitcherLidMat, _lidAnchor, Quaternion.Euler(-5f, 0f, 0f), 1f, local: true);
-            Alive(plant, 2f, 0.18f, 0.03f);
+            // Bump a pitcher and it wobbles and burps bubbles out of its mouth.
+            var mouth = Vector3.zero;
+            foreach (var point in _pitcherRim)
+                mouth += point;
+            mouth /= Mathf.Max(_pitcherRim.Count, 1);
+            var bubbles = Particles(plant.transform, "Burbujas", mouth, "#FF9AD0", "#D8B4FF", new Vector2(0.08f, 0.2f), new Vector2(1.2f, 2.6f),
+                new Vector2(1.1f, 1.9f), 0.25f, 0f, ParticleSystemShapeType.Cone, 0.25f, 18f, Vector3.one, 0.4f, 60);
+            Alive(plant, 2f, 0.18f, 0.03f).ConfigureReaction(1.1f, 0.16f, 9f, bubbles, 14);
         }
 
         private static void Mushroom(Transform root, Vector3 position, float height)
@@ -526,7 +574,11 @@ namespace BetterTogether.EditorTools.V2
                 spot.transform.localScale = new Vector3(0.26f, 0.06f, 0.26f) * (i == 0 ? 1.3f : 1f);
                 spot.GetComponent<Renderer>().sharedMaterial = _spot;
             }
-            Alive(plant, 1.5f, 0.12f, 0.03f);
+
+            // Touch a mushroom and it boings, puffing glowing spores from under the cap.
+            var spores = Particles(plant.transform, "Esporas", new Vector3(0f, 1.95f, 0f), "#FFD6EE", "#FFF1C9", new Vector2(0.06f, 0.14f), new Vector2(0.4f, 1.3f),
+                new Vector2(2.5f, 4f), -0.04f, 0f, ParticleSystemShapeType.Circle, 1.1f, 0f, Vector3.one, 0.5f, 120);
+            Alive(plant, 1.5f, 0.12f, 0.03f).ConfigureReaction(1.3f, 0.3f, 5f, spores, 30);
         }
 
         private static float[] Taper(int count, float from, float to)
@@ -563,7 +615,7 @@ namespace BetterTogether.EditorTools.V2
             return go;
         }
 
-        private static void Alive(GameObject go, float swayDegrees, float swaySpeed, float breath)
+        private static LivingPlant Alive(GameObject go, float swayDegrees, float swaySpeed, float breath)
         {
             var plant = go.AddComponent<LivingPlant>();
             var so = new SerializedObject(plant);
@@ -571,6 +623,109 @@ namespace BetterTogether.EditorTools.V2
             so.FindProperty("_swaySpeed").floatValue = swaySpeed;
             so.FindProperty("_breath").floatValue = breath;
             so.ApplyModifiedPropertiesWithoutUndo();
+            return plant;
+        }
+
+        // ---------- Particles ----------
+
+        private static Material _particleSoft;
+
+        /// <summary>Soft-dot particle system. Rate 0 = burst only (LivingPlant.Kick emits); up = cone/hemisphere pointing up.</summary>
+        private static ParticleSystem Particles(Transform parent, string name, Vector3 localPosition, string colourA, string colourB, Vector2 size,
+            Vector2 speed, Vector2 life, float gravity, float rate, ParticleSystemShapeType shape, float radius, float angle, Vector3 box,
+            float noise, int max, bool up = true)
+        {
+            if (_particleSoft == null)
+                _particleSoft = AssetDatabase.LoadAssetAtPath<Material>("Assets/_Project/Materials/Feel/FeelSoft.mat");
+
+            var go = new GameObject(name);
+            go.transform.SetParent(parent, false);
+            go.transform.localPosition = localPosition;
+            if (up)
+                go.transform.localRotation = Quaternion.Euler(-90f, 0f, 0f);
+            var system = go.AddComponent<ParticleSystem>();
+            system.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+
+            var main = system.main;
+            main.playOnAwake = true;
+            main.loop = true;
+            main.startLifetime = new ParticleSystem.MinMaxCurve(life.x, life.y);
+            main.startSpeed = new ParticleSystem.MinMaxCurve(speed.x, speed.y);
+            main.startSize = new ParticleSystem.MinMaxCurve(size.x, size.y);
+            main.startColor = new ParticleSystem.MinMaxGradient(Hex(colourA), Hex(colourB));
+            main.gravityModifier = gravity;
+            main.simulationSpace = ParticleSystemSimulationSpace.World;
+            main.scalingMode = ParticleSystemScalingMode.Hierarchy;
+            main.maxParticles = max;
+
+            var emission = system.emission;
+            emission.rateOverTime = rate;
+
+            var shapeModule = system.shape;
+            shapeModule.shapeType = shape;
+            shapeModule.radius = radius;
+            shapeModule.angle = angle;
+            shapeModule.scale = box;
+
+            var fade = new Gradient();
+            fade.SetKeys(new[] { new GradientColorKey(Color.white, 0f), new GradientColorKey(Color.white, 1f) },
+                new[] { new GradientAlphaKey(0f, 0f), new GradientAlphaKey(1f, 0.15f), new GradientAlphaKey(1f, 0.7f), new GradientAlphaKey(0f, 1f) });
+            var colour = system.colorOverLifetime;
+            colour.enabled = true;
+            colour.color = fade;
+
+            var sizeModule = system.sizeOverLifetime;
+            sizeModule.enabled = true;
+            sizeModule.size = new ParticleSystem.MinMaxCurve(1f, new AnimationCurve(new Keyframe(0f, 0.4f), new Keyframe(0.2f, 1f), new Keyframe(1f, 0.3f)));
+
+            if (noise > 0f)
+            {
+                var noiseModule = system.noise;
+                noiseModule.enabled = true;
+                noiseModule.strength = noise;
+                noiseModule.frequency = 0.4f;
+                noiseModule.scrollSpeed = 0.25f;
+            }
+
+            go.GetComponent<ParticleSystemRenderer>().sharedMaterial = _particleSoft;
+            return system;
+        }
+
+        private static string HexOf(Material material, string property) => "#" + ColorUtility.ToHtmlStringRGB(material.GetColor(property));
+
+        // ---------- Post-processing ----------
+
+        private const string ProfilePath = "Assets/_Project/Settings/V2/PP_EstiloV2.asset";
+
+        /// <summary>Light bloom so translucent tips glow, a soft aubergine vignette and a touch more saturation.</summary>
+        private static void SetupPostProcess(Camera camera)
+        {
+            camera.GetUniversalAdditionalCameraData().renderPostProcessing = true;
+            EnsureFolder(Path.GetDirectoryName(ProfilePath)!.Replace('\\', '/'));
+            if (AssetDatabase.LoadAssetAtPath<VolumeProfile>(ProfilePath) != null)
+                AssetDatabase.DeleteAsset(ProfilePath);
+
+            var profile = ScriptableObject.CreateInstance<VolumeProfile>();
+            AssetDatabase.CreateAsset(profile, ProfilePath);
+            var bloom = profile.Add<Bloom>(true);
+            bloom.threshold.Override(1.15f);
+            bloom.intensity.Override(0.12f);
+            bloom.scatter.Override(0.5f);
+            var vignette = profile.Add<Vignette>(true);
+            vignette.color.Override(Hex(Palette.Ink));
+            vignette.intensity.Override(0.08f);
+            vignette.smoothness.Override(0.55f);
+            var grade = profile.Add<ColorAdjustments>(true);
+            grade.saturation.Override(12f);
+            grade.contrast.Override(4f);
+            foreach (var component in profile.components)
+                AssetDatabase.AddObjectToAsset(component, profile);
+            EditorUtility.SetDirty(profile);
+            AssetDatabase.SaveAssets();
+
+            var volume = new GameObject("Postproceso").AddComponent<Volume>();
+            volume.isGlobal = true;
+            volume.sharedProfile = profile;
         }
 
         private static void Box(Transform parent, string name, Vector3 position, Vector3 size, Material material, float yaw)
@@ -611,11 +766,11 @@ namespace BetterTogether.EditorTools.V2
         }
 
         /// <summary>Places a character model with the materials its gameplay prefab gives it (matched by renderer name), converted.</summary>
-        private static void ModelConverted(Transform parent, string model, string prefab, Vector3 position, float height, float yaw)
+        private static GameObject ModelConverted(Transform parent, string model, string prefab, Vector3 position, float height, float yaw)
         {
             var instance = Place(parent, model, position, height, yaw);
             if (instance == null)
-                return;
+                return null;
 
             var source = AssetDatabase.LoadAssetAtPath<GameObject>($"Assets/_Project/{prefab}.prefab");
             var byName = new Dictionary<string, Material[]>();
@@ -641,6 +796,8 @@ namespace BetterTogether.EditorTools.V2
 
                 renderer.sharedMaterials = materials;
             }
+
+            return instance;
         }
 
         /// <summary>Instantiates a model scaled to a height, standing on y = position.y (its lowest point measured, not assumed).</summary>

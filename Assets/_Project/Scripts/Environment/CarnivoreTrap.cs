@@ -3,8 +3,10 @@ using UnityEngine;
 namespace BetterTogether.Environment
 {
     /// <summary>
-    /// Jaws of a giant flytrap: they pant open and, every few seconds, snap shut and slowly reopen. Local presentation only
-    /// (no network state); gameplay that reacts to players will need a replicated trigger from the master.
+    /// Jaws of a giant flytrap. Alone it pants and now and then snaps at nothing. When a <see cref="PlantToucher"/> comes near
+    /// it stalks: the head follows the toucher, the jaws open wider and tremble (anticipation) and, if the toucher stays in reach,
+    /// it lunges and bites, then shakes its head and slowly reopens. Local presentation only (no network state); gameplay that
+    /// catches players will need a replicated trigger from the master.
     /// </summary>
     public class CarnivoreTrap : MonoBehaviour
     {
@@ -12,34 +14,47 @@ namespace BetterTogether.Environment
         [SerializeField] private Transform _upperJaw;
         [Tooltip("Lower jaw, hinged on its local X axis.")]
         [SerializeField] private Transform _lowerJaw;
-        [Tooltip("Head that turns toward the local camera and lunges when it snaps. Optional.")]
+        [Tooltip("Head that turns toward its target and lunges when it snaps. Optional.")]
         [SerializeField] private Transform _head;
         [Tooltip("How far the head can turn to follow (degrees each side).")]
-        [SerializeField, Min(0f)] private float _trackDegrees = 55f;
+        [SerializeField, Min(0f)] private float _trackDegrees = 60f;
         [Tooltip("How fast the head follows (1/s).")]
-        [SerializeField, Min(0f)] private float _trackSpeed = 1.6f;
+        [SerializeField, Min(0f)] private float _trackSpeed = 2.2f;
         [Tooltip("Extra forward pitch of the head while the jaws are shut (degrees).")]
-        [SerializeField] private float _lungeDegrees = 22f;
+        [SerializeField] private float _lungeDegrees = 26f;
         [Tooltip("Opening of the upper jaw when relaxed (degrees).")]
         [SerializeField] private float _openDegrees = 38f;
+        [Tooltip("Opening while stalking, as a multiple of the relaxed one.")]
+        [SerializeField, Min(1f)] private float _stalkOpen = 1.4f;
         [Tooltip("Panting amplitude while open (degrees).")]
         [SerializeField, Min(0f)] private float _pantDegrees = 5f;
-        [Tooltip("Seconds between snaps (random in this range).")]
-        [SerializeField] private Vector2 _snapInterval = new(4f, 9f);
+        [Tooltip("Distance (m, at scale 1) at which it starts stalking a toucher.")]
+        [SerializeField, Min(0f)] private float _stalkRange = 6f;
+        [Tooltip("Distance (m, at scale 1) at which it bites.")]
+        [SerializeField, Min(0f)] private float _biteRange = 3.2f;
+        [Tooltip("Seconds of trembling anticipation before a bite.")]
+        [SerializeField, Min(0f)] private float _windup = 0.45f;
+        [Tooltip("Seconds between idle snaps at nothing (random in this range).")]
+        [SerializeField] private Vector2 _snapInterval = new(7f, 14f);
         [Tooltip("Seconds the jaws take to close in a snap.")]
-        [SerializeField, Min(0.01f)] private float _snapTime = 0.12f;
-        [Tooltip("Seconds the jaws stay shut, then take again to reopen.")]
-        [SerializeField, Min(0.01f)] private float _holdTime = 0.6f;
+        [SerializeField, Min(0.01f)] private float _snapTime = 0.09f;
+        [Tooltip("Seconds the jaws stay shut (head shaking).")]
+        [SerializeField, Min(0.01f)] private float _holdTime = 0.7f;
         [Tooltip("Seconds to reopen after a snap.")]
-        [SerializeField, Min(0.01f)] private float _reopenTime = 1.6f;
+        [SerializeField, Min(0.01f)] private float _reopenTime = 1.4f;
 
         private Quaternion _upperBase;
         private Quaternion _lowerBase;
         private Quaternion _headBase;
         private Camera _camera;
+        private LivingPlant _body;
         private float _yaw;
         private float _nextSnap;
         private float _snapStart = -100f;
+        private float _stalkBlend;
+        private float _windupStart = -1f;
+
+        private float Scale => Mathf.Max(transform.lossyScale.x, 0.1f);
 
         private void Awake()
         {
@@ -49,20 +64,39 @@ namespace BetterTogether.Environment
                 _lowerBase = _lowerJaw.localRotation;
             if (_head != null)
                 _headBase = _head.localRotation;
+            _body = GetComponent<LivingPlant>();
             _nextSnap = Time.time + Random.Range(_snapInterval.x, _snapInterval.y);
         }
 
         private void LateUpdate()
         {
             var now = Time.time;
-            if (now >= _nextSnap)
+            var since = now - _snapStart;
+            var busy = since < _snapTime + _holdTime + _reopenTime;
+
+            var target = PlantToucher.Nearest(transform.position, out var distance);
+            var stalking = target != null && distance < _stalkRange * Scale;
+            _stalkBlend = Mathf.MoveTowards(_stalkBlend, stalking && !busy ? 1f : 0f, Time.deltaTime * 2.5f);
+
+            if (!busy)
             {
-                _snapStart = now;
-                _nextSnap = now + _snapTime + _holdTime + _reopenTime + Random.Range(_snapInterval.x, _snapInterval.y);
+                if (target != null && distance < _biteRange * Scale)
+                {
+                    if (_windupStart < 0f)
+                        _windupStart = now;
+                    else if (now - _windupStart >= _windup)
+                        Snap(now, target.Point);
+                }
+                else
+                {
+                    _windupStart = -1f;
+                    if (now >= _nextSnap)
+                        Snap(now, transform.position + transform.forward * 2f);
+                }
             }
 
             // 1 = relaxed open, 0 = shut.
-            var since = now - _snapStart;
+            since = now - _snapStart;
             float open;
             if (since < _snapTime)
                 open = 1f - since / _snapTime;
@@ -71,17 +105,31 @@ namespace BetterTogether.Environment
             else
                 open = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((since - _snapTime - _holdTime) / _reopenTime));
 
-            var pant = Mathf.Sin(now * 2.4f + transform.position.x) * _pantDegrees * open;
-            var angle = _openDegrees * open + pant;
+            var windingUp = _windupStart >= 0f && !busy;
+            var tremble = windingUp ? Mathf.Sin(now * 55f) * 3f : 0f;
+            var pant = Mathf.Sin(now * (2.4f + _stalkBlend * 3f) + transform.position.x) * _pantDegrees * open;
+            var angle = _openDegrees * open * Mathf.Lerp(1f, _stalkOpen, _stalkBlend) + pant + tremble;
             if (_upperJaw != null)
                 _upperJaw.localRotation = _upperBase * Quaternion.Euler(-angle, 0f, 0f);
             if (_lowerJaw != null)
                 _lowerJaw.localRotation = _lowerBase * Quaternion.Euler(angle * 0.35f, 0f, 0f);
-            TrackAndLunge(open);
+
+            // While shut, the head shakes like a dog with a toy.
+            var shake = since > _snapTime && since < _snapTime + _holdTime ? Mathf.Sin(since * 38f) * 9f * (1f - (since - _snapTime) / _holdTime) : 0f;
+            MoveHead(stalking ? target.Point : (Vector3?)null, open, windingUp, shake);
         }
 
-        // The head turns toward the viewer (it feels watched back) and throws itself forward on each snap.
-        private void TrackAndLunge(float open)
+        private void Snap(float now, Vector3 at)
+        {
+            _snapStart = now;
+            _windupStart = -1f;
+            _nextSnap = now + _snapTime + _holdTime + _reopenTime + Random.Range(_snapInterval.x, _snapInterval.y);
+            if (_body != null)
+                _body.Kick(0.9f, at);
+        }
+
+        // The head follows its target (or the viewer when idle), rears back while winding up and throws itself forward on a bite.
+        private void MoveHead(Vector3? target, float open, bool windingUp, float shake)
         {
             if (_head == null)
                 return;
@@ -89,14 +137,16 @@ namespace BetterTogether.Environment
                 _camera = Camera.main;
 
             var targetYaw = 0f;
-            if (_camera != null && _head.parent != null)
+            var look = target ?? (_camera != null ? _camera.transform.position : (Vector3?)null);
+            if (look.HasValue && _head.parent != null)
             {
-                var local = _head.parent.InverseTransformPoint(_camera.transform.position);
+                var local = _head.parent.InverseTransformPoint(look.Value);
                 targetYaw = Mathf.Clamp(Mathf.Atan2(local.x, local.z) * Mathf.Rad2Deg, -_trackDegrees, _trackDegrees);
             }
 
             _yaw = Mathf.LerpAngle(_yaw, targetYaw, 1f - Mathf.Exp(-_trackSpeed * Time.deltaTime));
-            _head.localRotation = Quaternion.Euler(0f, _yaw, 0f) * _headBase * Quaternion.Euler(_lungeDegrees * (1f - open), 0f, 0f);
+            var pitch = _lungeDegrees * (1f - open) - (windingUp ? 14f : 0f);
+            _head.localRotation = Quaternion.Euler(0f, _yaw + shake, 0f) * _headBase * Quaternion.Euler(pitch, 0f, 0f);
         }
 
 #if UNITY_EDITOR

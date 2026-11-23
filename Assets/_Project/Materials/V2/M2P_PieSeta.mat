@@ -32,12 +32,14 @@ Material:
     - _EdgeWidth: 0
     - _GillCount: 48
     - _GradientPower: 1
+    - _GustStrength: 0
     - _InnerMix: 0
     - _LeafSlant: 2.2
     - _Leaflets: 0
     - _MidribWidth: 0.07
     - _SpotDensity: 5
     - _SpotSize: 0.2
+    - _TouchStrength: 0
     - _Translucency: 0.45
     - _WindSpeed: 1.4
     - _WindStrength: 0
