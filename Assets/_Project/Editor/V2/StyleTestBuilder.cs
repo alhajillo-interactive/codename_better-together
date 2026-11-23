@@ -32,7 +32,7 @@ namespace BetterTogether.EditorTools.V2
 
         private static Material _grass, _soil, _coral, _vanilla, _lilac, _lemon, _mint, _aubergine, _teal;
         private static Material _fernGold, _fernSunset, _fernTeal, _grassBlades, _trapSkin, _trapTeeth, _trapLeaf, _stem, _pitcher, _capPink, _capStem, _fiddle;
-        private static Material _pitcherLidMat, _lip, _spot;
+        private static Material _pitcherLidMat, _lip, _spot, _trunk;
         private static Vector3 _cameraPosition;
 
         [MenuItem("GnoMore/V2/Construir escena de estilo")]
@@ -79,9 +79,9 @@ namespace BetterTogether.EditorTools.V2
             _teal = Mat("PinoTurquesa", "#3FC7A6", "#2D6F9A");
 
             // Vegetation: colour runs root -> tip, warm edges, light midrib, leaflets cut out of the blade.
-            _fernGold = Plant("HelechoDorado", "#C2243F", "#FFC93C", "#E0303F", 0.22f, "#FFE7A0", 0.8f, leaflets: 13f, cut: 0.3f);
-            _fernSunset = Plant("HelechoAtardecer", "#6E1A6B", "#FF8A3D", "#E0206E", 0.22f, "#FFD08A", 0.7f, leaflets: 12f, cut: 0.3f);
-            _fernTeal = Plant("HelechoTurquesa", "#1F3F95", "#EAF3B0", "#3A62D0", 0.2f, "#F7FAD8", 0.8f, leaflets: 13f, cut: 0.3f);
+            _fernGold = Plant("HelechoDorado", "#C2243F", "#FFC93C", "#E0303F", 0.3f, "#FFE7A0", 0.8f, leaflets: 11f, cut: 0.36f);
+            _fernSunset = Plant("HelechoAtardecer", "#6E1A6B", "#FF8A3D", "#E0206E", 0.3f, "#FFD08A", 0.7f, leaflets: 10f, cut: 0.36f);
+            _fernTeal = Plant("HelechoTurquesa", "#1F3F95", "#EAF3B0", "#3A62D0", 0.28f, "#F7FAD8", 0.8f, leaflets: 11f, cut: 0.36f);
             _grassBlades = Plant("CespedVivo", "#2F9A80", "#C2F26E", "#C2F26E", 0f, "#FFFFFF", 0f, wind: 0.07f);
             _grassBlades.SetFloat("_Translucency", 0.7f);
             _grassBlades.SetColor("_ShadowTint", new Color(0.78f, 0.74f, 0.9f));
@@ -94,12 +94,21 @@ namespace BetterTogether.EditorTools.V2
             _pitcher = Plant("Jarra", "#5B2A9E", "#FF6FB0", "#FFD84D", 0f, "#FFFFFF", 0f, wind: 0f, power: 1.5f);
             _pitcher.SetColor("_InnerColor", Hex("#2B1450"));
             _pitcher.SetFloat("_InnerMix", 1f);
+            _pitcher.SetColor("_SpotColor", new Color(0.24f, 0.07f, 0.4f, 0.85f));
+            _pitcher.SetFloat("_SpotDensity", 6f);
+            _pitcher.SetFloat("_SpotSize", 0.2f);
+            _trunk = Plant("TroncoHelecho", "#4A2366", "#9A5CB0", "#9A5CB0", 0f, "#FFFFFF", 0f, wind: 0f);
+            _trunk.SetColor("_SpotColor", new Color(0.18f, 0.08f, 0.3f, 0.9f));
+            _trunk.SetFloat("_SpotDensity", 7f);
+            _trunk.SetFloat("_SpotSize", 0.3f);
             _pitcherLidMat = Plant("JarraTapa", "#FF6FB0", "#FFD84D", "#FFD84D", 0.15f, "#FFFFFF", 0f, wind: 0.03f);
             _lip = Plant("JarraLabio", "#FFD84D", "#FFD84D", "#FFD84D", 0f, "#FFFFFF", 0f, wind: 0f);
             _spot = Mat("Lunar", "#FFF8EC", "#E6C8F2");
             _capPink = Plant("SombreroSeta", "#E2408F", "#FFC2E0", "#FFC2E0", 0f, "#FFFFFF", 0f, wind: 0f);
             _capPink.SetColor("_InnerColor", Hex("#FFF1C9"));
             _capPink.SetFloat("_InnerMix", 1f);
+            _capPink.SetColor("_GillColor", new Color(0.92f, 0.62f, 0.82f, 0.9f));
+            _capPink.SetFloat("_GillCount", 56f);
             _capStem = Plant("PieSeta", "#D9C2F0", "#FFF6E0", "#FFF6E0", 0f, "#FFFFFF", 0f, wind: 0f);
             _fiddle = Plant("Brote", "#1F8A57", "#C8F25A", "#C8F25A", 0f, "#FFFFFF", 0f, wind: 0f);
         }
@@ -126,8 +135,10 @@ namespace BetterTogether.EditorTools.V2
             material.SetColor("_MidribColor", rib);
             material.SetFloat("_Leaflets", leaflets);
             material.SetFloat("_CutWidth", cut);
-            material.SetFloat("_CutDepth", 0.42f);
-            material.SetFloat("_LeafSlant", 1.8f);
+            material.SetFloat("_CutDepth", 0.2f);
+            material.SetFloat("_LeafSlant", 2.2f);
+            material.SetColor("_SpotColor", new Color(0f, 0f, 0f, 0f));
+            material.SetColor("_GillColor", new Color(0f, 0f, 0f, 0f));
             material.SetFloat("_WindStrength", wind);
             material.SetFloat("_GradientPower", power);
             material.SetFloat("_InnerMix", 0f);
@@ -294,8 +305,8 @@ namespace BetterTogether.EditorTools.V2
             Model(root, "NewAssets/SM_Bush_01", new Vector3(-0.9f, 0f, 6.3f), 0.9f, 0f, _lilac);
 
             // Lush ferns: three colourways, from knee-high to taller than the camper.
-            var fernA = PlantMeshFactory.Rosette("Helecho_A", 11, 16, 1f, 0.16f, 0.25f);
-            var fernB = PlantMeshFactory.Rosette("Helecho_B", 23, 13, 0.8f, 0.13f, 0.3f);
+            var fernA = PlantMeshFactory.Rosette("Helecho_A", 11, 16, 1f, 0.2f, 0.22f);
+            var fernB = PlantMeshFactory.Rosette("Helecho_B", 23, 13, 0.8f, 0.17f, 0.28f);
             Fern(root, fernA, _fernGold, new Vector3(-3.2f, 0f, -3.5f), 1.8f);
             Fern(root, fernB, _fernTeal, new Vector3(3.8f, 0f, -2.5f), 2.1f);
             Fern(root, fernB, _fernSunset, new Vector3(-1.8f, 0f, -0.6f), 1.1f);
@@ -305,6 +316,21 @@ namespace BetterTogether.EditorTools.V2
             Fern(root, fernA, _fernSunset, new Vector3(-5.8f, 0f, 10.5f), 2.6f);
             Fern(root, fernB, _fernGold, new Vector3(1.6f, 0f, 11.8f), 2.2f);
             Fern(root, fernA, _fernTeal, new Vector3(-0.6f, 0f, 4.2f), 0.8f);
+
+            // Tree ferns: a scaly trunk with a crown of fronds, the vertical layer of the jungle.
+            var crown = PlantMeshFactory.Rosette("Helecho_Copa", 57, 15, 2.3f, 0.36f, 0.2f, 30f, -55f);
+            var trunkSpine = new List<Vector3>();
+            for (var i = 0; i <= 12; i++)
+            {
+                var t = i / 12f;
+                trunkSpine.Add(new Vector3(Mathf.Sin(t * 2.2f) * 0.35f, 3.5f * t, Mathf.Sin(t * 1.4f) * 0.2f));
+            }
+
+            var trunk = PlantMeshFactory.Tube("Helecho_Tronco", trunkSpine, Taper(trunkSpine.Count, 0.24f, 0.15f), 12);
+            TreeFern(root, trunk, trunkSpine[^1], crown, _fernTeal, new Vector3(-8.2f, 0f, 8.4f), 4.6f);
+            TreeFern(root, trunk, trunkSpine[^1], crown, _fernSunset, new Vector3(9.4f, 0f, 12.6f), 5.2f);
+            TreeFern(root, trunk, trunkSpine[^1], crown, _fernGold, new Vector3(11.6f, 0f, 0.4f), 3.8f);
+            TreeFern(root, trunk, trunkSpine[^1], crown, _fernTeal, new Vector3(-10.5f, 0f, -1.5f), 3.4f);
 
             // Carnivorous corner: giant flytraps panting and snapping, pitchers taller than a gnome.
             BuildCarnivoreMeshes();
@@ -321,8 +347,8 @@ namespace BetterTogether.EditorTools.V2
             Mushroom(root, new Vector3(-8.2f, 0f, 3.0f), 2.0f);
             Mushroom(root, new Vector3(-4.4f, 0f, 11.2f), 4.4f);
             Mushroom(root, new Vector3(-3.6f, 0f, 2.6f), 0.9f);
-            var fiddleSpine = PlantMeshFactory.FiddleheadSpine(1.2f, 0.26f);
-            var fiddle = PlantMeshFactory.Tube("Brote", fiddleSpine, Taper(fiddleSpine.Count, 0.06f, 0.012f));
+            var fiddleSpine = PlantMeshFactory.FiddleheadSpine(1.2f, 0.32f);
+            var fiddle = PlantMeshFactory.Tube("Brote", fiddleSpine, Taper(fiddleSpine.Count, 0.075f, 0.018f));
             foreach (var (pos, h) in new[] { (new Vector3(-1.2f, 0f, 1.9f), 1.0f), (new Vector3(1.9f, 0f, 0.4f), 0.8f), (new Vector3(-2.6f, 0f, 6.4f), 1.4f), (new Vector3(4.4f, 0f, 8.6f), 1.7f), (new Vector3(-0.2f, 0f, -1.6f), 0.7f) })
             {
                 var go = Spawn(root, "Brote", fiddle, _fiddle, pos, Quaternion.Euler(0f, (float)random.NextDouble() * 360f, 0f), h / 1.2f);
@@ -381,6 +407,16 @@ namespace BetterTogether.EditorTools.V2
             Alive(go, 1.2f, 0.3f, 0.02f);
         }
 
+        private static readonly List<Vector3> _pitcherRim = new();
+        private static Vector3 _lidAnchor;
+        private static void TreeFern(Transform root, Mesh trunk, Vector3 top, Mesh crown, Material crownMaterial, Vector3 position, float height)
+        {
+            var yaw = Mathf.Repeat(position.x * 29f + position.z * 47f, 360f);
+            var plant = Spawn(root, "HelechoArboreo", trunk, _trunk, position, Quaternion.Euler(0f, yaw, 0f), height / 4.3f);
+            Spawn(plant.transform, "Copa", crown, crownMaterial, top, Quaternion.identity, 1f, local: true);
+            Alive(plant, 1.8f, 0.15f, 0.012f);
+        }
+
         private static Mesh _trapStem, _trapLobe, _trapTeethMesh, _trapLeaves, _pitcherBody, _pitcherLid, _pitcherLip, _mushroomCap, _mushroomStem;
 
         private const float TrapUnitHeight = 3f;
@@ -399,20 +435,19 @@ namespace BetterTogether.EditorTools.V2
             _trapTeethMesh = PlantMeshFactory.Teeth("Trampa_Dientes", 2.0f, 1.5f, 0.6f, 17, 0.45f);
             _trapLeaves = PlantMeshFactory.Rosette("Trampa_Hojas", 41, 8, 1.5f, 0.3f, 0.2f);
 
-            _pitcherBody = PlantMeshFactory.Lathe("Jarra_Cuerpo", new[]
+            _pitcherRim.Clear();
+            _pitcherBody = PlantMeshFactory.Pitcher("Jarra_Cuerpo", new[]
             {
-                new Vector2(0.06f, 0f), new Vector2(0.38f, 0.15f), new Vector2(0.56f, 0.5f), new Vector2(0.5f, 0.95f),
-                new Vector2(0.3f, 1.35f), new Vector2(0.25f, 1.6f), new Vector2(0.36f, 1.8f), new Vector2(0.52f, 1.9f),
-            }, 24);
+                new Vector2(0.06f, 0f), new Vector2(0.34f, 0.1f), new Vector2(0.55f, 0.38f), new Vector2(0.58f, 0.7f),
+                new Vector2(0.44f, 1.05f), new Vector2(0.28f, 1.35f), new Vector2(0.24f, 1.55f), new Vector2(0.32f, 1.75f),
+                new Vector2(0.46f, 1.88f), new Vector2(0.56f, 1.95f),
+            }, 0.35f, 0.55f, _pitcherRim);
             _pitcherLid = PlantMeshFactory.Save(PlantMeshFactory.Frond(0.8f, 0.42f, 75f, 15f, 0.15f).ToMesh("Jarra_Tapa"));
-            var lip = new List<Vector3>();
-            for (var i = 0; i <= 28; i++)
-            {
-                var a = i / 28f * Mathf.PI * 2f;
-                lip.Add(new Vector3(Mathf.Cos(a) * 0.52f, 1.9f, Mathf.Sin(a) * 0.52f));
-            }
-
-            _pitcherLip = PlantMeshFactory.Tube("Jarra_Labio", lip, Taper(lip.Count, 0.07f, 0.07f), 8);
+            _pitcherLip = PlantMeshFactory.Tube("Jarra_Labio", _pitcherRim, Taper(_pitcherRim.Count, 0.08f, 0.08f), 8);
+            _lidAnchor = _pitcherRim[0];
+            foreach (var point in _pitcherRim)
+                if (point.z < _lidAnchor.z)
+                    _lidAnchor = point;
         }
 
         private static void BuildMushroomMeshes()
@@ -446,7 +481,7 @@ namespace BetterTogether.EditorTools.V2
             head.localRotation = Quaternion.Euler(12f, 0f, 0f);
             var lower = Jaw(head, "MandibulaInferior", false);
             var upper = Jaw(head, "MandibulaSuperior", true);
-            plant.gameObject.AddComponent<CarnivoreTrap>().Configure(upper, lower, 38f);
+            plant.gameObject.AddComponent<CarnivoreTrap>().Configure(upper, lower, head, 38f);
             Alive(plant.gameObject, 2.5f, 0.2f, 0.015f);
         }
 
@@ -463,9 +498,10 @@ namespace BetterTogether.EditorTools.V2
 
         private static void Pitcher(Transform root, Vector3 position, float height, float yaw)
         {
-            var plant = Spawn(root, "Jarra", _pitcherBody, _pitcher, position, Quaternion.Euler(6f, yaw, 0f), height / 1.9f);
+            var plant = Spawn(root, "Jarra", _pitcherBody, _pitcher, position, Quaternion.Euler(0f, yaw, 0f), height / 1.95f);
             Spawn(plant.transform, "Labio", _pitcherLip, _lip, Vector3.zero, Quaternion.identity, 1f, local: true);
-            Spawn(plant.transform, "Tapa", _pitcherLid, _pitcherLidMat, new Vector3(0f, 1.9f, -0.5f), Quaternion.Euler(-10f, 0f, 0f), 1f, local: true);
+            // The lid grows from the back of the rim and leans over the mouth.
+            Spawn(plant.transform, "Tapa", _pitcherLid, _pitcherLidMat, _lidAnchor, Quaternion.Euler(-5f, 0f, 0f), 1f, local: true);
             Alive(plant, 2f, 0.18f, 0.03f);
         }
 

@@ -71,9 +71,9 @@ namespace BetterTogether.EditorTools.V2
 
         /// <summary>
         /// One fern frond along +Z: rises at <paramref name="startPitch"/> degrees and arches down to <paramref name="endPitch"/>,
-        /// with a raised midrib (V section) and a pointed tip.
+        /// with a raised midrib (V section), a pointed tip and an optional twist along its length (degrees at the tip).
         /// </summary>
-        public static MeshBuilder Frond(float length, float width, float startPitch, float endPitch, float fold, int segments = 18)
+        public static MeshBuilder Frond(float length, float width, float startPitch, float endPitch, float fold, float twist = 0f, int segments = 24)
         {
             var b = new MeshBuilder();
             var p = Vector3.zero;
@@ -86,11 +86,14 @@ namespace BetterTogether.EditorTools.V2
                 var forward = new Vector3(0f, Mathf.Sin(pitch), Mathf.Cos(pitch));
                 if (i > 0)
                     p += forward * step;
-                var up = Vector3.Cross(forward, Vector3.right).normalized;
-                var w = width * (t < 0.15f ? Mathf.Lerp(0.3f, 1f, t / 0.15f) : 1f - Mathf.Pow((t - 0.15f) / 0.85f, 1.6f));
-                var l = b.Add(p - Vector3.right * w - up * fold * w, new Vector2(-1f, t), Color.white);
+                var roll = Quaternion.AngleAxis(twist * t, forward);
+                var side = roll * Vector3.right;
+                var up = roll * Vector3.Cross(forward, Vector3.right).normalized;
+                // Broad through the middle, a narrow stalk at the base and a long pointed tip, like a fern pinna.
+                var w = width * Mathf.Pow(Mathf.Max(0f, Mathf.Sin(Mathf.PI * Mathf.Pow(t, 0.7f))), 0.75f) * Mathf.Lerp(0.35f, 1f, Mathf.Clamp01(t * 6f));
+                var l = b.Add(p - side * w - up * fold * w, new Vector2(-1f, t), Color.white);
                 var c = b.Add(p, new Vector2(0f, t), Color.white);
-                var r = b.Add(p + Vector3.right * w - up * fold * w, new Vector2(1f, t), Color.white);
+                var r = b.Add(p + side * w - up * fold * w, new Vector2(1f, t), Color.white);
                 if (i > 0)
                 {
                     b.Quad(previousL, previousC, c, l);
@@ -106,7 +109,7 @@ namespace BetterTogether.EditorTools.V2
         }
 
         /// <summary>Radial rosette of fronds: an inner, steeper ring and a wide outer ring, golden-angle spaced.</summary>
-        public static Mesh Rosette(string name, int seed, int count, float length, float width, float fold)
+        public static Mesh Rosette(string name, int seed, int count, float length, float width, float fold, float startPitch = 38f, float endPitch = -38f)
         {
             var random = new System.Random(seed);
             var b = new MeshBuilder();
@@ -114,9 +117,9 @@ namespace BetterTogether.EditorTools.V2
             {
                 var inner = i < count / 3;
                 var scale = inner ? 0.55f + R(random) * 0.15f : 0.85f + R(random) * 0.25f;
-                var start = inner ? 62f : 38f + R(random) * 10f;
-                var end = inner ? 5f : -38f - R(random) * 15f;
-                var frond = Frond(length * scale, width * (inner ? 0.85f : 1f), start, end, fold);
+                var start = inner ? startPitch + 24f : startPitch + R(random) * 10f;
+                var end = inner ? endPitch * 0.15f : endPitch - R(random) * 15f;
+                var frond = Frond(length * scale, width * (inner ? 0.85f : 1f), start, end, fold, (R(random) - 0.5f) * 70f);
                 var yaw = i * 137.5f + R(random) * 12f;
                 var roll = (R(random) - 0.5f) * 30f;
                 var matrix = Matrix4x4.TRS(Vector3.zero, Quaternion.Euler(0f, yaw, roll), Vector3.one);
@@ -134,19 +137,33 @@ namespace BetterTogether.EditorTools.V2
             var meshes = new List<Mesh>();
             var b = new MeshBuilder();
             const int segments = 4;
+            // Blades grow in clumps (a centre, a clump height, a clump colour), not uniformly: reads as living grass, not carpet.
+            var clumpCentre = Vector2.zero;
+            var clumpHeight = 1f;
+            var clumpTint = Color.white;
             for (var n = 0; n < count; n++)
             {
-                var basePos = new Vector2(area.xMin + R(random) * area.width, area.yMin + R(random) * area.height);
+                if (n % 14 == 0)
+                {
+                    clumpCentre = new Vector2(area.xMin + R(random) * area.width, area.yMin + R(random) * area.height);
+                    clumpHeight = 0.6f + R(random) * 0.7f;
+                    var pick = R(random);
+                    clumpTint = pick < 0.12f ? new Color(1.12f, 1.08f, 0.75f) : pick < 0.24f ? new Color(0.82f, 0.98f, 1.12f) : pick < 0.3f ? new Color(1.1f, 0.9f, 1.05f) : Color.white;
+                }
+
+                var angle = R(random) * Mathf.PI * 2f;
+                var reach = Mathf.Sqrt(R(random)) * 0.45f;
+                var basePos = clumpCentre + new Vector2(Mathf.Cos(angle), Mathf.Sin(angle)) * reach;
                 if (!keep(basePos))
                     continue;
 
-                var h = Mathf.Lerp(height.x, height.y, R(random) * R(random) + R(random) * 0.4f);
+                var h = Mathf.Lerp(height.x, height.y, R(random) * 0.6f + 0.2f) * clumpHeight * (1f - reach * 0.6f);
                 var w = 0.035f + R(random) * 0.03f;
                 var yaw = R(random) * Mathf.PI * 2f;
                 var facing = new Vector3(Mathf.Cos(yaw), 0f, Mathf.Sin(yaw));
                 var side = new Vector3(-facing.z, 0f, facing.x);
                 var lean = (0.15f + R(random) * 0.45f) * h;
-                var tint = Color.Lerp(new Color(0.85f, 0.88f, 0.9f), new Color(1.05f, 1.05f, 1f), R(random));
+                var tint = Color.Lerp(new Color(0.85f, 0.88f, 0.9f), new Color(1.05f, 1.05f, 1f), R(random)) * clumpTint;
                 tint.a = R(random);
                 var origin = new Vector3(basePos.x, 0f, basePos.y);
                 int previousL = -1, previousR = -1;
@@ -180,6 +197,40 @@ namespace BetterTogether.EditorTools.V2
             if (b.Vertices.Count > 0)
                 meshes.Add(Save(b.ToMesh($"{name}_{meshes.Count}")));
             return meshes;
+        }
+
+        /// <summary>
+        /// Pitcher body: a surface of revolution whose axis curves forward (+Z) with height and whose mouth tilts to face forward.
+        /// <paramref name="rim"/> receives the rim ring, closed, for the lip.
+        /// </summary>
+        public static Mesh Pitcher(string name, Vector2[] profile, float bend, float tilt, List<Vector3> rim, int sides = 26)
+        {
+            var b = new MeshBuilder();
+            var top = profile[^1].y;
+            rim.Clear();
+            for (var i = 0; i < profile.Length; i++)
+            {
+                var t = i / (float)(profile.Length - 1);
+                var h = profile[i].y / top;
+                var centre = new Vector3(0f, profile[i].y, bend * h * h);
+                var mouth = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.7f, 1f, h));
+                for (var s = 0; s <= sides; s++)
+                {
+                    var a = s / (float)sides * Mathf.PI * 2f;
+                    var ring = new Vector3(Mathf.Cos(a) * profile[i].x, 0f, Mathf.Sin(a) * profile[i].x);
+                    ring.y = ring.z * tilt * mouth;
+                    var position = centre + ring;
+                    b.Add(position, new Vector2(0f, t), Color.white);
+                    if (i == profile.Length - 1)
+                        rim.Add(position);
+                }
+            }
+
+            var row = sides + 1;
+            for (var i = 0; i < profile.Length - 1; i++)
+            for (var s = 0; s < sides; s++)
+                b.Quad(i * row + s, (i + 1) * row + s, (i + 1) * row + s + 1, i * row + s + 1);
+            return Save(b.ToMesh(name));
         }
 
         /// <summary>Surface of revolution of a (radius, height) profile. uv.y follows the profile, uv.x = 0.</summary>
@@ -322,7 +373,17 @@ namespace BetterTogether.EditorTools.V2
                 return mesh;
             }
 
-            EditorUtility.CopySerialized(mesh, existing);
+            // Copy through the Mesh API (not CopySerialized) so the GPU buffers and the file are both refreshed.
+            existing.Clear();
+            existing.indexFormat = mesh.indexFormat;
+            existing.SetVertices(mesh.vertices);
+            existing.SetNormals(mesh.normals);
+            existing.SetUVs(0, mesh.uv);
+            existing.SetColors(mesh.colors);
+            existing.SetTriangles(mesh.triangles, 0);
+            existing.RecalculateBounds();
+            EditorUtility.SetDirty(existing);
+            AssetDatabase.SaveAssetIfDirty(existing);
             Object.DestroyImmediate(mesh);
             return existing;
         }

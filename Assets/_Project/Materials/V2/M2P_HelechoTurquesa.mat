@@ -27,24 +27,29 @@ Material:
     m_Floats:
     - _BandSoftness: 0.14
     - _BandThreshold: 0.4
-    - _CutDepth: 0.42
-    - _CutWidth: 0.3
-    - _EdgeWidth: 0.2
+    - _CutDepth: 0.2
+    - _CutWidth: 0.36
+    - _EdgeWidth: 0.28
+    - _GillCount: 48
     - _GradientPower: 1
     - _InnerMix: 0
-    - _LeafSlant: 1.8
-    - _Leaflets: 13
+    - _LeafSlant: 2.2
+    - _Leaflets: 11
     - _MidribWidth: 0.07
+    - _SpotDensity: 5
+    - _SpotSize: 0.2
     - _Translucency: 0.45
     - _WindSpeed: 1.4
     - _WindStrength: 0.05
     - _Wrap: 0.45
     m_Colors:
     - _EdgeColor: {r: 0.22745098, g: 0.38431373, b: 0.8156863, a: 1}
+    - _GillColor: {r: 0, g: 0, b: 0, a: 0}
     - _InnerColor: {r: 1, g: 0.23999995, b: 0.5, a: 1}
     - _MidribColor: {r: 0.96862745, g: 0.98039216, b: 0.84705883, a: 0.8}
     - _RootColor: {r: 0.12156863, g: 0.24705882, b: 0.58431375, a: 1}
     - _ShadowTint: {r: 0.54999995, g: 0.41999996, b: 0.72, a: 1}
+    - _SpotColor: {r: 0, g: 0, b: 0, a: 0}
     - _TipColor: {r: 0.91764706, g: 0.9529412, b: 0.6901961, a: 1}
   m_BuildTextureStacks: []
   m_AllowLocking: 1

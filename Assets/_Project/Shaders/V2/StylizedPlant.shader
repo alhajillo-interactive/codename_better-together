@@ -24,6 +24,11 @@ Shader "GnoMore/StylizedPlant"
         _LeafSlant ("Leaflet Slant", Float) = 1.2
         _CutDepth ("Cut Starts at |uv.x|", Range(0, 1)) = 0.35
         _CutWidth ("Cut Width", Range(0, 0.5)) = 0
+        _SpotColor ("Spot Colour (alpha = strength)", Color) = (0.23, 0.07, 0.38, 0)
+        _SpotDensity ("Spot Cells per Unit (object space)", Float) = 5
+        _SpotSize ("Spot Size", Range(0, 0.5)) = 0.2
+        _GillColor ("Gill Colour, back face (alpha = strength)", Color) = (0.9, 0.7, 0.85, 0)
+        _GillCount ("Gill Count", Float) = 48
         _WindStrength ("Wind Strength (m at tip)", Float) = 0.08
         _WindSpeed ("Wind Speed", Float) = 1.4
     }
@@ -55,6 +60,11 @@ Shader "GnoMore/StylizedPlant"
             float _LeafSlant;
             half _CutDepth;
             half _CutWidth;
+            half4 _SpotColor;
+            float _SpotDensity;
+            half _SpotSize;
+            half4 _GillColor;
+            float _GillCount;
             float _WindStrength;
             float _WindSpeed;
         CBUFFER_END
@@ -109,7 +119,22 @@ Shader "GnoMore/StylizedPlant"
                 float2 uv : TEXCOORD2;
                 half4 color : TEXCOORD3;
                 half fogFactor : TEXCOORD4;
+                float3 positionOS : TEXCOORD5;
             };
+
+            // Organic speckles in object space: one random disc in about half of the cells.
+            half Spots(float3 p)
+            {
+                if (_SpotColor.a <= 0.0h)
+                    return 0.0h;
+                p *= _SpotDensity;
+                float3 cell = floor(p);
+                float h = frac(sin(dot(cell, float3(127.1, 311.7, 74.7))) * 43758.5453);
+                float3 centre = 0.3 + 0.4 * frac(h * float3(1.0, 7.13, 13.7));
+                float radius = _SpotSize * (0.6 + 0.4 * h);
+                float d = length(frac(p) - centre);
+                return (h > 0.45 ? 1.0h : 0.0h) * (1.0h - smoothstep(radius * 0.85, radius, d));
+            }
 
             Varyings Vert(Attributes input)
             {
@@ -121,6 +146,7 @@ Shader "GnoMore/StylizedPlant"
                 output.normalWS = TransformObjectToWorldNormal(input.normalOS);
                 output.uv = input.uv;
                 output.color = input.color;
+                output.positionOS = input.positionOS.xyz;
                 output.fogFactor = ComputeFogFactor(output.positionCS.z);
                 return output;
             }
@@ -138,8 +164,14 @@ Shader "GnoMore/StylizedPlant"
                 half rib = (1.0h - smoothstep(_MidribWidth * 0.5h, _MidribWidth, across)) * smoothstep(0.02h, 0.15h, along) * (1.0h - smoothstep(0.75h, 1.0h, along));
                 albedo = lerp(albedo, _MidribColor.rgb, rib * _MidribColor.a);
                 albedo *= input.color.rgb;
+                albedo = lerp(albedo, _SpotColor.rgb, Spots(input.positionOS) * _SpotColor.a);
                 if (!front)
+                {
                     albedo = lerp(albedo, _InnerColor.rgb * lerp(0.75h, 1.1h, along), _InnerMix);
+                    // Radial gills under a cap.
+                    half spoke = abs(frac(atan2(input.positionOS.z, input.positionOS.x) / 6.2831 * _GillCount) - 0.5h) * 2.0h;
+                    albedo = lerp(albedo, _GillColor.rgb, smoothstep(0.75h, 0.9h, spoke) * _GillColor.a);
+                }
 
                 float3 normal = normalize(input.normalWS) * (front ? 1.0 : -1.0);
                 Light light = GetMainLight(TransformWorldToShadowCoord(input.positionWS + normal * 0.05));

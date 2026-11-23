@@ -12,6 +12,14 @@ namespace BetterTogether.Environment
         [SerializeField] private Transform _upperJaw;
         [Tooltip("Lower jaw, hinged on its local X axis.")]
         [SerializeField] private Transform _lowerJaw;
+        [Tooltip("Head that turns toward the local camera and lunges when it snaps. Optional.")]
+        [SerializeField] private Transform _head;
+        [Tooltip("How far the head can turn to follow (degrees each side).")]
+        [SerializeField, Min(0f)] private float _trackDegrees = 55f;
+        [Tooltip("How fast the head follows (1/s).")]
+        [SerializeField, Min(0f)] private float _trackSpeed = 1.6f;
+        [Tooltip("Extra forward pitch of the head while the jaws are shut (degrees).")]
+        [SerializeField] private float _lungeDegrees = 22f;
         [Tooltip("Opening of the upper jaw when relaxed (degrees).")]
         [SerializeField] private float _openDegrees = 38f;
         [Tooltip("Panting amplitude while open (degrees).")]
@@ -27,6 +35,9 @@ namespace BetterTogether.Environment
 
         private Quaternion _upperBase;
         private Quaternion _lowerBase;
+        private Quaternion _headBase;
+        private Camera _camera;
+        private float _yaw;
         private float _nextSnap;
         private float _snapStart = -100f;
 
@@ -36,6 +47,8 @@ namespace BetterTogether.Environment
                 _upperBase = _upperJaw.localRotation;
             if (_lowerJaw != null)
                 _lowerBase = _lowerJaw.localRotation;
+            if (_head != null)
+                _headBase = _head.localRotation;
             _nextSnap = Time.time + Random.Range(_snapInterval.x, _snapInterval.y);
         }
 
@@ -64,14 +77,35 @@ namespace BetterTogether.Environment
                 _upperJaw.localRotation = _upperBase * Quaternion.Euler(-angle, 0f, 0f);
             if (_lowerJaw != null)
                 _lowerJaw.localRotation = _lowerBase * Quaternion.Euler(angle * 0.35f, 0f, 0f);
+            TrackAndLunge(open);
+        }
+
+        // The head turns toward the viewer (it feels watched back) and throws itself forward on each snap.
+        private void TrackAndLunge(float open)
+        {
+            if (_head == null)
+                return;
+            if (_camera == null)
+                _camera = Camera.main;
+
+            var targetYaw = 0f;
+            if (_camera != null && _head.parent != null)
+            {
+                var local = _head.parent.InverseTransformPoint(_camera.transform.position);
+                targetYaw = Mathf.Clamp(Mathf.Atan2(local.x, local.z) * Mathf.Rad2Deg, -_trackDegrees, _trackDegrees);
+            }
+
+            _yaw = Mathf.LerpAngle(_yaw, targetYaw, 1f - Mathf.Exp(-_trackSpeed * Time.deltaTime));
+            _head.localRotation = Quaternion.Euler(0f, _yaw, 0f) * _headBase * Quaternion.Euler(_lungeDegrees * (1f - open), 0f, 0f);
         }
 
 #if UNITY_EDITOR
         /// <summary>Editor only: wires the jaws the level builder creates.</summary>
-        public void Configure(Transform upperJaw, Transform lowerJaw, float openDegrees)
+        public void Configure(Transform upperJaw, Transform lowerJaw, Transform head, float openDegrees)
         {
             _upperJaw = upperJaw;
             _lowerJaw = lowerJaw;
+            _head = head;
             _openDegrees = openDegrees;
         }
 #endif
