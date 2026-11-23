@@ -1,0 +1,565 @@
+using System.Collections.Generic;
+using BetterTogether.Audio;
+using BetterTogether.Diagnostics;
+using BetterTogether.Interaction;
+using BetterTogether.Match;
+using BetterTogether.Networking;
+using BetterTogether.Player;
+using Fusion;
+using UnityEngine;
+using UnityEngine.InputSystem;
+
+namespace BetterTogether.Gaze
+{
+    /// <summary>
+    /// A player that freezes while a camper keeps it locked (see <see cref="CamperGaze"/>). The camper decides who is
+    /// locked; the owner of this player freezes it once the lock is full, publishes <see cref="IsPetrified"/> and lets
+    /// the player break free by mashing the interact key. Once petrified the player stays stone, even if the camper
+    /// looks away, until it mashes the interact key or is kicked free (and never between matches).
+    /// Every client tints a petrified player like stone.
+    /// The key press that frees the gnome doesn't also pick something up: the press is only counted here in Update
+    /// (while still stone), and the release happens in a later FixedUpdateNetwork, in a frame where
+    /// WasPressedThisFrame is already false for the interactor.
+    /// </summary>
+    [RequireComponent(typeof(PlayerMovement))]
+    [DefaultExecutionOrder(100)]
+    public class Petrifiable : NetworkBehaviour
+    {
+        [Tooltip("Heights above the feet that are checked; seeing any of them counts (e.g. feet and head).")]
+        [SerializeField] private float[] _checkHeights = { 0.1f, 0.4f };
+        [Tooltip("Height of the head above the feet; markers float above it.")]
+        [SerializeField] private float _headHeight = 0.7f;
+        [Tooltip("Warning level shown when the player is inside a camper's cone but not locked.")]
+        [Range(0f, 1f)]
+        [SerializeField] private float _coneWarning = 0.6f;
+
+        [Header("Break free")]
+        [Tooltip("Presses needed to break free the first time.")]
+        [SerializeField] private float _basePresses = 22f;
+        [Tooltip("Extra presses for every time already frozen in this match.")]
+        [SerializeField] private float _pressesPerFreeze = 4f;
+        [SerializeField] private float _maxPresses = 36f;
+        [Tooltip("Presses lost per second once the player stops pressing.")]
+        [SerializeField] private float _decayPerSecond = 3f;
+        [Tooltip("Seconds without a press before the progress starts to decay.")]
+        [SerializeField] private float _decayDelay = 0.4f;
+        [Tooltip("Seconds the camper can't lock this player after it broke free.")]
+        [SerializeField] private float _releaseImmunity = 2.5f;
+        [Tooltip("Forward speed of the hop when released.")]
+        [SerializeField] private float _hopForward = 2f;
+        [Tooltip("Upward speed of the hop when released.")]
+        [SerializeField] private float _hopUp = 2.5f;
+        [Tooltip("Seconds without control after the hop.")]
+        [SerializeField] private float _hopStun = 0.25f;
+
+        [Header("Stone look")]
+        [Tooltip("Root of the visual; every renderer below it is tinted.")]
+        [SerializeField] private Transform _visual;
+        [Tooltip("Garden-figurine plaster colour (#EFE6D6) the body turns into.")]
+        [SerializeField] private Color _stoneColor = new(0.937f, 0.902f, 0.839f);
+        [Tooltip("How much of the plaster colour replaces the original at full stone: 1 = flat plaster, lower lets the hat colour still read.")]
+        [SerializeField, Range(0f, 1f)] private float _stoneStrength = 0.8f;
+        [Tooltip("Seconds the stone tint takes to sweep from the feet to the head (and back when freed).")]
+        [SerializeField] private float _sweepTime = 0.4f;
+        [Tooltip("Height fraction of the body that is mid-blend at any moment; bigger = softer sweep edge.")]
+        [Range(0.05f, 1f)]
+        [SerializeField] private float _sweepBand = 0.35f;
+
+        [Header("Sound")]
+        [Tooltip("Tension sting when the camper locks onto you. Only you hear it; set the cue to not Spatial.")]
+        [SerializeField] private SoundCue _watchedSfx;
+        [Tooltip("Heard by everyone when this player turns to stone.")]
+        [SerializeField] private SoundCue _petrifySfx;
+        [Tooltip("Each press while frozen. Only you hear it; set the cue to not Spatial.")]
+        [SerializeField] private SoundCue _pressSfx;
+        [Tooltip("Heard by everyone when this player breaks free.")]
+        [SerializeField] private SoundCue _releaseSfx;
+
+        private static readonly List<Petrifiable> _all = new();
+        private static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
+        // The gnome models use the project's watercolor shader, whose tint has its own name.
+        private static readonly int WatercolorColorId = Shader.PropertyToID("_WatercolorBaseColor");
+
+        private PlayerMovement _movement;
+        private GnomeStack _stack;
+        private InputAction _interact;
+        private Renderer[] _renderers;
+        // One slot per tintable material (renderer + submesh): which colour property it has and its original value.
+        private int[] _slotRenderer;
+        private int[] _slotMaterial;
+        private int[] _slotColorId;
+        private Color[] _originalColors;
+        private float[] _relativeHeights; // 0 = feet, 1 = head, per renderer: when the sweep reaches it.
+        private MaterialPropertyBlock _block;
+        private float _focusHeight;
+        private float _stoneAmount;
+        private Color _overlayTint = Color.white;
+        private float _overlayAmount;
+        private int _pendingPresses;
+        private float _requiredForFreeze;
+        private int _timesPetrified;
+        private bool _wasLocked;
+        private bool _isSpawned;
+        private bool _lastPetrified;
+        private bool _stoneSnapped; // The first Render after spawn sets the tint without a sweep (late joiners).
+        private GnomeCapture _capture;
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        private float _freezeStartTime; // Owner only, telemetry: when the current freeze began.
+#endif
+
+        public static Petrifiable Local { get; private set; }
+
+        /// <summary>Every spawned petrifiable player, local and remote.</summary>
+        public static IReadOnlyList<Petrifiable> All => _all;
+
+        [Networked] public NetworkBool IsPetrified { get; private set; }
+        // Break progress is replicated as "value at the last press + tick of that press" (see CurrentBreak); it is
+        // written only when the player presses, freezes or is released, never while it decays.
+        [Networked] private float BreakAnchor { get; set; }
+        [Networked] private int BreakTick { get; set; }
+        [Networked] private TickTimer GazeImmunity { get; set; }
+
+        /// <summary>Safe to read at any time, unlike <see cref="IsPetrified"/> which needs a spawned object.</summary>
+        public bool IsStone => _isSpawned && IsPetrified;
+
+        public bool IsAvailable => _isSpawned;
+
+        /// <summary>True while held as stone, itself or by a frozen tower below. Safe to read at any time.</summary>
+        public bool IsHeldStone => _isSpawned && HoldsStill;
+
+        // Stone itself, or riding on a tower whose base (or anyone below) is stone: held still and tinted like stone.
+        private bool HoldsStill => (bool)IsPetrified || (_stack != null && _stack.IsTowerFrozen);
+
+        /// <summary>True while the camper cannot lock this player (just broke free or was kicked free).</summary>
+        public bool IsGazeImmune => _isSpawned && (!GazeImmunity.ExpiredOrNotRunning(Runner) || IsLockedInCage);
+
+        /// <summary>True while a cage holds this player: it has no time limit, so it stays out of reach of the camera until freed.</summary>
+        public bool IsLockedInCage => _isSpawned && GnomeCage.IsCaged(Object.Id);
+
+        /// <summary>Presses accumulated while frozen (decays when the player stops pressing).</summary>
+        public float BreakProgress => _isSpawned ? CurrentBreak : 0f;
+
+        // Anchor minus the decay since the last press: it holds for the delay, then falls linearly down to zero.
+        private float CurrentBreak
+        {
+            get
+            {
+                var decaying = Mathf.Max(0f, NetAnchor.Elapsed(Runner, BreakTick) - _decayDelay);
+                return Mathf.Max(0f, BreakAnchor - decaying * _decayPerSecond);
+            }
+        }
+
+        /// <summary>Presses needed to break free of the current freeze, or of the next one when not frozen.</summary>
+        public float RequiredPresses => IsStone ? _requiredForFreeze : ComputeRequired();
+
+        /// <summary>0..1 progress toward breaking free.</summary>
+        public float BreakFraction => RequiredPresses > 0f ? Mathf.Clamp01(BreakProgress / RequiredPresses) : 0f;
+
+        /// <summary>The camper gaze that currently locks this player, if any.</summary>
+        public CamperGaze LockedBy
+        {
+            get
+            {
+                foreach (var gaze in CamperGaze.All)
+                {
+                    if (gaze != null && gaze.LockedTarget == this)
+                        return gaze;
+                }
+
+                return null;
+            }
+        }
+
+        /// <summary>Where the gaze aims for scoring: between the checked heights.</summary>
+        public Vector3 FocusPoint => transform.position + Vector3.up * _focusHeight;
+
+        /// <summary>Top of the head; markers float above it.</summary>
+        public Vector3 HeadPosition => transform.position + Vector3.up * _headHeight;
+
+        /// <summary>Owner only: a camper has this player locked but it is not frozen yet.</summary>
+        public bool IsWatched { get; private set; }
+
+        /// <summary>Owner only: this player is the camper's locked target.</summary>
+        public bool IsLockTarget { get; private set; }
+
+        /// <summary>Owner only: 0..1 warning for the HUD (lock fill, or a fixed low value inside a cone).</summary>
+        public float WarningProgress { get; private set; }
+
+        /// <summary>Owner only: total key presses counted while frozen, for HUD feedback.</summary>
+        public int PressCount { get; private set; }
+
+        /// <summary>Owner only: how many times this player was set free, for HUD feedback.</summary>
+        public int ReleaseCount { get; private set; }
+
+        /// <summary>Root of the visual (renderers only); presentation code may offset it briefly, never the networked root.</summary>
+        public Transform Visual => _visual;
+
+        /// <summary>Cached disguise component of this gnome (null on players without one).</summary>
+        public GardenDisguise Disguise { get; private set; }
+
+        /// <summary>
+        /// Presentation: a non-stone tint (e.g. the garden disguise) blended over the original colours by <paramref name="amount"/>.
+        /// This component is the single owner of the renderers' property block; stone is composed on top of the overlay.
+        /// </summary>
+        public void SetOverlayTint(Color tint, float amount)
+        {
+            if (_overlayAmount == amount && _overlayTint == tint)
+                return;
+
+            _overlayTint = tint;
+            _overlayAmount = amount;
+            ApplyStone();
+        }
+
+        private void Awake()
+        {
+            _movement = GetComponent<PlayerMovement>();
+            Disguise = GetComponent<GardenDisguise>();
+            _stack = GetComponent<GnomeStack>();
+            TryGetComponent(out _capture);
+            _block = new MaterialPropertyBlock();
+            _renderers = _visual != null ? _visual.GetComponentsInChildren<Renderer>() : new Renderer[0];
+            BuildTintSlots();
+
+            ComputeRelativeHeights();
+
+            var sum = 0f;
+            foreach (var height in _checkHeights)
+                sum += height;
+            _focusHeight = _checkHeights.Length > 0 ? sum / _checkHeights.Length : 0.25f;
+        }
+
+        public override void Spawned()
+        {
+            _isSpawned = true;
+            _stoneSnapped = false;
+            _lastPetrified = IsPetrified; // Late joiners don't hear a freeze that already happened.
+            _all.Add(this);
+            if (!HasStateAuthority)
+                return;
+
+            Local = this;
+            _interact = InputSystem.actions.FindAction("Player/Interact");
+            MatchManager.OnGameStarted += HandleGameStarted;
+        }
+
+        public override void Despawned(NetworkRunner runner, bool hasState)
+        {
+            _isSpawned = false;
+            _all.Remove(this);
+            MatchManager.OnGameStarted -= HandleGameStarted;
+            if (Local == this)
+                Local = null;
+        }
+
+        private void HandleGameStarted() => _timesPetrified = 0;
+
+        /// <summary>True if any checked point of this player is inside the gaze's cone (optionally widened) with a clear line.</summary>
+        public bool IsVisibleTo(CamperGaze gaze, float extraAngle = 0f, float extraRange = 0f)
+        {
+            if (gaze == null || !_isSpawned)
+                return false;
+
+            var feet = transform.position;
+            foreach (var height in _checkHeights)
+            {
+                if (gaze.CanSee(feet + Vector3.up * height, transform, extraAngle, extraRange))
+                    return true;
+            }
+
+            return false;
+        }
+
+        /// <summary>The bot camper's flash reached this gnome. Its owner decides, with the same rules as the camera.</summary>
+        [Rpc(RpcSources.All, RpcTargets.StateAuthority)]
+        public void RPC_BotFreeze()
+        {
+            var match = MatchManager.Instance;
+            if (IsPetrified || IsGazeImmune || GnomeCage.IsCaged(Object.Id) || match == null || match.Phase != MatchPhase.Playing)
+                return;
+
+            BeginFreeze();
+            _movement.IsFrozen = true;
+        }
+
+        /// <summary>A teammate breaks this gnome out. Its owner decides: stone, not caged.</summary>
+        [Rpc(RpcSources.All, RpcTargets.StateAuthority)]
+        public void RPC_RescueStone()
+        {
+            if (IsPetrified && !GnomeCage.IsCaged(Object.Id))
+                Release(_releaseImmunity, true);
+        }
+
+        /// <summary>Owner only: frees a stone gnome that was put in the cage, silently (no release count or sound), with immunity.</summary>
+        public void ReleaseForCage(float immunitySeconds)
+        {
+            if (!_isSpawned || !HasStateAuthority)
+                return;
+
+            if (IsPetrified)
+                ClearStone("cage");
+            GazeImmunity = TickTimer.CreateFromSeconds(Runner, immunitySeconds);
+        }
+
+        /// <summary>Owner only (called by the kick): frees the statue, grants immunity and forgets the break progress.</summary>
+        public void ForceRelease(float immunitySeconds)
+        {
+            if (!_isSpawned || !HasStateAuthority)
+                return;
+
+            if (IsPetrified)
+                Release(immunitySeconds, false);
+            else
+                GazeImmunity = TickTimer.CreateFromSeconds(Runner, immunitySeconds);
+        }
+
+        // Owner only, every frame: local input and presentation. Nothing networked is written here; the presses
+        // are counted and handed to FixedUpdateNetwork, which owns the state.
+        private void Update()
+        {
+            if (Local != this)
+                return;
+
+            var locker = LockedBy;
+            var locked = locker != null;
+            if (locked && !_wasLocked)
+                _watchedSfx.Play(); // Only this gnome hears it (2D), like the HUD warning.
+
+            _wasLocked = locked;
+            IsLockTarget = locked;
+
+            if (IsPetrified && _interact != null && _interact.WasPressedThisFrame() && !GnomeCage.IsCaged(Object.Id))
+            {
+                _pendingPresses++;
+                PressCount++;
+                _pressSfx.Play();
+            }
+
+            _movement.IsFrozen = HoldsStill || _movement.IsCaptured;
+            IsWatched = locked && !IsPetrified;
+            WarningProgress = ComputeWarning(locker, IsGazeImmune);
+        }
+
+        // Owner only: freezes the player when the camper's lock is full, applies the buffered presses and releases it.
+        public override void FixedUpdateNetwork()
+        {
+            if (!HasStateAuthority)
+                return;
+
+            var presses = _pendingPresses;
+            _pendingPresses = 0;
+
+            // Nobody is stone between matches, and the gaze can't freeze anyone in the lobby or the countdown.
+            var match = MatchManager.Instance;
+            var betweenMatches = match != null && (match.Phase == MatchPhase.Waiting || match.Phase == MatchPhase.Countdown);
+            if (betweenMatches && IsPetrified)
+                ClearStone("reset");
+
+            var locker = LockedBy;
+            var shouldFreeze = !betweenMatches && locker != null && locker.LockProgress >= 1f && !IsGazeImmune
+                              && !GnomeCage.IsCaged(Object.Id); // A caged gnome can't be frozen again: it would mash its way out.
+            if (shouldFreeze && !IsPetrified)
+                BeginFreeze();
+
+            if (IsPetrified)
+                UpdateBreaking(presses);
+
+            _movement.IsFrozen = HoldsStill || _movement.IsCaptured;
+        }
+
+        private void BeginFreeze()
+        {
+            _requiredForFreeze = ComputeRequired();
+            _timesPetrified++;
+            BreakAnchor = 0f;
+            BreakTick = Runner.Tick.Raw;
+            IsPetrified = true;
+            _petrifySfx.PlayAt(transform.position);
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+            _freezeStartTime = Time.time;
+            if (Telemetry.Enabled) Telemetry.Begin("freeze_start").Int("gnome", Object.StateAuthority.PlayerId).CamperOffset(transform).Send();
+#endif
+        }
+
+        private void UpdateBreaking(int presses)
+        {
+            // Re-anchor only on a press: the new anchor is the decayed value now plus the presses of this tick.
+            if (presses > 0)
+            {
+                BreakAnchor = CurrentBreak + presses;
+                BreakTick = Runner.Tick.Raw;
+            }
+
+            if (CurrentBreak >= _requiredForFreeze)
+                Release(_releaseImmunity, true);
+        }
+
+        private void Release(float immunitySeconds, bool hop)
+        {
+            ClearStone(hop ? "mash" : "kick");
+            GazeImmunity = TickTimer.CreateFromSeconds(Runner, immunitySeconds);
+            ReleaseCount++;
+
+            if (hop)
+                Hop();
+
+            _releaseSfx.PlayAt(transform.position); // After the hop, so it plays where the gnome now is.
+        }
+
+        // Silent release: no immunity, hop, sound or release count (also used between matches).
+        private void ClearStone(string how)
+        {
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+            if (Telemetry.Enabled && IsPetrified && how != "reset") // A reset happens between matches, outside the play window.
+                Telemetry.Begin("freeze_end").Int("gnome", Object.StateAuthority.PlayerId).Float("duration", Time.time - _freezeStartTime).Str("how", how).CamperOffset(transform).Send();
+#endif
+            IsPetrified = false;
+            BreakAnchor = 0f;
+            _pendingPresses = 0;
+            _movement.IsFrozen = _stack != null && _stack.IsTowerFrozen;
+        }
+
+        private void Hop()
+        {
+            // Freed from the camper's hands: start from where the camper really is (extrapolated) and leave to its side.
+            if (_capture != null && _capture.TryPlaceForEscape(out var outward))
+            {
+                _movement.ApplyKnockback(outward * _hopForward + Vector3.up * _hopUp, _hopStun);
+                return;
+            }
+
+            var forward = FirstPersonCamera.Instance != null ? FirstPersonCamera.Instance.transform.forward : transform.forward;
+            forward = Vector3.ProjectOnPlane(forward, Vector3.up);
+            forward = forward.sqrMagnitude > 0.0001f ? forward.normalized : transform.forward;
+            _movement.ApplyKnockback(forward * _hopForward + Vector3.up * _hopUp, _hopStun);
+        }
+
+        private float ComputeRequired() => Mathf.Min(_maxPresses, _basePresses + _pressesPerFreeze * _timesPetrified);
+
+        private float ComputeWarning(CamperGaze locker, bool immune)
+        {
+            if (IsPetrified || immune)
+                return 0f;
+
+            if (locker != null)
+                return Mathf.Clamp01(locker.LockProgress);
+
+            foreach (var gaze in CamperGaze.All)
+            {
+                if (IsVisibleTo(gaze))
+                    return _coneWarning;
+            }
+
+            return 0f;
+        }
+
+        public override void Render()
+        {
+            // The owner plays it when freezing; everyone else hears it when the replicated state flips.
+            var petrified = IsPetrified;
+            if (petrified && !_lastPetrified && !HasStateAuthority)
+                _petrifySfx.PlayAt(transform.position);
+            _lastPetrified = petrified;
+
+            var target = (bool)petrified || (_stack != null && _stack.IsTowerFrozen) ? 1f : 0f;
+            if (!_stoneSnapped)
+            {
+                _stoneSnapped = true;
+                _stoneAmount = target;
+                if (target > 0f)
+                    ApplyStone();
+                return;
+            }
+
+            if (Mathf.Approximately(_stoneAmount, target))
+                return;
+
+            var step = _sweepTime > 0f ? Time.deltaTime / _sweepTime : 1f;
+            _stoneAmount = Mathf.MoveTowards(_stoneAmount, target, step);
+            ApplyStone();
+        }
+
+        // Height of each renderer's center inside the combined bounds, as 0..1 (feet..head).
+        private void ComputeRelativeHeights()
+        {
+            _relativeHeights = new float[_renderers.Length];
+            var minY = float.MaxValue;
+            var maxY = float.MinValue;
+            foreach (var renderer in _renderers)
+            {
+                var bounds = renderer.bounds;
+                minY = Mathf.Min(minY, bounds.min.y);
+                maxY = Mathf.Max(maxY, bounds.max.y);
+            }
+
+            var height = maxY - minY;
+            if (_renderers.Length == 0 || height < 0.0001f)
+                return;
+
+            for (var i = 0; i < _renderers.Length; i++)
+                _relativeHeights[i] = Mathf.Clamp01((_renderers[i].bounds.center.y - minY) / height);
+        }
+
+        // Awake only: finds every material that has a tint colour (URP Lit or the watercolor shader), per submesh.
+        private void BuildTintSlots()
+        {
+            var count = 0;
+            foreach (var renderer in _renderers)
+            {
+                foreach (var material in renderer.sharedMaterials)
+                {
+                    if (TintColorId(material) != 0)
+                        count++;
+                }
+            }
+
+            _slotRenderer = new int[count];
+            _slotMaterial = new int[count];
+            _slotColorId = new int[count];
+            _originalColors = new Color[count];
+            var slot = 0;
+            for (var i = 0; i < _renderers.Length; i++)
+            {
+                var materials = _renderers[i].sharedMaterials;
+                for (var m = 0; m < materials.Length; m++)
+                {
+                    var id = TintColorId(materials[m]);
+                    if (id == 0)
+                        continue;
+
+                    _slotRenderer[slot] = i;
+                    _slotMaterial[slot] = m;
+                    _slotColorId[slot] = id;
+                    _originalColors[slot] = materials[m].GetColor(id);
+                    slot++;
+                }
+            }
+        }
+
+        private static int TintColorId(Material material)
+        {
+            if (material == null)
+                return 0;
+            if (material.HasProperty(BaseColorId))
+                return BaseColorId;
+            return material.HasProperty(WatercolorColorId) ? WatercolorColorId : 0;
+        }
+
+        // The sweep front moves from below the feet to above the head: renderers it has passed are stone.
+        private void ApplyStone()
+        {
+            for (var slot = 0; slot < _slotRenderer.Length; slot++)
+            {
+                var i = _slotRenderer[slot];
+                if (_renderers[i] == null)
+                    continue;
+
+                var amount = Mathf.Clamp01((_stoneAmount * (1f + _sweepBand) - _relativeHeights[i]) / _sweepBand);
+                var baseColor = Color.Lerp(_originalColors[slot], _overlayTint, _overlayAmount);
+                _block.Clear();
+                _block.SetColor(_slotColorId[slot], Color.Lerp(baseColor, _stoneColor, amount * _stoneStrength));
+                _renderers[i].SetPropertyBlock(_block, _slotMaterial[slot]);
+            }
+        }
+    }
+}
