@@ -36,15 +36,21 @@ Material:
     - _BandSoftness: 0.015
     - _CrackScale: 0.25
     - _CrackStrength: 0
+    - _GradientHeight: 1.2
+    - _GroundGradient: 0.35
     - _LightInfluence: 0.35
     - _MidMix: 0.4
     - _MidThreshold: 0.5
+    - _PatchCover: 0.5
+    - _PatchScale: 0.12
+    - _PatchStrength: 0
     - _RimDarken: 0.35
     - _RimWidth: 0.22
     - _ShadowThreshold: 0.12
     m_Colors:
     - _BaseColor: {r: 0.9124747, g: 0.60999936, b: 0, a: 1}
     - _InkColor: {r: 0.23137255, g: 0.16470589, b: 0.36078432, a: 1}
+    - _PatchColor: {r: 1, g: 1, b: 1, a: 1}
     - _ShadowColor: {r: 0.5657343, g: 0.06301332, b: 0, a: 1}
   m_BuildTextureStacks: []
   m_AllowLocking: 1

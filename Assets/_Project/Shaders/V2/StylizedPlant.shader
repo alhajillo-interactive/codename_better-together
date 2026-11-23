@@ -1,0 +1,268 @@
+// V2 vegetation shader, after the stylised fern references: colour runs along the leaf (uv.y 0 base -> 1 tip) from a deep root tone
+// to a bright tip, the edges (|uv.x| -> 1) take a warmer edge colour, a lighter midrib runs down the centre and the leaflets are cut
+// out of the blade in UV space. Lighting is soft-banded (wrap) with light passing through thin leaves; the back face can carry its own
+// inner colour (inside of a trap, of a pitcher, mushroom gills). Wind bends the leaf more toward the tip; the vertex alpha is the phase.
+Shader "GnoMore/StylizedPlant"
+{
+    Properties
+    {
+        _RootColor ("Root Colour", Color) = (0.76, 0.14, 0.25, 1)
+        _TipColor ("Tip Colour", Color) = (1, 0.79, 0.24, 1)
+        _GradientPower ("Gradient Power", Range(0.2, 4)) = 1
+        _EdgeColor ("Edge Colour", Color) = (0.88, 0.19, 0.25, 1)
+        _EdgeWidth ("Edge Width", Range(0, 1)) = 0.25
+        _MidribColor ("Midrib Colour (alpha = strength)", Color) = (1, 0.9, 0.63, 0.7)
+        _MidribWidth ("Midrib Width", Range(0.001, 0.5)) = 0.07
+        _InnerColor ("Back Face Colour", Color) = (1, 0.24, 0.5, 1)
+        _InnerMix ("Back Face Mix", Range(0, 1)) = 0
+        _ShadowTint ("Shadow Tint (multiplier)", Color) = (0.55, 0.42, 0.72, 1)
+        _BandThreshold ("Band Threshold", Range(0, 1)) = 0.4
+        _BandSoftness ("Band Softness", Range(0.001, 0.5)) = 0.14
+        _Wrap ("Wrap Lighting", Range(0, 1)) = 0.45
+        _Translucency ("Translucency", Range(0, 2)) = 0.45
+        _Leaflets ("Leaflets per Leaf (0 = whole blade)", Float) = 0
+        _LeafSlant ("Leaflet Slant", Float) = 1.2
+        _CutDepth ("Cut Starts at |uv.x|", Range(0, 1)) = 0.35
+        _CutWidth ("Cut Width", Range(0, 0.5)) = 0
+        _WindStrength ("Wind Strength (m at tip)", Float) = 0.08
+        _WindSpeed ("Wind Speed", Float) = 1.4
+    }
+
+    SubShader
+    {
+        Tags { "RenderPipeline" = "UniversalPipeline" "RenderType" = "TransparentCutout" "Queue" = "AlphaTest" }
+        Cull Off
+
+        HLSLINCLUDE
+        #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+
+        CBUFFER_START(UnityPerMaterial)
+            half4 _RootColor;
+            half4 _TipColor;
+            half _GradientPower;
+            half4 _EdgeColor;
+            half _EdgeWidth;
+            half4 _MidribColor;
+            half _MidribWidth;
+            half4 _InnerColor;
+            half _InnerMix;
+            half4 _ShadowTint;
+            half _BandThreshold;
+            half _BandSoftness;
+            half _Wrap;
+            half _Translucency;
+            float _Leaflets;
+            float _LeafSlant;
+            half _CutDepth;
+            half _CutWidth;
+            float _WindStrength;
+            float _WindSpeed;
+        CBUFFER_END
+
+        float3 Wind(float3 positionWS, float along, float phase)
+        {
+            float bend = _WindStrength * along * along;
+            float t = _Time.y * _WindSpeed + phase * 6.2831;
+            float sway = sin(t + dot(positionWS.xz, float2(0.35, 0.21)));
+            float flutter = cos(t * 0.83 + phase * 4.1 + positionWS.x * 0.27);
+            return positionWS + float3(sway, -abs(sway) * 0.3, flutter * 0.6) * bend;
+        }
+
+        void Leaflets(float2 uv)
+        {
+            if (_CutWidth <= 0.0)
+                return;
+            float across = abs(uv.x);
+            float phase = frac(uv.y * _Leaflets - across * _LeafSlant);
+            clip(across < _CutDepth || phase > _CutWidth ? 1.0 : -1.0);
+        }
+        ENDHLSL
+
+        Pass
+        {
+            Name "ForwardLit"
+            Tags { "LightMode" = "UniversalForward" }
+
+            HLSLPROGRAM
+            #pragma vertex Vert
+            #pragma fragment Frag
+            #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE _MAIN_LIGHT_SHADOWS_SCREEN
+            #pragma multi_compile_fragment _ _SHADOWS_SOFT _SHADOWS_SOFT_LOW _SHADOWS_SOFT_MEDIUM _SHADOWS_SOFT_HIGH
+            #pragma multi_compile_fog
+            #pragma multi_compile_instancing
+            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
+
+            struct Attributes
+            {
+                float4 positionOS : POSITION;
+                float3 normalOS : NORMAL;
+                float2 uv : TEXCOORD0;
+                half4 color : COLOR;
+                UNITY_VERTEX_INPUT_INSTANCE_ID
+            };
+
+            struct Varyings
+            {
+                float4 positionCS : SV_POSITION;
+                float3 positionWS : TEXCOORD0;
+                float3 normalWS : TEXCOORD1;
+                float2 uv : TEXCOORD2;
+                half4 color : TEXCOORD3;
+                half fogFactor : TEXCOORD4;
+            };
+
+            Varyings Vert(Attributes input)
+            {
+                UNITY_SETUP_INSTANCE_ID(input);
+                Varyings output;
+                float3 positionWS = Wind(TransformObjectToWorld(input.positionOS.xyz), input.uv.y, input.color.a);
+                output.positionCS = TransformWorldToHClip(positionWS);
+                output.positionWS = positionWS;
+                output.normalWS = TransformObjectToWorldNormal(input.normalOS);
+                output.uv = input.uv;
+                output.color = input.color;
+                output.fogFactor = ComputeFogFactor(output.positionCS.z);
+                return output;
+            }
+
+            half4 Frag(Varyings input, FRONT_FACE_TYPE face : FRONT_FACE_SEMANTIC) : SV_Target
+            {
+                Leaflets(input.uv);
+                bool front = IS_FRONT_VFACE(face, true, false);
+
+                half along = saturate(input.uv.y);
+                half across = abs(input.uv.x);
+                half3 albedo = lerp(_RootColor.rgb, _TipColor.rgb, pow(along, _GradientPower));
+                half edge = max(smoothstep(1.0h - _EdgeWidth, 1.0h, across), smoothstep(0.86h, 1.0h, along) * 0.6h);
+                albedo = lerp(albedo, _EdgeColor.rgb, edge);
+                half rib = (1.0h - smoothstep(_MidribWidth * 0.5h, _MidribWidth, across)) * smoothstep(0.02h, 0.15h, along) * (1.0h - smoothstep(0.75h, 1.0h, along));
+                albedo = lerp(albedo, _MidribColor.rgb, rib * _MidribColor.a);
+                albedo *= input.color.rgb;
+                if (!front)
+                    albedo = lerp(albedo, _InnerColor.rgb * lerp(0.75h, 1.1h, along), _InnerMix);
+
+                float3 normal = normalize(input.normalWS) * (front ? 1.0 : -1.0);
+                Light light = GetMainLight(TransformWorldToShadowCoord(input.positionWS + normal * 0.05));
+                half wrapped = saturate((dot(normal, light.direction) + _Wrap) / (1.0h + _Wrap)) * light.shadowAttenuation;
+                half band = smoothstep(_BandThreshold - _BandSoftness, _BandThreshold + _BandSoftness, wrapped);
+                half3 colour = lerp(albedo * _ShadowTint.rgb, albedo, band);
+
+                // Sun through the leaf: thin blades glow when seen against the light.
+                float3 view = normalize(GetWorldSpaceViewDir(input.positionWS));
+                half through = saturate(dot(view, -light.direction));
+                colour += albedo * through * through * _Translucency * light.shadowAttenuation * (0.4h + 0.6h * along);
+
+                colour *= lerp(half3(1, 1, 1), light.color, 0.35h);
+                colour = MixFog(colour, input.fogFactor);
+                return half4(colour, 1);
+            }
+            ENDHLSL
+        }
+
+        Pass
+        {
+            Name "ShadowCaster"
+            Tags { "LightMode" = "ShadowCaster" }
+            ZWrite On
+            ZTest LEqual
+            ColorMask 0
+
+            HLSLPROGRAM
+            #pragma vertex ShadowVert
+            #pragma fragment ShadowFrag
+            #pragma multi_compile_vertex _ _CASTING_PUNCTUAL_LIGHT_SHADOW
+            #pragma multi_compile_instancing
+            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Shadows.hlsl"
+
+            float3 _LightDirection;
+            float3 _LightPosition;
+
+            struct Attributes
+            {
+                float4 positionOS : POSITION;
+                float3 normalOS : NORMAL;
+                float2 uv : TEXCOORD0;
+                half4 color : COLOR;
+                UNITY_VERTEX_INPUT_INSTANCE_ID
+            };
+
+            struct Varyings
+            {
+                float4 positionCS : SV_POSITION;
+                float2 uv : TEXCOORD0;
+            };
+
+            Varyings ShadowVert(Attributes input)
+            {
+                UNITY_SETUP_INSTANCE_ID(input);
+                Varyings output;
+                float3 positionWS = Wind(TransformObjectToWorld(input.positionOS.xyz), input.uv.y, input.color.a);
+                float3 normalWS = TransformObjectToWorldNormal(input.normalOS);
+            #if _CASTING_PUNCTUAL_LIGHT_SHADOW
+                float3 lightDirection = normalize(_LightPosition - positionWS);
+            #else
+                float3 lightDirection = _LightDirection;
+            #endif
+                float4 positionCS = TransformWorldToHClip(ApplyShadowBias(positionWS, normalWS, lightDirection));
+            #if UNITY_REVERSED_Z
+                positionCS.z = min(positionCS.z, UNITY_NEAR_CLIP_VALUE);
+            #else
+                positionCS.z = max(positionCS.z, UNITY_NEAR_CLIP_VALUE);
+            #endif
+                output.positionCS = positionCS;
+                output.uv = input.uv;
+                return output;
+            }
+
+            half4 ShadowFrag(Varyings input) : SV_Target
+            {
+                Leaflets(input.uv);
+                return 0;
+            }
+            ENDHLSL
+        }
+
+        Pass
+        {
+            Name "DepthOnly"
+            Tags { "LightMode" = "DepthOnly" }
+            ZWrite On
+            ColorMask R
+
+            HLSLPROGRAM
+            #pragma vertex DepthVert
+            #pragma fragment DepthFrag
+            #pragma multi_compile_instancing
+
+            struct Attributes
+            {
+                float4 positionOS : POSITION;
+                float2 uv : TEXCOORD0;
+                half4 color : COLOR;
+                UNITY_VERTEX_INPUT_INSTANCE_ID
+            };
+
+            struct Varyings
+            {
+                float4 positionCS : SV_POSITION;
+                float2 uv : TEXCOORD0;
+            };
+
+            Varyings DepthVert(Attributes input)
+            {
+                UNITY_SETUP_INSTANCE_ID(input);
+                Varyings output;
+                output.positionCS = TransformWorldToHClip(Wind(TransformObjectToWorld(input.positionOS.xyz), input.uv.y, input.color.a));
+                output.uv = input.uv;
+                return output;
+            }
+
+            half DepthFrag(Varyings input) : SV_Target
+            {
+                Leaflets(input.uv);
+                return 0;
+            }
+            ENDHLSL
+        }
+    }
+}

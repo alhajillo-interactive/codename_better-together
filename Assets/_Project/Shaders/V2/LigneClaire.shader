@@ -1,6 +1,6 @@
 // V2 world shader, «ligne claire» look: three hard bands (light / mid / shadow) where the shadow is a chosen colour, never grey,
-// hand-drawn ink cracks projected triplanar on the lit bands, a slightly darker silhouette in the same tone, and Unity fog for the
-// aerial perspective. No specular, no ambient term: the palette is authored, not lit.
+// a soft gradient from the ground up (objects sit in the grass like the plants do), flat two-tone patches for big floors, a slightly
+// darker silhouette in the same tone, and Unity fog for the aerial perspective. No specular, no ambient term: the palette is authored.
 Shader "GnoMore/LigneClaire"
 {
     Properties
@@ -11,12 +11,14 @@ Shader "GnoMore/LigneClaire"
         _MidMix ("Mid Band (0 light, 1 shadow)", Range(0, 1)) = 0.4
         _MidThreshold ("Mid Threshold", Range(0, 1)) = 0.5
         _ShadowThreshold ("Shadow Threshold", Range(0, 1)) = 0.12
-        _BandSoftness ("Band Softness", Range(0.001, 0.2)) = 0.015
+        _BandSoftness ("Band Softness", Range(0.001, 0.2)) = 0.04
         _LightInfluence ("Light Colour Influence", Range(0, 1)) = 0.35
-        [NoScaleOffset] _CrackMap ("Crack Map (R = ink)", 2D) = "black" {}
-        _CrackScale ("Crack Tiles per Metre", Float) = 0.25
-        _CrackStrength ("Crack Strength", Range(0, 1)) = 0.55
-        _InkColor ("Ink Colour", Color) = (0.23, 0.16, 0.36, 1)
+        _GroundGradient ("Ground Gradient Strength", Range(0, 1)) = 0.35
+        _GradientHeight ("Ground Gradient Height (m)", Float) = 1.2
+        _PatchColor ("Patch Colour", Color) = (1, 1, 1, 1)
+        _PatchStrength ("Patch Strength", Range(0, 1)) = 0
+        _PatchScale ("Patch Scale (1/m)", Float) = 0.12
+        _PatchCover ("Patch Cover", Range(0, 1)) = 0.5
         _RimDarken ("Silhouette Darken", Range(0, 1)) = 0.2
         _RimWidth ("Silhouette Width", Range(0, 1)) = 0.22
     }
@@ -37,15 +39,17 @@ Shader "GnoMore/LigneClaire"
             half _ShadowThreshold;
             half _BandSoftness;
             half _LightInfluence;
-            float _CrackScale;
-            half _CrackStrength;
-            half4 _InkColor;
+            half _GroundGradient;
+            float _GradientHeight;
+            half4 _PatchColor;
+            half _PatchStrength;
+            float _PatchScale;
+            half _PatchCover;
             half _RimDarken;
             half _RimWidth;
         CBUFFER_END
 
         TEXTURE2D(_BaseMap); SAMPLER(sampler_BaseMap);
-        TEXTURE2D(_CrackMap); SAMPLER(sampler_CrackMap);
         ENDHLSL
 
         Pass
@@ -92,15 +96,19 @@ Shader "GnoMore/LigneClaire"
                 return output;
             }
 
-            half Crack(float3 positionWS, float3 normalWS)
+            float Hash(float2 p)
             {
-                float3 weights = pow(abs(normalWS), 4.0);
-                weights /= max(weights.x + weights.y + weights.z, 1e-4);
-                float3 p = positionWS * _CrackScale;
-                half x = SAMPLE_TEXTURE2D(_CrackMap, sampler_CrackMap, p.zy).r;
-                half y = SAMPLE_TEXTURE2D(_CrackMap, sampler_CrackMap, p.xz).r;
-                half z = SAMPLE_TEXTURE2D(_CrackMap, sampler_CrackMap, p.xy).r;
-                return x * weights.x + y * weights.y + z * weights.z;
+                p = frac(p * float2(123.34, 456.21));
+                p += dot(p, p + 45.32);
+                return frac(p.x * p.y);
+            }
+
+            float Noise(float2 p)
+            {
+                float2 i = floor(p);
+                float2 f = frac(p);
+                f = f * f * (3.0 - 2.0 * f);
+                return lerp(lerp(Hash(i), Hash(i + float2(1, 0)), f.x), lerp(Hash(i + float2(0, 1)), Hash(i + float2(1, 1)), f.x), f.y);
             }
 
             half4 Frag(Varyings input) : SV_Target
@@ -116,6 +124,10 @@ Shader "GnoMore/LigneClaire"
 
                 half3 albedo = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, input.uv).rgb;
                 half3 lightColour = _BaseColor.rgb * albedo;
+                // Flat patches (two tones, hard edge) break up big floors without a texture.
+                float2 patchUV = input.positionWS.xz * _PatchScale;
+                half patch = Noise(patchUV) * 0.65 + Noise(patchUV * 2.7 + 13.1) * 0.35;
+                lightColour = lerp(lightColour, _PatchColor.rgb, smoothstep(_PatchCover, _PatchCover + 0.02, patch) * _PatchStrength);
                 half3 shadowColour = _ShadowColor.rgb * albedo;
                 half3 midColour = lerp(lightColour, shadowColour, _MidMix);
                 half3 colour = lerp(shadowColour, lerp(midColour, lightColour, toLight), toMid);
@@ -125,9 +137,9 @@ Shader "GnoMore/LigneClaire"
                 half rim = 1.0h - saturate(dot(normal, view));
                 colour = lerp(colour, shadowColour, smoothstep(1.0h - _RimWidth, 1.02h - _RimWidth, rim) * _RimDarken);
 
-                // Cracks read on lit faces and fade inside the shadow, as in a drawing.
-                half crack = Crack(input.positionWS, normal) * _CrackStrength * (0.35h + 0.65h * toMid);
-                colour = lerp(colour, _InkColor.rgb, crack);
+                // Soft gradient from the ground: the base of everything sinks toward its shadow tone, like the plant stems.
+                half grounded = 1.0h - saturate(input.positionWS.y / max(_GradientHeight, 0.01));
+                colour = lerp(colour, shadowColour, grounded * grounded * _GroundGradient);
 
                 colour *= lerp(half3(1, 1, 1), light.color, _LightInfluence);
                 colour = MixFog(colour, input.fogFactor);

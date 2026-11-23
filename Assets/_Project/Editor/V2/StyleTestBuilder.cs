@@ -1,9 +1,10 @@
 // V2 editor tool: GnoMore/V2/Construir escena de estilo. Builds Scenes/V2/StyleTest.unity, a 20x20 m look-dev set (rock, wall,
-// caravan, bushes, camper, gnome, distant landmarks for the aerial perspective) with the «ligne claire» shader, the poster sky and
-// the V2 palette (Docs/v2/estilo-visual.md). Also generates the crack texture. Idempotent: materials and texture are overwritten
-// in place and the scene is rebuilt from scratch every time.
+// caravan, lush stylised vegetation, a carnivorous plant corner, camper, gnome, distant landmarks for the aerial perspective) with the
+// «ligne claire» world shader, the StylizedPlant shader, the poster sky and the V2 palette (Docs/v2/estilo-visual.md).
+// Idempotent: materials and generated meshes are overwritten in place and the scene is rebuilt from scratch every time.
 using System.Collections.Generic;
 using System.IO;
+using BetterTogether.Environment;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
@@ -17,11 +18,8 @@ namespace BetterTogether.EditorTools.V2
         private const string LogPrefix = "[StyleTestBuilder]";
         private const string MaterialFolder = "Assets/_Project/Materials/V2";
         private const string AutoFolder = "Assets/_Project/Materials/V2/Auto";
-        private const string TextureFolder = "Assets/_Project/Art/V2";
-        private const string CrackPath = "Assets/_Project/Art/V2/T_Cracks.png";
         private const string ScenePath = "Assets/_Project/Scenes/V2/StyleTest.unity";
         private const string ModelFolder = "Assets/_Project/Models";
-        private const int CrackSize = 512;
 
         // V2 palette: light / shadow pairs. Never grey or black; the darkest ink is aubergine.
         public static class Palette
@@ -33,7 +31,9 @@ namespace BetterTogether.EditorTools.V2
         }
 
         private static Material _grass, _soil, _coral, _vanilla, _lilac, _lemon, _mint, _aubergine, _teal;
-        private static Texture2D _cracks;
+        private static Material _fernGold, _fernSunset, _fernTeal, _grassBlades, _trapSkin, _trapTeeth, _trapLeaf, _stem, _pitcher, _capPink, _capStem, _fiddle;
+        private static Material _pitcherLidMat, _lip, _spot;
+        private static Vector3 _cameraPosition;
 
         [MenuItem("GnoMore/V2/Construir escena de estilo")]
         public static void Build()
@@ -46,10 +46,9 @@ namespace BetterTogether.EditorTools.V2
 
             EnsureFolder(MaterialFolder);
             EnsureFolder(AutoFolder);
-            EnsureFolder(TextureFolder);
+            EnsureFolder(PlantMeshFactory.Folder);
             EnsureFolder(Path.GetDirectoryName(ScenePath)!.Replace('\\', '/'));
 
-            _cracks = BuildCrackTexture();
             BuildMaterials();
 
             var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
@@ -63,18 +62,81 @@ namespace BetterTogether.EditorTools.V2
 
         private static void BuildMaterials()
         {
-            _grass = Mat("Cesped", "#8FE08A", "#3FA6A0", 0f);
-            _soil = Mat("Tierra", "#FFD7A8", "#D58FA6", 0.3f);
-            _coral = Mat("Coral", "#FF8F70", "#B0558F", 0.6f);
-            _vanilla = Mat("Vainilla", "#FFF1C9", "#C79BD8", 0.4f);
-            _lilac = Mat("Lila", "#B98CFF", "#6A4FC0", 0f);
-            _lemon = Mat("Limon", "#FFE45C", "#E08A4F", 0f);
-            _mint = Mat("Menta", "#6FE3C8", "#3A8FA8", 0.2f);
-            _aubergine = Mat("Berenjena", "#6B4E9A", Palette.Ink, 0f);
-            _teal = Mat("PinoTurquesa", "#3FC7A6", "#2D6F9A", 0f);
+            _grass = Mat("Cesped", "#6CCB7E", "#2F8F86");
+            _grass.SetColor("_PatchColor", Hex("#9BE36F"));
+            _grass.SetFloat("_PatchStrength", 1f);
+            _grass.SetFloat("_PatchScale", 0.09f);
+            _grass.SetFloat("_PatchCover", 0.56f);
+            _grass.SetFloat("_GroundGradient", 0f);
+            _soil = Mat("Tierra", "#FFD7A8", "#D58FA6");
+            _soil.SetFloat("_GroundGradient", 0f);
+            _coral = Mat("Coral", "#FF8F70", "#B0558F");
+            _vanilla = Mat("Vainilla", "#FFF1C9", "#C79BD8");
+            _lilac = Mat("Lila", "#B98CFF", "#6A4FC0");
+            _lemon = Mat("Limon", "#FFE45C", "#E08A4F");
+            _mint = Mat("Menta", "#6FE3C8", "#3A8FA8");
+            _aubergine = Mat("Berenjena", "#6B4E9A", Palette.Ink);
+            _teal = Mat("PinoTurquesa", "#3FC7A6", "#2D6F9A");
+
+            // Vegetation: colour runs root -> tip, warm edges, light midrib, leaflets cut out of the blade.
+            _fernGold = Plant("HelechoDorado", "#C2243F", "#FFC93C", "#E0303F", 0.22f, "#FFE7A0", 0.8f, leaflets: 13f, cut: 0.3f);
+            _fernSunset = Plant("HelechoAtardecer", "#6E1A6B", "#FF8A3D", "#E0206E", 0.22f, "#FFD08A", 0.7f, leaflets: 12f, cut: 0.3f);
+            _fernTeal = Plant("HelechoTurquesa", "#1F3F95", "#EAF3B0", "#3A62D0", 0.2f, "#F7FAD8", 0.8f, leaflets: 13f, cut: 0.3f);
+            _grassBlades = Plant("CespedVivo", "#2F9A80", "#C2F26E", "#C2F26E", 0f, "#FFFFFF", 0f, wind: 0.07f);
+            _grassBlades.SetFloat("_Translucency", 0.7f);
+            _grassBlades.SetColor("_ShadowTint", new Color(0.78f, 0.74f, 0.9f));
+            _trapSkin = Plant("TrampaPiel", "#1F8A57", "#B8F04A", "#FF2E5A", 0.14f, "#FFFFFF", 0f, wind: 0f);
+            _trapSkin.SetColor("_InnerColor", Hex("#FF3D86"));
+            _trapSkin.SetFloat("_InnerMix", 1f);
+            _trapTeeth = Plant("TrampaDientes", "#FFE2B0", "#FFFFFF", "#FFFFFF", 0f, "#FFFFFF", 0f, wind: 0f);
+            _trapLeaf = Plant("TrampaHoja", "#1F8A57", "#9BE85A", "#FF4D6A", 0.12f, "#D8FF9A", 0.6f, wind: 0.04f);
+            _stem = Plant("Tallo", "#1C6E4F", "#6FD46A", "#6FD46A", 0f, "#FFFFFF", 0f, wind: 0f);
+            _pitcher = Plant("Jarra", "#5B2A9E", "#FF6FB0", "#FFD84D", 0f, "#FFFFFF", 0f, wind: 0f, power: 1.5f);
+            _pitcher.SetColor("_InnerColor", Hex("#2B1450"));
+            _pitcher.SetFloat("_InnerMix", 1f);
+            _pitcherLidMat = Plant("JarraTapa", "#FF6FB0", "#FFD84D", "#FFD84D", 0.15f, "#FFFFFF", 0f, wind: 0.03f);
+            _lip = Plant("JarraLabio", "#FFD84D", "#FFD84D", "#FFD84D", 0f, "#FFFFFF", 0f, wind: 0f);
+            _spot = Mat("Lunar", "#FFF8EC", "#E6C8F2");
+            _capPink = Plant("SombreroSeta", "#E2408F", "#FFC2E0", "#FFC2E0", 0f, "#FFFFFF", 0f, wind: 0f);
+            _capPink.SetColor("_InnerColor", Hex("#FFF1C9"));
+            _capPink.SetFloat("_InnerMix", 1f);
+            _capStem = Plant("PieSeta", "#D9C2F0", "#FFF6E0", "#FFF6E0", 0f, "#FFFFFF", 0f, wind: 0f);
+            _fiddle = Plant("Brote", "#1F8A57", "#C8F25A", "#C8F25A", 0f, "#FFFFFF", 0f, wind: 0f);
         }
 
-        private static Material Mat(string name, string light, string shadow, float cracks)
+        private static Material Plant(string name, string root, string tip, string edge, float edgeWidth, string midrib, float midribStrength,
+            float leaflets = 0f, float cut = 0f, float wind = 0.05f, float power = 1f)
+        {
+            var path = $"{MaterialFolder}/M2P_{name}.mat";
+            var shader = Shader.Find("GnoMore/StylizedPlant");
+            var material = AssetDatabase.LoadAssetAtPath<Material>(path);
+            if (material == null)
+            {
+                material = new Material(shader);
+                AssetDatabase.CreateAsset(material, path);
+            }
+
+            material.shader = shader;
+            material.SetColor("_RootColor", Hex(root));
+            material.SetColor("_TipColor", Hex(tip));
+            material.SetColor("_EdgeColor", Hex(edge));
+            material.SetFloat("_EdgeWidth", edgeWidth);
+            var rib = Hex(midrib);
+            rib.a = midribStrength;
+            material.SetColor("_MidribColor", rib);
+            material.SetFloat("_Leaflets", leaflets);
+            material.SetFloat("_CutWidth", cut);
+            material.SetFloat("_CutDepth", 0.42f);
+            material.SetFloat("_LeafSlant", 1.8f);
+            material.SetFloat("_WindStrength", wind);
+            material.SetFloat("_GradientPower", power);
+            material.SetFloat("_InnerMix", 0f);
+            material.enableInstancing = true;
+            EditorUtility.SetDirty(material);
+            return material;
+        }
+
+        private static Material Mat(string name, string light, string shadow)
         {
             var path = $"{MaterialFolder}/M2_{name}.mat";
             var material = AssetDatabase.LoadAssetAtPath<Material>(path);
@@ -87,9 +149,6 @@ namespace BetterTogether.EditorTools.V2
             material.shader = Shader.Find("GnoMore/LigneClaire");
             material.SetColor("_BaseColor", Hex(light));
             material.SetColor("_ShadowColor", Hex(shadow));
-            material.SetColor("_InkColor", Hex(Palette.Ink));
-            material.SetTexture("_CrackMap", _cracks);
-            material.SetFloat("_CrackStrength", cracks);
             material.enableInstancing = true;
             EditorUtility.SetDirty(material);
             return material;
@@ -115,9 +174,6 @@ namespace BetterTogether.EditorTools.V2
             material.SetColor("_BaseColor", Vivid(colour));
             material.SetColor("_ShadowColor", ShadowOf(Vivid(colour)));
             material.SetTexture("_BaseMap", texture);
-            material.SetColor("_InkColor", Hex(Palette.Ink));
-            material.SetTexture("_CrackMap", _cracks);
-            material.SetFloat("_CrackStrength", 0f);
             material.SetFloat("_RimDarken", 0.35f);
             EditorUtility.SetDirty(material);
             return material;
@@ -144,68 +200,6 @@ namespace BetterTogether.EditorTools.V2
             var delta = Mathf.Repeat(violet - h + 0.5f, 1f) - 0.5f;
             h = Mathf.Repeat(h + delta * 0.25f, 1f);
             return Color.HSVToRGB(h, Mathf.Clamp01(s * 1.1f + 0.12f), v * 0.62f);
-        }
-
-        // ---------- Crack texture ----------
-
-        private static Texture2D BuildCrackTexture()
-        {
-            var ink = new float[CrackSize * CrackSize];
-            var random = new System.Random(7);
-            for (var i = 0; i < 12; i++)
-                Crack(ink, random, new Vector2(random.Next(CrackSize), random.Next(CrackSize)), (float)(random.NextDouble() * Mathf.PI * 2), 50 + random.Next(120), 1.5f, 2);
-
-            var texture = new Texture2D(CrackSize, CrackSize, TextureFormat.RGBA32, false, true);
-            var pixels = new Color32[ink.Length];
-            for (var i = 0; i < ink.Length; i++)
-            {
-                var b = (byte)(Mathf.Clamp01(ink[i]) * 255f);
-                pixels[i] = new Color32(b, b, b, 255);
-            }
-
-            texture.SetPixels32(pixels);
-            File.WriteAllBytes(CrackPath, texture.EncodeToPNG());
-            Object.DestroyImmediate(texture);
-            AssetDatabase.ImportAsset(CrackPath);
-
-            var importer = (TextureImporter)AssetImporter.GetAtPath(CrackPath);
-            importer.sRGBTexture = false;
-            importer.wrapMode = TextureWrapMode.Repeat;
-            importer.mipmapEnabled = true;
-            importer.anisoLevel = 4;
-            importer.textureCompression = TextureImporterCompression.CompressedHQ;
-            importer.SaveAndReimport();
-            return AssetDatabase.LoadAssetAtPath<Texture2D>(CrackPath);
-        }
-
-        // A random walk that thins out, with short branches: an ink crack drawn in one stroke.
-        private static void Crack(float[] ink, System.Random random, Vector2 start, float angle, int length, float width, int depth)
-        {
-            var p = start;
-            for (var step = 0; step < length; step++)
-            {
-                angle += (float)(random.NextDouble() - 0.5) * 0.7f;
-                p += new Vector2(Mathf.Cos(angle), Mathf.Sin(angle)) * 1.5f;
-                var w = Mathf.Lerp(width, 0.45f, step / (float)length);
-                Stamp(ink, p, w);
-                if (depth > 0 && random.NextDouble() < 0.025)
-                    Crack(ink, random, p, angle + (random.NextDouble() < 0.5 ? 0.9f : -0.9f), length / 3, w * 0.8f, depth - 1);
-            }
-        }
-
-        private static void Stamp(float[] ink, Vector2 centre, float radius)
-        {
-            var r = Mathf.CeilToInt(radius + 1);
-            for (var y = -r; y <= r; y++)
-            for (var x = -r; x <= r; x++)
-            {
-                var px = Mathf.FloorToInt(centre.x) + x;
-                var py = Mathf.FloorToInt(centre.y) + y;
-                var d = Vector2.Distance(new Vector2(px + 0.5f, py + 0.5f), centre);
-                var a = Mathf.Clamp01(radius + 0.5f - d);
-                var i = ((py % CrackSize + CrackSize) % CrackSize) * CrackSize + (px % CrackSize + CrackSize) % CrackSize;
-                ink[i] = Mathf.Max(ink[i], a);
-            }
         }
 
         // ---------- Scene ----------
@@ -254,6 +248,7 @@ namespace BetterTogether.EditorTools.V2
             cam.farClipPlane = 400f;
             cam.clearFlags = CameraClearFlags.Skybox;
             camera.transform.position = new Vector3(0.4f, 2.4f, -8.5f);
+            _cameraPosition = camera.transform.position;
             camera.transform.LookAt(new Vector3(0f, 1.4f, 4f));
             camera.AddComponent<AudioListener>();
         }
@@ -261,30 +256,18 @@ namespace BetterTogether.EditorTools.V2
         private static void BuildSet()
         {
             var root = new GameObject("EstiloV2").transform;
+            var random = new System.Random(3);
 
-            // Ground and a sandy path.
+            // Floor: flat two-tone patches under a field of live grass; a sandy path that the grass avoids.
             var ground = GameObject.CreatePrimitive(PrimitiveType.Plane);
             ground.name = "Suelo";
             ground.transform.SetParent(root);
             ground.transform.localScale = new Vector3(40f, 1f, 40f);
             ground.GetComponent<Renderer>().sharedMaterial = _grass;
             Box(root, "Sendero", new Vector3(0.3f, 0.01f, 3f), new Vector3(2.2f, 0.02f, 16f), _soil, 4f);
+            BuildGrass(root);
 
-            // Hand-built stone wall: chunky blocks, each slightly off.
-            var random = new System.Random(3);
-            for (var row = 0; row < 3; row++)
-            for (var i = 0; i < 5 - row; i++)
-            {
-                // Gaps and depth jitter so no two faces are coplanar (coplanar faces z-fight in stripes).
-                var size = new Vector3(1.18f + (float)random.NextDouble() * 0.06f, 0.76f, 0.9f + (float)random.NextDouble() * 0.2f);
-                var pos = new Vector3(3.2f + i * 1.3f + row * 0.65f, 0.38f + row * 0.8f, 5.5f + (float)(random.NextDouble() - 0.5) * 0.14f);
-                Box(root, "BloquePared", pos, size, _coral, (float)(random.NextDouble() - 0.5) * 3f);
-            }
-
-            Box(root, "Losa", new Vector3(-4.2f, 0.25f, 1.5f), new Vector3(1.8f, 0.5f, 1.4f), _coral, 18f);
-            Box(root, "Losa", new Vector3(-3.4f, 0.18f, 0.2f), new Vector3(1f, 0.36f, 0.9f), _vanilla, -12f);
-
-            // Caravan.
+            // Caravan: the one human thing in the clearing.
             var caravan = new GameObject("Caravana").transform;
             caravan.SetParent(root);
             caravan.position = new Vector3(-2.2f, 0f, 8.5f);
@@ -306,27 +289,56 @@ namespace BetterTogether.EditorTools.V2
                 wheel.GetComponent<Renderer>().sharedMaterial = _aubergine;
             }
 
-            // Rocks, bushes and flowers in the palette.
-            Model(root, "NewAssets/SM_Rock_Cluster", new Vector3(-5.5f, 0f, 4.5f), 1.6f, 30f, _coral);
-            Model(root, "NewAssets/SM_Rock_02", new Vector3(5.8f, 0f, 1.5f), 0.9f, 120f, _vanilla);
-            Model(root, "NewAssets/SM_Bush_01", new Vector3(2.2f, 0f, 4.4f), 1.1f, 0f, _lilac);
-            Model(root, "NewAssets/SM_Bush_02", new Vector3(-3f, 0f, 5.6f), 0.9f, 70f, _lilac);
-            Model(root, "NewAssets/SM_Bush_01", new Vector3(7.5f, 0f, 6.8f), 1.3f, 200f, _mint);
-            for (var i = 0; i < 14; i++)
+            Model(root, "NewAssets/SM_Rock_Cluster", new Vector3(-2.9f, 0f, 4.6f), 1.1f, 30f, _coral);
+            Model(root, "NewAssets/SM_Rock_02", new Vector3(2.9f, 0f, 6.4f), 0.8f, 120f, _vanilla);
+            Model(root, "NewAssets/SM_Bush_01", new Vector3(-0.9f, 0f, 6.3f), 0.9f, 0f, _lilac);
+
+            // Lush ferns: three colourways, from knee-high to taller than the camper.
+            var fernA = PlantMeshFactory.Rosette("Helecho_A", 11, 16, 1f, 0.16f, 0.25f);
+            var fernB = PlantMeshFactory.Rosette("Helecho_B", 23, 13, 0.8f, 0.13f, 0.3f);
+            Fern(root, fernA, _fernGold, new Vector3(-3.2f, 0f, -3.5f), 1.8f);
+            Fern(root, fernB, _fernTeal, new Vector3(3.8f, 0f, -2.5f), 2.1f);
+            Fern(root, fernB, _fernSunset, new Vector3(-1.8f, 0f, -0.6f), 1.1f);
+            Fern(root, fernA, _fernGold, new Vector3(2.2f, 0f, 2.6f), 1.2f);
+            Fern(root, fernA, _fernTeal, new Vector3(-4.8f, 0f, 1.8f), 1.6f);
+            Fern(root, fernB, _fernSunset, new Vector3(5.6f, 0f, 1.0f), 1.4f);
+            Fern(root, fernA, _fernSunset, new Vector3(-5.8f, 0f, 10.5f), 2.6f);
+            Fern(root, fernB, _fernGold, new Vector3(1.6f, 0f, 11.8f), 2.2f);
+            Fern(root, fernA, _fernTeal, new Vector3(-0.6f, 0f, 4.2f), 0.8f);
+
+            // Carnivorous corner: giant flytraps panting and snapping, pitchers taller than a gnome.
+            BuildCarnivoreMeshes();
+            Flytrap(root, new Vector3(5.2f, 0f, 6.5f), 3.6f);
+            Flytrap(root, new Vector3(8.6f, 0f, 3.2f), 2.6f);
+            Flytrap(root, new Vector3(7.2f, 0f, 10.6f), 4.6f);
+            Pitcher(root, new Vector3(3.7f, 0f, 4.8f), 1.8f, 20f);
+            Pitcher(root, new Vector3(9.9f, 0f, 7.6f), 2.9f, 140f);
+            Pitcher(root, new Vector3(6.3f, 0f, 2.9f), 1.3f, 260f);
+
+            // Giant mushrooms and fiddleheads curling out of the grass.
+            BuildMushroomMeshes();
+            Mushroom(root, new Vector3(-6.6f, 0f, 6.1f), 3.3f);
+            Mushroom(root, new Vector3(-8.2f, 0f, 3.0f), 2.0f);
+            Mushroom(root, new Vector3(-4.4f, 0f, 11.2f), 4.4f);
+            Mushroom(root, new Vector3(-3.6f, 0f, 2.6f), 0.9f);
+            var fiddleSpine = PlantMeshFactory.FiddleheadSpine(1.2f, 0.26f);
+            var fiddle = PlantMeshFactory.Tube("Brote", fiddleSpine, Taper(fiddleSpine.Count, 0.06f, 0.012f));
+            foreach (var (pos, h) in new[] { (new Vector3(-1.2f, 0f, 1.9f), 1.0f), (new Vector3(1.9f, 0f, 0.4f), 0.8f), (new Vector3(-2.6f, 0f, 6.4f), 1.4f), (new Vector3(4.4f, 0f, 8.6f), 1.7f), (new Vector3(-0.2f, 0f, -1.6f), 0.7f) })
             {
-                var pos = new Vector3((float)(random.NextDouble() - 0.5) * 16f, 0f, (float)random.NextDouble() * 9f - 1f);
-                if (Mathf.Abs(pos.x - 0.3f) < 1.4f)
-                    continue;
-                var purple = random.NextDouble() < 0.5;
-                Model(root, purple ? "NewAssets/SM_Flowers_Purple" : "NewAssets/SM_Flowers_Yellow", pos, 0.45f, random.Next(360), purple ? _lilac : _lemon);
+                var go = Spawn(root, "Brote", fiddle, _fiddle, pos, Quaternion.Euler(0f, (float)random.NextDouble() * 360f, 0f), h / 1.2f);
+                Alive(go, 5f, 0.25f, 0.03f);
             }
 
-            // Mid-distance pines and far mesas: the fog carries them to the horizon colour.
+            // Mid-distance pines with a few giant ferns among them; far mesas fade into the horizon.
             for (var i = 0; i < 9; i++)
             {
                 var pos = new Vector3(-26f + i * 6.5f + (float)random.NextDouble() * 3f, 0f, 22f + (float)random.NextDouble() * 10f);
                 Model(root, "NewAssets/SM_Pine_01", pos, 6f + (float)random.NextDouble() * 4f, random.Next(360), _teal);
             }
+
+            Fern(root, fernA, _fernSunset, new Vector3(-12f, 0f, 19f), 7f);
+            Fern(root, fernB, _fernTeal, new Vector3(13f, 0f, 21f), 8f);
+            Fern(root, fernA, _fernGold, new Vector3(3f, 0f, 27f), 9f);
 
             Model(root, "NewAssets/SM_Rock_Flat", new Vector3(-42f, 0f, 90f), 20f, 10f, _coral);
             Model(root, "NewAssets/SM_Rock_01", new Vector3(8f, 0f, 125f), 30f, 60f, _coral);
@@ -336,6 +348,193 @@ namespace BetterTogether.EditorTools.V2
             // Players: auto-converted materials keep their colours, pushed a bit more vivid.
             ModelConverted(root, "campista", "Prefabs/Camper", new Vector3(0.9f, 0f, 1.6f), 1.75f, 170f);
             ModelConverted(root, "gnomo1", "Prefabs/Gnome", new Vector3(-1.4f, 0f, 3.2f), 0.9f, 160f);
+        }
+
+        // ---------- Vegetation ----------
+
+        private static void BuildGrass(Transform root)
+        {
+            const float pathYaw = 4f * Mathf.Deg2Rad;
+            bool Keep(Vector2 p)
+            {
+                var acrossPath = Mathf.Abs(p.x - 0.3f - (p.y - 3f) * Mathf.Tan(pathYaw));
+                if (acrossPath < 1.2f && p.y > -5.2f && p.y < 11.2f)
+                    return false;
+                var c = new Vector2(p.x + 2.2f, p.y - 8.5f);
+                return Mathf.Abs(c.x) > 2.8f || Mathf.Abs(c.y) > 1.4f;
+            }
+
+            var meshes = PlantMeshFactory.GrassField("CespedVivo", 5, new Rect(-16f, -7f, 32f, 30f), 28000, new Vector2(0.18f, 0.55f), Keep);
+            var parent = new GameObject("CespedVivo").transform;
+            parent.SetParent(root);
+            foreach (var mesh in meshes)
+            {
+                var go = Spawn(parent, mesh.name, mesh, _grassBlades, Vector3.zero, Quaternion.identity, 1f);
+                go.GetComponent<MeshRenderer>().shadowCastingMode = ShadowCastingMode.Off;
+            }
+        }
+
+        private static void Fern(Transform root, Mesh mesh, Material material, Vector3 position, float size)
+        {
+            var yaw = Mathf.Repeat(position.x * 53f + position.z * 31f, 360f);
+            var go = Spawn(root, "Helecho", mesh, material, position, Quaternion.Euler(0f, yaw, 0f), size);
+            Alive(go, 1.2f, 0.3f, 0.02f);
+        }
+
+        private static Mesh _trapStem, _trapLobe, _trapTeethMesh, _trapLeaves, _pitcherBody, _pitcherLid, _pitcherLip, _mushroomCap, _mushroomStem;
+
+        private const float TrapUnitHeight = 3f;
+
+        private static void BuildCarnivoreMeshes()
+        {
+            var spine = new List<Vector3>();
+            for (var i = 0; i <= 16; i++)
+            {
+                var t = i / 16f;
+                spine.Add(new Vector3(Mathf.Sin(t * Mathf.PI) * 0.25f, TrapUnitHeight * t, Mathf.Sin(t * Mathf.PI * 1.5f) * 0.3f));
+            }
+
+            _trapStem = PlantMeshFactory.Tube("Trampa_Tallo", spine, Taper(17, 0.14f, 0.09f));
+            _trapLobe = PlantMeshFactory.Lobe("Trampa_Mandibula", 2.0f, 1.5f, 0.6f);
+            _trapTeethMesh = PlantMeshFactory.Teeth("Trampa_Dientes", 2.0f, 1.5f, 0.6f, 17, 0.45f);
+            _trapLeaves = PlantMeshFactory.Rosette("Trampa_Hojas", 41, 8, 1.5f, 0.3f, 0.2f);
+
+            _pitcherBody = PlantMeshFactory.Lathe("Jarra_Cuerpo", new[]
+            {
+                new Vector2(0.06f, 0f), new Vector2(0.38f, 0.15f), new Vector2(0.56f, 0.5f), new Vector2(0.5f, 0.95f),
+                new Vector2(0.3f, 1.35f), new Vector2(0.25f, 1.6f), new Vector2(0.36f, 1.8f), new Vector2(0.52f, 1.9f),
+            }, 24);
+            _pitcherLid = PlantMeshFactory.Save(PlantMeshFactory.Frond(0.8f, 0.42f, 75f, 15f, 0.15f).ToMesh("Jarra_Tapa"));
+            var lip = new List<Vector3>();
+            for (var i = 0; i <= 28; i++)
+            {
+                var a = i / 28f * Mathf.PI * 2f;
+                lip.Add(new Vector3(Mathf.Cos(a) * 0.52f, 1.9f, Mathf.Sin(a) * 0.52f));
+            }
+
+            _pitcherLip = PlantMeshFactory.Tube("Jarra_Labio", lip, Taper(lip.Count, 0.07f, 0.07f), 8);
+        }
+
+        private static void BuildMushroomMeshes()
+        {
+            _mushroomCap = PlantMeshFactory.Lathe("Seta_Sombrero", new[]
+            {
+                new Vector2(1.2f, 0f), new Vector2(1.16f, 0.16f), new Vector2(1.0f, 0.42f), new Vector2(0.7f, 0.66f),
+                new Vector2(0.32f, 0.8f), new Vector2(0f, 0.85f),
+            }, 28);
+            var spine = new List<Vector3>();
+            for (var i = 0; i <= 10; i++)
+                spine.Add(new Vector3(Mathf.Sin(i / 10f * Mathf.PI) * 0.12f, 2.1f * i / 10f, 0f));
+            _mushroomStem = PlantMeshFactory.Tube("Seta_Pie", spine, Taper(11, 0.24f, 0.15f), 14);
+        }
+
+        private static void Flytrap(Transform root, Vector3 position, float height)
+        {
+            var scale = height / (TrapUnitHeight + 0.6f);
+            var plant = new GameObject("Atrapamoscas").transform;
+            plant.SetParent(root);
+            plant.SetPositionAndRotation(position, Quaternion.Euler(0f, FaceCamera(position), 0f));
+            plant.localScale = Vector3.one * scale;
+
+            Spawn(plant, "Hojas", _trapLeaves, _trapLeaf, Vector3.zero, Quaternion.identity, 1f, local: true);
+            Spawn(plant, "Tallo", _trapStem, _stem, Vector3.zero, Quaternion.identity, 1f, local: true);
+
+            // The head sits on the stem tip, tilted a little forward; jaws hinge at the back of the head.
+            var head = new GameObject("Cabeza").transform;
+            head.SetParent(plant, false);
+            head.localPosition = new Vector3(0f, TrapUnitHeight, 0f);
+            head.localRotation = Quaternion.Euler(12f, 0f, 0f);
+            var lower = Jaw(head, "MandibulaInferior", false);
+            var upper = Jaw(head, "MandibulaSuperior", true);
+            plant.gameObject.AddComponent<CarnivoreTrap>().Configure(upper, lower, 38f);
+            Alive(plant.gameObject, 2.5f, 0.2f, 0.015f);
+        }
+
+        private static Transform Jaw(Transform head, string name, bool upper)
+        {
+            var jaw = new GameObject(name).transform;
+            jaw.SetParent(head, false);
+            jaw.localPosition = new Vector3(0f, 0f, -0.7f);
+            jaw.localScale = new Vector3(1f, upper ? -1f : 1f, 1f);
+            Spawn(jaw, "Piel", _trapLobe, _trapSkin, Vector3.zero, Quaternion.identity, 1f, local: true);
+            Spawn(jaw, "Dientes", _trapTeethMesh, _trapTeeth, Vector3.zero, Quaternion.identity, 1f, local: true);
+            return jaw;
+        }
+
+        private static void Pitcher(Transform root, Vector3 position, float height, float yaw)
+        {
+            var plant = Spawn(root, "Jarra", _pitcherBody, _pitcher, position, Quaternion.Euler(6f, yaw, 0f), height / 1.9f);
+            Spawn(plant.transform, "Labio", _pitcherLip, _lip, Vector3.zero, Quaternion.identity, 1f, local: true);
+            Spawn(plant.transform, "Tapa", _pitcherLid, _pitcherLidMat, new Vector3(0f, 1.9f, -0.5f), Quaternion.Euler(-10f, 0f, 0f), 1f, local: true);
+            Alive(plant, 2f, 0.18f, 0.03f);
+        }
+
+        private static void Mushroom(Transform root, Vector3 position, float height)
+        {
+            var scale = height / 2.9f;
+            var yaw = Mathf.Repeat(position.x * 41f + position.z * 17f, 360f);
+            var plant = Spawn(root, "Seta", _mushroomStem, _capStem, position, Quaternion.Euler(0f, yaw, 0f), scale);
+            var cap = Spawn(plant.transform, "Sombrero", _mushroomCap, _capPink, new Vector3(0f, 2.02f, 0f), Quaternion.Euler(4f, 0f, 0f), 1f, local: true);
+            for (var i = 0; i < 7; i++)
+            {
+                // Spots sit on the cap surface: radius along the profile, height read from the same profile.
+                var radius = i == 0 ? 0f : 0.45f + (i % 2) * 0.35f;
+                var angle = i * 2.4f;
+                var height2 = radius < 0.5f ? 0.82f : radius < 0.9f ? 0.6f : 0.36f;
+                var spot = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+                spot.name = "Lunar";
+                Object.DestroyImmediate(spot.GetComponent<Collider>());
+                spot.transform.SetParent(cap.transform, false);
+                spot.transform.localPosition = new Vector3(Mathf.Cos(angle) * radius, height2, Mathf.Sin(angle) * radius);
+                spot.transform.localRotation = Quaternion.FromToRotation(Vector3.up, new Vector3(Mathf.Cos(angle) * radius, 0.9f, Mathf.Sin(angle) * radius).normalized);
+                spot.transform.localScale = new Vector3(0.26f, 0.06f, 0.26f) * (i == 0 ? 1.3f : 1f);
+                spot.GetComponent<Renderer>().sharedMaterial = _spot;
+            }
+            Alive(plant, 1.5f, 0.12f, 0.03f);
+        }
+
+        private static float[] Taper(int count, float from, float to)
+        {
+            var radii = new float[count];
+            for (var i = 0; i < count; i++)
+                radii[i] = Mathf.Lerp(from, to, i / (float)(count - 1));
+            return radii;
+        }
+
+        private static float FaceCamera(Vector3 position)
+        {
+            var toCamera = _cameraPosition - position;
+            return Mathf.Atan2(toCamera.x, toCamera.z) * Mathf.Rad2Deg;
+        }
+
+        private static GameObject Spawn(Transform parent, string name, Mesh mesh, Material material, Vector3 position, Quaternion rotation, float scale, bool local = false)
+        {
+            var go = new GameObject(name);
+            go.transform.SetParent(parent, false);
+            if (local)
+            {
+                go.transform.localPosition = position;
+                go.transform.localRotation = rotation;
+            }
+            else
+            {
+                go.transform.SetPositionAndRotation(position, rotation);
+            }
+
+            go.transform.localScale = Vector3.one * scale;
+            go.AddComponent<MeshFilter>().sharedMesh = mesh;
+            go.AddComponent<MeshRenderer>().sharedMaterial = material;
+            return go;
+        }
+
+        private static void Alive(GameObject go, float swayDegrees, float swaySpeed, float breath)
+        {
+            var plant = go.AddComponent<LivingPlant>();
+            var so = new SerializedObject(plant);
+            so.FindProperty("_swayDegrees").floatValue = swayDegrees;
+            so.FindProperty("_swaySpeed").floatValue = swaySpeed;
+            so.FindProperty("_breath").floatValue = breath;
+            so.ApplyModifiedPropertiesWithoutUndo();
         }
 
         private static void Box(Transform parent, string name, Vector3 position, Vector3 size, Material material, float yaw)
