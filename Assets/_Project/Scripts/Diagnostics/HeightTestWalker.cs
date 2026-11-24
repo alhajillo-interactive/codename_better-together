@@ -91,6 +91,15 @@ namespace BetterTogether.Diagnostics
                 _gnomeAnimator = _gnome.Body.GetComponentInChildren<Animator>(true);
                 if (!_gnome.Body.TryGetComponent(out _cues))
                     _cues = _gnome.Body.AddComponent<GnomeCartoonCues>();
+#if UNITY_EDITOR
+                if (!_gnome.Body.TryGetComponent<GnomeCartoonFx>(out _))
+                {
+                    static Material Load(string name) => UnityEditor.AssetDatabase.LoadAssetAtPath<Material>($"Assets/_Project/Materials/V2/{name}.mat");
+                    _gnome.Body.AddComponent<GnomeCartoonFx>().UseAssets(Load("M2_FxPolvo"), Load("M2_FxGota"), Load("M2_FxAlerta"), Load("M2_FxEstela"),
+                        UnityEditor.AssetDatabase.LoadAssetAtPath<TMPro.TMP_FontAsset>("Assets/_Project/Fonts/LilitaOne/LilitaOne-Regular SDF.asset"),
+                        UnityEditor.AssetDatabase.LoadAssetAtPath<Material>("Assets/_Project/Fonts/LilitaOne/LilitaOne-Regular SDF Outline.mat"));
+                }
+#endif
             }
             if (_camper.Body != null)
                 _camperAnimator = _camper.Body.GetComponentInChildren<Animator>(true);

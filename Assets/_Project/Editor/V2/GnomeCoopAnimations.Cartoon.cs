@@ -44,7 +44,7 @@ namespace BetterTogether.EditorTools.V2
             {
                 Stride = 0.95f * _leg, Lift = 0.6f * _leg, BaseDrop = 0.1f * _leg, Bounce = 0.25f * _leg, SquashContact = 0.15f,
                 SquashPass = 0.08f, Lean = 6f, Swing = 60f, Elbow = 55f, Roll = 16f, Yaw = 30f, Sway = 0.06f, HeadBob = 14f,
-                HeadDelay = 0.28f, ArmsOut = 0.6f, MinCycle = 0.36f,
+                HeadDelay = 0.28f, ArmsOut = 0.6f, MinCycle = 0.42f,
             };
             var scurry = new Gait
             {
@@ -771,6 +771,9 @@ namespace BetterTogether.EditorTools.V2
             To(locomotion, laugh, "Laugh", true, 0.08f);
             Exit(dash, locomotion, 1f, 0.05f);
             Exit(skid, locomotion, 0.95f);
+            // A jump never waits for a one-shot to finish: these hand straight back to locomotion, which takes off.
+            foreach (var oneShot in new[] { dash, skid, dance })
+                To(oneShot, locomotion, "IsJump", true, 0.04f);
             foreach (var cancellable in new[] { fidget, laugh, doubleTake, taunt, tauntEcho })
             {
                 Exit(cancellable, locomotion, 0.95f);
@@ -810,6 +813,11 @@ namespace BetterTogether.EditorTools.V2
             // Cooperation.
             Exit(boost, locomotion, 0.92f);
             Exit(throwing, locomotion, 0.92f);
+            To(boost, locomotion, "IsJump", true, 0.04f);
+            // Walking away after the push: the gesture has read by then, so movement may cut the wobble short.
+            var walkAway = Exit(boost, locomotion, 0.45f, 0.1f);
+            walkAway.AddCondition(AnimatorConditionMode.Greater, 0.1f, "Movement");
+            To(throwing, locomotion, "IsJump", true, 0.04f);
             To(locomotion, towerBase, "TowerBase", true, 0.2f);
             To(locomotion, towerTop, "TowerTop", true, 0.2f);
             To(towerBase, locomotion, "TowerBase", false, 0.2f);
@@ -824,12 +832,12 @@ namespace BetterTogether.EditorTools.V2
             EditorUtility.SetDirty(controller);
         }
 
+        // Transitions are evaluated in order: the splat first, then the soft landing as the catch-all (no gap at the threshold).
         private static void Landing(AnimatorState from, AnimatorState hard, AnimatorState soft)
         {
             var splat = To(from, hard, "IsJump", false, 0.03f);
             splat.AddCondition(AnimatorConditionMode.Greater, HardLandingSpeed, "FallSpeed");
-            var hop = To(from, soft, "IsJump", false, 0.03f);
-            hop.AddCondition(AnimatorConditionMode.Less, HardLandingSpeed, "FallSpeed");
+            To(from, soft, "IsJump", false, 0.03f);
         }
 
         // Each build adds a new load tree to the controller asset; drop the previous ones first.
