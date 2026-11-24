@@ -352,5 +352,54 @@ Shader "GnoMore/StylizedPlant"
             }
             ENDHLSL
         }
+
+        // Plants must be in the depth-normals prepass too (URP uses it as the depth texture when a feature asks for normals),
+        // or full-screen effects would see straight through them.
+        Pass
+        {
+            Name "DepthNormals"
+            Tags { "LightMode" = "DepthNormals" }
+            ZWrite On
+
+            HLSLPROGRAM
+            #pragma vertex NormalsVert
+            #pragma fragment NormalsFrag
+            #pragma multi_compile_instancing
+            #pragma shader_feature_local _LEAFLETS
+
+            struct Attributes
+            {
+                float4 positionOS : POSITION;
+                float3 normalOS : NORMAL;
+                float2 uv : TEXCOORD0;
+                half4 color : COLOR;
+                UNITY_VERTEX_INPUT_INSTANCE_ID
+            };
+
+            struct Varyings
+            {
+                float4 positionCS : SV_POSITION;
+                float3 normalWS : TEXCOORD0;
+                float2 uv : TEXCOORD1;
+            };
+
+            Varyings NormalsVert(Attributes input)
+            {
+                UNITY_SETUP_INSTANCE_ID(input);
+                Varyings output;
+                output.positionCS = TransformWorldToHClip(Wind(TransformObjectToWorld(input.positionOS.xyz), input.uv.y, input.color.a));
+                output.normalWS = TransformObjectToWorldNormal(input.normalOS);
+                output.uv = input.uv;
+                return output;
+            }
+
+            half4 NormalsFrag(Varyings input, FRONT_FACE_TYPE face : FRONT_FACE_SEMANTIC) : SV_Target
+            {
+                Leaflets(input.uv);
+                float3 normal = normalize(input.normalWS) * (IS_FRONT_VFACE(face, true, false) ? 1.0 : -1.0);
+                return half4(normal, 0);
+            }
+            ENDHLSL
+        }
     }
 }

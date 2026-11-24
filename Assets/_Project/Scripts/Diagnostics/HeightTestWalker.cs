@@ -52,6 +52,9 @@ namespace BetterTogether.Diagnostics
 
         private Profile Current => _isCamper ? _camper : _gnome;
 
+        /// <summary>True while testing as the camper.</summary>
+        public bool IsCamper => _isCamper;
+
         private void Awake()
         {
             _controller = GetComponent<CharacterController>();

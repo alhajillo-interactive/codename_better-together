@@ -1,0 +1,48 @@
+using BetterTogether.Diagnostics;
+using BetterTogether.Player;
+using UnityEngine;
+using UnityEngine.Rendering;
+
+namespace BetterTogether.Environment
+{
+    /// <summary>
+    /// The V2 illustrated look of a scene: switches on the ink-and-paper full-screen pass (global _GnoInkStrength) while the scene
+    /// is loaded, and blends a «miniature lens» volume (shallow depth of field) in while the local player is a gnome, so a 0.5 m
+    /// gnome sees a world of giants. Local presentation only; every peer decides from its own local player.
+    /// </summary>
+    public class PostProcessLook : MonoBehaviour
+    {
+        private static readonly int InkStrengthId = Shader.PropertyToID("_GnoInkStrength");
+
+        [Tooltip("Strength of the ink lines and paper grain (0 off, 1 full).")]
+        [SerializeField, Range(0f, 1f)] private float _inkStrength = 1f;
+        [Tooltip("Volume with the gnome's miniature lens; its weight follows the local player's role.")]
+        [SerializeField] private Volume _gnomeLens;
+        [Tooltip("Seconds the lens takes to blend in or out.")]
+        [SerializeField, Min(0.01f)] private float _blendSeconds = 0.6f;
+
+        private HeightTestWalker _walker;
+
+        private void OnEnable()
+        {
+            Shader.SetGlobalFloat(InkStrengthId, _inkStrength);
+            _walker = FindFirstObjectByType<HeightTestWalker>();
+        }
+
+        private void OnDisable() => Shader.SetGlobalFloat(InkStrengthId, 0f);
+
+        private void Update()
+        {
+            if (_gnomeLens == null)
+                return;
+
+            var gnome = GnomeStack.Local != null || (_walker != null && _walker.isActiveAndEnabled && !_walker.IsCamper);
+            _gnomeLens.weight = Mathf.MoveTowards(_gnomeLens.weight, gnome ? 1f : 0f, Time.deltaTime / _blendSeconds);
+        }
+
+#if UNITY_EDITOR
+        /// <summary>Editor only: wiring from the level builder.</summary>
+        public void Configure(Volume gnomeLens) => _gnomeLens = gnomeLens;
+#endif
+    }
+}
