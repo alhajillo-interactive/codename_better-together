@@ -1104,14 +1104,44 @@ namespace BetterTogether.EditorTools.V2
             return instance;
         }
 
+        /// <summary>
+        /// World bounds of the visible geometry, from the real vertices (skinned meshes baked in their pose). Renderer bounds are
+        /// conservative (a skinned mesh's reach the whole rig), which left characters floating up to 12 cm above the ground.
+        /// </summary>
         internal static Bounds MeasureBounds(GameObject instance)
         {
-            var renderers = instance.GetComponentsInChildren<Renderer>();
-            if (renderers.Length == 0)
-                return new Bounds(instance.transform.position, Vector3.zero);
-            var bounds = renderers[0].bounds;
-            foreach (var renderer in renderers)
-                bounds.Encapsulate(renderer.bounds);
+            var found = false;
+            var bounds = new Bounds(instance.transform.position, Vector3.zero);
+            var baked = new Mesh();
+            foreach (var renderer in instance.GetComponentsInChildren<Renderer>())
+            {
+                Mesh mesh = null;
+                var matrix = renderer.transform.localToWorldMatrix;
+                if (renderer is SkinnedMeshRenderer skinned)
+                {
+                    skinned.BakeMesh(baked, true);
+                    mesh = baked;
+                }
+                else if (renderer.TryGetComponent<MeshFilter>(out var filter))
+                {
+                    mesh = filter.sharedMesh;
+                }
+
+                // Editor scripts can read mesh data even when the import keeps it non-readable at runtime.
+                if (mesh == null)
+                {
+                    if (!found) { bounds = renderer.bounds; found = true; } else bounds.Encapsulate(renderer.bounds);
+                    continue;
+                }
+
+                foreach (var vertex in mesh.vertices)
+                {
+                    var point = matrix.MultiplyPoint3x4(vertex);
+                    if (!found) { bounds = new Bounds(point, Vector3.zero); found = true; } else bounds.Encapsulate(point);
+                }
+            }
+
+            Object.DestroyImmediate(baked);
             return bounds;
         }
 

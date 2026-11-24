@@ -54,7 +54,7 @@ namespace BetterTogether.EditorTools.V2
                 var w = new Vector2(-half + x * step, -half + z * step);
                 // Tiny bumps everywhere outside the measured play floor, so bare ground never reads as a sheet.
                 var micro = EdgeDistance(w) > 0.5f ? (Mathf.PerlinNoise(w.x * 0.9f, w.y * 0.9f) - 0.5f) * 0.12f : 0f;
-                b.Add(new Vector3(w.x, GroundHeight(w) + micro - 0.01f, w.y), new Vector2(x / (float)TerrainCells, z / (float)TerrainCells), Color.white);
+                b.Add(new Vector3(w.x, GroundHeight(w) + micro, w.y), new Vector2(x / (float)TerrainCells, z / (float)TerrainCells), Color.white);
             }
 
             var row = TerrainCells + 1;
