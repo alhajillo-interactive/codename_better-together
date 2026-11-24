@@ -6,7 +6,7 @@ namespace BetterTogether.EditorTools.V2
 {
     /// <summary>
     /// Draws the cartoon effect sprites procedurally (flat fill with an ink outline, like the ligne claire look of the level):
-    /// a dust puff, a sweat drop, an impact star and a speed-line strip. Makes one alpha-clipped
+    /// a dust puff, a sweat drop, an impact star, a speed-line strip, a music note, strain marks and a speed streak. Makes one alpha-clipped
     /// unlit material per sprite and wires them, with the comic font, into GnomeCartoonFx on the Gnome prefab. Idempotent.
     /// </summary>
     public static class GnomeCartoonFxAssets
@@ -29,6 +29,10 @@ namespace BetterTogether.EditorTools.V2
             foreach (var old in new[] { "Assets/_Project/Materials/V2/M2_FxAlerta.mat", $"{Folder}/T2_FxAlerta.png" })
                 AssetDatabase.DeleteAsset(old);
             var line = Material("M2_FxEstela", Texture("T2_FxEstela", 64, 16, Line), true);
+            var note = Material("M2_FxNota", Texture("T2_FxNota", 64, 64, Note), false);
+            var mark = Material("M2_FxEsfuerzo", Texture("T2_FxEsfuerzo", 64, 64, Mark), false);
+            var star = Material("M2_FxEstrellita", AssetDatabase.LoadAssetAtPath<Texture2D>($"{Folder}/T2_FxImpacto.png"), false);
+            var streak = Material("M2_FxRaya", Texture("T2_FxRaya", 64, 16, Streak), false);
 
             var root = PrefabUtility.LoadPrefabContents(GnomePrefabPath);
             try
@@ -36,6 +40,7 @@ namespace BetterTogether.EditorTools.V2
                 if (!root.TryGetComponent<BetterTogether.Player.GnomeCartoonFx>(out var fx))
                     fx = root.AddComponent<BetterTogether.Player.GnomeCartoonFx>();
                 Assign(fx, puff, drop, impact, line);
+                AssignExtras(fx, note, mark, star, streak);
                 PrefabUtility.SaveAsPrefabAsset(root, GnomePrefabPath);
             }
             finally
@@ -51,6 +56,17 @@ namespace BetterTogether.EditorTools.V2
         public static void Assign(BetterTogether.Player.GnomeCartoonFx fx)
         {
             Assign(fx, Load("M2_FxPolvo"), Load("M2_FxGota"), Load("M2_FxImpacto"), Load("M2_FxEstela"));
+            AssignExtras(fx, Load("M2_FxNota"), Load("M2_FxEsfuerzo"), Load("M2_FxEstrellita"), Load("M2_FxRaya"));
+        }
+
+        private static void AssignExtras(BetterTogether.Player.GnomeCartoonFx fx, Material note, Material mark, Material star, Material streak)
+        {
+            var serialized = new SerializedObject(fx);
+            serialized.FindProperty("_noteMaterial").objectReferenceValue = note;
+            serialized.FindProperty("_markMaterial").objectReferenceValue = mark;
+            serialized.FindProperty("_starMaterial").objectReferenceValue = star;
+            serialized.FindProperty("_streakMaterial").objectReferenceValue = streak;
+            serialized.ApplyModifiedPropertiesWithoutUndo();
         }
 
         private static Material Load(string name) => AssetDatabase.LoadAssetAtPath<Material>($"{MaterialFolder}/{name}.mat");
@@ -120,6 +136,62 @@ namespace BetterTogether.EditorTools.V2
             if (v > 0.9f - 0.5f * tail)
                 return Color.clear;
             return v > 0.62f - 0.35f * tail ? Ink : Color.white;
+        }
+
+        // Eighth note: tilted oval head, stem and a curved flag.
+        private static bool InNote(Vector2 p)
+        {
+            var head = Quaternion.Euler(0f, 0f, 25f) * (p - new Vector2(-0.1f, -0.24f));
+            if (head.x * head.x / (0.17f * 0.17f) + head.y * head.y / (0.12f * 0.12f) < 1f)
+                return true;
+            if (p.x > 0.02f && p.x < 0.09f && p.y > -0.24f && p.y < 0.38f)
+                return true;
+            var u = p.x - 0.09f;
+            return u > 0f && u < 0.22f && p.y < 0.38f - u * 0.4f && p.y > 0.38f - u * 0.4f - 0.16f + u * 0.3f;
+        }
+
+        private static Color Note(Vector2 p) => Rimmed(p, InNote, Color.white, 0.04f);
+
+        // Strain marks: three short thick dashes fanning out from a corner (the "this is heavy" lines).
+        private static bool InMark(Vector2 p)
+        {
+            var corner = new Vector2(-0.32f, -0.32f);
+            for (var i = 0; i < 3; i++)
+            {
+                var angle = (20f + i * 25f) * Mathf.Deg2Rad;
+                var direction = new Vector2(Mathf.Cos(angle), Mathf.Sin(angle));
+                if (Segment(p, corner + direction * 0.35f, corner + direction * 0.78f) < 0.05f)
+                    return true;
+            }
+
+            return false;
+        }
+
+        private static Color Mark(Vector2 p) => Rimmed(p, InMark, Color.white, 0.035f);
+
+        // Speed streak: a horizontal capsule, stretched along the velocity by the particle renderer.
+        private static Color Streak(Vector2 p) => Rimmed(new Vector2(p.x, p.y * 0.25f), q => Segment(q, new Vector2(-0.38f, 0f), new Vector2(0.38f, 0f)) < 0.1f, Color.white, 0.03f);
+
+        private static float Segment(Vector2 p, Vector2 a, Vector2 b)
+        {
+            var ab = b - a;
+            var t = Mathf.Clamp01(Vector2.Dot(p - a, ab) / ab.sqrMagnitude);
+            return (p - (a + ab * t)).magnitude;
+        }
+
+        // Ink rim of a constant width all round (for thin or off-centre shapes the scaled-copy rim is lopsided).
+        private static Color Rimmed(Vector2 p, System.Func<Vector2, bool> inside, Color fill, float width)
+        {
+            if (!inside(p))
+                return Color.clear;
+            for (var i = 0; i < 8; i++)
+            {
+                var a = i * Mathf.PI / 4f;
+                if (!inside(p + new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * width))
+                    return Ink;
+            }
+
+            return fill;
         }
 
         private static Color Outlined(Vector2 p, System.Func<Vector2, bool> inside, Color fill, float rim)

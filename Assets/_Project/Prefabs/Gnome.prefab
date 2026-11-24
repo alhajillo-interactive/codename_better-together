@@ -11448,6 +11448,10 @@ MonoBehaviour:
   _dropMaterial: {fileID: 2100000, guid: 8ebb9c48f392ec546b8ea84ccb5c549b, type: 2}
   _impactMaterial: {fileID: 2100000, guid: a4e43ff41dcaeea4399b70151be8e29f, type: 2}
   _trailMaterial: {fileID: 2100000, guid: 11473738ce76cd4489d75012d1701ebc, type: 2}
+  _noteMaterial: {fileID: 2100000, guid: f344a8bdeb475d5429b50589cf4873db, type: 2}
+  _markMaterial: {fileID: 2100000, guid: 61cead9ec2a7996469b6c066a4b38195, type: 2}
+  _starMaterial: {fileID: 2100000, guid: 29ffc5ec0ed649247921fe5b298d01e8, type: 2}
+  _streakMaterial: {fileID: 2100000, guid: ce534857865e22d4b8f62a38829cd4ae, type: 2}
   _font: {fileID: 11400000, guid: 89011f902c7eb8948a282cdea05b2ad1, type: 2}
   _fontMaterial: {fileID: 2100000, guid: 0f0f67e631a03d14f9b40d925ee15be8, type: 2}
   _dustColor: {r: 1, g: 0.95, b: 0.85, a: 1}

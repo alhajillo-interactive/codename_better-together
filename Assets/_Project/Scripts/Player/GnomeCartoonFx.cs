@@ -36,6 +36,16 @@ namespace BetterTogether.Player
         private static readonly int ThrowId = Animator.StringToHash("Lanzar");
         private static readonly int FidgetId = Animator.StringToHash("Impaciencia");
         private static readonly int TowerLoadParameter = Animator.StringToHash("TowerLoad");
+        private static readonly int LocomotionId = Animator.StringToHash("Locomotion");
+        private static readonly int JumpUpId = Animator.StringToHash("JumpUp");
+        private static readonly int FallId = Animator.StringToHash("Fall");
+        private static readonly int DanceId = Animator.StringToHash("Baile");
+        private static readonly int TowerTopId = Animator.StringToHash("TorreArriba");
+        private static readonly int MovementParameter = Animator.StringToHash("Movement");
+        private static readonly int FallHeightParameter = Animator.StringToHash("FallHeight");
+        private static readonly Color[] NoteColors = { new(1f, 0.55f, 0.75f), new(1f, 0.85f, 0.3f), new(0.55f, 0.85f, 1f) };
+        private static readonly Color MarkColor = new(1f, 0.35f, 0.3f);
+        private static readonly Color StreakColor = new(1f, 1f, 1f);
         private static readonly Quaternion HalfTurn = Quaternion.Euler(0f, 180f, 0f);
 
         /// <summary>Look-dev without a network (Alturas): show the gnome-only words anyway.</summary>
@@ -51,6 +61,14 @@ namespace BetterTogether.Player
         [SerializeField] private Material _impactMaterial;
         [Tooltip("Speed-line strip for the trail (unlit material).")]
         [SerializeField] private Material _trailMaterial;
+        [Tooltip("Music note sprite (particle material) for the dance.")]
+        [SerializeField] private Material _noteMaterial;
+        [Tooltip("Strain marks sprite (particle material): effort under a weight.")]
+        [SerializeField] private Material _markMaterial;
+        [Tooltip("Small star sprite (particle material) popping off hard hits.")]
+        [SerializeField] private Material _starMaterial;
+        [Tooltip("Speed streak sprite (particle material, stretched along its velocity).")]
+        [SerializeField] private Material _streakMaterial;
         [Tooltip("Comic font for the onomatopoeias.")]
         [SerializeField] private TMP_FontAsset _font;
         [Tooltip("Outline material of the comic font.")]
@@ -73,6 +91,12 @@ namespace BetterTogether.Player
         private Transform _head;
         private ParticleSystem _puffs;
         private ParticleSystem _drops;
+        private ParticleSystem _notes;
+        private ParticleSystem _marks;
+        private ParticleSystem _stars;
+        private ParticleSystem _streaks;
+        private float _nextNote, _nextMark, _nextStreak, _nextTear, _nextFallDrop;
+        private int _lastStep;
         private Transform _impactQuad;
         private TrailRenderer _trail;
         private readonly TextMeshPro[] _words = new TextMeshPro[3];
@@ -91,6 +115,15 @@ namespace BetterTogether.Player
         private ParticleSystem.EmitParams _emit;
 
         private const float WordLife = 0.75f;
+
+        /// <summary>Look-dev only: hands the effect assets to an instance added at runtime (call before its Start).</summary>
+        public void UseExtraAssets(Material note, Material mark, Material star, Material streak)
+        {
+            _noteMaterial = note;
+            _markMaterial = mark;
+            _starMaterial = star;
+            _streakMaterial = streak;
+        }
 
         /// <summary>Look-dev only: hands the effect assets to an instance added at runtime (call before its Start).</summary>
         public void UseAssets(Material puff, Material drop, Material impact, Material trail, TMP_FontAsset font, Material fontMaterial)
@@ -136,6 +169,14 @@ namespace BetterTogether.Player
 
             _puffs = CreateSystem("FxPolvo", _puffMaterial, 0f, 0.45f);
             _drops = CreateSystem("FxGotas", _dropMaterial != null ? _dropMaterial : _puffMaterial, 2.5f, 0.6f);
+            if (_noteMaterial != null)
+                _notes = CreateSystem("FxNotas", _noteMaterial, -0.12f, 0.9f);
+            if (_markMaterial != null)
+                _marks = CreateSystem("FxEsfuerzo", _markMaterial, 0f, 0.3f);
+            if (_starMaterial != null)
+                _stars = CreateSystem("FxEstrellitas", _starMaterial, 1.5f, 0.45f);
+            if (_streakMaterial != null)
+                _streaks = CreateSystem("FxRayas", _streakMaterial, 0f, 0.18f, true);
             CreateImpact();
             CreateTrail();
             CreateWords();
@@ -185,6 +226,7 @@ namespace BetterTogether.Player
             }
 
             During(state, time, info.length);
+            Extras(state, time, info.length);
             _lastTime = time;
             _stateTime += Time.deltaTime * _animator.speed; // Animator time: a hit stop holds the cloud with the pose
             Present();
@@ -196,17 +238,35 @@ namespace BetterTogether.Player
         {
             var feet = transform.position + Vector3.up * 0.02f;
             if (state == LandId)
+            {
                 HardLanding();
+                Stars(transform.position + Vector3.up * 0.25f, 2);
+            }
             else if (state == DashId)
+            {
                 Burst(feet - transform.forward * 0.06f, -transform.forward + Vector3.up * 0.3f, 1, 0.6f, _puffSize * 1.4f);
+                Streaks(transform.position + Vector3.up * 0.15f, -transform.forward, 3, 0.12f);
+            }
             else if (state == BulletId)
+            {
                 Ring(feet, 5, 1f, _puffSize * 0.7f);
+            }
             else if (state == FaceplantId)
+            {
                 Ring(feet, 6, 1.1f, _puffSize);
+                Stars(transform.position + Vector3.up * 0.15f, 4);
+            }
+            else if (state == JumpUpId)
+            {
+                Ring(feet, 3, 0.7f, _puffSize * 0.55f);
+            }
             else if (state == FallStartId)
                 HatDrop();
             else if (state == KickedId)
+            {
                 ShowImpact();
+                Stars(transform.position + Vector3.up * 0.3f, 3);
+            }
 
             if (_trail != null)
             {
@@ -272,6 +332,90 @@ namespace BetterTogether.Player
 
                 if (Crossed(time, T.FidgetSigh / length) && _head != null)
                     Burst(_head.position + transform.forward * 0.08f, transform.forward + Vector3.down * 0.3f, 1, 0.5f, _puffSize * 0.7f);
+            }
+        }
+
+        // Extra punctuation, each one rate limited so three gnomes on screen stay readable.
+        private void Extras(int state, float time, float length)
+        {
+            var now = Time.time;
+            var body = transform.position + Vector3.up * 0.15f;
+            if (state == LocomotionId)
+            {
+                // Walking (sprint dust is SprintFeel's): a tiny puff on each step, alternating feet.
+                var movement = _animator.GetFloat(MovementParameter);
+                var step = Mathf.FloorToInt(time * 2f);
+                if (step != _lastStep && movement > 0.1f && movement < 0.4f)
+                {
+                    var side = (step & 1) == 0 ? 1f : -1f;
+                    Burst(transform.position + transform.right * (0.04f * side) + Vector3.up * 0.01f, Vector3.up - transform.forward, 1, 0.3f, _puffSize * 0.35f);
+                }
+
+                _lastStep = step;
+            }
+            else if (state == FallId && _animator.GetFloat(FallHeightParameter) > 0.8f)
+            {
+                // A long fall: streaks the gnome drops past (they stay, it falls), and sweat flying off.
+                if (now >= _nextStreak)
+                {
+                    _nextStreak = now + 0.05f;
+                    // In a ring round the body and a little behind it, never across the face.
+                    var around = Random.insideUnitCircle.normalized * Random.Range(0.17f, 0.26f);
+                    Streaks(body + new Vector3(around.x, 0.25f, around.y) + ViewForward() * 0.08f, Vector3.up, 1, 0.2f);
+                }
+
+                if (now >= _nextFallDrop)
+                {
+                    _nextFallDrop = now + 0.2f;
+                    Sweat(1);
+                }
+            }
+            else if ((state == BulletId || state == ThrownId || state == SkidId) && now >= _nextStreak)
+            {
+                _nextStreak = now + 0.06f;
+                var back = _velocity.sqrMagnitude > 0.01f ? -_velocity.normalized : -transform.forward;
+                Streaks(body + Random.insideUnitSphere * 0.08f, back, 1, 0.15f);
+            }
+            else if (state == LaughId && time * length > 0.22f && time * length < 1.0f && now >= _nextTear)
+            {
+                // Tears of laughter squirting sideways.
+                _nextTear = now + 0.12f;
+                Tears();
+            }
+            else if (state == DanceId && now >= _nextNote)
+            {
+                _nextNote = now + 0.28f;
+                Note();
+            }
+            else if (state == TowerBaseId && now >= _nextMark && (time % 1f) > 0.45f)
+            {
+                _nextMark = now + 0.6f;
+                Strain();
+            }
+            else if (state == TowerTopId && now >= _nextFallDrop && ((time % 1f) is > 0.15f and < 0.3f or > 0.65f and < 0.8f))
+            {
+                // Nearly falling off: sweat flies at each wobble.
+                _nextFallDrop = now + 0.25f;
+                Sweat(2);
+            }
+
+            if (state == BoostId && Crossed(time, 0.22f / length))
+                Strain();
+            else if (state == ThrowId && Crossed(time, 0.22f / length))
+                Strain();
+            else if (state == DoubleTakeId && Crossed(time, T.DoubleTake / length) && _head != null)
+                TakeLines();
+            else if ((state == TauntId || state == TauntEchoId) && length > 0f)
+            {
+                var offset = state == TauntEchoId ? T.TauntEchoDelay : 0f;
+                for (var i = 0; i < 6; i++)
+                {
+                    if (Crossed(time, (0.5f + i * 0.13f + offset) / length))
+                    {
+                        var side = (i & 1) == 0 ? 1f : -1f;
+                        Streaks(transform.position + Vector3.up * 0.1f + ViewRight() * (0.1f * side), ViewRight() * side, 1, 0.12f);
+                    }
+                }
             }
         }
 
@@ -376,6 +520,63 @@ namespace BetterTogether.Player
             }
         }
 
+        private void Stars(Vector3 origin, int count)
+        {
+            for (var i = 0; i < count; i++)
+            {
+                var direction = Quaternion.AngleAxis(Random.Range(0f, 360f), Vector3.up) * new Vector3(1f, 2.2f, 0f);
+                Emit(_stars, origin, direction.normalized * Random.Range(1f, 1.6f), _puffSize * 0.5f, Color.white);
+            }
+        }
+
+        private void Streaks(Vector3 origin, Vector3 direction, int count, float length)
+        {
+            for (var i = 0; i < count; i++)
+            {
+                var offset = Vector3.ProjectOnPlane(Random.insideUnitSphere, direction) * 0.06f;
+                Emit(_streaks, origin + offset, direction.normalized * (length / 0.18f * 2f), _puffSize * 0.25f, StreakColor);
+            }
+        }
+
+        private void Tears()
+        {
+            if (_head == null)
+                return;
+            for (var side = -1; side <= 1; side += 2)
+            {
+                var direction = ViewRight() * side + Vector3.up * 0.8f;
+                Emit(_drops, _head.position + Vector3.up * 0.04f + ViewRight() * (0.06f * side), direction * 1.4f, _puffSize * 0.42f, Color.white);
+            }
+        }
+
+        private void Note()
+        {
+            if (_head == null)
+                return;
+            var side = Random.value < 0.5f ? -1f : 1f;
+            var color = NoteColors[Random.Range(0, NoteColors.Length)];
+            Emit(_notes, _head.position + Vector3.up * 0.3f + ViewRight() * (0.12f * side), ViewRight() * (0.15f * side) + Vector3.up * 0.25f, _puffSize * 1.3f, color);
+        }
+
+        private void Strain()
+        {
+            if (_head == null)
+                return;
+            var side = Random.value < 0.5f ? -1f : 1f;
+            Emit(_marks, _head.position + Vector3.up * 0.08f + ViewRight() * (0.11f * side), Vector3.zero, _puffSize * 0.8f, MarkColor);
+        }
+
+        // The classic take: short lines bursting out round the head.
+        private void TakeLines()
+        {
+            for (var i = 0; i < 6; i++)
+            {
+                var angle = i * 60f + 30f;
+                var direction = Quaternion.AngleAxis(angle, ViewForward()) * ViewRight();
+                Emit(_streaks, _head.position + Vector3.up * 0.06f + direction * 0.12f, direction * 1.2f, _puffSize * 0.25f, StreakColor);
+            }
+        }
+
         private void Word(string text, Color color)
         {
             var word = _words[_nextWord];
@@ -471,7 +672,7 @@ namespace BetterTogether.Player
 
         // ---------------- Construction (once) ----------------
 
-        private ParticleSystem CreateSystem(string name, Material material, float gravity, float life)
+        private ParticleSystem CreateSystem(string name, Material material, float gravity, float life, bool stretched = false)
         {
             var go = new GameObject(name);
             go.transform.SetParent(transform, false);
@@ -504,7 +705,14 @@ namespace BetterTogether.Player
 
             var renderer = go.GetComponent<ParticleSystemRenderer>();
             renderer.sharedMaterial = material;
-            renderer.renderMode = ParticleSystemRenderMode.Billboard;
+            renderer.renderMode = stretched ? ParticleSystemRenderMode.Stretch : ParticleSystemRenderMode.Billboard;
+            if (stretched)
+            {
+                renderer.velocityScale = 0.05f;
+                renderer.lengthScale = 2f;
+                var noSpin = system.rotationOverLifetime;
+                noSpin.enabled = false;
+            }
             renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             renderer.receiveShadows = false;
             return system;

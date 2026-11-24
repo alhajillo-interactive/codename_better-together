@@ -99,6 +99,7 @@ namespace BetterTogether.Diagnostics
                     _gnome.Body.AddComponent<GnomeCartoonFx>().UseAssets(Load("M2_FxPolvo"), Load("M2_FxGota"), Load("M2_FxImpacto"), Load("M2_FxEstela"),
                         UnityEditor.AssetDatabase.LoadAssetAtPath<TMPro.TMP_FontAsset>("Assets/_Project/Fonts/LilitaOne/LilitaOne-Regular SDF.asset"),
                         UnityEditor.AssetDatabase.LoadAssetAtPath<Material>("Assets/_Project/Fonts/LilitaOne/LilitaOne-Regular SDF Outline.mat"));
+                    _gnome.Body.GetComponent<GnomeCartoonFx>().UseExtraAssets(Load("M2_FxNota"), Load("M2_FxEsfuerzo"), Load("M2_FxEstrellita"), Load("M2_FxRaya"));
                 }
 #endif
             }
