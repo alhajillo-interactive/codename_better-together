@@ -252,7 +252,7 @@ namespace BetterTogether.Player
 
             if (disguised && !_animatorFrozen && _animator != null && !(_kickable != null && _kickable.IsStunned) && Time.time - _disguisedSince >= _tintTime + _freezeDelay)
             {
-                _animator.speed = 0f;
+                AnimatorFreeze.Set(_animator, AnimatorFreeze.Reason.Disguise, true);
                 _animatorFrozen = true;
             }
 
@@ -289,8 +289,7 @@ namespace BetterTogether.Player
                 return;
 
             _animatorFrozen = false;
-            if (_animator != null && !(_kickable != null && _kickable.IsHitStopping))
-                _animator.speed = 1f;
+            AnimatorFreeze.Set(_animator, AnimatorFreeze.Reason.Disguise, false);
         }
 
         // Petrifiable owns the renderers' property block; it composes this overlay under the stone tint.

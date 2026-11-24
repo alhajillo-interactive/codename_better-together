@@ -6,10 +6,12 @@ using UnityEngine;
 namespace BetterTogether.EditorTools.V2
 {
     /// <summary>
-    /// Builds the gnome's cooperative animations (boost, throw, tower base, tower top, thrown) from key poses and wires them
-    /// into GnomeController. Poses are written in character space (directions for arms and legs, lean angles, hip drop as a
-    /// fraction of the height) and solved on a temporary copy of the model, with two-bone IK keeping planted feet where the
-    /// idle puts them. Only the mixamo deform bones are keyed. Idempotent: run it again after changing a pose.
+    /// Builds every gnome animation from key poses and wires the whole GnomeController graph. Poses are written in
+    /// character space (directions for arms and legs, lean angles, hip drop as a fraction of the height) and solved on a
+    /// temporary copy of the model, with two-bone IK keeping planted feet where the idle puts them. Only the mixamo deform
+    /// bones are keyed. Keys can hold (freeze the pose) and snap (arrive in a straight line) or step (jump to the pose), so
+    /// the timing has the contrast that makes a cartoon gag land. Idempotent: run it again after changing a pose.
+    /// Repertoire and controller graph: GnomeCoopAnimations.Cartoon.cs.
     /// </summary>
     public static partial class GnomeCoopAnimations
     {
@@ -17,12 +19,6 @@ namespace BetterTogether.EditorTools.V2
         private const string IdlePath = "Assets/_Project/Models/GnomoAnimation/gnomo1_idle.fbx";
         private const string ControllerPath = "Assets/_Project/Models/GnomoAnimation/GnomeController.controller";
         private const string OutputFolder = "Assets/_Project/Models/GnomoAnimation/V2";
-
-        private const string BoostState = "Aupar";
-        private const string ThrowState = "Lanzar";
-        private const string TowerBaseState = "TorreBase";
-        private const string TowerTopState = "TorreArriba";
-        private const string ThrownState = "Lanzado";
 
         /// <summary>Character-space key pose. Arm and leg directions use x = outward (mirrored per side), y = up, z = forward.</summary>
         private struct Pose
@@ -38,6 +34,10 @@ namespace BetterTogether.EditorTools.V2
             public float HeadRoll;      // head tilted to the character's left (deg)
             public float HeadYaw;       // head turned to the character's left (deg)
             public float HandFlap;      // hands rotated about the forward axis (deg, mirrored): waggling fingers
+            public float HeadGrow;      // head scale above normal (0.35 = 1.35x): the classic take
+            public float ArmStretch;    // arms longer than normal (0.5 = 1.5x), rubber hose
+            public float LegStretch;    // legs longer than normal
+            public float KneeOut;       // planted knees bend outward (positive) or inward (negative), mirrored
             public Vector3 LeftFoot, RightFoot; // planted foot target offset (fraction of the height; x outward)
             public float LeftToe, RightToe;     // foot pitch (deg; positive points the toes down)
             public Vector3 LeftArm, LeftFore, RightArm, RightFore;
@@ -56,13 +56,49 @@ namespace BetterTogether.EditorTools.V2
                 LeftShin = RightShin = shin;
                 return this;
             }
+
+            /// <summary>The same pose seen in a mirror: sides swapped, sideways values negated.</summary>
+            public Pose Mirrored()
+            {
+                var m = this;
+                m.Roll = -Roll;
+                m.Yaw = -Yaw;
+                m.Shift = -Shift;
+                m.HeadRoll = -HeadRoll;
+                m.HeadYaw = -HeadYaw;
+                m.LeftArm = RightArm;
+                m.RightArm = LeftArm;
+                m.LeftFore = RightFore;
+                m.RightFore = LeftFore;
+                m.LeftThigh = RightThigh;
+                m.RightThigh = LeftThigh;
+                m.LeftShin = RightShin;
+                m.RightShin = LeftShin;
+                m.LeftFoot = RightFoot;
+                m.RightFoot = LeftFoot;
+                m.LeftToe = RightToe;
+                m.RightToe = LeftToe;
+                return m;
+            }
         }
+
+        /// <summary>How the curve arrives at a key: eased, in a straight line (a snap), or jumping to it (a cut).</summary>
+        private enum Ease { Smooth, Snap, Step }
 
         private struct Key
         {
             public float Time;
             public Pose Pose;
-            public Key(float time, Pose pose) { Time = time; Pose = pose; }
+            public float Hold;  // seconds the pose stays frozen after the key
+            public Ease Ease;
+
+            public Key(float time, Pose pose, float hold = 0f, Ease ease = Ease.Smooth)
+            {
+                Time = time;
+                Pose = pose;
+                Hold = hold;
+                Ease = ease;
+            }
         }
 
         private sealed class Rig
@@ -72,13 +108,16 @@ namespace BetterTogether.EditorTools.V2
             public Transform LeftUp, LeftLeg, LeftFoot, LeftToe, RightUp, RightLeg, RightFoot, RightToe;
             public readonly List<Transform> Bones = new();
             public readonly List<(Vector3 position, Quaternion rotation)> Rest = new();
+            public readonly Dictionary<Transform, int> Index = new();
             public Vector3 Forward, Right, Up = Vector3.up;
             public float Height;
             public float LegLength;
             public int HipsUpAxis;
-            public Vector3 HipsScale;
+            public Vector3 HipsScale, HeadScale;
             public Vector3 LeftFootRest, RightFootRest;
             public Quaternion LeftFootRotation, RightFootRotation;
+
+            public Vector3 RestPosition(Transform bone) => Rest[Index[bone]].position;
         }
 
         [MenuItem("GnoMore/V2/Animaciones del gnomo")]
@@ -102,18 +141,11 @@ namespace BetterTogether.EditorTools.V2
                 instance.transform.SetPositionAndRotation(Vector3.zero, Quaternion.identity);
                 idle.SampleAnimation(instance, 0f);
                 var rig = BuildRig(instance.transform);
-                var clips = new Dictionary<string, AnimationClip>
-                {
-                    [BoostState] = Save(rig, "Gnomo_Aupar", BoostKeys(), false),
-                    [ThrowState] = Save(rig, "Gnomo_Lanzar", ThrowKeys(), false),
-                    [TowerBaseState] = Save(rig, "Gnomo_TorreBase", TowerBaseKeys(), true),
-                    [TowerTopState] = Save(rig, "Gnomo_TorreArriba", TowerTopKeys(), true),
-                    [ThrownState] = Save(rig, "Gnomo_Lanzado", ThrownKeys(), true),
-                };
-                WireController(clips);
-                BuildCartoon(rig);
+                var clips = BuildRepertoire(rig);
+                WireGraph(clips);
+                EnsureCuesOnPrefab();
                 AssetDatabase.SaveAssets();
-                Debug.Log($"[GnomeCoopAnimations] {clips.Count} clips, height {rig.Height:0.000} m, forward {rig.Forward}.");
+                Debug.Log($"[GnomeCoopAnimations] {clips.Count} clips, height {rig.Height:0.000} m, legs {rig.LegLength / rig.Height:0.00} of the height.");
             }
             finally
             {
@@ -121,69 +153,23 @@ namespace BetterTogether.EditorTools.V2
             }
         }
 
-        // ---------------- Poses ----------------
-
-        // R: crouch with cupped hands low in front, then drive up onto the toes with the arms over the head.
-        private static Key[] BoostKeys()
+        private const string GnomePrefabPath = "Assets/_Project/Prefabs/Gnome.prefab";
+        // The network gnome gets the cartoon reactions (presentation only; Kickable already shows the dizzy stars).
+        private static void EnsureCuesOnPrefab()
         {
-            var cup = new Pose { Drop = 0.16f, Pitch = 40f, Head = -22f, Squash = 0.14f }.Arms(new Vector3(0.12f, -0.55f, 0.85f), new Vector3(-0.15f, -0.05f, 1f));
-            var lift = new Pose { Drop = -0.05f, Pitch = -14f, Head = -25f, Squash = -0.12f }.Arms(new Vector3(0.12f, 1f, 0.25f), new Vector3(0.02f, 1f, 0.05f));
-            var hold = lift;
-            hold.Drop = 0f;
-            hold.Pitch = -6f;
-            hold.Squash = -0.03f;
-            return new[] { new Key(0f, default), new Key(0.28f, cup), new Key(0.46f, lift), new Key(0.66f, hold), new Key(1f, default) };
+            var root = PrefabUtility.LoadPrefabContents(GnomePrefabPath);
+            try
+            {
+                if (root.TryGetComponent<BetterTogether.Player.GnomeCartoonCues>(out _))
+                    return;
+                root.AddComponent<BetterTogether.Player.GnomeCartoonCues>();
+                PrefabUtility.SaveAsPrefabAsset(root, GnomePrefabPath);
+            }
+            finally
+            {
+                PrefabUtility.UnloadPrefabContents(root);
+            }
         }
-
-        // T (gnome below): wind back with the arms up, then shove forward and follow through.
-        private static Key[] ThrowKeys()
-        {
-            var tower = TowerBasePose(0f);
-            var wind = new Pose { Drop = 0.12f, Pitch = -22f, Head = -20f, Yaw = 10f, Squash = 0.1f }.Arms(new Vector3(0.25f, 0.9f, -0.35f), new Vector3(0.05f, 1f, -0.25f));
-            var shove = new Pose { Drop = -0.03f, Pitch = 38f, Head = 5f, Yaw = -8f, Squash = -0.1f }.Arms(new Vector3(0.12f, 0.55f, 1f), new Vector3(0.02f, 0.25f, 1f));
-            var follow = new Pose { Drop = 0.04f, Pitch = 22f }.Arms(new Vector3(0.15f, 0.1f, 1f), new Vector3(0.05f, -0.2f, 1f));
-            return new[] { new Key(0f, tower), new Key(0.22f, wind), new Key(0.38f, shove), new Key(0.55f, follow), new Key(0.9f, default) };
-        }
-
-        // Someone stands on this gnome's head: knees a bit bent, hands up steadying the feet above.
-        private static Pose TowerBasePose(float strain) =>
-            new Pose { Drop = 0.08f + strain * 0.04f, Pitch = -3f + strain * 6f, Head = -8f, Roll = strain * 3f, Squash = 0.06f + strain * 0.06f }
-                .Arms(new Vector3(0.5f, 0.85f, 0.08f), new Vector3(-0.55f, 0.8f, 0.05f));
-
-        private static Key[] TowerBaseKeys() =>
-            new[] { new Key(0f, TowerBasePose(0f)), new Key(0.8f, TowerBasePose(1f)), new Key(1.6f, TowerBasePose(0f)) };
-
-        // Standing on a partner: arms out like a tightrope walker, swaying side to side.
-        private static Pose Balance(float side)
-        {
-            var pose = new Pose { Drop = 0.05f, Roll = 9f * side, Pitch = 4f, Head = -6f, Squash = 0.03f };
-            pose.LeftArm = new Vector3(1f, 0.15f + 0.25f * side, 0.05f);
-            pose.RightArm = new Vector3(1f, 0.15f - 0.25f * side, 0.05f);
-            pose.LeftFore = pose.LeftArm + new Vector3(0f, 0.15f, 0.1f);
-            pose.RightFore = pose.RightArm + new Vector3(0f, 0.15f, 0.1f);
-            return pose;
-        }
-
-        private static Key[] TowerTopKeys() =>
-            new[] { new Key(0f, Balance(1f)), new Key(0.7f, Balance(-1f)), new Key(1.4f, Balance(1f)) };
-
-        // Thrown: superhero dive with flailing arms and kicking legs.
-        private static Pose Flying(float phase)
-        {
-            var pose = new Pose { Pitch = 12f, Head = -30f, Body = 55f, Squash = -0.08f };
-            pose.LeftArm = new Vector3(0.35f, 0.55f + 0.35f * phase, 1f);
-            pose.RightArm = new Vector3(0.35f, 0.55f - 0.35f * phase, 1f);
-            pose.LeftFore = pose.LeftArm + new Vector3(0f, 0.2f, 0.3f);
-            pose.RightFore = pose.RightArm + new Vector3(0f, 0.2f, 0.3f);
-            pose.LeftThigh = new Vector3(0.12f, -0.75f, -0.45f + 0.35f * phase);
-            pose.RightThigh = new Vector3(0.12f, -0.75f, -0.45f - 0.35f * phase);
-            pose.LeftShin = new Vector3(0.05f, -0.45f, -1f);
-            pose.RightShin = new Vector3(0.05f, -0.45f, -1f);
-            return pose;
-        }
-
-        private static Key[] ThrownKeys() =>
-            new[] { new Key(0f, Flying(1f)), new Key(0.25f, Flying(-1f)), new Key(0.5f, Flying(1f)) };
 
         // ---------------- Solver ----------------
 
@@ -213,6 +199,7 @@ namespace BetterTogether.EditorTools.V2
 
             foreach (var t in rig.Hips.GetComponentsInChildren<Transform>(true))
             {
+                rig.Index[t] = rig.Bones.Count;
                 rig.Bones.Add(t);
                 rig.Rest.Add((t.localPosition, t.localRotation));
             }
@@ -227,6 +214,7 @@ namespace BetterTogether.EditorTools.V2
             var localUp = Quaternion.Inverse(rig.Hips.rotation) * Vector3.up;
             rig.HipsUpAxis = Mathf.Abs(localUp.x) > Mathf.Abs(localUp.y) ? (Mathf.Abs(localUp.x) > Mathf.Abs(localUp.z) ? 0 : 2) : (Mathf.Abs(localUp.y) > Mathf.Abs(localUp.z) ? 1 : 2);
             rig.HipsScale = rig.Hips.localScale;
+            rig.HeadScale = rig.Head.localScale;
             rig.LegLength = (rig.LeftUp.position - rig.LeftLeg.position).magnitude + (rig.LeftLeg.position - rig.LeftFoot.position).magnitude;
             rig.LeftFootRest = rig.LeftFoot.position;
             rig.RightFootRest = rig.RightFoot.position;
@@ -251,6 +239,7 @@ namespace BetterTogether.EditorTools.V2
             for (var i = 0; i < rig.Bones.Count; i++)
                 rig.Bones[i].SetLocalPositionAndRotation(rig.Rest[i].position, rig.Rest[i].rotation);
             rig.Hips.localScale = rig.HipsScale;
+            rig.Head.localScale = rig.HeadScale;
         }
 
         private static Vector3 World(Rig rig, Vector3 local, bool left) =>
@@ -289,6 +278,13 @@ namespace BetterTogether.EditorTools.V2
             Aim(mid, end, up.position + direction * d - mid.position);
         }
 
+        // Rubber hose: the child joints slide away along the bone, so the skin between them stretches without shearing.
+        private static void Stretch(Rig rig, Transform child, float amount)
+        {
+            if (Mathf.Abs(amount) > 0.001f)
+                child.localPosition = rig.RestPosition(child) * (1f + amount);
+        }
+
         private static void Apply(Rig rig, Pose pose)
         {
             Reset(rig);
@@ -298,6 +294,16 @@ namespace BetterTogether.EditorTools.V2
             var scale = Vector3.one * (1f + pose.Squash * 0.5f);
             scale[rig.HipsUpAxis] = 1f - pose.Squash;
             rig.Hips.localScale = Vector3.Scale(rig.HipsScale, scale);
+            rig.Head.localScale = rig.HeadScale * (1f + pose.HeadGrow);
+
+            Stretch(rig, rig.LeftFore, pose.ArmStretch);
+            Stretch(rig, rig.LeftHand, pose.ArmStretch);
+            Stretch(rig, rig.RightFore, pose.ArmStretch);
+            Stretch(rig, rig.RightHand, pose.ArmStretch);
+            Stretch(rig, rig.LeftLeg, pose.LegStretch);
+            Stretch(rig, rig.LeftFoot, pose.LegStretch);
+            Stretch(rig, rig.RightLeg, pose.LegStretch);
+            Stretch(rig, rig.RightFoot, pose.LegStretch);
 
             // Lean spread over the three spine bones, then the head; roll and twist the same way.
             foreach (var bone in new[] { rig.Spine, rig.Spine1, rig.Spine2 })
@@ -317,9 +323,28 @@ namespace BetterTogether.EditorTools.V2
             Turn(rig.LeftHand, rig.Forward, pose.HandFlap);
             Turn(rig.RightHand, rig.Forward, -pose.HandFlap);
             ApplyLeg(rig, rig.LeftUp, rig.LeftLeg, rig.LeftFoot, pose.LeftThigh, pose.LeftShin, rig.LeftFootRest + Offset(rig, pose.LeftFoot, true),
-                Quaternion.AngleAxis(pose.LeftToe, rig.Right) * rig.LeftFootRotation, true);
+                Quaternion.AngleAxis(pose.LeftToe, rig.Right) * rig.LeftFootRotation, rig.Forward - rig.Right * pose.KneeOut, true);
             ApplyLeg(rig, rig.RightUp, rig.RightLeg, rig.RightFoot, pose.RightThigh, pose.RightShin, rig.RightFootRest + Offset(rig, pose.RightFoot, false),
-                Quaternion.AngleAxis(pose.RightToe, rig.Right) * rig.RightFootRotation, false);
+                Quaternion.AngleAxis(pose.RightToe, rig.Right) * rig.RightFootRotation, rig.Forward + rig.Right * pose.KneeOut, false);
+            KeepHeadRigid(rig, pose.HeadGrow);
+        }
+
+        // The hips squash is not uniform; inherited through a turned head it would shear the hat. Undo it along the
+        // head's own axes so the hat stays a rigid cone and the squash is taken by the body and the beard.
+        private static void KeepHeadRigid(Rig rig, float grow)
+        {
+            var squash = new Vector3(rig.Hips.localScale.x / rig.HipsScale.x, rig.Hips.localScale.y / rig.HipsScale.y, rig.Hips.localScale.z / rig.HipsScale.z);
+            var toHips = Quaternion.Inverse(rig.Hips.rotation) * rig.Head.rotation;
+            var scale = rig.HeadScale * (1f + grow);
+            for (var axis = 0; axis < 3; axis++)
+            {
+                var direction = Vector3.zero;
+                direction[axis] = 1f;
+                var stretched = Vector3.Scale(toHips * direction, squash).magnitude;
+                scale[axis] /= Mathf.Max(stretched, 0.01f);
+            }
+
+            rig.Head.localScale = scale;
         }
 
         private static void ApplyArm(Rig rig, Transform arm, Transform fore, Transform hand, Vector3 armDirection, Vector3 foreDirection, bool left)
@@ -331,11 +356,11 @@ namespace BetterTogether.EditorTools.V2
         }
 
         private static void ApplyLeg(Rig rig, Transform up, Transform leg, Transform foot, Vector3 thigh, Vector3 shin, Vector3 footRest,
-            Quaternion footRotation, bool left)
+            Quaternion footRotation, Vector3 pole, bool left)
         {
             if (thigh == Vector3.zero)
             {
-                SolveLeg(up, leg, foot, footRest, rig.Forward);
+                SolveLeg(up, leg, foot, footRest, pole);
                 foot.rotation = footRotation;
                 return;
             }
@@ -357,17 +382,42 @@ namespace BetterTogether.EditorTools.V2
             return null;
         }
 
+        private struct Sample
+        {
+            public float Time;
+            public Pose Pose;
+            public Ease Ease;
+            public bool HoldEnd;
+        }
+
+        // Keys with a hold become two samples (start and end of the freeze); the segment between them is flat.
+        private static List<Sample> Expand(Key[] keys)
+        {
+            var samples = new List<Sample>();
+            foreach (var key in keys)
+            {
+                samples.Add(new Sample { Time = key.Time, Pose = key.Pose, Ease = key.Ease });
+                if (key.Hold > 0.001f)
+                    samples.Add(new Sample { Time = key.Time + key.Hold, Pose = key.Pose, HoldEnd = true });
+            }
+
+            return samples;
+        }
+
         private static AnimationClip Save(Rig rig, string name, Key[] keys, bool loop)
         {
+            var samples = Expand(keys);
+            var count = samples.Count;
             var bones = rig.Bones.Count;
-            var rotations = new Quaternion[keys.Length, bones];
-            var hips = new Vector3[keys.Length];
-            var hipsScale = new Vector3[keys.Length];
-            for (var k = 0; k < keys.Length; k++)
+            var rotations = new Quaternion[count, bones];
+            var positions = new Vector3[count, bones];
+            var hipsScale = new Vector3[count];
+            var headScale = new Vector3[count];
+            for (var k = 0; k < count; k++)
             {
-                Apply(rig, keys[k].Pose);
-                hips[k] = rig.Hips.localPosition;
+                Apply(rig, samples[k].Pose);
                 hipsScale[k] = rig.Hips.localScale;
+                headScale[k] = rig.Head.localScale;
                 for (var b = 0; b < bones; b++)
                 {
                     var q = rig.Bones[b].localRotation;
@@ -375,6 +425,7 @@ namespace BetterTogether.EditorTools.V2
                     if (k > 0 && Quaternion.Dot(q, rotations[k - 1, b]) < 0f)
                         q = new Quaternion(-q.x, -q.y, -q.z, -q.w);
                     rotations[k, b] = q;
+                    positions[k, b] = rig.Bones[b].localPosition;
                 }
             }
 
@@ -385,27 +436,26 @@ namespace BetterTogether.EditorTools.V2
                 var path = AnimationUtility.CalculateTransformPath(rig.Bones[b], rig.Root);
                 for (var c = 0; c < 4; c++)
                 {
-                    var curve = new AnimationCurve();
-                    for (var k = 0; k < keys.Length; k++)
-                        curve.AddKey(keys[k].Time, rotations[k, b][c]);
-                    Smooth(curve);
-                    clip.SetCurve(path, typeof(Transform), "localRotation." + "xyzw"[c], curve);
+                    var b1 = b;
+                    var c1 = c;
+                    clip.SetCurve(path, typeof(Transform), "localRotation." + "xyzw"[c], Curve(samples, k => rotations[k, b1][c1]));
+                }
+
+                for (var c = 0; c < 3; c++)
+                {
+                    var b1 = b;
+                    var c1 = c;
+                    clip.SetCurve(path, typeof(Transform), "localPosition." + "xyz"[c], Curve(samples, k => positions[k, b1][c1]));
                 }
             }
 
             var hipsPath = AnimationUtility.CalculateTransformPath(rig.Hips, rig.Root);
+            var headPath = AnimationUtility.CalculateTransformPath(rig.Head, rig.Root);
             for (var c = 0; c < 3; c++)
             {
-                var curve = new AnimationCurve();
-                for (var k = 0; k < keys.Length; k++)
-                    curve.AddKey(keys[k].Time, hips[k][c]);
-                Smooth(curve);
-                clip.SetCurve(hipsPath, typeof(Transform), "localPosition." + "xyz"[c], curve);
-                var scaleCurve = new AnimationCurve();
-                for (var k = 0; k < keys.Length; k++)
-                    scaleCurve.AddKey(keys[k].Time, hipsScale[k][c]);
-                Smooth(scaleCurve);
-                clip.SetCurve(hipsPath, typeof(Transform), "localScale." + "xyz"[c], scaleCurve);
+                var c1 = c;
+                clip.SetCurve(hipsPath, typeof(Transform), "localScale." + "xyz"[c], Curve(samples, k => hipsScale[k][c1]));
+                clip.SetCurve(headPath, typeof(Transform), "localScale." + "xyz"[c], Curve(samples, k => headScale[k][c1]));
             }
 
             clip.EnsureQuaternionContinuity();
@@ -427,77 +477,31 @@ namespace BetterTogether.EditorTools.V2
             return existing;
         }
 
-        private static void Smooth(AnimationCurve curve)
+        // Smooth by default; snaps arrive in a straight line, steps cut to the pose, holds stay flat.
+        private static AnimationCurve Curve(List<Sample> samples, System.Func<int, float> value)
         {
-            for (var i = 0; i < curve.length; i++)
-                curve.SmoothTangents(i, 0f);
-        }
-
-        // ---------------- Controller ----------------
-
-        private static void WireController(Dictionary<string, AnimationClip> clips)
-        {
-            var controller = AssetDatabase.LoadAssetAtPath<AnimatorController>(ControllerPath);
-            EnsureParameter(controller, "Boost", AnimatorControllerParameterType.Trigger);
-            EnsureParameter(controller, "Throw", AnimatorControllerParameterType.Trigger);
-            EnsureParameter(controller, "Thrown", AnimatorControllerParameterType.Trigger);
-            EnsureParameter(controller, "TowerBase", AnimatorControllerParameterType.Bool);
-            EnsureParameter(controller, "TowerTop", AnimatorControllerParameterType.Bool);
-
-            var machine = controller.layers[0].stateMachine;
-            var names = new HashSet<string>(clips.Keys);
-            foreach (var any in machine.anyStateTransitions)
+            var curve = new AnimationCurve();
+            for (var k = 0; k < samples.Count; k++)
+                curve.AddKey(new Keyframe(samples[k].Time, value(k)));
+            for (var k = 0; k < curve.length; k++)
+                curve.SmoothTangents(k, 0f);
+            for (var k = 1; k < samples.Count; k++)
             {
-                if (any.destinationState != null && names.Contains(any.destinationState.name))
-                    machine.RemoveAnyStateTransition(any);
-            }
-
-            foreach (var child in machine.states)
-            {
-                if (names.Contains(child.state.name))
-                    machine.RemoveState(child.state);
-            }
-
-            AnimatorState locomotion = null, land = null;
-            foreach (var child in machine.states)
-            {
-                foreach (var transition in child.state.transitions)
+                if (samples[k].HoldEnd || samples[k].Ease == Ease.Step)
                 {
-                    if (transition.destinationState != null && names.Contains(transition.destinationState.name))
-                        child.state.RemoveTransition(transition);
+                    AnimationUtility.SetKeyRightTangentMode(curve, k - 1, AnimationUtility.TangentMode.Constant);
                 }
-
-                if (child.state.name == "Locomotion")
-                    locomotion = child.state;
-                else if (child.state.name == "Land")
-                    land = child.state;
+                else if (samples[k].Ease == Ease.Snap)
+                {
+                    AnimationUtility.SetKeyRightTangentMode(curve, k - 1, AnimationUtility.TangentMode.Linear);
+                    AnimationUtility.SetKeyLeftTangentMode(curve, k, AnimationUtility.TangentMode.Linear);
+                }
             }
 
-            var boost = AddState(machine, BoostState, clips[BoostState], new Vector3(560f, -60f));
-            var throwing = AddState(machine, ThrowState, clips[ThrowState], new Vector3(560f, 0f));
-            var towerBase = AddState(machine, TowerBaseState, clips[TowerBaseState], new Vector3(560f, 60f));
-            var towerTop = AddState(machine, TowerTopState, clips[TowerTopState], new Vector3(560f, 120f));
-            var thrown = AddState(machine, ThrownState, clips[ThrownState], new Vector3(560f, 180f));
-
-            // One-shot gestures come from any state (triggers are consumed) and return to locomotion.
-            AnyTo(machine, boost, "Boost", 0.08f);
-            AnyTo(machine, throwing, "Throw", 0.06f);
-            AnyTo(machine, thrown, "Thrown", 0.12f);
-            Exit(boost, locomotion, 0.92f);
-            Exit(throwing, locomotion, 0.92f);
-
-            // Tower poses are held while the replicated stack says so. Not from Any State: a held bool would cut the throw short.
-            To(locomotion, towerBase, "TowerBase", true, 0.2f);
-            To(locomotion, towerTop, "TowerTop", true, 0.2f);
-            To(towerBase, locomotion, "TowerBase", false, 0.2f);
-            To(towerBase, towerTop, "TowerTop", true, 0.2f);
-            To(towerTop, locomotion, "TowerTop", false, 0.2f);
-            To(towerTop, towerBase, "TowerBase", true, 0.2f);
-
-            // Thrown flies until the feet are back on something.
-            To(thrown, land != null ? land : locomotion, "IsJump", false, 0.1f);
-            EditorUtility.SetDirty(controller);
+            return curve;
         }
+
+        // ---------------- Controller helpers ----------------
 
         private static void EnsureParameter(AnimatorController controller, string name, AnimatorControllerParameterType type)
         {
@@ -527,20 +531,31 @@ namespace BetterTogether.EditorTools.V2
             transition.canTransitionToSelf = false;
         }
 
-        private static void Exit(AnimatorState from, AnimatorState to, float exitTime)
+        private static AnimatorStateTransition Exit(AnimatorState from, AnimatorState to, float exitTime, float duration = 0.12f)
         {
             var transition = from.AddTransition(to);
             transition.hasExitTime = true;
             transition.exitTime = exitTime;
-            transition.duration = 0.12f;
+            transition.duration = duration;
+            return transition;
         }
 
-        private static void To(AnimatorState from, AnimatorState to, string parameter, bool value, float duration)
+        private static AnimatorStateTransition To(AnimatorState from, AnimatorState to, string parameter, bool value, float duration)
         {
             var transition = from.AddTransition(to);
             transition.AddCondition(value ? AnimatorConditionMode.If : AnimatorConditionMode.IfNot, 0f, parameter);
             transition.hasExitTime = false;
             transition.duration = duration;
+            return transition;
+        }
+
+        private static AnimatorStateTransition When(AnimatorState from, AnimatorState to, string parameter, AnimatorConditionMode mode, float threshold, float duration)
+        {
+            var transition = from.AddTransition(to);
+            transition.AddCondition(mode, threshold, parameter);
+            transition.hasExitTime = false;
+            transition.duration = duration;
+            return transition;
         }
     }
 }

@@ -446,7 +446,7 @@ namespace BetterTogether.Player
         {
             // Tower poses follow the replicated mounts on every peer (late joiners included); a gnome in the middle carries.
             var rider = Rider;
-            _movement.PresentTower(rider != null, rider == null && IsRiding);
+            _movement.PresentTower(rider != null, rider == null && IsRiding, rider != null ? RidersAbove : 0);
 
             // The mount is networked, so this runs on every client: everyone hears the climb and the hop.
             foreach (var change in _changes.DetectChanges(this))

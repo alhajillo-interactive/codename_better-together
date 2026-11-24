@@ -185,6 +185,10 @@ namespace BetterTogether.Player
         private static readonly int TowerBaseParameter = Animator.StringToHash("TowerBase");
         private static readonly int TowerTopParameter = Animator.StringToHash("TowerTop");
         private static readonly int TauntParameter = Animator.StringToHash("Taunt");
+        private static readonly int TauntMirrorParameter = Animator.StringToHash("TauntMirror");
+        private static readonly int TowerLoadParameter = Animator.StringToHash("TowerLoad");
+        private bool _hasTauntMirrorParameter;
+        private bool _hasTowerLoadParameter;
         private bool _hasCoopParameters;
         private bool _hasTauntParameter;
         private float _thrownPoseUntil;
@@ -240,6 +244,8 @@ namespace BetterTogether.Player
                 HasAnimatorParameter(ThrowParameter, AnimatorControllerParameterType.Trigger) &&
                 HasAnimatorParameter(ThrownParameter, AnimatorControllerParameterType.Trigger);
             _hasTauntParameter = HasAnimatorParameter(TauntParameter, AnimatorControllerParameterType.Trigger);
+            _hasTauntMirrorParameter = HasAnimatorParameter(TauntMirrorParameter, AnimatorControllerParameterType.Trigger);
+            _hasTowerLoadParameter = HasAnimatorParameter(TowerLoadParameter, AnimatorControllerParameterType.Float);
             ApplyCrouchShape(Crouching);
 
             if (!HasStateAuthority)
@@ -844,6 +850,9 @@ namespace BetterTogether.Player
 
         private bool CanAnimate => _animator != null && _animator.isActiveAndEnabled && _animator.runtimeAnimatorController != null;
 
+        /// <summary>The Animator this player presents with (the active model's), for presentation-only helpers.</summary>
+        public Animator VisualAnimator => _animator;
+
         public override void Render()
         {
             if (!_isSpawned)
@@ -937,13 +946,15 @@ namespace BetterTogether.Player
         /// Presentation of the tower (V2): holds the pose of a gnome carrying someone on its head or standing on a partner.
         /// Every peer derives both flags from the replicated mounts, so late joiners see the tower posed too.
         /// </summary>
-        public void PresentTower(bool carrying, bool onTop)
+        public void PresentTower(bool carrying, bool onTop, int load)
         {
             if (!_hasCoopParameters || !CanAnimate)
                 return;
 
             _animator.SetBool(TowerBaseParameter, carrying);
             _animator.SetBool(TowerTopParameter, onTop);
+            if (_hasTowerLoadParameter)
+                _animator.SetFloat(TowerLoadParameter, Mathf.Clamp(load, 1, 2));
         }
 
         /// <summary>Owner only: plays a cooperative gesture on every client (stateless presentation, like the kick).</summary>
@@ -971,6 +982,9 @@ namespace BetterTogether.Player
             };
             if (trigger == 0)
                 return;
+            // A second taunt right next to another one answers it mirrored and a beat late.
+            if (gesture == CoopGesture.Taunt && _hasTauntMirrorParameter && GnomeCartoonCues.TakeEchoTaunt(transform.position))
+                trigger = TauntMirrorParameter;
             _animator.ResetTrigger(trigger);
             _animator.SetTrigger(trigger);
         }

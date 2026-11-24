@@ -121,7 +121,7 @@ namespace BetterTogether.Combat
             if (_hitStopAnimator == null || seconds <= 0f)
                 return;
 
-            _hitStopAnimator.speed = 0f;
+            AnimatorFreeze.Set(_hitStopAnimator, AnimatorFreeze.Reason.HitStop, true);
             _hitStopUntil = Time.unscaledTime + seconds;
         }
 
@@ -130,8 +130,7 @@ namespace BetterTogether.Combat
         private void OnDisable()
         {
             _hitStopUntil = -1f;
-            if (_hitStopAnimator != null)
-                _hitStopAnimator.speed = 1f;
+            AnimatorFreeze.Set(_hitStopAnimator, AnimatorFreeze.Reason.HitStop, false);
         }
 
         /// <summary>Called by the kicker's client on its local copy of this player.</summary>
@@ -201,8 +200,7 @@ namespace BetterTogether.Combat
             if (_hitStopUntil >= 0f && Time.unscaledTime >= _hitStopUntil)
             {
                 _hitStopUntil = -1f;
-                if (_hitStopAnimator != null)
-                    _hitStopAnimator.speed = 1f;
+                AnimatorFreeze.Set(_hitStopAnimator, AnimatorFreeze.Reason.HitStop, false);
             }
 
             var stunned = IsStunned;

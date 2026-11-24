@@ -1,4 +1,5 @@
 using BetterTogether.Environment;
+using BetterTogether.Player;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
@@ -8,6 +9,7 @@ namespace BetterTogether.Diagnostics
     /// Look-dev only (Scenes/V2/Alturas): one person tests the height blockout as a gnome or the camper, with real jumps and keys
     /// that fake the cooperative moves (tower, boost, throw) at their design heights. Not networked, not used in matches.
     /// WASD move, Shift run, Space jump, 1 tower-of-2 jump, 2 tower-of-3 jump, F boost, G thrown, Tab gnome/camper, RMB or Q/E camera.
+    /// Reactions (gnome): K kicked (dizzy 2.5 s), X stone on/off, L laugh; skid, dash, fidget and landing weight come by themselves.
     /// Gesture preview (gnome): H boost a partner, J throw the rider, B taunt, T stand on a tower, Y carry someone (T/Y toggle).
     /// </summary>
     [RequireComponent(typeof(CharacterController))]
@@ -52,6 +54,13 @@ namespace BetterTogether.Diagnostics
         private static readonly int TowerBaseId = Animator.StringToHash("TowerBase");
         private static readonly int TowerTopId = Animator.StringToHash("TowerTop");
         private static readonly int TauntId = Animator.StringToHash("Taunt");
+        private static readonly int StunId = Animator.StringToHash("IsStun");
+        private static readonly int StatueId = Animator.StringToHash("IsStatue");
+        private static readonly int TowerLoadId = Animator.StringToHash("TowerLoad");
+        private GnomeCartoonCues _cues;
+        private float _stunUntil;
+        private bool _stone;
+        private int _towerLoad;
 
         private CharacterController _controller;
         private Animator _gnomeAnimator;
@@ -78,7 +87,11 @@ namespace BetterTogether.Diagnostics
         {
             _controller = GetComponent<CharacterController>();
             if (_gnome.Body != null)
+            {
                 _gnomeAnimator = _gnome.Body.GetComponentInChildren<Animator>(true);
+                if (!_gnome.Body.TryGetComponent(out _cues))
+                    _cues = _gnome.Body.AddComponent<GnomeCartoonCues>();
+            }
             if (_camper.Body != null)
                 _camperAnimator = _camper.Body.GetComponentInChildren<Animator>(true);
             _lastY = transform.position.y;
@@ -155,7 +168,16 @@ namespace BetterTogether.Diagnostics
                     if (keyboard.tKey.wasPressedThisFrame)
                         _towerTop = !_towerTop;
                     if (keyboard.yKey.wasPressedThisFrame)
-                        _towerBase = !_towerBase;
+                    {
+                        _towerLoad = (_towerLoad + 1) % 3;
+                        _towerBase = _towerLoad > 0;
+                    }
+                    if (keyboard.kKey.wasPressedThisFrame)
+                        _stunUntil = Time.time + 2.5f;
+                    if (keyboard.xKey.wasPressedThisFrame)
+                        _stone = !_stone;
+                    if (keyboard.lKey.wasPressedThisFrame && _cues != null)
+                        _cues.QueueLaugh(0f);
                 }
             }
 
@@ -203,6 +225,9 @@ namespace BetterTogether.Diagnostics
             {
                 animator.SetBool(TowerBaseId, _towerBase);
                 animator.SetBool(TowerTopId, _towerTop && !_towerBase);
+                animator.SetFloat(TowerLoadId, Mathf.Max(_towerLoad, 1));
+                animator.SetBool(StunId, Time.time < _stunUntil);
+                animator.SetBool(StatueId, _stone);
             }
         }
 
@@ -266,7 +291,9 @@ namespace BetterTogether.Diagnostics
                 ? "WASD · Shift correr · Espacio saltar (1 m) · Tab cambiar a gnomo · clic derecho o Q/E cámara"
                 : "WASD · Shift · Espacio (0,45 m) · 1 torre de 2 (0,85) · 2 torre de 3 (1,25) · F aupar (1,2) · G lanzado (2,5) · Tab campista · clic derecho o Q/E");
             if (!_isCamper)
-                GUI.Label(new Rect(16, 52, 1100, 22), $"Gestos: H aupar a otro · J lanzar al de arriba · B burla · T de pie en la torre ({(_towerTop ? "sí" : "no")}) · Y cargando a alguien ({(_towerBase ? "sí" : "no")})");
+                GUI.Label(new Rect(16, 52, 1100, 22), $"Gestos: H aupar a otro · J lanzar al de arriba · B burla · T de pie en la torre ({(_towerTop ? "sí" : "no")}) · Y cargando a alguien ({(_towerLoad == 0 ? "no" : _towerLoad == 1 ? "uno" : "dos")})");
+            if (!_isCamper)
+                GUI.Label(new Rect(16, 72, 1100, 22), $"Reacciones: K patada · X estatua ({(_stone ? "sí" : "no")}) · L carcajada · derrape, arranque, impaciencia y aterrizaje salen solos");
         }
 
 #if UNITY_EDITOR
