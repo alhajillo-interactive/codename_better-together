@@ -42,6 +42,7 @@ namespace BetterTogether.EditorTools.V2
             Forest(dressed);
             FloorDetails(dressed);
             Vary(dressed.Find("Bosque"), dressed.Find("Jardin"));
+            SolidStems(dressed);
             // Optimisation: unreachable decoration becomes a few merged meshes per material.
             const string prefix = "Alturas"; // both scenes are built from the same seeds, so they share the merged meshes
             MergeStatic(dressed, prefix + "Bosque", 2.5f, dressed.Find("Bosque"));
@@ -66,6 +67,36 @@ namespace BetterTogether.EditorTools.V2
                 foreach (var renderer in root.GetComponentsInChildren<MeshRenderer>(true))
                     if (renderer.bounds.size.y < 1.6f)
                         renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            }
+        }
+
+        // Big plants within reach are solid: a capsule around the stem (the root mesh), so nobody walks through a parasol,
+        // a mushroom or a tree fern. Caps and crowns stay soft. Colliders also keep these plants out of the merged decoration.
+        private static readonly string[] Stems = { "Parasol", "Seta", "Retorcido", "HelechoArboreo", "PalmaBotella", "PinoCaramelo", "ArbolPiruleta" };
+
+        private static void SolidStems(Transform dressed)
+        {
+            foreach (var group in new[] { "Plantas", "Jardin", "Bosque" })
+            {
+                var root = dressed.Find(group);
+                if (root == null)
+                    continue;
+                for (var c = 0; c < root.childCount; c++)
+                {
+                    var plant = root.GetChild(c);
+                    if (System.Array.IndexOf(Stems, plant.name) < 0 || EdgeDistance(new Vector2(plant.position.x, plant.position.z)) > 2.5f)
+                        continue;
+                    var filter = plant.GetComponent<MeshFilter>();
+                    if (filter == null || filter.sharedMesh == null || plant.GetComponent<Collider>() != null)
+                        continue;
+
+                    var bounds = filter.sharedMesh.bounds;
+                    var capsule = plant.gameObject.AddComponent<CapsuleCollider>();
+                    capsule.direction = 1;
+                    capsule.center = new Vector3(bounds.center.x, bounds.size.y * 0.5f + bounds.min.y, bounds.center.z);
+                    capsule.height = bounds.size.y;
+                    capsule.radius = Mathf.Clamp(Mathf.Min(bounds.size.x, bounds.size.z) * 0.5f, 0.12f, 0.35f);
+                }
             }
         }
 

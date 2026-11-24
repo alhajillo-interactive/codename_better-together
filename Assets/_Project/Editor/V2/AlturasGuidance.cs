@@ -134,8 +134,11 @@ namespace BetterTogether.EditorTools.V2
             var orbit = swarm.velocityOverLifetime;
             orbit.enabled = true;
             orbit.space = ParticleSystemSimulationSpace.Local;
+            // All orbital curves must share one mode (Unity errors otherwise): two constants on every axis.
+            orbit.orbitalX = new ParticleSystem.MinMaxCurve(0f, 0f);
             orbit.orbitalY = new ParticleSystem.MinMaxCurve(0.8f, 1.6f);
-            orbit.radial = new ParticleSystem.MinMaxCurve(-0.1f);
+            orbit.orbitalZ = new ParticleSystem.MinMaxCurve(0f, 0f);
+            orbit.radial = new ParticleSystem.MinMaxCurve(-0.1f, -0.1f);
 
             // Sunbeam: two crossed soft quads leaning along the sun, as light through a gap in the leaves would.
             var beam = new GameObject("RayoDeSol").transform;
