@@ -61,85 +61,172 @@ namespace BetterTogether.EditorTools.V2
             return calm;
         }
 
-        // ---------------- 2. prank beacons ----------------
+        // ---------------- 2. diegetic guidance ----------------
 
         private static void Guidance(Transform dressed)
         {
             var guide = new GameObject("Guia").transform;
             guide.SetParent(dressed);
+            CamperBelongings(dressed);
+            Accomplice(guide, dressed);
+            WornGround(guide);
+            GnomeTraces(guide);
+            Breadcrumbs(guide);
+        }
 
+        // Everything the camper owns wears his orange, and nothing else in the level does: orange is his, go mess with it.
+        private static readonly string[] Belongings =
+            { "BanderinAntena", "bucket", "Camisa", "Calcetin", "GorroCampista", "Bota", "Salchicha", "Cuenco", "SM_Lantern", "SM_Backpack", "SM_Cooler" };
+
+        private static void CamperBelongings(Transform dressed)
+        {
+            var path = "Assets/_Project/Materials/V2/M2_PertenenciaCampista.mat";
+            var orange = AssetDatabase.LoadAssetAtPath<Material>(path);
+            if (orange == null)
+            {
+                orange = new Material(S._coral);
+                AssetDatabase.CreateAsset(orange, path);
+            }
+
+            orange.CopyPropertiesFromMaterial(S._coral);
+            orange.SetColor("_BaseColor", Hex("#FF7A1A"));
+            orange.SetColor("_ShadowColor", Hex("#B8402E"));
+            orange.SetFloat("_MottleStrength", 0.1f);
+            EditorUtility.SetDirty(orange);
+            foreach (var renderer in dressed.GetComponentsInChildren<MeshRenderer>(true))
+            {
+                var root = renderer.transform;
+                var owned = false;
+                while (root != null && root != dressed)
+                {
+                    if (System.Array.IndexOf(Belongings, root.name) >= 0)
+                    {
+                        owned = true;
+                        break;
+                    }
+
+                    root = root.parent;
+                }
+
+                if (!owned)
+                    continue;
+                var materials = renderer.sharedMaterials;
+                for (var m = 0; m < materials.Length; m++)
+                    materials[m] = orange;
+                renderer.sharedMaterials = materials;
+            }
+        }
+
+        // The forest points at the current prank: flowers lean to it, idle flytraps look at it, fireflies swarm it and a
+        // sunbeam falls through the canopy on it (PrankFocus, at runtime).
+        private static void Accomplice(Transform guide, Transform dressed)
+        {
+            var spots = new List<Transform>();
             for (var n = 1; n <= 8; n++)
             {
                 var marker = Find($"Travesura_{n}");
                 if (marker != null)
-                    Beacon(guide, marker.position, n);
+                    spots.Add(marker);
             }
 
-            HelperRings(guide);
-            Breadcrumbs(guide);
+            var swarm = S.Particles(guide, "EnjambreTravesura", Vector3.zero, "#FFF3A0", "#C8FF8A", new Vector2(0.06f, 0.12f), new Vector2(0.2f, 0.6f),
+                new Vector2(2.5f, 4f), -0.02f, 22f, ParticleSystemShapeType.Sphere, 0.7f, 0f, Vector3.one, 1.1f, 90, up: false, additive: true);
+            var orbit = swarm.velocityOverLifetime;
+            orbit.enabled = true;
+            orbit.space = ParticleSystemSimulationSpace.Local;
+            orbit.orbitalY = new ParticleSystem.MinMaxCurve(0.8f, 1.6f);
+            orbit.radial = new ParticleSystem.MinMaxCurve(-0.1f);
+
+            // Sunbeam: two crossed soft quads leaning along the sun, as light through a gap in the leaves would.
+            var beam = new GameObject("RayoDeSol").transform;
+            beam.SetParent(guide);
+            var sun = RenderSettings.sun != null ? RenderSettings.sun.transform.forward : new Vector3(0.4f, -0.8f, 0.4f);
+            for (var k = 0; k < 2; k++)
+            {
+                var quad = GameObject.CreatePrimitive(PrimitiveType.Quad);
+                quad.name = "Rayo";
+                Object.DestroyImmediate(quad.GetComponent<Collider>());
+                quad.transform.SetParent(beam, false);
+                quad.transform.localPosition = -sun.normalized * 4.5f;
+                var across = Quaternion.AngleAxis(k * 90f, -sun) * Vector3.Cross(-sun, Vector3.right).normalized;
+                quad.transform.rotation = Quaternion.LookRotation(across, -sun);
+                quad.transform.localScale = new Vector3(1.6f, 9f, 1f);
+                var renderer = quad.GetComponent<MeshRenderer>();
+                renderer.sharedMaterial = _beamMaterial;
+                renderer.shadowCastingMode = ShadowCastingMode.Off;
+            }
+
+            var flowers = new List<Transform>();
+            foreach (var t in dressed.GetComponentsInChildren<Transform>(true))
+                if (t.name.StartsWith("SM_Flowers") && t.parent != null && !t.parent.name.StartsWith("SM_Flowers"))
+                    flowers.Add(t);
+
+            var focus = guide.gameObject.AddComponent<PrankFocus>();
+            // The look-dev scene cycles the pranks so the guidance can be seen; the match scene waits for a prank director.
+            focus.Configure(spots.ToArray(), swarm.transform, beam, flowers.ToArray(), _network ? 0f : 20f);
         }
 
-        private static void Beacon(Transform parent, Vector3 spot, int number)
+        // Where gnomes use a helper the moss is worn: patches of trodden earth instead of a glowing marker.
+        private static void WornGround(Transform parent)
         {
-            var root = new GameObject($"Baliza_{number}").transform;
-            root.SetParent(parent);
-            root.position = spot;
-
-            // Icon: a gold diamond floating 0.5 m above the spot, big enough to read across the clearing.
-            var icon = S.Spawn(root, "Icono", _diamond, _beaconIcon, Vector3.up * 0.6f, Quaternion.identity, 0.4f, local: true);
-            icon.GetComponent<MeshRenderer>().shadowCastingMode = ShadowCastingMode.Off;
-
-            // Ring on the floor under the spot (or on the surface the spot is on).
-            var floor = new Vector3(spot.x, Mathf.Max(0.02f, spot.y - 0.12f), spot.z);
-            var ring = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-            ring.name = "Anillo";
-            Object.DestroyImmediate(ring.GetComponent<Collider>());
-            ring.transform.SetParent(root);
-            ring.transform.position = floor;
-            ring.transform.localScale = new Vector3(1.4f, 0.005f, 1.4f);
-            ring.GetComponent<MeshRenderer>().sharedMaterial = _ringMaterial;
-            ring.GetComponent<MeshRenderer>().shadowCastingMode = ShadowCastingMode.Off;
-
-            // Beam: a soft column fading upward, so high spots and spots behind the caravan show over everything.
-            var beam = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-            beam.name = "Haz";
-            Object.DestroyImmediate(beam.GetComponent<Collider>());
-            beam.transform.SetParent(root);
-            beam.transform.position = spot + Vector3.up * 3.2f;
-            beam.transform.localScale = new Vector3(0.5f, 3.2f, 0.5f);
-            beam.GetComponent<MeshRenderer>().sharedMaterial = _beamMaterial;
-            beam.GetComponent<MeshRenderer>().shadowCastingMode = ShadowCastingMode.Off;
-
-            // Sparks drifting up the beam.
-            S.Particles(root, "Chispas", Vector3.zero, "#FFE45C", "#FFB84D", new Vector2(0.05f, 0.1f), new Vector2(0.5f, 1.1f),
-                new Vector2(1.2f, 2.2f), -0.05f, 6f, ParticleSystemShapeType.Circle, 0.35f, 0f, Vector3.one, 0.2f, 30, additive: true);
-
-            root.gameObject.AddComponent<PrankBeacon>().Configure(icon.transform, ring.transform, beam);
-        }
-
-        // ---------------- 3. wayfinding ----------------
-
-        // A mint ring at the foot of every gnome helper, so "usable" reads at a glance and differs from the gold objectives.
-        private static void HelperRings(Transform parent)
-        {
-            foreach (var (name, radius) in new[] { ("Bejin", 1.1f), ("BejinEsporas", 1.0f), ("JarraGeiser", 0.75f), ("Balancin", 1.6f) })
+            foreach (var (name, radius) in new[] { ("Bejin", 1.2f), ("BejinEsporas", 1.1f), ("JarraGeiser", 0.85f), ("Balancin", 1.7f) })
             {
                 for (var i = 0; ; i++)
                 {
                     var helper = Find(name, i);
                     if (helper == null)
                         break;
-                    var ring = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-                    ring.name = "AnilloAyuda";
-                    Object.DestroyImmediate(ring.GetComponent<Collider>());
-                    ring.transform.SetParent(parent);
-                    ring.transform.position = new Vector3(helper.position.x, 0.02f, helper.position.z);
-                    ring.transform.localScale = new Vector3(radius * 2f, 0.004f, radius * 2f);
-                    ring.GetComponent<MeshRenderer>().sharedMaterial = _helperRingMaterial;
-                    ring.GetComponent<MeshRenderer>().shadowCastingMode = ShadowCastingMode.Off;
+                    for (var k = 0; k < 5; k++)
+                    {
+                        var angle = k * 1.26f + i;
+                        var offset = new Vector3(Mathf.Cos(angle), 0f, Mathf.Sin(angle)) * radius * 0.35f;
+                        var disc = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+                        disc.name = "Pisado";
+                        Object.DestroyImmediate(disc.GetComponent<Collider>());
+                        disc.transform.SetParent(parent);
+                        disc.transform.position = new Vector3(helper.position.x, 0.006f + k * 0.0005f, helper.position.z) + offset;
+                        disc.transform.localScale = new Vector3(radius * 1.3f, 0.002f, radius * 1.1f);
+                        disc.transform.rotation = Quaternion.Euler(0f, k * 47f, 0f);
+                        disc.GetComponent<MeshRenderer>().sharedMaterial = S._soil;
+                        disc.GetComponent<MeshRenderer>().shadowCastingMode = ShadowCastingMode.Off;
+                    }
                 }
             }
         }
+
+        // Tiny gnome footprints where veterans climbed: to the cooler and table, the see-saw run-up, the pitcher geysers.
+        private static void GnomeTraces(Transform parent)
+        {
+            var traces = new GameObject("RastrosGnomo").transform;
+            traces.SetParent(parent);
+            void Trail(Vector3 from, Vector3 to)
+            {
+                var steps = Mathf.Max(2, Mathf.FloorToInt(Vector3.Distance(from, to) / 0.16f));
+                var dir = (to - from).normalized;
+                var side = Vector3.Cross(Vector3.up, dir);
+                for (var i = 0; i < steps; i++)
+                {
+                    var p = Vector3.Lerp(from, to, i / (float)steps) + side * (i % 2 == 0 ? 0.05f : -0.05f);
+                    var print = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+                    print.name = "Huella";
+                    Object.DestroyImmediate(print.GetComponent<Collider>());
+                    print.transform.SetParent(traces);
+                    print.transform.SetPositionAndRotation(new Vector3(p.x, 0.012f, p.z), Quaternion.LookRotation(dir));
+                    print.transform.localScale = new Vector3(0.045f, 0.006f, 0.08f);
+                    print.GetComponent<MeshRenderer>().sharedMaterial = S._aubergine;
+                    print.GetComponent<MeshRenderer>().shadowCastingMode = ShadowCastingMode.Off;
+                }
+            }
+
+            var cooler = Find("Hielera");
+            if (cooler != null)
+                Trail(new Vector3(-4.2f, 0f, -0.6f), new Vector3(cooler.position.x - 0.2f, 0f, cooler.position.z - 0.35f));
+            Trail(new Vector3(2.6f, 0f, -2.6f), new Vector3(3.6f, 0f, -3.9f));
+            Trail(new Vector3(-8.2f, 0f, 5.6f), new Vector3(-6.9f, 0f, 7.2f));
+            Trail(new Vector3(7.2f, 0f, 0.4f), new Vector3(9.5f, 0f, 1.7f));
+        }
+
+        // ---------------- 3. wayfinding ----------------
 
         // Small glowing lanterns along the paths, every ~2 m on alternating sides: at dusk they draw the routes.
         private static void Breadcrumbs(Transform parent)
@@ -200,7 +287,7 @@ namespace BetterTogether.EditorTools.V2
             importer.alphaIsTransparency = true;
             importer.SaveAndReimport();
 
-            _beamMaterial = Additive("M2_Haz", additive, new Color(1f, 0.55f, 0.08f, 0.9f), AssetDatabase.LoadAssetAtPath<Texture2D>(BeamTexturePath));
+            _beamMaterial = Additive("M2_Haz", additive, new Color(1f, 0.88f, 0.62f, 0.4f), AssetDatabase.LoadAssetAtPath<Texture2D>(BeamTexturePath));
             _ringMaterial = Additive("M2_AnilloTravesura", additive, new Color(1f, 0.55f, 0.1f, 0.85f), null);
             _helperRingMaterial = Additive("M2_AnilloAyuda", additive, new Color(0.35f, 1f, 0.8f, 0.35f), null);
 

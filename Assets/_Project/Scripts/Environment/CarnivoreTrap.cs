@@ -116,7 +116,9 @@ namespace BetterTogether.Environment
 
             // While shut, the head shakes like a dog with a toy.
             var shake = since > _snapTime && since < _snapTime + _holdTime ? Mathf.Sin(since * 38f) * 9f * (1f - (since - _snapTime) / _holdTime) : 0f;
-            MoveHead(stalking ? target.Point : (Vector3?)null, open, windingUp, shake);
+            // Idle heads point at the current prank (the forest is the gnomes' accomplice); a nearby player still wins.
+            var focus = PrankFocus.Current != null && PrankFocus.Current.Target != null ? PrankFocus.Current.Target.position : (Vector3?)null;
+            MoveHead(stalking ? target.Point : focus, open, windingUp, shake);
         }
 
         private void Snap(float now, Vector3 at)
