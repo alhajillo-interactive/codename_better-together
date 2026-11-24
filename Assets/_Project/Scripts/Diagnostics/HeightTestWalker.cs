@@ -24,6 +24,7 @@ namespace BetterTogether.Diagnostics
             [Tooltip("Run speed (m/s).")] public float Run;
             [Tooltip("Jump height (m).")] public float Jump;
             [Tooltip("Camera distance (m).")] public float CameraDistance;
+            [Tooltip("Contact skin (m). Unity's default 0.08 lifts a 0.5 m gnome visibly off the ground.")] public float Skin;
         }
 
         [Tooltip("Gnome role (design: jump 0.5 m, run 3.5 m/s).")]
@@ -65,9 +66,12 @@ namespace BetterTogether.Diagnostics
         private void ApplyProfile()
         {
             var p = Current;
+            // Fit the capsule to the model: as tall as the model. A grounded controller rests its capsule one skin width above the
+            // surface, so the capsule is raised by that width over the pivot and the model's feet (at the pivot) touch the ground.
+            _controller.skinWidth = Mathf.Max(p.Skin, 0.005f);
             _controller.height = p.Height;
             _controller.radius = p.Radius;
-            _controller.center = new Vector3(0f, p.Height * 0.5f, 0f);
+            _controller.center = new Vector3(0f, p.Height * 0.5f + _controller.skinWidth, 0f);
             _controller.stepOffset = Mathf.Min(0.2f, p.Height * 0.3f);
             if (_gnome.Body != null)
                 _gnome.Body.SetActive(!_isCamper);
@@ -179,8 +183,8 @@ namespace BetterTogether.Diagnostics
         /// <summary>Editor only: wiring from the blockout builder.</summary>
         public void Configure(GameObject gnomeBody, GameObject camperBody)
         {
-            _gnome = new Profile { Body = gnomeBody, Height = 0.45f, Radius = 0.13f, Walk = 2f, Run = 3.5f, Jump = 0.5f, CameraDistance = 2.6f };
-            _camper = new Profile { Body = camperBody, Height = 1.7f, Radius = 0.3f, Walk = 3f, Run = 5f, Jump = 1f, CameraDistance = 4.5f };
+            _gnome = new Profile { Body = gnomeBody, Height = 0.5f, Radius = 0.13f, Walk = 2f, Run = 3.5f, Jump = 0.5f, CameraDistance = 2.6f, Skin = 0.01f };
+            _camper = new Profile { Body = camperBody, Height = 1.8f, Radius = 0.3f, Walk = 3f, Run = 5f, Jump = 1f, CameraDistance = 4.5f, Skin = 0.03f };
         }
 
         /// <summary>Editor/test only: switch role from a script.</summary>
