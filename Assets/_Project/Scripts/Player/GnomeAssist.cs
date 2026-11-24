@@ -42,6 +42,7 @@ namespace BetterTogether.Player
         private InputAction _boost;
         private InputAction _throw;
         private bool _isSpawned;
+        private float _nextBoostTime;
         // Authority-local only (never replicated): last time this gnome was launched by a boost.
         private float _lastBoostedTime = -100f;
 
@@ -91,8 +92,14 @@ namespace BetterTogether.Player
             if (Cursor.lockState != CursorLockMode.Locked)
                 return;
 
-            if (_boost != null && _boost.WasPressedThisFrame() && BoostTarget != null)
+            // The target's authority ignores boosts inside its cooldown; the helper waits the same time so it neither spams
+            // the RPC nor plays a gesture that launches nobody.
+            if (_boost != null && _boost.WasPressedThisFrame() && BoostTarget != null && Time.time >= _nextBoostTime)
+            {
+                _nextBoostTime = Time.time + _boostCooldown;
                 BoostTarget.RPC_Boost(Id, ViewForward());
+                _movement.PlayCoopGesture(PlayerMovement.CoopGesture.Boost);
+            }
             else if (_throw != null && _throw.WasPressedThisFrame())
                 _stack.ThrowRider(ViewForward());
         }
@@ -172,6 +179,7 @@ namespace BetterTogether.Player
             if (!CanBoost(target, 0f))
                 return false;
             target.RPC_Boost(Id, transform.forward);
+            _movement.PlayCoopGesture(PlayerMovement.CoopGesture.Boost);
             return true;
         }
 #endif

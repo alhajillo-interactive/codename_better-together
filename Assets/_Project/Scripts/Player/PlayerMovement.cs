@@ -179,6 +179,17 @@ namespace BetterTogether.Player
         private static readonly int VerticalSpeedParameter = Animator.StringToHash("VerticalSpeed");
         private static readonly int KickParameter = Animator.StringToHash("Kick");
         private static readonly int CrouchParameter = Animator.StringToHash("Crouch");
+        private static readonly int BoostParameter = Animator.StringToHash("Boost");
+        private static readonly int ThrowParameter = Animator.StringToHash("Throw");
+        private static readonly int ThrownParameter = Animator.StringToHash("Thrown");
+        private static readonly int TowerBaseParameter = Animator.StringToHash("TowerBase");
+        private static readonly int TowerTopParameter = Animator.StringToHash("TowerTop");
+        private bool _hasCoopParameters;
+        private float _thrownPoseUntil;
+        private const float ThrownPoseMinimum = 0.35f;
+
+        /// <summary>One-shot cooperative gestures of the gnome (V2): played on every client, no state.</summary>
+        public enum CoopGesture : byte { Boost, Throw, Thrown }
 
         [Networked] private float AnimationMovement { get; set; }
         [Networked] private NetworkBool AnimationJump { get; set; }
@@ -222,6 +233,10 @@ namespace BetterTogether.Player
             _wasAirborne = false;
             _hasCrouchParameter = HasAnimatorParameter(CrouchParameter);
             _hasLandingParameters = HasAnimatorParameter(VerticalSpeedParameter, AnimatorControllerParameterType.Float);
+            _hasCoopParameters = HasAnimatorParameter(TowerBaseParameter) && HasAnimatorParameter(TowerTopParameter) &&
+                HasAnimatorParameter(BoostParameter, AnimatorControllerParameterType.Trigger) &&
+                HasAnimatorParameter(ThrowParameter, AnimatorControllerParameterType.Trigger) &&
+                HasAnimatorParameter(ThrownParameter, AnimatorControllerParameterType.Trigger);
             ApplyCrouchShape(Crouching);
 
             if (!HasStateAuthority)
@@ -837,7 +852,8 @@ namespace BetterTogether.Player
             var isGnome = _petrifiable != null;
             var isStunned = isGnome && _kickable != null && _kickable.IsStunned;
             var isStatue = isGnome && !isStunned && _petrifiable.IsStone;
-            var airborne = AnimationJump && !isStunned && !isStatue;
+            // A thrown gnome's gesture RPC can arrive before its replicated airborne flag: hold the flight pose a moment.
+            var airborne = (AnimationJump || Time.time < _thrownPoseUntil) && !isStunned && !isStatue;
             TrackVerticalMotion(airborne);
 
             if (!CanAnimate)
@@ -912,6 +928,39 @@ namespace BetterTogether.Player
                 if (feel != null && view != null && view.TargetMovement == this)
                     feel.LandingBump(Mathf.InverseLerp(_landPunchMinSpeed, Mathf.Max(_landPunchMaxSpeed, _landPunchMinSpeed + 0.01f), fallSpeed));
             }
+        }
+
+        /// <summary>
+        /// Presentation of the tower (V2): holds the pose of a gnome carrying someone on its head or standing on a partner.
+        /// Every peer derives both flags from the replicated mounts, so late joiners see the tower posed too.
+        /// </summary>
+        public void PresentTower(bool carrying, bool onTop)
+        {
+            if (!_hasCoopParameters || !CanAnimate)
+                return;
+
+            _animator.SetBool(TowerBaseParameter, carrying);
+            _animator.SetBool(TowerTopParameter, onTop);
+        }
+
+        /// <summary>Owner only: plays a cooperative gesture on every client (stateless presentation, like the kick).</summary>
+        public void PlayCoopGesture(CoopGesture gesture)
+        {
+            if (HasStateAuthority)
+                RPC_PlayCoopGesture(gesture);
+        }
+
+        [Rpc(RpcSources.StateAuthority, RpcTargets.All)]
+        private void RPC_PlayCoopGesture(CoopGesture gesture)
+        {
+            if (!_hasCoopParameters || !CanAnimate)
+                return;
+
+            if (gesture == CoopGesture.Thrown)
+                _thrownPoseUntil = Time.time + ThrownPoseMinimum;
+            var trigger = gesture == CoopGesture.Boost ? BoostParameter : gesture == CoopGesture.Throw ? ThrowParameter : ThrownParameter;
+            _animator.ResetTrigger(trigger);
+            _animator.SetTrigger(trigger);
         }
 
         /// <summary>Plays the camper's attack on every client, including when the kick misses.</summary>

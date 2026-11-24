@@ -444,6 +444,10 @@ namespace BetterTogether.Player
 
         public override void Render()
         {
+            // Tower poses follow the replicated mounts on every peer (late joiners included); a gnome in the middle carries.
+            var rider = Rider;
+            _movement.PresentTower(rider != null, rider == null && IsRiding);
+
             // The mount is networked, so this runs on every client: everyone hears the climb and the hop.
             foreach (var change in _changes.DetectChanges(this))
             {
@@ -657,6 +661,7 @@ namespace BetterTogether.Player
                 return;
 
             rider.RPC_Thrown(Id, direction);
+            _movement.PlayCoopGesture(PlayerMovement.CoopGesture.Throw);
         }
 
         [Rpc(RpcSources.All, RpcTargets.StateAuthority)]
@@ -676,6 +681,7 @@ namespace BetterTogether.Player
             var flight = 2f * up / Mathf.Max(_movement.Gravity, 0.01f);
             ClearMount();
             _movement.ApplyKnockback(flat * _movement.KnockbackSpeedForDistance(_throwDistance, flight) + Vector3.up * up, 0f);
+            _movement.PlayCoopGesture(PlayerMovement.CoopGesture.Thrown);
             if (Telemetry.Enabled)
                 Telemetry.Begin("gnome_thrown").Send();
         }

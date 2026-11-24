@@ -7,7 +7,8 @@ namespace BetterTogether.Diagnostics
     /// <summary>
     /// Look-dev only (Scenes/V2/Alturas): one person tests the height blockout as a gnome or the camper, with real jumps and keys
     /// that fake the cooperative moves (tower, boost, throw) at their design heights. Not networked, not used in matches.
-    /// WASD move, Shift run, Space jump, 1 tower-of-2 jump, 2 tower-of-3 jump, F boost, G throw, Tab gnome/camper, RMB or Q/E camera.
+    /// WASD move, Shift run, Space jump, 1 tower-of-2 jump, 2 tower-of-3 jump, F boost, G thrown, Tab gnome/camper, RMB or Q/E camera.
+    /// Gesture preview (gnome): H boost a partner, J throw the rider, T stand on a tower, Y carry someone (T/Y toggle).
     /// </summary>
     [RequireComponent(typeof(CharacterController))]
     public class HeightTestWalker : MonoBehaviour
@@ -45,6 +46,11 @@ namespace BetterTogether.Diagnostics
         private static readonly int MovementId = Animator.StringToHash("Movement");
         private static readonly int JumpId = Animator.StringToHash("IsJump");
         private static readonly int VerticalSpeedId = Animator.StringToHash("VerticalSpeed");
+        private static readonly int BoostId = Animator.StringToHash("Boost");
+        private static readonly int ThrowId = Animator.StringToHash("Throw");
+        private static readonly int ThrownId = Animator.StringToHash("Thrown");
+        private static readonly int TowerBaseId = Animator.StringToHash("TowerBase");
+        private static readonly int TowerTopId = Animator.StringToHash("TowerTop");
 
         private CharacterController _controller;
         private Animator _gnomeAnimator;
@@ -59,6 +65,8 @@ namespace BetterTogether.Diagnostics
         private Vector3 _velocity;
         private float _orbit;
         private float _bestHeight;
+        private bool _towerTop;
+        private bool _towerBase;
 
         private Profile Current => _isCamper ? _camper : _gnome;
 
@@ -129,7 +137,22 @@ namespace BetterTogether.Diagnostics
                     else if (!_isCamper && keyboard.fKey.wasPressedThisFrame)
                         Launch(_boost, Vector3.zero);
                     else if (!_isCamper && keyboard.gKey.wasPressedThisFrame)
+                    {
                         Launch(_throwHeight, transform.forward * (_throwDistance / (2f * JumpSpeed(_throwHeight) / Gravity)));
+                        Gesture(ThrownId);
+                    }
+                }
+
+                if (!_isCamper)
+                {
+                    if (keyboard.hKey.wasPressedThisFrame)
+                        Gesture(BoostId);
+                    else if (keyboard.jKey.wasPressedThisFrame)
+                        Gesture(ThrowId);
+                    if (keyboard.tKey.wasPressedThisFrame)
+                        _towerTop = !_towerTop;
+                    if (keyboard.yKey.wasPressedThisFrame)
+                        _towerBase = !_towerBase;
                 }
             }
 
@@ -173,6 +196,19 @@ namespace BetterTogether.Diagnostics
             _airTime = _controller.isGrounded ? 0f : _airTime + dt;
             animator.SetBool(JumpId, _airTime > 0.08f);
             animator.SetFloat(VerticalSpeedId, verticalSpeed);
+            if (!_isCamper)
+            {
+                animator.SetBool(TowerBaseId, _towerBase);
+                animator.SetBool(TowerTopId, _towerTop && !_towerBase);
+            }
+        }
+
+        private void Gesture(int trigger)
+        {
+            if (_gnomeAnimator == null || !_gnomeAnimator.isActiveAndEnabled)
+                return;
+            _gnomeAnimator.ResetTrigger(trigger);
+            _gnomeAnimator.SetTrigger(trigger);
         }
 
         /// <summary>Starts a jump that peaks <paramref name="height"/> above the feet, with an optional horizontal push.</summary>
@@ -225,7 +261,9 @@ namespace BetterTogether.Diagnostics
             GUI.Label(new Rect(16, 12, 900, 22), $"{(_isCamper ? "CAMPISTA" : "GNOMO")}  ·  pies a {transform.position.y:0.00} m  ·  máximo del salto {_bestHeight:0.00} m");
             GUI.Label(new Rect(16, 32, 1100, 22), _isCamper
                 ? "WASD · Shift correr · Espacio saltar (1 m) · Tab cambiar a gnomo · clic derecho o Q/E cámara"
-                : "WASD · Shift · Espacio (0,45 m) · 1 torre de 2 (0,85) · 2 torre de 3 (1,25) · F aupar (1,2) · G lanzar (2,5) · Tab campista · clic derecho o Q/E");
+                : "WASD · Shift · Espacio (0,45 m) · 1 torre de 2 (0,85) · 2 torre de 3 (1,25) · F aupar (1,2) · G lanzado (2,5) · Tab campista · clic derecho o Q/E");
+            if (!_isCamper)
+                GUI.Label(new Rect(16, 52, 1100, 22), $"Gestos: H aupar a otro · J lanzar al de arriba · T de pie en la torre ({(_towerTop ? "sí" : "no")}) · Y cargando a alguien ({(_towerBase ? "sí" : "no")})");
         }
 
 #if UNITY_EDITOR
