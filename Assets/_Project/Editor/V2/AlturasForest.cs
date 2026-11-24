@@ -168,19 +168,19 @@ namespace BetterTogether.EditorTools.V2
                     else if (n > 0.62f)
                         Pine(parent, p, height * 1.2f);
                     else
-                        ForestFern(parent, Patch(p, S._fernTeal, S._fernSunset, S._fernGold), p, height);
+                        ForestTree(parent, Patch(p, S._fernTeal, S._fernSunset, S._fernGold), p, height);
                     break;
                 case Biome.MushroomGrove:
                     if (Noise(p, 0.2f) > 0.45f)
                         LightParasol(parent, p, height * 0.75f);
                     else
-                        ForestFern(parent, S._fernSunset, p, height);
+                        ForestTree(parent, S._fernSunset, p, height);
                     break;
                 case Biome.CarnivoreSwamp:
                     if (Noise(p, 0.25f) > 0.55f)
                         LightParasol(parent, p, height * 0.65f);
                     else
-                        ForestFern(parent, S._fernGold, p, height * 0.9f);
+                        ForestTree(parent, S._fernGold, p, height * 0.9f);
                     break;
                 default:
                     Pine(parent, p, height * 1.1f);
@@ -252,7 +252,7 @@ namespace BetterTogether.EditorTools.V2
         {
             // Far away the forest reads as masses: tall pines and fern silhouettes, fog does the rest.
             if (biome == Biome.FernForest || biome == Biome.CarnivoreSwamp)
-                ForestFern(parent, Patch(p, S._fernTeal, S._fernSunset, S._fernGold), p, 8f + R() * 6f);
+                ForestTree(parent, Patch(p, S._fernTeal, S._fernSunset, S._fernGold), p, 8f + R() * 6f);
             else
                 Pine(parent, p, 9f + R() * 7f);
         }

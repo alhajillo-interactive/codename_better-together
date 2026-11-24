@@ -59,6 +59,7 @@ namespace BetterTogether.EditorTools.V2
 
             S._treeFernSpine = trunk;
             S._bracketMesh = PlantMeshFactory.Lobe("Repisa", 1.3f, 0.85f, 0.16f);
+            PrepareTrees();
             _trunkMesh = PlantMeshFactory.Tube("Helecho_Tronco", trunk, Taper(trunk.Count, 0.24f, 0.15f), 12);
             var fiddleSpine = PlantMeshFactory.FiddleheadSpine(1.2f, 0.32f);
             _fiddle = PlantMeshFactory.Tube("Brote", fiddleSpine, Taper(fiddleSpine.Count, 0.075f, 0.018f));
