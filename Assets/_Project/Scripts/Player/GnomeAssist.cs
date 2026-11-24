@@ -33,6 +33,8 @@ namespace BetterTogether.Player
         [SerializeField, Min(0f)] private float _boostForward = 1.2f;
         [Tooltip("Seconds before the same gnome can be boosted again (checked by its authority).")]
         [SerializeField, Min(0f)] private float _boostCooldown = 0.8f;
+        [Tooltip("Seconds between two taunts (B) of this gnome; about the length of the taunt animation.")]
+        [SerializeField, Min(0f)] private float _emoteCooldown = 2f;
 
         private static readonly List<GnomeAssist> _all = new();
 
@@ -41,8 +43,10 @@ namespace BetterTogether.Player
         private GnomeCapture _capture;
         private InputAction _boost;
         private InputAction _throw;
+        private InputAction _emote;
         private bool _isSpawned;
         private float _nextBoostTime;
+        private float _nextEmoteTime;
         // Authority-local only (never replicated): last time this gnome was launched by a boost.
         private float _lastBoostedTime = -100f;
 
@@ -71,6 +75,7 @@ namespace BetterTogether.Player
                 Local = this;
                 _boost = InputSystem.actions.FindAction("Player/Boost");
                 _throw = InputSystem.actions.FindAction("Player/Throw");
+                _emote = InputSystem.actions.FindAction("Player/Emote");
             }
         }
 
@@ -89,7 +94,7 @@ namespace BetterTogether.Player
                 return;
 
             BoostTarget = FindBoostTarget();
-            if (Cursor.lockState != CursorLockMode.Locked)
+            if (Cursor.lockState != CursorLockMode.Locked || FirstPersonCamera.IsTyping)
                 return;
 
             // The target's authority ignores boosts inside its cooldown; the helper waits the same time so it neither spams
@@ -102,6 +107,12 @@ namespace BetterTogether.Player
             }
             else if (_throw != null && _throw.WasPressedThisFrame())
                 _stack.ThrowRider(ViewForward());
+            else if (_emote != null && _emote.WasPressedThisFrame() && Time.time >= _nextEmoteTime && IsFree())
+            {
+                // Taunt the camper: one-shot presentation, the clip lasts about as long as the cooldown.
+                _nextEmoteTime = Time.time + _emoteCooldown;
+                _movement.PlayCoopGesture(PlayerMovement.CoopGesture.Taunt);
+            }
         }
 
         private GnomeAssist FindBoostTarget()

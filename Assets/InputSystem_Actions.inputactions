@@ -105,6 +105,15 @@
                     "initialStateCheck": false
                 },
                 {
+                    "name": "Emote",
+                    "type": "Button",
+                    "id": "5cacb608-59fc-49cf-b82a-4bcf1cf8a1e7",
+                    "expectedControlType": "Button",
+                    "processors": "",
+                    "interactions": "",
+                    "initialStateCheck": false
+                },
+                {
                     "name": "Dance",
                     "type": "Button",
                     "id": "42e9e79a-b2de-4fd6-bf0b-c5d38bb2f56c",
@@ -509,6 +518,17 @@
                     "processors": "",
                     "groups": "Keyboard&Mouse",
                     "action": "Dance",
+                    "isComposite": false,
+                    "isPartOfComposite": false
+                },
+                {
+                    "name": "",
+                    "id": "206edfe3-2f3c-45c9-951d-9ba8794df81c",
+                    "path": "<Keyboard>/b",
+                    "interactions": "",
+                    "processors": "",
+                    "groups": "Keyboard&Mouse",
+                    "action": "Emote",
                     "isComposite": false,
                     "isPartOfComposite": false
                 },

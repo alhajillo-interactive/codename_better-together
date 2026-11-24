@@ -8,7 +8,7 @@ namespace BetterTogether.Diagnostics
     /// Look-dev only (Scenes/V2/Alturas): one person tests the height blockout as a gnome or the camper, with real jumps and keys
     /// that fake the cooperative moves (tower, boost, throw) at their design heights. Not networked, not used in matches.
     /// WASD move, Shift run, Space jump, 1 tower-of-2 jump, 2 tower-of-3 jump, F boost, G thrown, Tab gnome/camper, RMB or Q/E camera.
-    /// Gesture preview (gnome): H boost a partner, J throw the rider, T stand on a tower, Y carry someone (T/Y toggle).
+    /// Gesture preview (gnome): H boost a partner, J throw the rider, B taunt, T stand on a tower, Y carry someone (T/Y toggle).
     /// </summary>
     [RequireComponent(typeof(CharacterController))]
     public class HeightTestWalker : MonoBehaviour
@@ -51,6 +51,7 @@ namespace BetterTogether.Diagnostics
         private static readonly int ThrownId = Animator.StringToHash("Thrown");
         private static readonly int TowerBaseId = Animator.StringToHash("TowerBase");
         private static readonly int TowerTopId = Animator.StringToHash("TowerTop");
+        private static readonly int TauntId = Animator.StringToHash("Taunt");
 
         private CharacterController _controller;
         private Animator _gnomeAnimator;
@@ -149,6 +150,8 @@ namespace BetterTogether.Diagnostics
                         Gesture(BoostId);
                     else if (keyboard.jKey.wasPressedThisFrame)
                         Gesture(ThrowId);
+                    else if (keyboard.bKey.wasPressedThisFrame)
+                        Gesture(TauntId);
                     if (keyboard.tKey.wasPressedThisFrame)
                         _towerTop = !_towerTop;
                     if (keyboard.yKey.wasPressedThisFrame)
@@ -263,7 +266,7 @@ namespace BetterTogether.Diagnostics
                 ? "WASD · Shift correr · Espacio saltar (1 m) · Tab cambiar a gnomo · clic derecho o Q/E cámara"
                 : "WASD · Shift · Espacio (0,45 m) · 1 torre de 2 (0,85) · 2 torre de 3 (1,25) · F aupar (1,2) · G lanzado (2,5) · Tab campista · clic derecho o Q/E");
             if (!_isCamper)
-                GUI.Label(new Rect(16, 52, 1100, 22), $"Gestos: H aupar a otro · J lanzar al de arriba · T de pie en la torre ({(_towerTop ? "sí" : "no")}) · Y cargando a alguien ({(_towerBase ? "sí" : "no")})");
+                GUI.Label(new Rect(16, 52, 1100, 22), $"Gestos: H aupar a otro · J lanzar al de arriba · B burla · T de pie en la torre ({(_towerTop ? "sí" : "no")}) · Y cargando a alguien ({(_towerBase ? "sí" : "no")})");
         }
 
 #if UNITY_EDITOR

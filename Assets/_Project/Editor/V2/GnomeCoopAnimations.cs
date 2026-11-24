@@ -11,7 +11,7 @@ namespace BetterTogether.EditorTools.V2
     /// fraction of the height) and solved on a temporary copy of the model, with two-bone IK keeping planted feet where the
     /// idle puts them. Only the mixamo deform bones are keyed. Idempotent: run it again after changing a pose.
     /// </summary>
-    public static class GnomeCoopAnimations
+    public static partial class GnomeCoopAnimations
     {
         private const string ModelPath = "Assets/_Project/Models/gnomo1.fbx";
         private const string IdlePath = "Assets/_Project/Models/GnomoAnimation/gnomo1_idle.fbx";
@@ -34,6 +34,12 @@ namespace BetterTogether.EditorTools.V2
             public float Head;          // head nod forward (deg; negative looks up)
             public float Squash;        // cartoon squash of the whole body (positive) or stretch (negative), around the hips
             public float Body;          // whole body pitched forward around the hips (deg), for poses in the air
+            public float Shift;         // hips slid to the character's right, fraction of the height
+            public float HeadRoll;      // head tilted to the character's left (deg)
+            public float HeadYaw;       // head turned to the character's left (deg)
+            public float HandFlap;      // hands rotated about the forward axis (deg, mirrored): waggling fingers
+            public Vector3 LeftFoot, RightFoot; // planted foot target offset (fraction of the height; x outward)
+            public float LeftToe, RightToe;     // foot pitch (deg; positive points the toes down)
             public Vector3 LeftArm, LeftFore, RightArm, RightFore;
             public Vector3 LeftThigh, LeftShin, RightThigh, RightShin; // zero = feet planted (IK)
 
@@ -68,13 +74,14 @@ namespace BetterTogether.EditorTools.V2
             public readonly List<(Vector3 position, Quaternion rotation)> Rest = new();
             public Vector3 Forward, Right, Up = Vector3.up;
             public float Height;
+            public float LegLength;
             public int HipsUpAxis;
             public Vector3 HipsScale;
             public Vector3 LeftFootRest, RightFootRest;
             public Quaternion LeftFootRotation, RightFootRotation;
         }
 
-        [MenuItem("GnoMore/V2/Animaciones cooperativas del gnomo")]
+        [MenuItem("GnoMore/V2/Animaciones del gnomo")]
         public static void Build()
         {
             var model = AssetDatabase.LoadAssetAtPath<GameObject>(ModelPath);
@@ -104,6 +111,7 @@ namespace BetterTogether.EditorTools.V2
                     [ThrownState] = Save(rig, "Gnomo_Lanzado", ThrownKeys(), true),
                 };
                 WireController(clips);
+                BuildCartoon(rig);
                 AssetDatabase.SaveAssets();
                 Debug.Log($"[GnomeCoopAnimations] {clips.Count} clips, height {rig.Height:0.000} m, forward {rig.Forward}.");
             }
@@ -219,6 +227,7 @@ namespace BetterTogether.EditorTools.V2
             var localUp = Quaternion.Inverse(rig.Hips.rotation) * Vector3.up;
             rig.HipsUpAxis = Mathf.Abs(localUp.x) > Mathf.Abs(localUp.y) ? (Mathf.Abs(localUp.x) > Mathf.Abs(localUp.z) ? 0 : 2) : (Mathf.Abs(localUp.y) > Mathf.Abs(localUp.z) ? 1 : 2);
             rig.HipsScale = rig.Hips.localScale;
+            rig.LegLength = (rig.LeftUp.position - rig.LeftLeg.position).magnitude + (rig.LeftLeg.position - rig.LeftFoot.position).magnitude;
             rig.LeftFootRest = rig.LeftFoot.position;
             rig.RightFootRest = rig.RightFoot.position;
             rig.LeftFootRotation = rig.LeftFoot.rotation;
@@ -246,6 +255,9 @@ namespace BetterTogether.EditorTools.V2
 
         private static Vector3 World(Rig rig, Vector3 local, bool left) =>
             ((left ? -local.x : local.x) * rig.Right + local.y * rig.Up + local.z * rig.Forward).normalized;
+
+        private static Vector3 Offset(Rig rig, Vector3 local, bool left) =>
+            ((left ? -local.x : local.x) * rig.Right + local.y * rig.Up + local.z * rig.Forward) * rig.Height;
 
         private static void Turn(Transform bone, Vector3 axis, float degrees)
         {
@@ -280,7 +292,7 @@ namespace BetterTogether.EditorTools.V2
         private static void Apply(Rig rig, Pose pose)
         {
             Reset(rig);
-            rig.Hips.position += Vector3.down * (pose.Drop * rig.Height);
+            rig.Hips.position += Vector3.down * (pose.Drop * rig.Height) + rig.Right * (pose.Shift * rig.Height);
             Turn(rig.Hips, rig.Right, pose.Body);
             // Squash: shorter and wider along the hips' vertical axis (children inherit it, so the whole gnome deforms).
             var scale = Vector3.one * (1f + pose.Squash * 0.5f);
@@ -297,11 +309,17 @@ namespace BetterTogether.EditorTools.V2
 
             Turn(rig.Neck, rig.Right, pose.Head * 0.4f);
             Turn(rig.Head, rig.Right, pose.Head * 0.6f);
+            Turn(rig.Head, rig.Forward, pose.HeadRoll);
+            Turn(rig.Head, rig.Up, pose.HeadYaw);
 
             ApplyArm(rig, rig.LeftArm, rig.LeftFore, rig.LeftHand, pose.LeftArm, pose.LeftFore, true);
             ApplyArm(rig, rig.RightArm, rig.RightFore, rig.RightHand, pose.RightArm, pose.RightFore, false);
-            ApplyLeg(rig, rig.LeftUp, rig.LeftLeg, rig.LeftFoot, pose.LeftThigh, pose.LeftShin, rig.LeftFootRest, rig.LeftFootRotation, true);
-            ApplyLeg(rig, rig.RightUp, rig.RightLeg, rig.RightFoot, pose.RightThigh, pose.RightShin, rig.RightFootRest, rig.RightFootRotation, false);
+            Turn(rig.LeftHand, rig.Forward, pose.HandFlap);
+            Turn(rig.RightHand, rig.Forward, -pose.HandFlap);
+            ApplyLeg(rig, rig.LeftUp, rig.LeftLeg, rig.LeftFoot, pose.LeftThigh, pose.LeftShin, rig.LeftFootRest + Offset(rig, pose.LeftFoot, true),
+                Quaternion.AngleAxis(pose.LeftToe, rig.Right) * rig.LeftFootRotation, true);
+            ApplyLeg(rig, rig.RightUp, rig.RightLeg, rig.RightFoot, pose.RightThigh, pose.RightShin, rig.RightFootRest + Offset(rig, pose.RightFoot, false),
+                Quaternion.AngleAxis(pose.RightToe, rig.Right) * rig.RightFootRotation, false);
         }
 
         private static void ApplyArm(Rig rig, Transform arm, Transform fore, Transform hand, Vector3 armDirection, Vector3 foreDirection, bool left)

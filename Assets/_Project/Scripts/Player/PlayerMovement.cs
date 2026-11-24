@@ -184,12 +184,14 @@ namespace BetterTogether.Player
         private static readonly int ThrownParameter = Animator.StringToHash("Thrown");
         private static readonly int TowerBaseParameter = Animator.StringToHash("TowerBase");
         private static readonly int TowerTopParameter = Animator.StringToHash("TowerTop");
+        private static readonly int TauntParameter = Animator.StringToHash("Taunt");
         private bool _hasCoopParameters;
+        private bool _hasTauntParameter;
         private float _thrownPoseUntil;
         private const float ThrownPoseMinimum = 0.35f;
 
         /// <summary>One-shot cooperative gestures of the gnome (V2): played on every client, no state.</summary>
-        public enum CoopGesture : byte { Boost, Throw, Thrown }
+        public enum CoopGesture : byte { Boost, Throw, Thrown, Taunt }
 
         [Networked] private float AnimationMovement { get; set; }
         [Networked] private NetworkBool AnimationJump { get; set; }
@@ -237,6 +239,7 @@ namespace BetterTogether.Player
                 HasAnimatorParameter(BoostParameter, AnimatorControllerParameterType.Trigger) &&
                 HasAnimatorParameter(ThrowParameter, AnimatorControllerParameterType.Trigger) &&
                 HasAnimatorParameter(ThrownParameter, AnimatorControllerParameterType.Trigger);
+            _hasTauntParameter = HasAnimatorParameter(TauntParameter, AnimatorControllerParameterType.Trigger);
             ApplyCrouchShape(Crouching);
 
             if (!HasStateAuthority)
@@ -953,12 +956,21 @@ namespace BetterTogether.Player
         [Rpc(RpcSources.StateAuthority, RpcTargets.All)]
         private void RPC_PlayCoopGesture(CoopGesture gesture)
         {
-            if (!_hasCoopParameters || !CanAnimate)
+            if (!CanAnimate || (gesture == CoopGesture.Taunt ? !_hasTauntParameter : !_hasCoopParameters))
                 return;
 
             if (gesture == CoopGesture.Thrown)
                 _thrownPoseUntil = Time.time + ThrownPoseMinimum;
-            var trigger = gesture == CoopGesture.Boost ? BoostParameter : gesture == CoopGesture.Throw ? ThrowParameter : ThrownParameter;
+            var trigger = gesture switch
+            {
+                CoopGesture.Boost => BoostParameter,
+                CoopGesture.Throw => ThrowParameter,
+                CoopGesture.Thrown => ThrownParameter,
+                CoopGesture.Taunt => TauntParameter,
+                _ => 0,
+            };
+            if (trigger == 0)
+                return;
             _animator.ResetTrigger(trigger);
             _animator.SetTrigger(trigger);
         }
