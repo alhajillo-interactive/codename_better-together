@@ -31,19 +31,21 @@ namespace BetterTogether.EditorTools.V2
             {
                 var split = p.Add<SplitToning>(true);
                 // Cool blue-violet air with warm sunlight: the shadows go to periwinkle, the lights stay peach.
-                split.shadows.Override(new Color(0.44f, 0.45f, 0.72f));
+                split.shadows.Override(new Color(0.38f, 0.32f, 0.72f));
                 split.highlights.Override(new Color(1f, 0.78f, 0.58f));
-                split.balance.Override(-8f);
+                split.balance.Override(-14f);
                 var adjust = p.Add<ColorAdjustments>(true);
                 adjust.contrast.Override(12f);
                 adjust.saturation.Override(10f);
-                adjust.colorFilter.Override(new Color(0.98f, 0.97f, 1f));
+                adjust.colorFilter.Override(new Color(0.93f, 0.88f, 1f));
+                // Darker violet dusk so the points of light carry the frame.
+                adjust.postExposure.Override(-0.45f);
                 var smh = p.Add<ShadowsMidtonesHighlights>(true);
-                smh.shadows.Override(new Vector4(0.92f, 0.93f, 1.06f, -0.03f));
+                smh.shadows.Override(new Vector4(0.86f, 0.8f, 1.08f, -0.1f));
                 smh.midtones.Override(new Vector4(1f, 1f, 1f, 0f));
                 var bloom = p.Add<Bloom>(true);
-                bloom.threshold.Override(1.05f);
-                bloom.intensity.Override(0.3f);
+                bloom.threshold.Override(0.85f);
+                bloom.intensity.Override(0.55f);
                 bloom.scatter.Override(0.6f);
                 bloom.downscale.Override(BloomDownscaleMode.Quarter);
                 bloom.maxIterations.Override(4);
@@ -71,7 +73,7 @@ namespace BetterTogether.EditorTools.V2
             {
                 var adjust = p.Add<ColorAdjustments>(true);
                 adjust.colorFilter.Override(new Color(1f, 0.96f, 0.9f));
-                adjust.postExposure.Override(0.08f);
+                adjust.postExposure.Override(0.2f);
             }));
             LocalVolume(root, "ZonaCarnivoras", new Vector3(8.5f, 1.5f, -2f), new Vector3(7f, 5f, 14f), Profile("PP_ZonaCarnivoras", p =>
             {

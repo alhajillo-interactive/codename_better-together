@@ -26,13 +26,13 @@ namespace BetterTogether.EditorTools.V2
             }
 
             sky.CopyPropertiesFromMaterial(baseSky);
-            sky.SetColor("_ZenithColor", Hex("#6A8EE6"));
-            sky.SetColor("_HorizonColor", Hex("#EEDCF0"));
+            sky.SetColor("_ZenithColor", Hex("#4C4FB4"));
+            sky.SetColor("_HorizonColor", Hex("#C7AEE2"));
             sky.SetColor("_CloudColor", Hex("#FFF2F6"));
-            sky.SetColor("_CloudShadeColor", Hex("#A99BE0"));
+            sky.SetColor("_CloudShadeColor", Hex("#8676CC"));
             EditorUtility.SetDirty(sky);
             RenderSettings.skybox = sky;
-            RenderSettings.fogColor = Hex("#E6D6F0");
+            RenderSettings.fogColor = Hex("#B9A2DC");
             RenderSettings.ambientMode = AmbientMode.Flat;
             RenderSettings.ambientLight = Hex("#9C95D8");
 
@@ -44,8 +44,8 @@ namespace BetterTogether.EditorTools.V2
                         sun = light;
             if (sun != null)
             {
-                sun.color = Hex("#FFD49A");
-                sun.intensity = 1.3f;
+                sun.color = Hex("#FFC48A");
+                sun.intensity = 1.0f;
                 sun.transform.rotation = Quaternion.Euler(32f, -48f, 0f);
             }
 
@@ -60,18 +60,18 @@ namespace BetterTogether.EditorTools.V2
                 if (EdgeDistance(flat) > 3f)
                     continue;
                 if (t.name == "Farolillo" || t.name == "Miga")
-                    Pool(lights, t.position, 1.1f, _poolCyan);
+                    Pool(lights, t.position, 1.5f, _poolCyan);
                 else if (t.name == "Anemona")
-                    Pool(lights, t.position, 1.6f, _poolPink);
+                    Pool(lights, t.position, 2f, _poolPink);
             }
 
-            Pool(lights, Vector3.zero, 3.4f, _poolWarm);
+            Pool(lights, Vector3.zero, 4.2f, _poolWarm);
             Pool(lights, new Vector3(2.3f, 0f, 2.3f), 1.4f, _poolWarm);
 
             // Fireflies: thick at the forest edge and in the dappled shade, a few drifting over the clearing.
-            S.Particles(lights, "LuciernagasBorde", new Vector3(0f, 1.2f, 0f), "#FFE45C", "#B8FF7A", new Vector2(0.05f, 0.11f), new Vector2(0.05f, 0.25f),
+            S.Particles(lights, "LuciernagasBorde", new Vector3(0f, 1.2f, 0f), "#FFE45C", "#B8FF7A", new Vector2(0.07f, 0.15f), new Vector2(0.05f, 0.25f),
                 new Vector2(4f, 8f), 0f, 26f, ParticleSystemShapeType.Box, 1f, 0f, new Vector3(28f, 2.4f, 24f), 0.7f, 220, up: false, additive: true);
-            S.Particles(lights, "LuciernagasClaro", new Vector3(0f, 1.0f, 0f), "#FFF2A0", "#FFD0F0", new Vector2(0.04f, 0.08f), new Vector2(0.05f, 0.2f),
+            S.Particles(lights, "LuciernagasClaro", new Vector3(0f, 1.0f, 0f), "#FFF2A0", "#FFD0F0", new Vector2(0.06f, 0.12f), new Vector2(0.05f, 0.2f),
                 new Vector2(4f, 7f), 0f, 6f, ParticleSystemShapeType.Box, 1f, 0f, new Vector3(12f, 1.6f, 10f), 0.6f, 60, up: false, additive: true);
         }
 
@@ -110,9 +110,9 @@ namespace BetterTogether.EditorTools.V2
             importer.SaveAndReimport();
             var pool = AssetDatabase.LoadAssetAtPath<Texture2D>(PoolTexturePath);
             var additive = AssetDatabase.LoadAssetAtPath<Material>("Assets/_Project/Materials/Feel/FeelAdd.mat");
-            _poolWarm = Additive("M2_CharcoCalido", additive, new Color(1f, 0.6f, 0.25f, 0.8f), pool);
-            _poolCyan = Additive("M2_CharcoCian", additive, new Color(0.3f, 0.85f, 1f, 0.65f), pool);
-            _poolPink = Additive("M2_CharcoRosa", additive, new Color(1f, 0.4f, 0.8f, 0.65f), pool);
+            _poolWarm = Additive("M2_CharcoCalido", additive, new Color(1f, 0.55f, 0.2f, 1f), pool);
+            _poolCyan = Additive("M2_CharcoCian", additive, new Color(0.3f, 0.9f, 1f, 1f), pool);
+            _poolPink = Additive("M2_CharcoRosa", additive, new Color(1f, 0.4f, 0.85f, 1f), pool);
         }
     }
 }
