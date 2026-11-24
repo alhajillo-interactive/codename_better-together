@@ -1,3 +1,4 @@
+using BetterTogether.Environment;
 using BetterTogether.Match;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -32,6 +33,8 @@ namespace BetterTogether.Player
         [SerializeField, Min(0.01f)] private float _thirdPersonProbeRadius = 0.08f;
         [Tooltip("What the third-person camera collides with.")]
         [SerializeField] private LayerMask _thirdPersonBlockers;
+
+        private readonly RaycastHit[] _probeHits = new RaycastHit[16];
 
         private Transform _target;
         private InputAction _look;
@@ -183,8 +186,14 @@ namespace BetterTogether.Player
             var pivot = eye + Vector3.up * (_thirdPersonHeight * t);
             var back = rotation * Vector3.back;
             var distance = _thirdPersonDistance * t;
-            if (Physics.SphereCast(pivot, _thirdPersonProbeRadius, back, out var hit, distance, _thirdPersonBlockers, QueryTriggerInteraction.Ignore))
-                distance = Mathf.Max(0f, hit.distance - 0.02f);
+            // Pull in only for solid scenery: vegetation (anything with LivingPlant) is looked through, not dodged.
+            var count = Physics.SphereCastNonAlloc(pivot, _thirdPersonProbeRadius, back, _probeHits, distance, _thirdPersonBlockers, QueryTriggerInteraction.Ignore);
+            for (var i = 0; i < count; i++)
+            {
+                if (_probeHits[i].collider.GetComponentInParent<LivingPlant>() != null)
+                    continue;
+                distance = Mathf.Min(distance, Mathf.Max(0f, _probeHits[i].distance - 0.02f));
+            }
             return pivot + back * distance;
         }
 
