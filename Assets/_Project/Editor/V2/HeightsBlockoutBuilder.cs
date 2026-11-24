@@ -49,8 +49,8 @@ namespace BetterTogether.EditorTools.V2
             LoadMaterials();
             var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
             StyleTestBuilder.SetupLightingAndSky();
-            RenderSettings.fogStartDistance = 22f;
-            RenderSettings.fogEndDistance = 150f;
+            RenderSettings.fogStartDistance = 12f;
+            RenderSettings.fogEndDistance = 75f;
 
             var root = BuildGeometry();
             Player(root);
@@ -121,8 +121,8 @@ namespace BetterTogether.EditorTools.V2
             RenderSettings.fog = true;
             RenderSettings.fogMode = FogMode.Linear;
             RenderSettings.fogColor = new Color(1f, 0.9f, 0.85f);
-            RenderSettings.fogStartDistance = 22f;
-            RenderSettings.fogEndDistance = 150f;
+            RenderSettings.fogStartDistance = 12f;
+            RenderSettings.fogEndDistance = 75f;
             var environment = LayerMask.NameToLayer("Environment");
             foreach (var t in root.GetComponentsInChildren<Transform>(true))
                 t.gameObject.layer = environment;

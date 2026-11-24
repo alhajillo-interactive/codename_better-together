@@ -117,10 +117,10 @@ namespace BetterTogether.EditorTools.V2
             Mark(new Vector3(16.5f, 0f, 9.5f), 3f);
 
             // Canopy first so the smaller layers fill around the trunks, as they would.
-            Layer(forest, 3.8f, 3.5f, 16f, Canopy, 0.42f);
-            Layer(forest, 1.6f, 0.2f, 7f, Shrub, 0f);
+            Layer(forest, 3.8f, 3.5f, 12f, Canopy, 0.42f);
+            Layer(forest, 1.5f, 0.2f, 10f, Shrub, 0f);
             Layer(forest, 0.95f, -1.6f, 2.2f, Understory, 0f);
-            Layer(forest, 5.5f, 16f, 32f, Distant, 0.3f);
+            Layer(forest, 6.5f, 13f, 30f, Distant, 0.38f);
             ForestFloor(forest);
 
             // Mesas far away, uneven, behind the forest.
@@ -160,7 +160,15 @@ namespace BetterTogether.EditorTools.V2
             switch (biome)
             {
                 case Biome.FernForest:
-                    ForestFern(parent, Patch(p, S._fernTeal, S._fernSunset, S._fernGold), p, height);
+                    var n = Noise(p, 0.17f);
+                    if (n < 0.22f)
+                        return; // extra glades: the north forest breathes
+                    if (n > 0.72f)
+                        LightParasol(parent, p, height * 0.7f);
+                    else if (n > 0.62f)
+                        Pine(parent, p, height * 1.2f);
+                    else
+                        ForestFern(parent, Patch(p, S._fernTeal, S._fernSunset, S._fernGold), p, height);
                     break;
                 case Biome.MushroomGrove:
                     if (Noise(p, 0.2f) > 0.45f)
@@ -186,7 +194,10 @@ namespace BetterTogether.EditorTools.V2
             switch (biome)
             {
                 case Biome.FernForest:
-                    LightFern(parent, p, size, Patch(p, S._fernTeal, S._fernGold, S._fernSunset));
+                    if (Noise(p, 0.3f) > 0.7f)
+                        LightLanterns(parent, p, 2 + _rng.Next(3));
+                    else
+                        LightFern(parent, p, size * 1.3f, Patch(p, S._fernTeal, S._fernGold, S._fernSunset));
                     break;
                 case Biome.MushroomGrove:
                     if (Noise(p, 0.3f) > 0.5f)
@@ -406,6 +417,15 @@ namespace BetterTogether.EditorTools.V2
             }
 
             S.Alive(plant, 1.5f, 0.12f, 0.01f).ConfigureReaction(0f, 0f, 0f, null, 0);
+
+            // Skirt: one or two ferns at the foot (trees in a forest rarely stand on bare ground).
+            var skirts = R() < 0.75f ? 1 + _rng.Next(2) : 0;
+            for (var i = 0; i < skirts; i++)
+            {
+                var angle = R() * Mathf.PI * 2f;
+                var foot = p + new Vector3(Mathf.Cos(angle), 0f, Mathf.Sin(angle)) * (0.6f + R() * 0.6f);
+                S.Spawn(parent, "Faldon", R() < 0.5f ? _fernA : _fernB, crown, foot, Quaternion.Euler(0f, R() * 360f, 0f), 1.2f + R() * 1.1f);
+            }
         }
 
         private static void Pine(Transform parent, Vector3 p, float height) =>

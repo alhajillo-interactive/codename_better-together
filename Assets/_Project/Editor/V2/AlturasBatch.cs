@@ -33,6 +33,7 @@ namespace BetterTogether.EditorTools.V2
             Shot(camera, folder, "vestido_b", new Vector3(7f, 2.6f, -8f), new Vector3(0f, 1.6f, 2f));
             Shot(camera, folder, "vestido_c", new Vector3(-3f, 1.0f, -3.5f), new Vector3(-6f, 1.6f, 6f));
             Shot(camera, folder, "vestido_d", new Vector3(3.5f, 1.2f, -1.5f), new Vector3(9f, 1.8f, -2f));
+            Shot(camera, folder, "vestido_norte", new Vector3(-4.5f, 1.4f, 7.8f), new Vector3(-3f, 2.6f, 16f));
             Shot(camera, folder, "vestido_cenital", new Vector3(0f, 26f, -14f), new Vector3(0f, 0f, 0.5f));
         }
 
