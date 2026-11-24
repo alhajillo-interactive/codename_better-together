@@ -28,13 +28,17 @@ namespace BetterTogether.EditorTools.V2
             var dressed = new GameObject("Vestido").transform;
             dressed.SetParent(level);
 
+            _variants.Clear();
             HideBlockout();
+            Terrain(dressed);
             NaturalGround(dressed);
             Camp(dressed);
             Plants(dressed);
             Garden(dressed);
             PrankProps(dressed);
             Forest(dressed);
+            FloorDetails(dressed);
+            Vary(dressed.Find("Bosque"), dressed.Find("Jardin"));
             Ambience(dressed);
         }
 

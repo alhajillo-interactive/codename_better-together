@@ -175,7 +175,7 @@ namespace BetterTogether.EditorTools.V2
             for (var i = 0; i < skirts; i++)
             {
                 var angle = R() * Mathf.PI * 2f;
-                var foot = p + new Vector3(Mathf.Cos(angle), 0f, Mathf.Sin(angle)) * (0.6f + R() * 0.6f);
+                var foot = OnGround(p + new Vector3(Mathf.Cos(angle), 0f, Mathf.Sin(angle)) * (0.6f + R() * 0.6f));
                 S.Spawn(parent, "Faldon", R() < 0.5f ? _fernA : _fernB, crown, foot, Quaternion.Euler(0f, R() * 360f, 0f), 1.2f + R() * 1.1f);
             }
         }

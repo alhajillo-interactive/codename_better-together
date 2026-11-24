@@ -111,9 +111,9 @@ namespace BetterTogether.EditorTools.V2
             _placed.Clear();
 
             // Hero landmarks first: one ancient tree fern and one huge parasol that frame the clearing from the north-west and east.
-            S.TreeFern(forest, _trunkMesh, S._treeFernSpine[^1], _crown, S._fernSunset, new Vector3(-15.5f, 0f, 12.5f), 11f);
+            S.TreeFern(forest, _trunkMesh, S._treeFernSpine[^1], _crown, S._fernSunset, OnGround(new Vector3(-15.5f, 0f, 12.5f)), 11f);
             Mark(new Vector3(-15.5f, 0f, 12.5f), 3f);
-            S.Parasol(forest, new Vector3(16.5f, 0f, 9.5f), 7.5f);
+            S.Parasol(forest, OnGround(new Vector3(16.5f, 0f, 9.5f)), 7.5f);
             Mark(new Vector3(16.5f, 0f, 9.5f), 3f);
 
             // Canopy first so the smaller layers fill around the trunks, as they would.
@@ -149,7 +149,7 @@ namespace BetterTogether.EditorTools.V2
 
                 // Depth through the band (0 front, 1 back) drives size: plants grow taller away from the light gap.
                 var depth = Mathf.InverseLerp(minEdge, maxEdge, edge);
-                plant(parent, p, BiomeAt(flat), depth);
+                plant(parent, OnGround(p), BiomeAt(flat), depth);
                 Mark(p, spacing);
             }
         }
@@ -263,6 +263,7 @@ namespace BetterTogether.EditorTools.V2
             for (var i = 0; i < 1400; i++)
             {
                 var p = new Vector3((R() * 2f - 1f) * 20f, 0f, (R() * 2f - 1f) * 18f);
+                p = OnGround(p);
                 var edge = EdgeDistance(new Vector2(p.x, p.z));
                 if (edge < 0.5f || edge > 8f || Blocked(new Vector2(p.x, p.z)) || Crowded(p, 3.5f))
                     continue;
