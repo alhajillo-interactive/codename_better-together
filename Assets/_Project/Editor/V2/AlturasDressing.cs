@@ -10,7 +10,7 @@ using S = BetterTogether.EditorTools.V2.StyleTestBuilder;
 
 namespace BetterTogether.EditorTools.V2
 {
-    internal static class AlturasDressing
+    internal static partial class AlturasDressing
     {
         private const float Width = 24f;
         private const float Depth = 20f;
@@ -29,12 +29,12 @@ namespace BetterTogether.EditorTools.V2
             dressed.SetParent(level);
 
             HideBlockout();
-            Ground(dressed);
+            NaturalGround(dressed);
             Camp(dressed);
             Plants(dressed);
+            Garden(dressed);
             PrankProps(dressed);
-            Border(dressed);
-            Backdrop(dressed);
+            Forest(dressed);
             Ambience(dressed);
         }
 
@@ -58,6 +58,7 @@ namespace BetterTogether.EditorTools.V2
             }
 
             S._treeFernSpine = trunk;
+            S._bracketMesh = PlantMeshFactory.Lobe("Repisa", 1.3f, 0.85f, 0.16f);
             _trunkMesh = PlantMeshFactory.Tube("Helecho_Tronco", trunk, Taper(trunk.Count, 0.24f, 0.15f), 12);
             var fiddleSpine = PlantMeshFactory.FiddleheadSpine(1.2f, 0.32f);
             _fiddle = PlantMeshFactory.Tube("Brote", fiddleSpine, Taper(fiddleSpine.Count, 0.075f, 0.018f));
@@ -81,33 +82,6 @@ namespace BetterTogether.EditorTools.V2
             var stem = Find("PieParasolGigante");
             if (stem != null)
                 stem.position = new Vector3(-1.3f, stem.position.y, -1.2f);
-        }
-
-        // ---------------- ground ----------------
-
-        private static void Ground(Transform parent)
-        {
-            // Live grass everywhere except the fire clearing, the caravan footprint, the tent and the kitchen.
-            bool Keep(Vector2 p)
-            {
-                if (p.magnitude < 3.4f)
-                    return false;
-                if (Mathf.Abs(p.x) < 3.4f && p.y > 3.6f && p.y < 6.4f)
-                    return false;
-                if (new Vector2(p.x + 7.5f, p.y - 3.5f).magnitude < 1.4f)
-                    return false;
-                return Mathf.Abs(p.x) < Width / 2f + 1.5f && Mathf.Abs(p.y) < Depth / 2f + 1.5f;
-            }
-
-            var meshes = PlantMeshFactory.GrassField("CespedAlturas", 9, new Rect(-13.5f, -11.5f, 27f, 23f), 26000, new Vector2(0.14f, 0.42f), Keep);
-            var grass = new GameObject("CespedVivo").transform;
-            grass.SetParent(parent);
-            foreach (var mesh in meshes)
-                S.Spawn(grass, mesh.name, mesh, S._grassBlades, Vector3.zero, Quaternion.identity, 1f).GetComponent<MeshRenderer>().shadowCastingMode = ShadowCastingMode.Off;
-
-            var floor = Find("Suelo");
-            if (floor != null)
-                floor.GetComponent<MeshRenderer>().sharedMaterial = S._grass;
         }
 
         // ---------------- camp ----------------
@@ -237,29 +211,6 @@ namespace BetterTogether.EditorTools.V2
                 go.GetComponent<MeshRenderer>().shadowCastingMode = ShadowCastingMode.On;
                 S.Model(plants, "NewAssets/SM_Rock_02", new Vector3(4.5f, 0f, -4.5f), 0.3f, 20f, S._coral);
             }
-
-            // Garden plants away from the routes: ferns, fiddleheads, anemones, lanterns, small mushrooms.
-            Fern(plants, new Vector3(-10.4f, 0f, -3.2f), 1.3f, S._fernGold);
-            Fern(plants, new Vector3(-10.6f, 0f, 1.4f), 1.6f, S._fernSunset);
-            Fern(plants, new Vector3(-4.8f, 0f, -8.6f), 1.2f, S._fernTeal);
-            Fern(plants, new Vector3(6.2f, 0f, 8.6f), 1.4f, S._fernGold);
-            Fern(plants, new Vector3(10.6f, 0f, -7.8f), 1.5f, S._fernSunset);
-            Fern(plants, new Vector3(5.2f, 0f, -8.8f), 1.0f, S._fernTeal);
-            Fern(plants, new Vector3(-6.6f, 0f, 5.2f), 0.9f, S._fernGold);
-            foreach (var (p, h) in new[] { (new Vector3(-8.4f, 0f, -5.6f), 0.9f), (new Vector3(3.6f, 0f, 8.6f), 1.1f), (new Vector3(10.4f, 0f, 7.6f), 1.3f), (new Vector3(-1.8f, 0f, -8.9f), 0.7f) })
-            {
-                var go = S.Spawn(plants, "Brote", _fiddle, S._fiddle, p, Quaternion.Euler(0f, p.x * 40f, 0f), h / 1.2f);
-                S.Alive(go, 5f, 0.25f, 0.03f);
-            }
-
-            S.Anemone(plants, new Vector3(10.6f, 0f, -1f), 1.0f);
-            S.Anemone(plants, new Vector3(6f, 0f, -3.5f), 0.8f);
-            S.LanternCluster(plants, new Vector3(-10.2f, 0f, 4.6f), 5, 11);
-            S.LanternCluster(plants, new Vector3(3.4f, 0f, -8.6f), 4, 23);
-            S.Mushroom(plants, new Vector3(-5.4f, 0f, -5.2f), 0.9f);
-            S.Mushroom(plants, new Vector3(7.8f, 0f, 5.4f), 1.6f);
-            S.Puffballs(plants, new Vector3(-8.6f, 0f, -8.4f), 3, 31);
-            S.Twisted(plants, new Vector3(10.8f, 0f, 4.4f), 1.6f, 200f);
         }
 
         private static void Fern(Transform parent, Vector3 position, float size, Material material) =>
@@ -316,87 +267,6 @@ namespace BetterTogether.EditorTools.V2
             sausage.transform.SetPositionAndRotation(new Vector3(1.2f, 0.9f, 0f), Quaternion.Euler(0f, 0f, 90f));
             sausage.transform.localScale = new Vector3(0.06f, 0.12f, 0.06f);
             sausage.GetComponent<Renderer>().sharedMaterial = S._coral;
-        }
-
-        // ---------------- jungle border and backdrop ----------------
-
-        private static void Border(Transform parent)
-        {
-            var border = new GameObject("BordeSelva").transform;
-            border.SetParent(parent);
-            var random = new System.Random(17);
-            var halfX = Width / 2f + 1f;
-            var halfZ = Depth / 2f + 1f;
-            var points = new List<Vector3>();
-            for (var x = -halfX; x <= halfX; x += 2.4f)
-            {
-                points.Add(new Vector3(x, 0f, halfZ));
-                points.Add(new Vector3(x, 0f, -halfZ));
-            }
-
-            for (var z = -halfZ + 2.4f; z < halfZ; z += 2.4f)
-            {
-                points.Add(new Vector3(halfX, 0f, z));
-                points.Add(new Vector3(-halfX, 0f, z));
-            }
-
-            var crownMaterials = new[] { S._fernTeal, S._fernSunset, S._fernGold };
-            for (var i = 0; i < points.Count; i++)
-            {
-                var p = points[i] + new Vector3((float)random.NextDouble() - 0.5f, 0f, (float)random.NextDouble() - 0.5f) * 0.8f;
-                switch (i % 4)
-                {
-                    case 0:
-                        S.TreeFern(border, _trunkMesh, S._treeFernSpine[^1], _crown, crownMaterials[i % 3], p, 5f + (float)random.NextDouble() * 2.5f);
-                        break;
-                    case 1:
-                        BorderFern(border, _fernA, crownMaterials[(i + 1) % 3], p, 2.6f + (float)random.NextDouble());
-                        break;
-                    case 2:
-                        BorderParasol(border, p, 3.4f + (float)random.NextDouble() * 1.5f);
-                        break;
-                    default:
-                        S.Model(border, "NewAssets/SM_Pine_01", p + (p - Vector3.zero).normalized * 1.2f, 6f + (float)random.NextDouble() * 3f, random.Next(360), S._teal);
-                        break;
-                }
-            }
-
-            // Low ferns fill the gaps at the foot of the wall.
-            for (var i = 0; i < points.Count; i += 2)
-                BorderFern(border, _fernB, crownMaterials[i % 3], points[i] * 0.97f + Vector3.right * 1.2f, 1.4f);
-        }
-
-        // Border plants are out of reach: they sway but carry no particles or touch reactions (keeps the scene light).
-        private static void BorderFern(Transform parent, Mesh mesh, Material material, Vector3 position, float size)
-        {
-            var go = S.Spawn(parent, "HelechoBorde", mesh, material, position, Quaternion.Euler(0f, position.x * 53f + position.z * 31f, 0f), size);
-            S.Alive(go, 1.2f, 0.3f, 0.02f).ConfigureReaction(0f, 0f, 0f, null, 0);
-        }
-
-        private static void BorderParasol(Transform parent, Vector3 position, float height)
-        {
-            var plant = S.Spawn(parent, "ParasolBorde", S._parasolStemMesh, S._parasolStem, position, Quaternion.Euler(0f, position.x * 37f, 0f), height / 3.75f);
-            S.Spawn(plant.transform, "Sombrero", S._parasolCapMesh, S._parasolCap, new Vector3(0.1f, 3.15f, 0f), Quaternion.Euler(5f, 0f, -4f), 1f, local: true);
-            S.Alive(plant, 1.2f, 0.1f, 0.02f).ConfigureReaction(0f, 0f, 0f, null, 0);
-        }
-
-        private static void Backdrop(Transform parent)
-        {
-            var back = new GameObject("Fondo").transform;
-            back.SetParent(parent);
-            var random = new System.Random(5);
-            for (var i = 0; i < 18; i++)
-            {
-                var angle = i / 18f * Mathf.PI * 2f;
-                var p = new Vector3(Mathf.Cos(angle) * 22f, 0f, Mathf.Sin(angle) * 19f);
-                S.Model(back, "NewAssets/SM_Pine_01", p, 7f + (float)random.NextDouble() * 5f, random.Next(360), S._teal);
-            }
-
-            S.Model(back, "NewAssets/SM_Rock_Flat", new Vector3(-48f, 0f, 70f), 20f, 10f, S._coral);
-            S.Model(back, "NewAssets/SM_Rock_01", new Vector3(10f, 0f, 95f), 28f, 60f, S._coral);
-            S.Model(back, "NewAssets/SM_Rock_Flat", new Vector3(60f, 0f, 60f), 16f, 200f, S._vanilla);
-            S.Model(back, "NewAssets/SM_Rock_03", new Vector3(-70f, 0f, -20f), 30f, 30f, S._coral);
-            S.Model(back, "NewAssets/SM_Rock_01", new Vector3(55f, 0f, -60f), 22f, 140f, S._vanilla);
         }
 
         private static void Ambience(Transform parent)
