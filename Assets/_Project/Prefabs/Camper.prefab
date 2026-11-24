@@ -410,7 +410,7 @@ MonoBehaviour:
   _anticipationForce: 0.05
   _anticipationTime: 0.1
   _ringSprite: {fileID: 21300000, guid: e797185f8a0f7d04aa8dbd6c27d926b1, type: 3}
-  _hitStopTime: 0.06
+  _hitStopTime: 0.06666667
   _missFovPunch: -1.5
   _missFovPunchTime: 0.2
 --- !u!114 &6152230495412790016

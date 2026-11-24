@@ -82,6 +82,7 @@ namespace BetterTogether.Combat
         private bool _showingDizzy;
         private bool _isSpawned;
         private Animator _hitStopAnimator;
+        private GnomeCartoonCues _cartoonCues;
         private float _hitStopUntil = -1f;
 
         [Networked] private TickTimer StunTimer { get; set; }
@@ -99,6 +100,7 @@ namespace BetterTogether.Combat
             _interactor = GetComponent<PlayerInteractor>();
             _petrifiable = GetComponent<Petrifiable>();
             _hitStopAnimator = GetComponentInChildren<Animator>();
+            TryGetComponent(out _cartoonCues);
             if (_wobbleTarget == null)
                 return;
 
@@ -116,11 +118,14 @@ namespace BetterTogether.Combat
         /// Local visual hit stop: freezes this player's Animator for a moment (never Time.timeScale, the simulation keeps running).
         /// Called by the kicker's client on its own copy; each client decides alone.
         /// </summary>
-        public void PlayHitStop(float seconds)
+        public void PlayHitStop(float seconds, Vector3 push = default)
         {
             if (_hitStopAnimator == null || seconds <= 0f)
                 return;
 
+            // The take first, so the freeze holds it (the gnome would otherwise freeze mid-walk until the stun replicates).
+            if (_cartoonCues != null)
+                _cartoonCues.PredictKick(push);
             AnimatorFreeze.Set(_hitStopAnimator, AnimatorFreeze.Reason.HitStop, true);
             _hitStopUntil = Time.unscaledTime + seconds;
         }

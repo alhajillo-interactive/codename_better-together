@@ -6,7 +6,7 @@ namespace BetterTogether.EditorTools.V2
 {
     /// <summary>
     /// Draws the cartoon effect sprites procedurally (flat fill with an ink outline, like the ligne claire look of the level):
-    /// a dust puff, a sweat drop, an alert burst with an exclamation mark and a speed-line strip. Makes one alpha-clipped
+    /// a dust puff, a sweat drop, an impact star and a speed-line strip. Makes one alpha-clipped
     /// unlit material per sprite and wires them, with the comic font, into GnomeCartoonFx on the Gnome prefab. Idempotent.
     /// </summary>
     public static class GnomeCartoonFxAssets
@@ -25,7 +25,9 @@ namespace BetterTogether.EditorTools.V2
             EnsureFolder(Folder);
             var puff = Material("M2_FxPolvo", Texture("T2_FxPolvo", 128, 128, Puff), false);
             var drop = Material("M2_FxGota", Texture("T2_FxGota", 64, 64, Drop), false);
-            var alert = Material("M2_FxAlerta", Texture("T2_FxAlerta", 128, 128, Alert), true);
+            var impact = Material("M2_FxImpacto", Texture("T2_FxImpacto", 128, 128, Impact), true);
+            foreach (var old in new[] { "Assets/_Project/Materials/V2/M2_FxAlerta.mat", $"{Folder}/T2_FxAlerta.png" })
+                AssetDatabase.DeleteAsset(old);
             var line = Material("M2_FxEstela", Texture("T2_FxEstela", 64, 16, Line), true);
 
             var root = PrefabUtility.LoadPrefabContents(GnomePrefabPath);
@@ -33,7 +35,7 @@ namespace BetterTogether.EditorTools.V2
             {
                 if (!root.TryGetComponent<BetterTogether.Player.GnomeCartoonFx>(out var fx))
                     fx = root.AddComponent<BetterTogether.Player.GnomeCartoonFx>();
-                Assign(fx, puff, drop, alert, line);
+                Assign(fx, puff, drop, impact, line);
                 PrefabUtility.SaveAsPrefabAsset(root, GnomePrefabPath);
             }
             finally
@@ -48,17 +50,17 @@ namespace BetterTogether.EditorTools.V2
         /// <summary>Wires the effect assets into a GnomeCartoonFx (prefab or a look-dev instance).</summary>
         public static void Assign(BetterTogether.Player.GnomeCartoonFx fx)
         {
-            Assign(fx, Load("M2_FxPolvo"), Load("M2_FxGota"), Load("M2_FxAlerta"), Load("M2_FxEstela"));
+            Assign(fx, Load("M2_FxPolvo"), Load("M2_FxGota"), Load("M2_FxImpacto"), Load("M2_FxEstela"));
         }
 
         private static Material Load(string name) => AssetDatabase.LoadAssetAtPath<Material>($"{MaterialFolder}/{name}.mat");
 
-        private static void Assign(BetterTogether.Player.GnomeCartoonFx fx, Material puff, Material drop, Material alert, Material line)
+        private static void Assign(BetterTogether.Player.GnomeCartoonFx fx, Material puff, Material drop, Material impact, Material line)
         {
             var serialized = new SerializedObject(fx);
             serialized.FindProperty("_puffMaterial").objectReferenceValue = puff;
             serialized.FindProperty("_dropMaterial").objectReferenceValue = drop;
-            serialized.FindProperty("_alertMaterial").objectReferenceValue = alert;
+            serialized.FindProperty("_impactMaterial").objectReferenceValue = impact;
             serialized.FindProperty("_trailMaterial").objectReferenceValue = line;
             serialized.FindProperty("_font").objectReferenceValue = AssetDatabase.LoadAssetAtPath<TMPro.TMP_FontAsset>(FontPath);
             serialized.FindProperty("_fontMaterial").objectReferenceValue = AssetDatabase.LoadAssetAtPath<Material>(FontMaterialPath);
@@ -96,20 +98,18 @@ namespace BetterTogether.EditorTools.V2
 
         private static Color Drop(Vector2 p) => Outlined(p, InDrop, new Color(0.72f, 0.9f, 1f), 1.18f);
 
-        private static bool InBurst(Vector2 p)
+        // Impact star: a spiky yellow burst with a white core, ink rim. No symbol: a "!" reads as "you've been spotted".
+        private static bool InSpikes(Vector2 p)
         {
             var angle = Mathf.Atan2(p.y, p.x);
-            return p.magnitude < 0.41f + 0.07f * Mathf.Cos(12f * angle);
+            var spike = Mathf.Abs(Mathf.Repeat(angle * 8f / Mathf.PI + 0.5f, 2f) - 1f);
+            return p.magnitude < 0.2f + 0.26f * (1f - spike);
         }
 
-        private static Color Alert(Vector2 p)
+        private static Color Impact(Vector2 p)
         {
-            var c = Outlined(p, InBurst, new Color(1f, 0.84f, 0.2f), 1.1f);
-            if (c.a <= 0f)
-                return c;
-            var bar = Mathf.Abs(p.x) < 0.055f + 0.02f * (p.y + 0.02f) / 0.3f && p.y > -0.03f && p.y < 0.27f;
-            var dot = (p - new Vector2(0f, -0.15f)).magnitude < 0.065f;
-            return bar || dot ? Ink : c;
+            var c = Outlined(p, InSpikes, new Color(1f, 0.84f, 0.2f), 1.12f);
+            return c.a > 0f && p.magnitude < 0.12f ? Color.white : c;
         }
 
         // Speed-line strip: white core, ink edges, fading towards the tail (u = 0 head, 1 tail).

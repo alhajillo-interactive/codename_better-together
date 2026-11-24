@@ -82,8 +82,14 @@ namespace BetterTogether.EditorTools.V2
             }
         }
 
-        /// <summary>How the curve arrives at a key: eased, in a straight line (a snap), or jumping to it (a cut).</summary>
-        private enum Ease { Smooth, Snap, Step }
+        /// <summary>
+        /// How the curve arrives at a key: eased, in a straight line (a snap), jumping to it (a cut), or a hit: arrives in a
+        /// straight line past the pose (15 % overshoot) and settles on it with a cut 0.033 s later.
+        /// </summary>
+        private enum Ease { Smooth, Snap, Step, Hit }
+
+        private const float HitOvershoot = 0.15f;
+        private const float HitSettle = 1f / 30f;
 
         private struct Key
         {
@@ -390,18 +396,51 @@ namespace BetterTogether.EditorTools.V2
             public bool HoldEnd;
         }
 
-        // Keys with a hold become two samples (start and end of the freeze); the segment between them is flat.
+        // Keys with a hold become two samples (start and end of the freeze); the segment between them is flat. A hit becomes
+        // an overshoot sample reached in a straight line, then the pose itself one cut later.
         private static List<Sample> Expand(Key[] keys)
         {
             var samples = new List<Sample>();
+            var previous = keys.Length > 0 ? keys[0].Pose : default;
             foreach (var key in keys)
             {
-                samples.Add(new Sample { Time = key.Time, Pose = key.Pose, Ease = key.Ease });
-                if (key.Hold > 0.001f)
-                    samples.Add(new Sample { Time = key.Time + key.Hold, Pose = key.Pose, HoldEnd = true });
+                if (key.Ease == Ease.Hit)
+                {
+                    samples.Add(new Sample { Time = key.Time, Pose = Blend(previous, key.Pose, 1f + HitOvershoot), Ease = Ease.Snap });
+                    samples.Add(new Sample { Time = key.Time + HitSettle, Pose = key.Pose, Ease = Ease.Step });
+                    if (key.Hold > 0.001f)
+                        samples.Add(new Sample { Time = key.Time + HitSettle + key.Hold, Pose = key.Pose, HoldEnd = true });
+                }
+                else
+                {
+                    samples.Add(new Sample { Time = key.Time, Pose = key.Pose, Ease = key.Ease });
+                    if (key.Hold > 0.001f)
+                        samples.Add(new Sample { Time = key.Time + key.Hold, Pose = key.Pose, HoldEnd = true });
+                }
+
+                previous = key.Pose;
             }
 
             return samples;
+        }
+
+        /// <summary>Unclamped blend of two poses (t above 1 overshoots past <paramref name="b"/>).</summary>
+        private static Pose Blend(Pose a, Pose b, float t)
+        {
+            float F(float x, float y) => Mathf.LerpUnclamped(x, y, t);
+            Vector3 V(Vector3 x, Vector3 y) => x == Vector3.zero || y == Vector3.zero ? y : Vector3.LerpUnclamped(x, y, t);
+            return new Pose
+            {
+                Drop = F(a.Drop, b.Drop), Pitch = F(a.Pitch, b.Pitch), Roll = F(a.Roll, b.Roll), Yaw = F(a.Yaw, b.Yaw), Head = F(a.Head, b.Head),
+                Squash = F(a.Squash, b.Squash), Body = F(a.Body, b.Body), Shift = F(a.Shift, b.Shift), HeadRoll = F(a.HeadRoll, b.HeadRoll),
+                HeadYaw = F(a.HeadYaw, b.HeadYaw), HandFlap = F(a.HandFlap, b.HandFlap), HeadGrow = F(a.HeadGrow, b.HeadGrow),
+                ArmStretch = F(a.ArmStretch, b.ArmStretch), LegStretch = F(a.LegStretch, b.LegStretch), KneeOut = F(a.KneeOut, b.KneeOut),
+                LeftFoot = Vector3.LerpUnclamped(a.LeftFoot, b.LeftFoot, t), RightFoot = Vector3.LerpUnclamped(a.RightFoot, b.RightFoot, t),
+                LeftToe = F(a.LeftToe, b.LeftToe), RightToe = F(a.RightToe, b.RightToe),
+                LeftArm = V(a.LeftArm, b.LeftArm), LeftFore = V(a.LeftFore, b.LeftFore), RightArm = V(a.RightArm, b.RightArm),
+                RightFore = V(a.RightFore, b.RightFore), LeftThigh = V(a.LeftThigh, b.LeftThigh), LeftShin = V(a.LeftShin, b.LeftShin),
+                RightThigh = V(a.RightThigh, b.RightThigh), RightShin = V(a.RightShin, b.RightShin),
+            };
         }
 
         private static AnimationClip Save(Rig rig, string name, Key[] keys, bool loop)

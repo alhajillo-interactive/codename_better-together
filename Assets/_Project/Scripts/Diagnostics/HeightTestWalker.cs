@@ -92,10 +92,11 @@ namespace BetterTogether.Diagnostics
                 if (!_gnome.Body.TryGetComponent(out _cues))
                     _cues = _gnome.Body.AddComponent<GnomeCartoonCues>();
 #if UNITY_EDITOR
+                GnomeCartoonFx.ShowGnomeWordsToEveryone = true; // look-dev: no network roles here
                 if (!_gnome.Body.TryGetComponent<GnomeCartoonFx>(out _))
                 {
                     static Material Load(string name) => UnityEditor.AssetDatabase.LoadAssetAtPath<Material>($"Assets/_Project/Materials/V2/{name}.mat");
-                    _gnome.Body.AddComponent<GnomeCartoonFx>().UseAssets(Load("M2_FxPolvo"), Load("M2_FxGota"), Load("M2_FxAlerta"), Load("M2_FxEstela"),
+                    _gnome.Body.AddComponent<GnomeCartoonFx>().UseAssets(Load("M2_FxPolvo"), Load("M2_FxGota"), Load("M2_FxImpacto"), Load("M2_FxEstela"),
                         UnityEditor.AssetDatabase.LoadAssetAtPath<TMPro.TMP_FontAsset>("Assets/_Project/Fonts/LilitaOne/LilitaOne-Regular SDF.asset"),
                         UnityEditor.AssetDatabase.LoadAssetAtPath<Material>("Assets/_Project/Fonts/LilitaOne/LilitaOne-Regular SDF Outline.mat"));
                 }

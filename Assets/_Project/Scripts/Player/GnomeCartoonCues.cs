@@ -9,7 +9,10 @@ namespace BetterTogether.Player
     /// - Kicked: fires the extreme take when IsStun rises; nearby gnomes burst out laughing.
     /// - Statue: a gulp, then the Animator freezes in whatever pose the gnome was caught in; a double take when it thaws.
     /// - Skid when a run stops dead, dash when it starts from rest, fidget after standing still a while.
-    /// - FallSpeed: how fast the gnome came down, so the Animator picks a splat or a soft landing.
+    /// - BigFall (once per airborne phase, ground more than GnomeAnimationTimings.BigFallHeight below while falling): the
+    ///   cartoon hang. FallHeight (from the top of the arc): splat or soft landing. Both from heights, which survive the
+    ///   interpolation of proxies better than speeds.
+    /// - Kick prediction: the camper's client shows the take at the very instant of its kick so the hit stop freezes it.
     /// Late joiners: a gnome already stunned or stone plays the take / freeze on its first frame, which reads fine.
     /// </summary>
     public class GnomeCartoonCues : MonoBehaviour
@@ -31,7 +34,9 @@ namespace BetterTogether.Player
         private static readonly int DashId = Animator.StringToHash("Dash");
         private static readonly int FidgetId = Animator.StringToHash("Fidget");
         private static readonly int LaughId = Animator.StringToHash("Laugh");
-        private static readonly int FallSpeedId = Animator.StringToHash("FallSpeed");
+        private static readonly int FallHeightId = Animator.StringToHash("FallHeight");
+        private static readonly int BigFallId = Animator.StringToHash("BigFall");
+        private static readonly int KickedStateId = Animator.StringToHash("StunInit");
 
         [Tooltip("Animator of the visual model. Empty: the first child Animator with a controller.")]
         [SerializeField] private Animator _animator;
@@ -48,7 +53,11 @@ namespace BetterTogether.Player
         [Tooltip("Seconds from running to stopped that still count as a sudden stop.")]
         [SerializeField, Min(0.05f)] private float _skidWindow = 0.35f;
         [Tooltip("Seconds at rest before a start counts as a dash.")]
-        [SerializeField, Min(0f)] private float _dashRest = 0.3f;
+        [SerializeField, Min(0f)] private float _dashRest = 0.5f;
+        [Tooltip("A dash must reach running Movement this soon (s) after leaving rest; walking off never dashes.")]
+        [SerializeField, Min(0.05f)] private float _dashWindow = 0.15f;
+        [Tooltip("Ground layers the big-fall probe looks for (everything solid by default).")]
+        [SerializeField] private LayerMask _groundMask = ~0;
         [Tooltip("Gulp before turning to stone (s).")]
         [SerializeField, Min(0f)] private float _gulpTime = 0.08f;
         [Tooltip("How much the body squashes in the gulp.")]
@@ -56,7 +65,10 @@ namespace BetterTogether.Player
 
         private bool _ready;
         private bool _wasStun, _wasStone, _wasAirborne;
-        private float _lastY, _peakFall;
+        private float _lastY, _peakY;
+        private bool _bigFallFired;
+        private float _leftRestAt = -1f;
+        private float _predictedKickAt = -10f;
         private float _sinceRunning = 100f, _restTime, _idleTime, _nextFidget;
         private float _lastMovement;
         private bool _skidArmed;
@@ -112,7 +124,7 @@ namespace BetterTogether.Player
             var found = 0;
             foreach (var parameter in _animator.parameters)
             {
-                if (parameter.nameHash == KickedId || parameter.nameHash == FallSpeedId || parameter.nameHash == UnfreezeId)
+                if (parameter.nameHash == KickedId || parameter.nameHash == FallHeightId || parameter.nameHash == UnfreezeId)
                     found++;
             }
 
@@ -135,6 +147,29 @@ namespace BetterTogether.Player
             Thaw(false);
         }
 
+        /// <summary>
+        /// Called on the kicker's client the instant its kick lands (with the hit stop): snaps this gnome into the first frame
+        /// of the take so the freeze holds the take, not the walk. The replicated stun that follows does not fire it twice.
+        /// If the authority rejects the kick, the take still played on that one screen: a near miss, presentation only.
+        /// </summary>
+        public void PredictKick(Vector3 push)
+        {
+            // A stone gnome stays stone: kicking it must not snap the statue into the take.
+            if (!_ready || _animator == null || !_animator.isActiveAndEnabled || _animator.GetBool(StatueId))
+                return;
+
+            _predictedKickAt = Time.time;
+            PredictedPush = Vector3.ProjectOnPlane(push, Vector3.up);
+            _animator.Play(KickedStateId, 0, 0f);
+            _animator.Update(0f);
+        }
+
+        /// <summary>Direction of the predicted kick on the kicker's screen (zero when none); the push hasn't replicated yet.</summary>
+        public Vector3 PredictedPush { get; private set; }
+
+        /// <summary>True for a short while after a predicted kick, while its direction is still the best guess.</summary>
+        public bool HasPredictedPush => PredictedPush.sqrMagnitude > 0.0001f && Time.time - _predictedKickAt < 1f;
+
         /// <summary>Someone nearby was kicked: laugh after a short, slightly random delay.</summary>
         public void QueueLaugh(float delay)
         {
@@ -156,7 +191,10 @@ namespace BetterTogether.Player
 
             if (stun && !_wasStun)
             {
-                Fire(KickedId, 0.5f);
+                // Already showing the predicted take: don't start it again. Anything else (no prediction, or it was left) fires.
+                var showingTake = Time.time - _predictedKickAt < 0.5f && _animator.GetCurrentAnimatorStateInfo(0).shortNameHash == KickedStateId;
+                if (!showingTake)
+                    Fire(KickedId, 0.5f);
                 for (var i = 0; i < _all.Count; i++)
                 {
                     var other = _all[i];
@@ -190,9 +228,16 @@ namespace BetterTogether.Player
                 _skidArmed = false;
             }
 
-            // Dash: from rest straight into movement.
-            if (_lastMovement < 0.15f && movement >= 0.15f && _restTime > _dashRest && grounded && !towering)
-                Fire(DashId, 0.2f);
+            // Dash: from a real rest straight into a run (Movement past running within the window). Walking off never dashes.
+            if (_lastMovement < 0.03f && movement >= 0.03f)
+                _leftRestAt = _restTime > _dashRest ? Time.time : -1f;
+            if (_leftRestAt >= 0f && movement > _runMovement)
+            {
+                if (Time.time - _leftRestAt <= _dashWindow && grounded && !towering)
+                    Fire(DashId, 0.2f);
+                _leftRestAt = -1f;
+            }
+
             _restTime = movement < 0.03f ? _restTime + dt : 0f;
 
             // Fidget: standing around doing nothing.
@@ -268,17 +313,33 @@ namespace BetterTogether.Player
             _animator.transform.localScale = Vector3.Scale(_restScale, scale);
         }
 
-        // Peak falling speed of this airborne phase; the Animator compares it at touchdown (splat or soft landing).
+        // Height fallen from the top of this airborne phase (the Animator compares it at touchdown: splat or soft landing), and
+        // the one-off BigFall when falling with no ground within BigFallHeight below.
         private void UpdateFall(bool airborne, float dt)
         {
             var y = transform.position.y;
             if (airborne)
             {
-                if (!_wasAirborne)
-                    _peakFall = 0f;
-                if (dt > 0f)
-                    _peakFall = Mathf.Max(_peakFall, (_lastY - y) / dt);
-                _animator.SetFloat(FallSpeedId, _peakFall);
+                // Going up more than half a metre in one frame is a teleport or a correction, not a jump: start over. (Falling
+                // that fast is real at low frame rates, so downward steps never reset.)
+                if (!_wasAirborne || y - _lastY > 0.5f)
+                {
+                    _peakY = y;
+                    _bigFallFired = false;
+                }
+
+                _peakY = Mathf.Max(_peakY, y);
+                _animator.SetFloat(FallHeightId, _peakY - y);
+                var falling = y < _lastY - 0.0001f;
+                if (falling && !_bigFallFired)
+                {
+                    var origin = transform.position + Vector3.up * 0.05f;
+                    if (!Physics.Raycast(origin, Vector3.down, GnomeAnimationTimings.BigFallHeight + 0.05f, _groundMask, QueryTriggerInteraction.Ignore))
+                    {
+                        _bigFallFired = true;
+                        Fire(BigFallId, 0.3f);
+                    }
+                }
             }
 
             _lastY = y;

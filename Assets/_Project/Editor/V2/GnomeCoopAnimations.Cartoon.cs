@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using UnityEditor;
 using UnityEditor.Animations;
 using UnityEngine;
+using T = BetterTogether.Player.GnomeAnimationTimings;
 
 namespace BetterTogether.EditorTools.V2
 {
@@ -18,8 +19,6 @@ namespace BetterTogether.EditorTools.V2
         private const float GameHeight = 0.4f;
         private const float WalkSpeed = 2f;
         private const float RunSpeed = 3.5f;
-        /// <summary>Landing faster than this (m/s, falling) splats; slower lands soft. A plain jump lands at ~6 m/s.</summary>
-        private const float HardLandingSpeed = 7f;
 
         private static float _leg; // leg length as a fraction of the height, set per build
 
@@ -48,9 +47,9 @@ namespace BetterTogether.EditorTools.V2
             };
             var scurry = new Gait
             {
-                Stride = 1.4f * _leg, Lift = 0.9f * _leg, BaseDrop = 0f, Bounce = 0.1f * _leg, SquashContact = 0.05f, SquashPass = 0.05f,
-                Lean = 40f, Swing = 10f, Elbow = 20f, Roll = 3f, Yaw = 8f, Sway = 0.01f, HeadBob = 4f, HeadDelay = 0.1f, Head = -15f,
-                ArmsOut = 0.6f, MinCycle = 0.16f, ArmsBack = true,
+                Stride = 1.4f * _leg, Lift = 0.9f * _leg, BaseDrop = 0f, Bounce = 0.2f * _leg, SquashContact = 0.05f, SquashPass = 0.05f,
+                Lean = 40f, Swing = 10f, Elbow = 20f, Roll = 6f, Yaw = 8f, Sway = 0.01f, HeadBob = 10f, HeadDelay = 0.1f, Head = -15f,
+                ArmsOut = 0.6f, MinCycle = 0.2f, ArmsBack = true,
             };
 
             var clips = new Dictionary<string, AnimationClip>
@@ -118,20 +117,20 @@ namespace BetterTogether.EditorTools.V2
                 new(0.7f, new Pose { HeadYaw = -50f, Squash = -0.04f }, 0.4f, Ease.Snap),
                 new(1.25f, crossed, 0f, Ease.Snap),
             };
-            for (var i = 0; i < 6; i++)
+            for (var i = 0; i < T.FidgetTaps; i++)
             {
                 var tap = crossed;
                 tap.RightToe = i % 2 == 0 ? -25f : 20f;
                 tap.Drop = (i % 2 == 0 ? -0.15f : 0.15f) * _leg;
                 tap.Squash = i % 2 == 0 ? -0.06f : 0.06f;
-                keys.Add(new Key(1.35f + i * 0.13f, tap, 0f, Ease.Snap));
+                keys.Add(new Key(T.FidgetTapStart + i * T.FidgetTapStep, tap, 0f, Ease.Snap));
             }
 
             var sigh = crossed;
             sigh.Squash = 0.1f;
             sigh.Drop = 0.2f * _leg;
             sigh.Head = 18f;
-            keys.Add(new Key(2.2f, sigh));
+            keys.Add(new Key(T.FidgetSigh, sigh));
             keys.Add(new Key(2.45f, default));
             return keys.ToArray();
         }
@@ -210,22 +209,15 @@ namespace BetterTogether.EditorTools.V2
             fore = new Vector3(gait.ArmsOut * 0.5f, -Mathf.Cos(e), Mathf.Sin(e));
         }
 
-        // Dash: the legs spin in place like a wheel for a beat before the gnome shoots off.
+        // Dash: the body is left behind for a beat (hat thrown back, held), then it shoots off leaning into the run. Read
+        // from the hat and the torso: at play distance the legs are a few pixels.
         private static Key[] DashKeys()
         {
-            var keys = new Key[4];
-            for (var i = 0; i < 4; i++)
-            {
-                var a = Tau * i / 3f;
-                var pose = new Pose { Body = -12f, Squash = -0.15f, Head = -15f, Pitch = 10f }
-                    .Arms(new Vector3(0.3f, -0.2f, -1f), new Vector3(0.3f, 0f, -1f));
-                pose.LeftThigh = new Vector3(0.08f, -Mathf.Cos(a), Mathf.Sin(a));
-                pose.RightThigh = new Vector3(0.08f, Mathf.Cos(a), -Mathf.Sin(a));
-                pose.LeftShin = pose.RightShin = new Vector3(0f, -1f, -0.5f);
-                keys[i] = new Key(i * 0.05f, pose, i == 3 ? 0.05f : 0f, Ease.Snap);
-            }
-
-            return keys;
+            var left = new Pose { Head = -35f, Body = -15f, Squash = 0.12f, Drop = 0.3f * _leg }
+                .Arms(new Vector3(0.3f, 0.2f, 1f), new Vector3(0.3f, 0.3f, 1f));
+            var off = new Pose { Pitch = 35f, Head = -10f, Squash = -0.25f, ArmStretch = 0.2f }
+                .Arms(new Vector3(0.6f, -0.2f, -1f), new Vector3(0.6f, 0f, -1f));
+            return new[] { new Key(0f, left, 0.1f, Ease.Step), new Key(0.14f, off, 0f, Ease.Snap), new Key(0.2f, off) };
         }
 
         // Skid: heels dug in, body thrown back, then the hat nods forward past the stop and settles.
@@ -260,18 +252,33 @@ namespace BetterTogether.EditorTools.V2
             return new[] { new Key(0f, squash), new Key(0.05f, launch, 0f, Ease.Snap), new Key(0.2f, rise), new Key(0.45f, tuck) };
         }
 
-        // The cartoon fall: hangs in the air looking down, gulps (head swells), and only then starts flailing.
+        // The cartoon fall (only over a big drop): it hangs in the air looking down, swells with a gulp, and only then drops,
+        // stretched, into the flail. The hang is visual: while the body really falls, the model rises by exactly ½·g·t² so it
+        // stays put on screen; the gulp lets it go.
         private static Key[] FallStartKeys()
         {
-            var look = new Pose { Head = 40f }
+            var look = new Pose { Head = 40f, HeadGrow = 0.3f }
                 .Arms(new Vector3(0.4f, 0.3f, 0.3f), new Vector3(0.4f, 0.3f, 0.3f))
                 .Legs(new Vector3(0.05f, -1f, 0.05f), new Vector3(0f, -1f, 0f));
+            var keys = new List<Key>();
+            const int steps = 4;
+            for (var i = 0; i <= steps; i++)
+            {
+                var t = T.FallHang * i / steps;
+                var hang = look;
+                hang.Drop = -0.5f * T.Gravity * t * t / GameHeight;
+                keys.Add(new Key(t, hang));
+            }
+
             var gulp = look;
+            gulp.Drop = -0.5f * T.Gravity * T.FallHang * T.FallHang / GameHeight;
             gulp.Squash = 0.12f;
-            gulp.HeadGrow = 0.2f;
-            var panic = Flail(0f);
-            panic.Squash = -0.25f;
-            return new[] { new Key(0f, look, 0.2f, Ease.Step), new Key(0.24f, gulp, 0f, Ease.Snap), new Key(0.32f, panic, 0f, Ease.Snap) };
+            gulp.HeadGrow = 0.35f;
+            keys.Add(new Key(T.FallHang + 0.02f, gulp, 0f, Ease.Snap));
+            var drop = Flail(0f);
+            drop.Squash = -0.25f;
+            keys.Add(new Key(T.FallHang + 0.02f + T.Grid, drop, 0f, Ease.Snap));
+            return keys.ToArray();
         }
 
         private static Pose Flail(float phase)
@@ -306,17 +313,21 @@ namespace BetterTogether.EditorTools.V2
             var touch = new Pose { Squash = -0.1f, Head = 15f }
                 .Arms(new Vector3(0.7f, 0.6f, 0.2f), new Vector3(0.5f, 0.8f, 0.2f))
                 .Legs(new Vector3(0.1f, -1f, 0.2f), new Vector3(0f, -1f, 0f));
-            var splat = new Pose { Drop = 0.9f * _leg, Squash = 0.5f, Pitch = 18f, Head = 18f }
-                .Arms(new Vector3(1f, 0.05f, 0.1f), new Vector3(1f, 0.2f, 0.1f));
+            // Vertical pancake (upright, unlike the faceplant), arms flung out in a T; the hat lands a frame after the body.
+            var splat = new Pose { Drop = 0.9f * _leg, Squash = 0.45f, Pitch = 0f, Head = -8f, ArmStretch = 0.55f, HeadGrow = 0.1f }
+                .Arms(new Vector3(1f, 0f, 0f), new Vector3(1f, 0.05f, 0f));
             splat.LeftFoot = splat.RightFoot = new Vector3(0.06f, 0f, 0f);
-            var spring = new Pose { Drop = -0.3f * _leg, Squash = -0.25f, Pitch = -5f, Head = -6f }
+            var hatLands = splat;
+            hatLands.Head = 18f; // positive nods forward: the hat flops down a frame after the body
+            hatLands.HeadGrow = 0.18f;
+            var spring = new Pose { Drop = -0.3f * _leg, Squash = -0.25f, Head = 8f }
                 .Arms(new Vector3(0.6f, 0.4f, 0f), new Vector3(0.4f, 0.7f, 0f));
             var rebound = new Pose { Squash = 0.1f, Drop = 0.2f * _leg };
             var tick = new Pose { Squash = -0.04f };
             return new[]
             {
-                new Key(0f, touch), new Key(0.04f, splat, 0.1f, Ease.Snap), new Key(0.2f, spring, 0f, Ease.Snap), new Key(0.28f, rebound),
-                new Key(0.34f, tick), new Key(0.4f, default),
+                new Key(0f, touch), new Key(0.04f, splat, 0f, Ease.Snap), new Key(0.04f + 1f / 30f, hatLands, 0.09f, Ease.Step),
+                new Key(0.22f, spring, 0f, Ease.Snap), new Key(0.3f, rebound), new Key(0.36f, tick), new Key(0.42f, default),
             };
         }
 
@@ -351,7 +362,7 @@ namespace BetterTogether.EditorTools.V2
                 wiggle.Shift = 0.09f * sign;
                 wiggle.Roll = -14f * sign;
                 wiggle.HandFlap = 70f * sign;
-                keys.Add(new Key(0.5f + i * 0.13f, wiggle, 0f, Ease.Snap));
+                keys.Add(new Key(0.5f + i * 0.13f, wiggle, 0f, Ease.Hit));
             }
 
             // Chin up, face pushed at the rival, hands flapping at the ears.
@@ -365,7 +376,7 @@ namespace BetterTogether.EditorTools.V2
             {
                 var flap = raspberry;
                 flap.HandFlap = i % 2 == 0 ? 80f : -80f;
-                keys.Add(new Key(1.35f + i * 0.06f, flap, 0f, Ease.Snap));
+                keys.Add(new Key(T.TauntRaspberry + i * T.Grid, flap, 0f, Ease.Step));
             }
             keys.Add(new Key(1.95f, new Pose { Squash = 0.1f, Drop = 0.2f * _leg }));
             keys.Add(new Key(2.1f, default));
@@ -378,7 +389,7 @@ namespace BetterTogether.EditorTools.V2
             foreach (var key in keys)
             {
                 var copy = key;
-                copy.Time += 0.065f;
+                copy.Time += T.TauntEchoDelay;
                 copy.Pose = key.Pose.Mirrored();
                 echo.Add(copy);
             }
@@ -396,16 +407,17 @@ namespace BetterTogether.EditorTools.V2
         {
             var cup = Cup;
             var keys = new List<Key> { new(0f, default), new(0.22f, cup) };
-            for (var i = 0; i < 6; i++)
+            for (var i = 0; i < 2; i++)
             {
                 var shake = cup;
-                shake.Roll = i % 2 == 0 ? 3f : -3f;
-                keys.Add(new Key(0.25f + i * 0.03f, shake, 0f, Ease.Snap));
+                shake.Roll = i % 2 == 0 ? 6f : -6f;
+                shake.HeadRoll = -shake.Roll;
+                keys.Add(new Key(0.22f + (i + 1) * T.Grid, shake, 0f, Ease.Step));
             }
 
             var lift = new Pose { Drop = -0.6f * _leg, Pitch = -14f, Head = -25f, Squash = -0.35f, ArmStretch = 0.4f }
                 .Arms(new Vector3(0.35f, 1f, 0.25f), new Vector3(0.25f, 1f, 0.05f));
-            keys.Add(new Key(0.42f, lift, 0f, Ease.Snap));
+            keys.Add(new Key(T.BoostPush, lift, 0f, Ease.Snap));
             var roll = 6f;
             for (var t = 0.5f; t < 0.7f; t += 0.08f)
             {
@@ -436,7 +448,7 @@ namespace BetterTogether.EditorTools.V2
             var recover = new Pose { Pitch = 10f, Squash = 0.1f, Drop = 0.2f * _leg };
             return new[]
             {
-                new Key(0f, TowerBasePose(0f, 1f)), new Key(0.22f, wind, 0.12f), new Key(0.38f, shove, 0f, Ease.Snap),
+                new Key(0f, TowerBasePose(0f, 1f)), new Key(0.22f, wind, 0.12f), new Key(T.ThrowShove, shove, 0f, Ease.Snap),
                 new Key(0.46f, overshoot), new Key(0.58f, recover), new Key(0.7f, new Pose { Pitch = 20f, Squash = -0.05f }), new Key(0.9f, default),
             };
         }
@@ -454,13 +466,14 @@ namespace BetterTogether.EditorTools.V2
         {
             var keys = new List<Key> { new(0f, TowerBasePose(0f, load)) };
             var side = 1f;
-            for (var t = 0.07f; t < 1.2f; t += 0.07f)
+            for (var t = T.Grid; t < 1.2f; t += T.Grid)
             {
                 var sink = t / 1.2f;
                 var pose = TowerBasePose(sink * sink, load);
-                pose.Roll = 3f * load * side;
+                pose.Roll = (3f + 5f * sink) * side * (load > 1f ? 1.25f : 1f);
+                pose.HeadRoll = -1.8f * pose.Roll;
                 side = -side;
-                keys.Add(new Key(t, pose));
+                keys.Add(new Key(t, pose, 0f, Ease.Step));
             }
 
             var pop = TowerBasePose(0f, load);
@@ -519,7 +532,7 @@ namespace BetterTogether.EditorTools.V2
                     windmill.LeftShin = new Vector3(0.3f, -1f, 0f);
                 }
 
-                keys.Add(new Key(start + 0.58f + i * 0.065f, windmill, 0f, Ease.Snap));
+                keys.Add(new Key(start + 0.58f + i * T.Grid, windmill, 0f, Ease.Step));
             }
 
             var saved = Balanced();
@@ -584,7 +597,7 @@ namespace BetterTogether.EditorTools.V2
         {
             var take = new Pose { Squash = -0.45f, HeadGrow = 0.35f, ArmStretch = 0.4f, LegStretch = 0.3f, HandFlap = 80f, Head = -15f }
                 .Arms(new Vector3(0.3f, 1f, 0f), new Vector3(0.3f, 1f, 0f));
-            var accordion = new Pose { Squash = 0.55f, Drop = 0.6f * _leg, HeadGrow = 0.1f, Head = 15f }
+            var accordion = new Pose { Squash = 0.45f, Drop = 0.6f * _leg, HeadGrow = 0.1f, Head = 15f, ArmStretch = 0.3f }
                 .Arms(new Vector3(1f, 0.1f, 0f), new Vector3(1f, 0.2f, 0f));
             return new[]
             {
@@ -616,7 +629,7 @@ namespace BetterTogether.EditorTools.V2
             return new[]
             {
                 new Key(0f, default), new Key(0.08f, look, 0.1f, Ease.Step), new Key(0.2f, default, 0.15f, Ease.Step),
-                new Key(0.38f, take, 0.12f, Ease.Snap), new Key(0.6f, default), new Key(0.75f, default),
+                new Key(T.DoubleTake, take, 0.12f, Ease.Snap), new Key(0.6f, default), new Key(0.75f, default),
             };
         }
 
@@ -624,20 +637,29 @@ namespace BetterTogether.EditorTools.V2
         private static Key[] LaughKeys()
         {
             // "HA!": throws the head back first, then doubles over and shakes, with a hiccup near the end.
+            // The shaking speeds up (0.1 → 0.067 s, cut on a two-frame grid), stops dead for 0.2 s, then a hiccup.
             var ha = new Pose { Pitch = -20f, Head = -30f, Squash = -0.2f, HeadGrow = 0.15f };
-            var keys = new List<Key> { new(0f, default), new(0.06f, ha, 0.1f, Ease.Snap) };
-            for (var i = 0; i < 16; i++)
+            var keys = new List<Key> { new(0f, default), new(T.LaughHa, ha, 0.1f, Ease.Snap) };
+            var intervals = new[] { 0.1f, 0.1f, 2.5f / 30f, 2.5f / 30f, T.Grid, T.Grid, T.Grid, T.Grid, T.Grid };
+            var time = 0.22f;
+            Pose Shake(float sign) => new Pose
             {
-                var sign = i % 2 == 0 ? 1f : -1f;
-                var pose = new Pose { Pitch = 45f, Squash = 0.15f + 0.12f * sign, HeadRoll = 14f * sign, Head = -10f, ArmStretch = 0.35f };
-                pose.LeftArm = new Vector3(0.7f, -0.5f, 0.5f);
-                pose.LeftFore = new Vector3(0.4f, -1f, 0.3f + 0.3f * sign);
-                pose.RightArm = new Vector3(0.55f, 0.35f, 0.75f);
-                pose.RightFore = new Vector3(0.5f, 0.4f, 0.8f);
-                if (i == 12)
-                    pose.Drop = 0.3f * _leg;
-                keys.Add(new Key(0.22f + i * 0.06f, pose, 0f, Ease.Snap));
+                Pitch = 45f, Squash = 0.15f + 0.12f * sign, Roll = 8f * sign, HeadRoll = 14f * sign, Head = -10f, ArmStretch = 0.35f,
+                LeftArm = new Vector3(0.7f, -0.5f, 0.5f), LeftFore = new Vector3(0.4f, -1f, 0.3f + 0.3f * sign),
+                RightArm = new Vector3(0.55f, 0.35f, 0.75f), RightFore = new Vector3(0.5f, 0.4f, 0.8f),
+            };
+            for (var i = 0; i <= intervals.Length; i++)
+            {
+                keys.Add(new Key(time, Shake(i % 2 == 0 ? 1f : -1f), 0f, Ease.Step));
+                if (i < intervals.Length)
+                    time += intervals[i];
             }
+
+            var hiccup = Shake(1f);
+            hiccup.Drop = 0.3f * _leg;
+            hiccup.Squash = -0.15f;
+            hiccup.HeadGrow = 0.1f;
+            keys.Add(new Key(T.LaughHiccup, hiccup, 0.06f, Ease.Step));
 
             keys.Add(new Key(1.4f, default));
             return keys.ToArray();
@@ -660,7 +682,7 @@ namespace BetterTogether.EditorTools.V2
                 };
                 pose.LeftArm = pose.RightArm = new Vector3(0.8f, 0.8f, 0.2f);
                 pose.LeftFore = pose.RightFore = new Vector3(0.6f, 1f, 0f);
-                keys[i] = new Key(times[i], pose, i == 3 || i == 7 ? 0.15f : 0f, Ease.Snap);
+                keys[i] = new Key(times[i], pose, i == 3 || i == 7 ? 0.12f : 0f, i == beats ? Ease.Snap : Ease.Hit);
             }
 
             return keys;
@@ -671,11 +693,12 @@ namespace BetterTogether.EditorTools.V2
         private static void WireGraph(Dictionary<string, AnimationClip> clips)
         {
             var controller = AssetDatabase.LoadAssetAtPath<AnimatorController>(ControllerPath);
-            foreach (var trigger in new[] { "Boost", "Throw", "Thrown", "Taunt", "TauntMirror", "Fidget", "Skid", "Dash", "Laugh", "Unfreeze", "Kicked" })
+            foreach (var trigger in new[] { "Boost", "Throw", "Thrown", "Taunt", "TauntMirror", "Fidget", "Skid", "Dash", "Laugh", "Unfreeze", "Kicked", "BigFall" })
                 EnsureParameter(controller, trigger, AnimatorControllerParameterType.Trigger);
             EnsureParameter(controller, "TowerBase", AnimatorControllerParameterType.Bool);
             EnsureParameter(controller, "TowerTop", AnimatorControllerParameterType.Bool);
-            EnsureParameter(controller, "FallSpeed", AnimatorControllerParameterType.Float);
+            EnsureParameter(controller, "FallHeight", AnimatorControllerParameterType.Float);
+            RemoveParameter(controller, "FallSpeed");
             EnsureParameter(controller, "TowerLoad", AnimatorControllerParameterType.Float);
 
             var machine = controller.layers[0].stateMachine;
@@ -781,12 +804,15 @@ namespace BetterTogether.EditorTools.V2
                 To(cancellable, locomotion, "IsJump", true, 0.05f);
             }
 
-            // Airborne: jump, the hold before the fall, the flail; landing weight depends on how fast it came down.
+            // Airborne: jump and plain fall. The cartoon hang (CaidaInicio) only plays over a big drop, when GnomeCartoonCues fires
+            // BigFall once per airborne phase; landing weight depends on how far it fell from the top of the arc.
             var takeOff = To(locomotion, jumpUp, "IsJump", true, 0.04f);
             takeOff.AddCondition(AnimatorConditionMode.Greater, 0.1f, "VerticalSpeed");
-            var walkOff = To(locomotion, fallStart, "IsJump", true, 0.08f);
+            var walkOff = To(locomotion, fall, "IsJump", true, 0.08f);
             walkOff.AddCondition(AnimatorConditionMode.Less, 0.1f, "VerticalSpeed");
-            When(jumpUp, fallStart, "VerticalSpeed", AnimatorConditionMode.Less, 0f, 0.06f);
+            To(jumpUp, fallStart, "BigFall", true, 0.04f);
+            When(jumpUp, fall, "VerticalSpeed", AnimatorConditionMode.Less, 0f, 0.06f);
+            To(fall, fallStart, "BigFall", true, 0.04f);
             Exit(fallStart, fall, 1f, 0.04f);
             foreach (var air in new[] { jumpUp, fallStart, fall })
             {
@@ -806,8 +832,9 @@ namespace BetterTogether.EditorTools.V2
             }
 
             // Kicked → dizzy until the stun ends.
+            // The take always plays out (a predicted kick starts it before the stun replicates); the dizzy loop then leaves as
+            // soon as the stun is over.
             Exit(kicked, dizzy, 1f, 0.08f);
-            To(kicked, locomotion, "IsStun", false, 0.15f);
             To(dizzy, locomotion, "IsStun", false, 0.2f);
 
             // Cooperation.
@@ -836,8 +863,21 @@ namespace BetterTogether.EditorTools.V2
         private static void Landing(AnimatorState from, AnimatorState hard, AnimatorState soft)
         {
             var splat = To(from, hard, "IsJump", false, 0.03f);
-            splat.AddCondition(AnimatorConditionMode.Greater, HardLandingSpeed, "FallSpeed");
+            splat.AddCondition(AnimatorConditionMode.Greater, T.BigFallHeight, "FallHeight");
             To(from, soft, "IsJump", false, 0.03f);
+        }
+
+        private static void RemoveParameter(AnimatorController controller, string name)
+        {
+            var parameters = controller.parameters;
+            for (var i = 0; i < parameters.Length; i++)
+            {
+                if (parameters[i].name == name)
+                {
+                    controller.RemoveParameter(i);
+                    return;
+                }
+            }
         }
 
         // Each build adds a new load tree to the controller asset; drop the previous ones first.

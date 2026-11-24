@@ -11425,6 +11425,10 @@ MonoBehaviour:
   _stopMovement: 0.08
   _skidWindow: 0.35
   _dashRest: 0.3
+  _dashWindow: 0.15
+  _groundMask:
+    serializedVersion: 2
+    m_Bits: 4294967295
   _gulpTime: 0.08
   _gulpSquash: 0.2
 --- !u!114 &1957866892660163899
@@ -11442,14 +11446,19 @@ MonoBehaviour:
   _animator: {fileID: 0}
   _puffMaterial: {fileID: 2100000, guid: e298ad49563e0134e88b194f34c21828, type: 2}
   _dropMaterial: {fileID: 2100000, guid: 8ebb9c48f392ec546b8ea84ccb5c549b, type: 2}
-  _alertMaterial: {fileID: 2100000, guid: 8f2cc4923765a6c46bc70bc3cb0cd3c7, type: 2}
+  _impactMaterial: {fileID: 2100000, guid: a4e43ff41dcaeea4399b70151be8e29f, type: 2}
   _trailMaterial: {fileID: 2100000, guid: 11473738ce76cd4489d75012d1701ebc, type: 2}
   _font: {fileID: 11400000, guid: 89011f902c7eb8948a282cdea05b2ad1, type: 2}
   _fontMaterial: {fileID: 2100000, guid: 0f0f67e631a03d14f9b40d925ee15be8, type: 2}
   _dustColor: {r: 1, g: 0.95, b: 0.85, a: 1}
   _puffSize: 0.1
-  _alert: {x: 0.24, y: 0.16}
+  _impact: {x: 0.18, y: 0.06666667}
+  _hatTip: 0.16
+  _wordWidth: 0.22
   _sweatInterval: 0.5
+  _groundMask:
+    serializedVersion: 2
+    m_Bits: 4294967295
 --- !u!1 &7782089374642317358
 GameObject:
   m_ObjectHideFlags: 0
