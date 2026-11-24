@@ -136,17 +136,27 @@ Shader "GnoMore/StylizedPlant"
             float gust = Gust(positionWS) * _GustStrength * along * along;
             bent += float3(0.16, -0.05, 0.09) * gust * 1.2;
 
-            // Players part the vegetation: blades bend away from each touch point and press down a little.
+            // Players part the vegetation: everything above the plant's foot tilts away from each touch point, like a stem
+            // pivoting at the ground. The offset grows with the height above the foot and the drop keeps the blade's length, so
+            // nothing stretches or sinks into the ground.
+            float footY = mul(UNITY_MATRIX_M, float4(0, 0, 0, 1)).y;
+            float height = max(positionWS.y - footY, 0.0);
+            float2 tilt = 0;
             for (int i = 0; i < _GnoTouchCount; i++)
             {
                 float4 touch = _GnoTouchers[i];
                 float2 away = positionWS.xz - touch.xz;
                 float distance = length(away);
-                float push = saturate(1.0 - distance / touch.w) * saturate(1.5 - abs(positionWS.y - touch.y) / max(touch.w, 0.01));
-                push *= push * _TouchStrength * along;
-                bent.xz += away / max(distance, 1e-3) * push * touch.w * 0.7;
-                bent.y -= push * touch.w * 0.45;
+                float falloff = saturate(1.0 - distance / touch.w);
+                float reach = saturate(1.2 - abs(positionWS.y - touch.y) / max(touch.w * 1.5, 0.01));
+                tilt += away / max(distance, 1e-3) * falloff * falloff * reach;
             }
+
+            float lean = min(length(tilt), 1.0) * _TouchStrength * 0.6;
+            float2 dir = length(tilt) > 1e-4 ? normalize(tilt) : 0;
+            float sideways = height * sin(lean);
+            bent.xz += dir * sideways;
+            bent.y -= height * (1.0 - cos(lean));
 
             return bent;
         }

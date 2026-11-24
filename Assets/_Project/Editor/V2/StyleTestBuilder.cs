@@ -90,11 +90,11 @@ namespace BetterTogether.EditorTools.V2
             _grassBlades.SetColor("_ShadowTint", new Color(0.78f, 0.74f, 0.9f));
             // Juice: gusts roll over the grass and everything parts around the players.
             _grassBlades.SetFloat("_GustStrength", 0.6f);
-            _grassBlades.SetFloat("_TouchStrength", 1.3f);
+            _grassBlades.SetFloat("_TouchStrength", 1.4f);
             foreach (var fern in new[] { _fernGold, _fernSunset, _fernTeal })
             {
                 fern.SetFloat("_GustStrength", 0.35f);
-                fern.SetFloat("_TouchStrength", 0.9f);
+                fern.SetFloat("_TouchStrength", 0.55f);
             }
 
             _trapSkin = Plant("TrampaPiel", "#1F8A57", "#B8F04A", "#FF2E5A", 0.14f, "#FFFFFF", 0f, wind: 0f);
@@ -540,7 +540,7 @@ namespace BetterTogether.EditorTools.V2
             // Brushing a fern shakes it and throws a few bright flecks in its own colours.
             var flecks = Particles(go.transform, "Hojitas", new Vector3(0f, 0.35f, 0f), HexOf(material, "_TipColor"), HexOf(material, "_EdgeColor"),
                 new Vector2(0.05f, 0.1f), new Vector2(1f, 2.4f), new Vector2(0.7f, 1.3f), 0.8f, 0f, ParticleSystemShapeType.Hemisphere, 0.5f, 0f, Vector3.one, 0.3f, 60);
-            Alive(go, 1.2f, 0.3f, 0.02f).ConfigureReaction(1.0f, 0.1f, 10f, flecks, 10);
+            Alive(go, 1.2f, 0.3f, 0.02f).ConfigureReaction(0.7f, 0.03f, 5f, flecks, 8);
         }
 
         internal static readonly List<Vector3> _pitcherRim = new();

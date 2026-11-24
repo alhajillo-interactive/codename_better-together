@@ -136,7 +136,7 @@ namespace BetterTogether.EditorTools.V2
             var random = new System.Random(seed);
             var meshes = new List<Mesh>();
             var b = new MeshBuilder();
-            const int segments = 3;
+            const int segments = 4;
             // Blades grow in clumps (a centre, a clump height, a clump colour), not uniformly: reads as living grass, not carpet.
             var clumpCentre = Vector2.zero;
             var clumpHeight = 1f;
@@ -158,11 +158,14 @@ namespace BetterTogether.EditorTools.V2
                     continue;
 
                 var h = Mathf.Lerp(height.x, height.y, R(random) * 0.6f + 0.2f) * clumpHeight * (1f - reach * 0.6f);
-                var w = 0.035f + R(random) * 0.03f;
-                var yaw = R(random) * Mathf.PI * 2f;
+                // Stylised blades: ribbons wide at the base that curl outward from the clump centre, like a hand-drawn tuft.
+                var w = 0.018f + R(random) * 0.016f;
+                var outward = reach > 0.02f ? Mathf.Atan2(basePos.y - clumpCentre.y, basePos.x - clumpCentre.x) : angle;
+                var yaw = outward + (R(random) - 0.5f) * 0.9f;
                 var facing = new Vector3(Mathf.Cos(yaw), 0f, Mathf.Sin(yaw));
-                var side = new Vector3(-facing.z, 0f, facing.x);
-                var lean = (0.15f + R(random) * 0.45f) * h;
+                // Blades lie flat to the view of their own curl: the side axis is across the curl, tipped a little so they twist.
+                var side = Quaternion.AngleAxis((R(random) - 0.5f) * 50f, facing) * new Vector3(-facing.z, 0f, facing.x);
+                var lean = (0.25f + R(random) * 0.5f) * h * (0.5f + reach * 1.6f);
                 var tint = Color.Lerp(new Color(0.85f, 0.88f, 0.9f), new Color(1.05f, 1.05f, 1f), R(random)) * clumpTint;
                 tint.a = R(random);
                 var origin = new Vector3(basePos.x, 0f, basePos.y);
@@ -170,7 +173,8 @@ namespace BetterTogether.EditorTools.V2
                 for (var i = 0; i <= segments; i++)
                 {
                     var t = i / (float)segments;
-                    var centre = origin + Vector3.up * (h * t) + facing * (lean * t * t);
+                    // Height eases off toward the tip while the curl keeps growing: an arc, not a straight spike.
+                    var centre = origin + Vector3.up * (h * Mathf.Sin(t * Mathf.PI * 0.5f)) + facing * (lean * t * t);
                     if (i == segments)
                     {
                         var tip = b.Add(centre, new Vector2(0f, 1f), tint);
@@ -178,7 +182,8 @@ namespace BetterTogether.EditorTools.V2
                         break;
                     }
 
-                    var half = w * (1f - t * 0.8f);
+                    // Leaf outline: full at the base, a gentle belly, then a rounded taper into the tip.
+                    var half = w * (t < 0.3f ? 1f + t : Mathf.Cos((t - 0.3f) / 0.7f * Mathf.PI * 0.5f) * 1.3f);
                     var l = b.Add(centre - side * half, new Vector2(-1f, t), tint);
                     var r = b.Add(centre + side * half, new Vector2(1f, t), tint);
                     if (i > 0)

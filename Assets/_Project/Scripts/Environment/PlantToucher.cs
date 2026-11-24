@@ -26,6 +26,13 @@ namespace BetterTogether.Environment
         private Vector3 _lastPosition;
 
         public float Radius => _radius;
+
+        /// <summary>Resizes the touch to the body (a gnome parts a much smaller patch than the camper).</summary>
+        public void SetSize(float radius, float height)
+        {
+            _radius = Mathf.Max(0.1f, radius);
+            _height = height;
+        }
         public Vector3 Point => transform.position + Vector3.up * _height;
 
         /// <summary>Horizontal speed (m/s), measured from the last frame; plants react harder to someone running through them.</summary>

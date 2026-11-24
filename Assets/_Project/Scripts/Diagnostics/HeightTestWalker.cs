@@ -43,6 +43,7 @@ namespace BetterTogether.Diagnostics
         [SerializeField] private float _throwDistance = 4f;
 
         private CharacterController _controller;
+        private readonly RaycastHit[] _cameraHits = new RaycastHit[16];
         private Camera _camera;
         private bool _isCamper;
         private float _verticalSpeed;
@@ -73,6 +74,8 @@ namespace BetterTogether.Diagnostics
             _controller.radius = p.Radius;
             _controller.center = new Vector3(0f, p.Height * 0.5f + _controller.skinWidth, 0f);
             _controller.stepOffset = Mathf.Min(0.2f, p.Height * 0.3f);
+            if (TryGetComponent<PlantToucher>(out var toucher))
+                toucher.SetSize(_isCamper ? 0.6f : 0.3f, _isCamper ? 0.45f : 0.18f);
             if (_gnome.Body != null)
                 _gnome.Body.SetActive(!_isCamper);
             if (_camper.Body != null)
@@ -164,8 +167,19 @@ namespace BetterTogether.Diagnostics
             var yaw = Quaternion.Euler(0f, _orbit, 0f);
             var wanted = focus - yaw * Vector3.forward * p.CameraDistance + Vector3.up * p.CameraDistance * 0.45f;
             var toCamera = wanted - focus;
-            if (Physics.SphereCast(focus, 0.2f, toCamera.normalized, out var hit, toCamera.magnitude, ~0, QueryTriggerInteraction.Ignore) && hit.collider != _controller)
-                wanted = focus + toCamera.normalized * Mathf.Max(hit.distance - 0.1f, 0.4f);
+            // Pull in only for solid scenery: vegetation (anything with LivingPlant) is ignored, the camera looks through it.
+            var count = Physics.SphereCastNonAlloc(focus, 0.2f, toCamera.normalized, _cameraHits, toCamera.magnitude, ~0, QueryTriggerInteraction.Ignore);
+            var nearest = toCamera.magnitude;
+            for (var i = 0; i < count; i++)
+            {
+                var other = _cameraHits[i].collider;
+                if (other == _controller || other.GetComponentInParent<LivingPlant>() != null)
+                    continue;
+                nearest = Mathf.Min(nearest, _cameraHits[i].distance);
+            }
+
+            if (nearest < toCamera.magnitude)
+                wanted = focus + toCamera.normalized * Mathf.Max(nearest - 0.1f, 0.4f);
             var camera = _camera.transform;
             camera.position = Vector3.Lerp(camera.position, wanted, 1f - Mathf.Exp(-8f * Time.deltaTime));
             camera.rotation = Quaternion.LookRotation(focus - camera.position);
@@ -183,7 +197,7 @@ namespace BetterTogether.Diagnostics
         /// <summary>Editor only: wiring from the blockout builder.</summary>
         public void Configure(GameObject gnomeBody, GameObject camperBody)
         {
-            _gnome = new Profile { Body = gnomeBody, Height = 0.5f, Radius = 0.13f, Walk = 2f, Run = 3.5f, Jump = 0.5f, CameraDistance = 2.6f, Skin = 0.01f };
+            _gnome = new Profile { Body = gnomeBody, Height = 0.38f, Radius = 0.13f, Walk = 2f, Run = 3.5f, Jump = 0.5f, CameraDistance = 2.6f, Skin = 0.01f };
             _camper = new Profile { Body = camperBody, Height = 1.8f, Radius = 0.3f, Walk = 3f, Run = 5f, Jump = 1f, CameraDistance = 4.5f, Skin = 0.03f };
         }
 

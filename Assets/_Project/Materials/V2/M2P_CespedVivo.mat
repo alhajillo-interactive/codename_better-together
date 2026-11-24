@@ -42,7 +42,7 @@ Material:
     - _MidribWidth: 0.07
     - _SpotDensity: 5
     - _SpotSize: 0.2
-    - _TouchStrength: 1.3
+    - _TouchStrength: 1.4
     - _Translucency: 0.7
     - _WindSpeed: 1.4
     - _WindStrength: 0.07

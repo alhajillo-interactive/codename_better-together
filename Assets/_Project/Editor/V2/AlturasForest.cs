@@ -104,8 +104,8 @@ namespace BetterTogether.EditorTools.V2
                 }
             }
 
-            Field("CespedPrado", 9, 15000, new Vector2(0.12f, 0.34f), Meadow);
-            Field("CespedPie", 13, 19000, new Vector2(0.3f, 0.7f), Foot);
+            Field("CespedPrado", 9, 14000, new Vector2(0.14f, 0.36f), Meadow);
+            Field("CespedPie", 13, 18000, new Vector2(0.3f, 0.66f), Foot);
             Field("CespedPisado", 17, 3000, new Vector2(0.06f, 0.14f), Worn);
         }
 
@@ -351,7 +351,7 @@ namespace BetterTogether.EditorTools.V2
         private static void LightFern(Transform parent, Vector3 p, float size, Material material)
         {
             var go = S.Spawn(parent, "Helecho", FernMesh(p), material, p, Quaternion.Euler(R() * 6f - 3f, R() * 360f, R() * 6f - 3f), size);
-            S.Alive(go, 1.2f, 0.3f, 0.02f).ConfigureReaction(EdgeDistance(new Vector2(p.x, p.z)) < 0f ? 1f : 0f, 0.1f, 10f, null, 0);
+            S.Alive(go, 1.2f, 0.3f, 0.02f).ConfigureReaction(EdgeDistance(new Vector2(p.x, p.z)) < 0f ? 0.7f : 0f, 0.03f, 5f, null, 0);
         }
 
         private static void LightParasol(Transform parent, Vector3 p, float height)
