@@ -25,6 +25,10 @@ namespace BetterTogether.EditorTools.V2
 
         private static readonly List<TrunkShape> _trunks = new();
         private static readonly List<Mesh> _crowns = new();
+        private static readonly List<Mesh> _crownsLow = new();
+
+        // Deep in the forest the fog hides detail: those trees use the low-poly crowns.
+        private static List<Mesh> CrownsFor(Vector3 p) => EdgeDistance(new Vector2(p.x, p.z)) > 7f ? _crownsLow : _crowns;
         private static Mesh _weeping, _sparse, _ring, _ball, _bottle, _bottleCrown;
         private static Material _barkPurple, _barkTeal, _barkCoral, _lollipop, _candyLilac, _candyTeal;
 
@@ -43,6 +47,11 @@ namespace BetterTogether.EditorTools.V2
             _crowns.Add(PlantMeshFactory.Rosette("Copa_Llena", 57, 15, 2.3f, 0.36f, 0.2f, 30f, -55f));
             _crowns.Add(PlantMeshFactory.Rosette("Copa_Rala", 61, 8, 2.6f, 0.3f, 0.15f, 55f, -10f));
             _crowns.Add(PlantMeshFactory.Rosette("Copa_Plana", 67, 13, 2.8f, 0.4f, 0.25f, 12f, -30f));
+            // Low-poly crowns for trees deep in the fog: a third of the segments, same silhouette.
+            _crownsLow.Clear();
+            _crownsLow.Add(PlantMeshFactory.Rosette("CopaLejos_Llena", 57, 13, 2.3f, 0.36f, 0.2f, 30f, -55f, 8));
+            _crownsLow.Add(PlantMeshFactory.Rosette("CopaLejos_Rala", 61, 8, 2.6f, 0.3f, 0.15f, 55f, -10f, 8));
+            _crownsLow.Add(PlantMeshFactory.Rosette("CopaLejos_Plana", 67, 11, 2.8f, 0.4f, 0.25f, 12f, -30f, 8));
             _weeping = PlantMeshFactory.Rosette("Copa_Llorona", 71, 18, 2.6f, 0.26f, 0.2f, 40f, -85f);
             _sparse = PlantMeshFactory.Rosette("Copa_Pequena", 73, 10, 1.2f, 0.28f, 0.2f, 35f, -40f);
             _ring = PlantMeshFactory.Rosette("Copa_Anillo", 79, 12, 1.6f, 0.3f, 0.2f, 5f, -45f);
@@ -57,6 +66,16 @@ namespace BetterTogether.EditorTools.V2
 
             // Lollipop canopy: a ball (uv.y up the sphere so the gradient runs bottom to top).
             _ball = PlantMeshFactory.Lathe("Copa_Bola", Ball(1f, 12), 20);
+
+            _crownColours = new[]
+            {
+                S._fernTeal, S._fernSunset, S._fernGold,
+                Crown("CopaMagenta", "#5A1468", "#FF7AD9", "#C8329A", "#FFD0F2"),
+                Crown("CopaLima", "#1C6E4F", "#D8FF6A", "#58C24A", "#F4FFC0"),
+                Crown("CopaCian", "#123E7A", "#7CF5FF", "#2F8FD8", "#E0FCFF"),
+                Crown("CopaMelocoton", "#8A2A3A", "#FFC48A", "#FF7A5C", "#FFEBD0"),
+                Crown("CopaLavanda", "#3B2A7A", "#E2CCFF", "#8A6AE0", "#F6EEFF"),
+            };
 
             _barkPurple = S._trunk;
             _barkTeal = Bark("CortezaTurquesa", "#1F5F7A", "#5FC7C0", new Color(0.08f, 0.2f, 0.3f, 0.9f));
@@ -101,7 +120,8 @@ namespace BetterTogether.EditorTools.V2
             }
             else
             {
-                S.Spawn(plant.transform, "Copa", _crowns[_rng.Next(_crowns.Count)], crown, top, Quaternion.Euler(0f, R() * 360f, 0f), 0.75f + R() * 0.5f, local: true);
+                var crowns = CrownsFor(p);
+                S.Spawn(plant.transform, "Copa", crowns[_rng.Next(crowns.Count)], crown, top, Quaternion.Euler(0f, R() * 360f, 0f), 0.75f + R() * 0.5f, local: true);
             }
 
             if (R() < 0.3f)
@@ -128,7 +148,8 @@ namespace BetterTogether.EditorTools.V2
             for (var side = -1; side <= 1; side += 2)
             {
                 var stem = S.Spawn(root, "Tronco", shape.Mesh, bark, Vector3.zero, Quaternion.Euler(0f, 0f, side * (14f + R() * 8f)), scale * (side < 0 ? 1f : 0.8f), local: true);
-                S.Spawn(stem.transform, "Copa", _crowns[_rng.Next(_crowns.Count)], crown, shape.Spine[^1], Quaternion.Euler(0f, R() * 360f, 0f), 0.75f, local: true);
+                var crowns = CrownsFor(p);
+                S.Spawn(stem.transform, "Copa", crowns[_rng.Next(crowns.Count)], crown, shape.Spine[^1], Quaternion.Euler(0f, R() * 360f, 0f), 0.75f, local: true);
             }
 
             Sway(root.gameObject);
@@ -165,6 +186,37 @@ namespace BetterTogether.EditorTools.V2
             Sway(root);
         }
 
+        private static Material[] _crownColours;
+
+        /// <summary>Crown colourway by patch noise over eight palettes, so groves differ and the far forest is not one tone.</summary>
+        private static Material CrownColour(Vector3 p)
+        {
+            var n = Mathf.Clamp01(Noise(p + new Vector3(17f, 0f, 3f), 0.11f) * 1.25f - 0.12f + (R() - 0.5f) * 0.12f);
+            return _crownColours[Mathf.Min((int)(n * _crownColours.Length), _crownColours.Length - 1)];
+        }
+
+        private static Material Crown(string name, string root, string tip, string edge, string midrib)
+        {
+            var path = $"Assets/_Project/Materials/V2/M2P_{name}.mat";
+            var material = AssetDatabase.LoadAssetAtPath<Material>(path);
+            if (material == null)
+            {
+                material = new Material(S._fernTeal);
+                AssetDatabase.CreateAsset(material, path);
+            }
+
+            material.CopyPropertiesFromMaterial(S._fernTeal);
+            material.shaderKeywords = S._fernTeal.shaderKeywords;
+            material.SetColor("_RootColor", Hex(root));
+            material.SetColor("_TipColor", Hex(tip));
+            material.SetColor("_EdgeColor", Hex(edge));
+            var rib = Hex(midrib);
+            rib.a = 0.8f;
+            material.SetColor("_MidribColor", rib);
+            EditorUtility.SetDirty(material);
+            return material;
+        }
+
         // ---------------- helpers ----------------
 
         private static void Sway(GameObject go) => S.Alive(go, 1.5f, 0.12f, 0.01f).ConfigureReaction(0f, 0f, 0f, null, 0);
@@ -176,7 +228,7 @@ namespace BetterTogether.EditorTools.V2
             {
                 var angle = R() * Mathf.PI * 2f;
                 var foot = OnGround(p + new Vector3(Mathf.Cos(angle), 0f, Mathf.Sin(angle)) * (0.6f + R() * 0.6f));
-                S.Spawn(parent, "Faldon", R() < 0.5f ? _fernA : _fernB, crown, foot, Quaternion.Euler(0f, R() * 360f, 0f), 1.2f + R() * 1.1f);
+                S.Spawn(parent, "Faldon", FernMesh(foot), crown, foot, Quaternion.Euler(0f, R() * 360f, 0f), 1.2f + R() * 1.1f);
             }
         }
 

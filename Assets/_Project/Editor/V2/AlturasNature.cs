@@ -22,7 +22,7 @@ namespace BetterTogether.EditorTools.V2
         private const string GroundTexturePath = "Assets/_Project/Materials/V2/T_SueloAlturas.png";
         private const int VariantsPerMaterial = 5;
         private const float TerrainSize = 80f;
-        private const int TerrainCells = 160;
+        private const int TerrainCells = 96;
 
         private static readonly Dictionary<Material, Material[]> _variants = new();
         private static readonly string[] ColourProperties = { "_RootColor", "_TipColor", "_EdgeColor", "_InnerColor", "_BaseColor", "_ShadowColor", "_PatchColor" };
@@ -303,6 +303,7 @@ namespace BetterTogether.EditorTools.V2
                     }
 
                     variant.CopyPropertiesFromMaterial(source);
+                    variant.shaderKeywords = source.shaderKeywords;
                     // Variant 0 is the original look; the others drift in hue (±0.035), saturation (±18%) and value (±14%).
                     var dh = i == 0 ? 0f : ((float)random.NextDouble() - 0.5f) * 0.07f;
                     var ds = i == 0 ? 1f : 0.82f + (float)random.NextDouble() * 0.36f;

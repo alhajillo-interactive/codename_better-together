@@ -119,8 +119,13 @@ Shader "GnoMore/StylizedPlant"
             return bent;
         }
 
+        // Cut-out leaflets only exist in the _LEAFLETS variant: without it the shader never calls clip(), so solid plants
+        // (grass, stems, caps, far crowns) keep early depth rejection and dense foliage stops costing overdraw.
         void Leaflets(float2 uv)
         {
+        #ifndef _LEAFLETS
+            return;
+        #endif
             if (_CutWidth <= 0.0)
                 return;
             float across = abs(uv.x);
@@ -141,6 +146,7 @@ Shader "GnoMore/StylizedPlant"
             #pragma multi_compile_fragment _ _SHADOWS_SOFT _SHADOWS_SOFT_LOW _SHADOWS_SOFT_MEDIUM _SHADOWS_SOFT_HIGH
             #pragma multi_compile_fog
             #pragma multi_compile_instancing
+            #pragma shader_feature_local _LEAFLETS
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
 
             struct Attributes
@@ -252,6 +258,7 @@ Shader "GnoMore/StylizedPlant"
             #pragma fragment ShadowFrag
             #pragma multi_compile_vertex _ _CASTING_PUNCTUAL_LIGHT_SHADOW
             #pragma multi_compile_instancing
+            #pragma shader_feature_local _LEAFLETS
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Shadows.hlsl"
 
             float3 _LightDirection;
@@ -313,6 +320,7 @@ Shader "GnoMore/StylizedPlant"
             #pragma vertex DepthVert
             #pragma fragment DepthFrag
             #pragma multi_compile_instancing
+            #pragma shader_feature_local _LEAFLETS
 
             struct Attributes
             {

@@ -109,7 +109,7 @@ namespace BetterTogether.EditorTools.V2
         }
 
         /// <summary>Radial rosette of fronds: an inner, steeper ring and a wide outer ring, golden-angle spaced.</summary>
-        public static Mesh Rosette(string name, int seed, int count, float length, float width, float fold, float startPitch = 38f, float endPitch = -38f)
+        public static Mesh Rosette(string name, int seed, int count, float length, float width, float fold, float startPitch = 38f, float endPitch = -38f, int segments = 24)
         {
             var random = new System.Random(seed);
             var b = new MeshBuilder();
@@ -119,7 +119,7 @@ namespace BetterTogether.EditorTools.V2
                 var scale = inner ? 0.55f + R(random) * 0.15f : 0.85f + R(random) * 0.25f;
                 var start = inner ? startPitch + 24f : startPitch + R(random) * 10f;
                 var end = inner ? endPitch * 0.15f : endPitch - R(random) * 15f;
-                var frond = Frond(length * scale, width * (inner ? 0.85f : 1f), start, end, fold, (R(random) - 0.5f) * 70f);
+                var frond = Frond(length * scale, width * (inner ? 0.85f : 1f), start, end, fold, (R(random) - 0.5f) * 70f, segments);
                 var yaw = i * 137.5f + R(random) * 12f;
                 var roll = (R(random) - 0.5f) * 30f;
                 var matrix = Matrix4x4.TRS(Vector3.zero, Quaternion.Euler(0f, yaw, roll), Vector3.one);
@@ -136,7 +136,7 @@ namespace BetterTogether.EditorTools.V2
             var random = new System.Random(seed);
             var meshes = new List<Mesh>();
             var b = new MeshBuilder();
-            const int segments = 4;
+            const int segments = 3;
             // Blades grow in clumps (a centre, a clump height, a clump colour), not uniformly: reads as living grass, not carpet.
             var clumpCentre = Vector2.zero;
             var clumpHeight = 1f;

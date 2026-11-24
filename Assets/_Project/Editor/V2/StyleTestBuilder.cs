@@ -218,6 +218,10 @@ namespace BetterTogether.EditorTools.V2
             material.SetColor("_MidribColor", rib);
             material.SetFloat("_Leaflets", leaflets);
             material.SetFloat("_CutWidth", cut);
+            if (cut > 0f)
+                material.EnableKeyword("_LEAFLETS");
+            else
+                material.DisableKeyword("_LEAFLETS");
             material.SetFloat("_CutDepth", 0.2f);
             material.SetFloat("_LeafSlant", 2.2f);
             material.SetColor("_SpotColor", new Color(0f, 0f, 0f, 0f));
@@ -987,6 +991,10 @@ namespace BetterTogether.EditorTools.V2
             bloom.threshold.Override(1.15f);
             bloom.intensity.Override(0.12f);
             bloom.scatter.Override(0.5f);
+            // Cheap bloom: quarter resolution, few iterations, no high-quality filter (it was ~8 ms of GPU in the forest).
+            bloom.downscale.Override(BloomDownscaleMode.Quarter);
+            bloom.maxIterations.Override(4);
+            bloom.highQualityFiltering.Override(false);
             var vignette = profile.Add<Vignette>(true);
             vignette.color.Override(Hex(Palette.Ink));
             vignette.intensity.Override(0.08f);

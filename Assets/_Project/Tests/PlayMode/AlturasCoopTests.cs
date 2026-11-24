@@ -117,12 +117,23 @@ namespace BetterTogether.Tests
                 yield return PlaceSideBySide(a, b, new Vector3(-6f, 0.1f, -6.5f));
                 var bOnA = Same(a.runner, b.assist);
                 Assert.IsNotNull(bOnA, "B must exist on A's peer.");
-                Assert.IsTrue((bool)Call(a.assist, "TestBoost", bOnA), "A could not boost B (CanBoost false).");
+                if (!(bool)Call(a.assist, "TestBoost", bOnA))
+                {
+                    string Describe(NetworkBehaviour g)
+                    {
+                        var m = g.GetComponent(GameType("BetterTogether.Player.PlayerMovement"));
+                        var st = g.GetComponent(GameType("BetterTogether.Player.GnomeStack"));
+                        return $"{g.transform.position} airborne={Prop(m, "IsAirborne")} stunned={Prop(m, "IsStunned")} frozen={Prop(m, "IsFrozen")} captured={Prop(m, "IsCaptured")} riding={Prop(st, "IsRiding")}";
+                    }
+
+                    Assert.Fail($"A could not boost B. A: {Describe(a.assist)} | B on A: {Describe(bOnA)} | B own: {Describe(b.assist)} | playing={MatchPlaying(a.runner)}");
+                }
                 var boostPeak = 0f;
                 var boostPeakSeenByA = 0f;
                 var trace = new System.Text.StringBuilder();
                 var t0 = Time.realtimeSinceStartup;
-                yield return Track(1.6f, () =>
+                // Up to 6 s: three heavy scenes in one process delay what the helper's peer receives (not the case in a real match).
+                yield return Track(6f, () =>
                 {
                     trace.Append($"{Time.realtimeSinceStartup - t0:0.00}:{b.assist.transform.position.y:0.00} ");
                     boostPeak = Mathf.Max(boostPeak, b.assist.transform.position.y);
@@ -173,7 +184,16 @@ namespace BetterTogether.Tests
         {
             Teleport(a.assist, at);
             Teleport(b.assist, at + Vector3.right * 0.6f);
-            yield return new WaitForSeconds(1.2f);
+            // Wait until each peer sees the other where it really is: with three heavy scenes in one process, replication of the
+            // teleport can take several seconds, and a fixed wait made the boost fail on stale positions.
+            var aOnB = Same(b.runner, a.assist);
+            var bOnA = Same(a.runner, b.assist);
+            var deadline = Time.realtimeSinceStartup + 20f;
+            while (Time.realtimeSinceStartup < deadline &&
+                   (Vector3.Distance(aOnB.transform.position, a.assist.transform.position) > 0.15f ||
+                    Vector3.Distance(bOnA.transform.position, b.assist.transform.position) > 0.15f))
+                yield return null;
+            yield return new WaitForSeconds(0.5f);
         }
 
         // Each peer only moves its own gnome (PlayerMovement.Teleport works on the state authority).

@@ -92,12 +92,20 @@ namespace BetterTogether.EditorTools.V2
             grass.SetParent(parent);
             void Field(string name, int seed, int count, Vector2 height, System.Func<Vector2, bool> keep)
             {
-                foreach (var mesh in PlantMeshFactory.GrassField(name, seed, new Rect(-15f, -13f, 30f, 26f), count, height, keep))
-                    S.Spawn(grass, mesh.name, mesh, S._grassBlades, Vector3.zero, Quaternion.identity, 1f).GetComponent<MeshRenderer>().shadowCastingMode = ShadowCastingMode.Off;
+                // One field per 7.5 x 6.5 m chunk: local meshes the camera can cull, instead of a few covering the whole map.
+                const int columns = 4;
+                const int rows = 4;
+                for (var cx = 0; cx < columns; cx++)
+                for (var cz = 0; cz < rows; cz++)
+                {
+                    var rect = new Rect(-15f + cx * 7.5f, -13f + cz * 6.5f, 7.5f, 6.5f);
+                    foreach (var mesh in PlantMeshFactory.GrassField($"{name}_{cx}{cz}", seed + cx * 7 + cz * 13, rect, count / (columns * rows), height, keep))
+                        S.Spawn(grass, mesh.name, mesh, S._grassBlades, Vector3.zero, Quaternion.identity, 1f).GetComponent<MeshRenderer>().shadowCastingMode = ShadowCastingMode.Off;
+                }
             }
 
-            Field("CespedPrado", 9, 20000, new Vector2(0.12f, 0.34f), Meadow);
-            Field("CespedPie", 13, 26000, new Vector2(0.3f, 0.7f), Foot);
+            Field("CespedPrado", 9, 15000, new Vector2(0.12f, 0.34f), Meadow);
+            Field("CespedPie", 13, 19000, new Vector2(0.3f, 0.7f), Foot);
             Field("CespedPisado", 17, 3000, new Vector2(0.06f, 0.14f), Worn);
         }
 
@@ -117,10 +125,10 @@ namespace BetterTogether.EditorTools.V2
             Mark(new Vector3(16.5f, 0f, 9.5f), 3f);
 
             // Canopy first so the smaller layers fill around the trunks, as they would.
-            Layer(forest, 3.8f, 3.5f, 12f, Canopy, 0.42f);
-            Layer(forest, 1.5f, 0.2f, 10f, Shrub, 0f);
-            Layer(forest, 0.95f, -1.6f, 2.2f, Understory, 0f);
-            Layer(forest, 6.5f, 13f, 30f, Distant, 0.38f);
+            Layer(forest, 3.1f, 3.2f, 12f, Canopy, 0.34f);
+            Layer(forest, 1.1f, 0.0f, 10f, Shrub, 0f);
+            Layer(forest, 0.72f, -1.8f, 3.2f, Understory, 0f);
+            Layer(forest, 4.8f, 12f, 30f, Distant, 0.3f);
             ForestFloor(forest);
 
             // Mesas far away, uneven, behind the forest.
@@ -134,7 +142,7 @@ namespace BetterTogether.EditorTools.V2
         // Poisson-disc dart throwing over the band [minEdge, maxEdge] of signed distance outside the clearing.
         private static void Layer(Transform parent, float spacing, float minEdge, float maxEdge, System.Action<Transform, Vector3, Biome, float> plant, float glades)
         {
-            const int attempts = 9000;
+            const int attempts = 16000;
             var extent = new Vector2(Width / 2f + maxEdge + 2f, Depth / 2f + maxEdge + 2f);
             for (var i = 0; i < attempts; i++)
             {
@@ -168,7 +176,7 @@ namespace BetterTogether.EditorTools.V2
                     else if (n > 0.62f)
                         Pine(parent, p, height * 1.2f);
                     else
-                        ForestTree(parent, Patch(p, S._fernTeal, S._fernSunset, S._fernGold), p, height);
+                        ForestTree(parent, CrownColour(p), p, height);
                     break;
                 case Biome.MushroomGrove:
                     if (Noise(p, 0.2f) > 0.45f)
@@ -190,14 +198,14 @@ namespace BetterTogether.EditorTools.V2
 
         private static void Shrub(Transform parent, Vector3 p, Biome biome, float depth)
         {
-            var size = Mathf.Lerp(1.4f, 3f, depth) * (0.75f + R() * 0.5f);
+            var size = Mathf.Lerp(1.6f, 3.6f, depth) * (0.75f + R() * 0.6f);
             switch (biome)
             {
                 case Biome.FernForest:
                     if (Noise(p, 0.3f) > 0.7f)
                         LightLanterns(parent, p, 2 + _rng.Next(3));
                     else
-                        LightFern(parent, p, size * 1.3f, Patch(p, S._fernTeal, S._fernGold, S._fernSunset));
+                        LightFern(parent, p, size * 1.3f, CrownColour(p));
                     break;
                 case Biome.MushroomGrove:
                     if (Noise(p, 0.3f) > 0.5f)
@@ -236,7 +244,7 @@ namespace BetterTogether.EditorTools.V2
                     else Flowers(parent, p);
                     break;
                 case Biome.FernForest:
-                    if (pick < 0.6f) LightFern(parent, p, 0.6f + R() * 0.7f, Patch(p, S._fernTeal, S._fernGold, S._fernSunset));
+                    if (pick < 0.6f) LightFern(parent, p, 0.6f + R() * 0.7f, CrownColour(p));
                     else if (pick < 0.8f) Fiddlehead(parent, p);
                     else Rock(parent, p, 0.2f + R() * 0.3f);
                     break;
@@ -252,7 +260,7 @@ namespace BetterTogether.EditorTools.V2
         {
             // Far away the forest reads as masses: tall pines and fern silhouettes, fog does the rest.
             if (biome == Biome.FernForest || biome == Biome.CarnivoreSwamp)
-                ForestTree(parent, Patch(p, S._fernTeal, S._fernSunset, S._fernGold), p, 8f + R() * 6f);
+                ForestTree(parent, CrownColour(p), p, 8f + R() * 6f);
             else
                 Pine(parent, p, 9f + R() * 7f);
         }
@@ -342,7 +350,7 @@ namespace BetterTogether.EditorTools.V2
 
         private static void LightFern(Transform parent, Vector3 p, float size, Material material)
         {
-            var go = S.Spawn(parent, "Helecho", R() < 0.5f ? _fernA : _fernB, material, p, Quaternion.Euler(R() * 6f - 3f, R() * 360f, R() * 6f - 3f), size);
+            var go = S.Spawn(parent, "Helecho", FernMesh(p), material, p, Quaternion.Euler(R() * 6f - 3f, R() * 360f, R() * 6f - 3f), size);
             S.Alive(go, 1.2f, 0.3f, 0.02f).ConfigureReaction(EdgeDistance(new Vector2(p.x, p.z)) < 0f ? 1f : 0f, 0.1f, 10f, null, 0);
         }
 

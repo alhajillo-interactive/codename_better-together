@@ -15,7 +15,9 @@ namespace BetterTogether.EditorTools.V2
         private const float Width = 24f;
         private const float Depth = 20f;
 
-        private static Mesh _fernA, _fernB, _crown, _trunkMesh, _fiddle;
+        private static Mesh _fernA, _fernB, _fernALow, _fernBLow, _crown, _trunkMesh, _fiddle;
+
+        private static Mesh FernMesh(Vector3 p) => EdgeDistance(new Vector2(p.x, p.z)) > 4f ? (R() < 0.5f ? _fernALow : _fernBLow) : (R() < 0.5f ? _fernA : _fernB);
         private static Transform _level;
         private static bool _network;
 
@@ -39,10 +41,29 @@ namespace BetterTogether.EditorTools.V2
             Forest(dressed);
             FloorDetails(dressed);
             Vary(dressed.Find("Bosque"), dressed.Find("Jardin"));
+            // Optimisation: unreachable decoration becomes a few merged meshes per material.
+            const string prefix = "Alturas"; // both scenes are built from the same seeds, so they share the merged meshes
+            MergeStatic(dressed, prefix + "Bosque", 2.5f, dressed.Find("Bosque"));
+            MergeStatic(dressed, prefix + "Detalles", -999f, dressed.Find("DetallesSuelo"), dressed.Find("Suelo"));
             Ambience(dressed);
+            SmallPlantsWithoutShadows(dressed);
         }
 
         // ---------------- setup ----------------
+
+        // Shadows from knee-high plants are invisible in the grass but cost a full shadow-map pass: only tall things cast.
+        private static void SmallPlantsWithoutShadows(Transform dressed)
+        {
+            foreach (var group in new[] { "Bosque", "Jardin", "DetallesSuelo", "ObjetosTravesura" })
+            {
+                var root = dressed.Find(group);
+                if (root == null)
+                    continue;
+                foreach (var renderer in root.GetComponentsInChildren<MeshRenderer>(true))
+                    if (renderer.bounds.size.y < 1.6f)
+                        renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            }
+        }
 
         private static void PrepareStyleAssets()
         {
@@ -51,8 +72,11 @@ namespace BetterTogether.EditorTools.V2
             S.BuildCarnivoreMeshes();
             S.BuildMushroomMeshes();
             S.BuildMushroomVariants();
-            _fernA = PlantMeshFactory.Rosette("Helecho_A", 11, 16, 1f, 0.2f, 0.22f);
-            _fernB = PlantMeshFactory.Rosette("Helecho_B", 23, 13, 0.8f, 0.17f, 0.28f);
+            // Ferns are the most repeated mesh: 12 segments per frond near the players, 6 deep in the forest.
+            _fernA = PlantMeshFactory.Rosette("Helecho_A12", 11, 16, 1f, 0.2f, 0.22f, 38f, -38f, 12);
+            _fernB = PlantMeshFactory.Rosette("Helecho_B12", 23, 13, 0.8f, 0.17f, 0.28f, 38f, -38f, 12);
+            _fernALow = PlantMeshFactory.Rosette("Helecho_A6", 11, 12, 1f, 0.2f, 0.22f, 38f, -38f, 6);
+            _fernBLow = PlantMeshFactory.Rosette("Helecho_B6", 23, 10, 0.8f, 0.17f, 0.28f, 38f, -38f, 6);
             _crown = PlantMeshFactory.Rosette("Helecho_Copa", 57, 15, 2.3f, 0.36f, 0.2f, 30f, -55f);
             var trunk = new List<Vector3>();
             for (var i = 0; i <= 12; i++)
