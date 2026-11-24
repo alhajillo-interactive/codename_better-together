@@ -49,7 +49,7 @@ namespace BetterTogether.EditorTools.V2
                             // Plant colour variants fold back into their source material and travel as a vertex tint
                             // (StylizedPlant multiplies by vertex colour), so one material per species and cell remains.
                             var (material, tint) = Untint(materials[sub]);
-                            var key = (Far(material), renderer.shadowCastingMode != ShadowCastingMode.Off, cell);
+                            var key = (Calm(Far(material)), renderer.shadowCastingMode != ShadowCastingMode.Off, cell);
                             if (!groups.TryGetValue(key, out var list))
                                 groups[key] = list = new List<(Mesh, int, Matrix4x4, Color)>();
                             list.Add((mesh, sub, filter.transform.localToWorldMatrix, tint));

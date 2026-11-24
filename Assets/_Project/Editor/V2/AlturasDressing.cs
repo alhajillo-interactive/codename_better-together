@@ -31,6 +31,7 @@ namespace BetterTogether.EditorTools.V2
             dressed.SetParent(level);
 
             _variants.Clear();
+            PrepareGuidanceAssets();
             HideBlockout();
             Terrain(dressed);
             NaturalGround(dressed);
@@ -47,6 +48,7 @@ namespace BetterTogether.EditorTools.V2
             MergeStatic(dressed, prefix + "Detalles", -999f, dressed.Find("DetallesSuelo"), dressed.Find("Suelo"));
             Ambience(dressed);
             SmallPlantsWithoutShadows(dressed);
+            Guidance(dressed);
         }
 
         // ---------------- setup ----------------
