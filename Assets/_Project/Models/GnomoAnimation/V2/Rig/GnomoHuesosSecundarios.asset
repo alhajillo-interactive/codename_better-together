@@ -1,0 +1,82 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: c88430831e29c9f4cb9814a213d775f5, type: 3}
+  m_Name: GnomoHuesosSecundarios
+  m_EditorClassIdentifier: Assembly-CSharp::BetterTogether.Player.GnomeRigData
+  HeadBone: mixamorig:Head
+  Parts:
+  - Renderer: Cone.006
+    SourceMesh: Cone.006
+    Mesh: {fileID: 4300000, guid: 64265b0489677894d83e417521d9a167, type: 2}
+    Bones:
+    - Name: Gorro_0
+      Parent: -1
+      Position: {x: -0.000099117126, y: 0.00069920724, z: -0.0003793013}
+      Rotation: {x: -0.48046878, y: 0, z: 0.024438694, w: 0.8766713}
+      Length: 0.0005155007
+      Stiffness: 140
+      Damping: 9
+      MaxAngle: 22
+      Gravity: 0.3
+    - Name: Gorro_1
+      Parent: 0
+      Position: {x: -1.6227479e-12, y: 0.0005155006, z: 2.9940588e-11}
+      Rotation: {x: 0.38617632, y: 0.03672017, z: -0.0866428, w: 0.91761243}
+      Length: 0.0006159111
+      Stiffness: 100
+      Damping: 7.5
+      MaxAngle: 32
+      Gravity: 0.6
+    - Name: Gorro_2
+      Parent: 1
+      Position: {x: 2.9602716e-12, y: 0.00061591103, z: 3.3889887e-11}
+      Rotation: {x: 0.16699599, y: 0.0025666284, z: 0.09047166, w: 0.9817946}
+      Length: 0.0003626358
+      Stiffness: 75
+      Damping: 6
+      MaxAngle: 42
+      Gravity: 1
+  - Renderer: Cube.010
+    SourceMesh: Cube.010
+    Mesh: {fileID: 4300000, guid: e09e86dfc1cef0b4d9999ea1b0025404, type: 2}
+    Bones:
+    - Name: Barba_0
+      Parent: -1
+      Position: {x: -0.000005457765, y: -0.00033237354, z: 0.0005039826}
+      Rotation: {x: -0.6518913, y: 0, z: 0.74337894, w: -0.1497517}
+      Length: 0.0005530967
+      Stiffness: 120
+      Damping: 10
+      MaxAngle: 18
+      Gravity: 1.2
+    - Name: Barba_1
+      Parent: 0
+      Position: {x: 1.07427366e-11, y: 0.00055309664, z: 1.0463276e-11}
+      Rotation: {x: 0.016619703, y: 0.97839177, z: 0.20580278, w: -0.010888821}
+      Length: 0.0002947296
+      Stiffness: 85
+      Damping: 8
+      MaxAngle: 28
+      Gravity: 2
+  - Renderer: Cube.009
+    SourceMesh: Cube.009
+    Mesh: {fileID: 4300000, guid: af6e42d0cd1eef9419e04548b6ee59e5, type: 2}
+    Bones:
+    - Name: Nariz_0
+      Parent: -1
+      Position: {x: 0.00000982845, y: 0.00026607543, z: 0.0005664006}
+      Rotation: {x: 0.5219084, y: 0, z: 0.020690499, w: 0.8527506}
+      Length: 0.00027306378
+      Stiffness: 220
+      Damping: 11
+      MaxAngle: 22
+      Gravity: 0
