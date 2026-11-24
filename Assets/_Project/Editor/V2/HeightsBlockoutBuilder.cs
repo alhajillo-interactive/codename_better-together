@@ -117,10 +117,8 @@ namespace BetterTogether.EditorTools.V2
 
             var root = BuildGeometry(true);
             // V2 sky and aerial perspective (the copied DayNightCycle still drives the sun over the match).
-            RenderSettings.skybox = AssetDatabase.LoadAssetAtPath<Material>("Assets/_Project/Materials/V2/M2_Cielo.mat");
             RenderSettings.fog = true;
             RenderSettings.fogMode = FogMode.Linear;
-            RenderSettings.fogColor = new Color(1f, 0.9f, 0.85f);
             RenderSettings.fogStartDistance = 12f;
             RenderSettings.fogEndDistance = 75f;
             var environment = LayerMask.NameToLayer("Environment");

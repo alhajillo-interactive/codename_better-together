@@ -19,6 +19,8 @@ Shader "GnoMore/LigneClaire"
         _PatchStrength ("Patch Strength", Range(0, 1)) = 0
         _PatchScale ("Patch Scale (1/m)", Float) = 0.12
         _PatchCover ("Patch Cover", Range(0, 1)) = 0.5
+        _MottleStrength ("Mottle Strength (painted stains)", Range(0, 0.5)) = 0.14
+        _MottleScale ("Mottle Scale (1/m)", Float) = 1.3
         _RimDarken ("Silhouette Darken", Range(0, 1)) = 0.2
         _RimWidth ("Silhouette Width", Range(0, 1)) = 0.22
     }
@@ -45,11 +47,44 @@ Shader "GnoMore/LigneClaire"
             half _PatchStrength;
             float _PatchScale;
             half _PatchCover;
+            half _MottleStrength;
+            float _MottleScale;
             half _RimDarken;
             half _RimWidth;
         CBUFFER_END
 
         TEXTURE2D(_BaseMap); SAMPLER(sampler_BaseMap);
+
+        // Global dappled light (PostProcessLook): shade spots from an unseen canopy drifting slowly, weak in the clearing
+        // (xy centre, z radius) and strong toward the forest. Returns how much of the sun reaches this point.
+        float _GnoDappleStrength;
+        float4 _GnoDappleClear;
+
+        float DappleHash(float2 p)
+        {
+            p = frac(p * float2(123.34, 456.21));
+            p += dot(p, p + 45.32);
+            return frac(p.x * p.y);
+        }
+
+        float DappleNoise(float2 p)
+        {
+            float2 i = floor(p);
+            float2 f = frac(p);
+            f = f * f * (3.0 - 2.0 * f);
+            return lerp(lerp(DappleHash(i), DappleHash(i + float2(1, 0)), f.x), lerp(DappleHash(i + float2(0, 1)), DappleHash(i + float2(1, 1)), f.x), f.y);
+        }
+
+        float Dapple(float3 positionWS)
+        {
+            if (_GnoDappleStrength <= 0.0)
+                return 1.0;
+            float2 p = positionWS.xz * 0.32 + _Time.y * float2(0.012, 0.007);
+            float n = DappleNoise(p) * 0.65 + DappleNoise(p * 2.3 + 7.1) * 0.35;
+            float shade = smoothstep(0.42, 0.5, n);
+            float fromClearing = saturate((length(positionWS.xz - _GnoDappleClear.xy) - _GnoDappleClear.z) / 6.0);
+            return lerp(1.0, shade, _GnoDappleStrength * lerp(0.35, 1.0, fromClearing));
+        }
         ENDHLSL
 
         Pass
@@ -116,7 +151,7 @@ Shader "GnoMore/LigneClaire"
                 float3 normal = normalize(input.normalWS);
                 // Normal offset on the lookup: flat bands make shadow acne very visible.
                 Light light = GetMainLight(TransformWorldToShadowCoord(input.positionWS + normal * 0.05));
-                half lit = saturate(dot(normal, light.direction)) * light.shadowAttenuation;
+                half lit = saturate(dot(normal, light.direction)) * light.shadowAttenuation * Dapple(input.positionWS);
 
                 half softness = _BandSoftness;
                 half toLight = smoothstep(_MidThreshold - softness, _MidThreshold + softness, lit);
@@ -129,6 +164,14 @@ Shader "GnoMore/LigneClaire"
                 half patch = Noise(patchUV) * 0.65 + Noise(patchUV * 2.7 + 13.1) * 0.35;
                 lightColour = lerp(lightColour, _PatchColor.rgb, smoothstep(_PatchCover, _PatchCover + 0.02, patch) * _PatchStrength);
                 half3 shadowColour = _ShadowColor.rgb * albedo;
+                // Painted stains: two octaves of noise projected on the dominant axis, lightening and darkening the flat colour a
+                // little, so solid surfaces read as gouache rather than plastic.
+                float3 blend = abs(normal);
+                float2 mp = (blend.y > max(blend.x, blend.z) ? input.positionWS.xz : blend.x > blend.z ? input.positionWS.zy : input.positionWS.xy) * _MottleScale;
+                half mottle = (Noise(mp) * 0.6 + Noise(mp * 2.7 + 3.3) * 0.4 - 0.5) * 2.0;
+                half3 stain = mottle * _MottleStrength;
+                lightColour *= 1.0 + stain;
+                shadowColour *= 1.0 + stain * 0.7;
                 half3 midColour = lerp(lightColour, shadowColour, _MidMix);
                 half3 colour = lerp(shadowColour, lerp(midColour, lightColour, toLight), toMid);
 

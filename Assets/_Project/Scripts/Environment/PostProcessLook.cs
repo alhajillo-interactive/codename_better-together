@@ -13,9 +13,15 @@ namespace BetterTogether.Environment
     public class PostProcessLook : MonoBehaviour
     {
         private static readonly int InkStrengthId = Shader.PropertyToID("_GnoInkStrength");
+        private static readonly int DappleStrengthId = Shader.PropertyToID("_GnoDappleStrength");
+        private static readonly int DappleClearId = Shader.PropertyToID("_GnoDappleClear");
 
         [Tooltip("Strength of the ink lines and paper grain (0 off, 1 full).")]
         [SerializeField, Range(0f, 1f)] private float _inkStrength = 1f;
+        [Tooltip("Dappled light from an unseen canopy (0 off, 1 full).")]
+        [SerializeField, Range(0f, 1f)] private float _dappleStrength = 0.55f;
+        [Tooltip("Centre (x, z) and radius of the sunny clearing, where the dapple is weak.")]
+        [SerializeField] private Vector3 _sunnyClearing = new(0f, 0f, 7f);
         [Tooltip("Volume with the gnome's miniature lens; its weight follows the local player's role.")]
         [SerializeField] private Volume _gnomeLens;
         [Tooltip("Seconds the lens takes to blend in or out.")]
@@ -26,10 +32,16 @@ namespace BetterTogether.Environment
         private void OnEnable()
         {
             Shader.SetGlobalFloat(InkStrengthId, _inkStrength);
+            Shader.SetGlobalFloat(DappleStrengthId, _dappleStrength);
+            Shader.SetGlobalVector(DappleClearId, _sunnyClearing);
             _walker = FindFirstObjectByType<HeightTestWalker>();
         }
 
-        private void OnDisable() => Shader.SetGlobalFloat(InkStrengthId, 0f);
+        private void OnDisable()
+        {
+            Shader.SetGlobalFloat(InkStrengthId, 0f);
+            Shader.SetGlobalFloat(DappleStrengthId, 0f);
+        }
 
         private void Update()
         {

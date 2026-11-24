@@ -1,6 +1,6 @@
 %YAML 1.1
 %TAG !u! tag:unity3d.com,2011:
---- !u!114 &-8316296017892553120
+--- !u!114 &-2530042789255755078
 MonoBehaviour:
   m_ObjectHideFlags: 3
   m_CorrespondingSourceObject: {fileID: 0}
@@ -41,10 +41,10 @@ MonoBehaviour:
   m_Name: PP_EstiloV2
   m_EditorClassIdentifier: Unity.RenderPipelines.Core.Runtime::UnityEngine.Rendering.VolumeProfile
   components:
-  - {fileID: 151837360216776918}
-  - {fileID: 296687001884915864}
-  - {fileID: -8316296017892553120}
---- !u!114 &151837360216776918
+  - {fileID: 2463135503443790544}
+  - {fileID: 5774877272619364082}
+  - {fileID: -2530042789255755078}
+--- !u!114 &2463135503443790544
 MonoBehaviour:
   m_ObjectHideFlags: 3
   m_CorrespondingSourceObject: {fileID: 0}
@@ -94,7 +94,7 @@ MonoBehaviour:
   dirtIntensity:
     m_OverrideState: 1
     m_Value: 0
---- !u!114 &296687001884915864
+--- !u!114 &5774877272619364082
 MonoBehaviour:
   m_ObjectHideFlags: 3
   m_CorrespondingSourceObject: {fileID: 0}

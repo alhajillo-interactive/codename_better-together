@@ -41,6 +41,8 @@ Material:
     - _LightInfluence: 0.35
     - _MidMix: 0.4
     - _MidThreshold: 0.5
+    - _MottleScale: 1.3
+    - _MottleStrength: 0.14
     - _PatchCover: 0.56
     - _PatchScale: 0.09
     - _PatchStrength: 1

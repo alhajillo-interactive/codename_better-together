@@ -49,6 +49,7 @@ namespace BetterTogether.EditorTools.V2
             Ambience(dressed);
             SmallPlantsWithoutShadows(dressed);
             Guidance(dressed);
+            Lighting(dressed);
             PostProcess(dressed);
         }
 

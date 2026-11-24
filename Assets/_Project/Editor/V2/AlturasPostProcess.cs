@@ -30,12 +30,17 @@ namespace BetterTogether.EditorTools.V2
             Volume(root, "Global", Profile("PP_Alturas", p =>
             {
                 var split = p.Add<SplitToning>(true);
-                split.shadows.Override(new Color(0.42f, 0.36f, 0.62f));
-                split.highlights.Override(new Color(1f, 0.8f, 0.62f));
-                split.balance.Override(-15f);
+                // Cool blue-violet air with warm sunlight: the shadows go to periwinkle, the lights stay peach.
+                split.shadows.Override(new Color(0.44f, 0.45f, 0.72f));
+                split.highlights.Override(new Color(1f, 0.78f, 0.58f));
+                split.balance.Override(-8f);
                 var adjust = p.Add<ColorAdjustments>(true);
-                adjust.contrast.Override(8f);
-                adjust.saturation.Override(6f);
+                adjust.contrast.Override(12f);
+                adjust.saturation.Override(10f);
+                adjust.colorFilter.Override(new Color(0.98f, 0.97f, 1f));
+                var smh = p.Add<ShadowsMidtonesHighlights>(true);
+                smh.shadows.Override(new Vector4(0.92f, 0.93f, 1.06f, -0.03f));
+                smh.midtones.Override(new Vector4(1f, 1f, 1f, 0f));
                 var bloom = p.Add<Bloom>(true);
                 bloom.threshold.Override(1.05f);
                 bloom.intensity.Override(0.3f);

@@ -13,8 +13,8 @@ MonoBehaviour:
   m_Name: PP_LenteGnomo
   m_EditorClassIdentifier: Unity.RenderPipelines.Core.Runtime::UnityEngine.Rendering.VolumeProfile
   components:
-  - {fileID: 7116411377163652149}
---- !u!114 &7116411377163652149
+  - {fileID: 6354711037789772786}
+--- !u!114 &6354711037789772786
 MonoBehaviour:
   m_ObjectHideFlags: 3
   m_CorrespondingSourceObject: {fileID: 0}

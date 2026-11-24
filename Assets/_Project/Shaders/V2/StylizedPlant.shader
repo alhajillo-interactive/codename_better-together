@@ -81,6 +81,38 @@ Shader "GnoMore/StylizedPlant"
             float _GlowPulse;
         CBUFFER_END
 
+
+        // Global dappled light (PostProcessLook): shade spots from an unseen canopy drifting slowly, weak in the clearing
+        // (xy centre, z radius) and strong toward the forest. Returns how much of the sun reaches this point.
+        float _GnoDappleStrength;
+        float4 _GnoDappleClear;
+
+        float DappleHash(float2 p)
+        {
+            p = frac(p * float2(123.34, 456.21));
+            p += dot(p, p + 45.32);
+            return frac(p.x * p.y);
+        }
+
+        float DappleNoise(float2 p)
+        {
+            float2 i = floor(p);
+            float2 f = frac(p);
+            f = f * f * (3.0 - 2.0 * f);
+            return lerp(lerp(DappleHash(i), DappleHash(i + float2(1, 0)), f.x), lerp(DappleHash(i + float2(0, 1)), DappleHash(i + float2(1, 1)), f.x), f.y);
+        }
+
+        float Dapple(float3 positionWS)
+        {
+            if (_GnoDappleStrength <= 0.0)
+                return 1.0;
+            float2 p = positionWS.xz * 0.32 + _Time.y * float2(0.012, 0.007);
+            float n = DappleNoise(p) * 0.65 + DappleNoise(p * 2.3 + 7.1) * 0.35;
+            float shade = smoothstep(0.42, 0.5, n);
+            float fromClearing = saturate((length(positionWS.xz - _GnoDappleClear.xy) - _GnoDappleClear.z) / 6.0);
+            return lerp(1.0, shade, _GnoDappleStrength * lerp(0.35, 1.0, fromClearing));
+        }
+
         // Set by PlantInteractionHub: xyz touch point, w radius.
         float4 _GnoTouchers[8];
         int _GnoTouchCount;
@@ -224,7 +256,7 @@ Shader "GnoMore/StylizedPlant"
 
                 float3 normal = normalize(input.normalWS) * (front ? 1.0 : -1.0);
                 Light light = GetMainLight(TransformWorldToShadowCoord(input.positionWS + normal * 0.05));
-                half wrapped = saturate((dot(normal, light.direction) + _Wrap) / (1.0h + _Wrap)) * light.shadowAttenuation;
+                half wrapped = saturate((dot(normal, light.direction) + _Wrap) / (1.0h + _Wrap)) * light.shadowAttenuation * Dapple(input.positionWS);
                 half band = smoothstep(_BandThreshold - _BandSoftness, _BandThreshold + _BandSoftness, wrapped);
                 half3 colour = lerp(albedo * _ShadowTint.rgb, albedo, band);
 
