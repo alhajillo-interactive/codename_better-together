@@ -372,12 +372,19 @@ namespace BetterTogether.EditorTools.V2
             player.AddComponent<PlantToucher>();
             var gnome = StyleTestBuilder.ModelConverted(player.transform, "gnomo1", "Prefabs/Gnome", player.transform.position, 0.5f, 0f);
             var camper = StyleTestBuilder.ModelConverted(player.transform, "campista", "Prefabs/Camper", player.transform.position, 1.8f, 0f);
+            // Same animators as the match characters (avatar and controller read from the prefabs), driven by the walker.
+            Animate(gnome, "Prefabs/Gnome");
+            Animate(camper, "Prefabs/Camper");
             player.AddComponent<HeightTestWalker>().Configure(gnome, camper);
             new GameObject("InteraccionPlantas").AddComponent<PlantInteractionHub>();
 
             // Two stand-ins so the scale reads in every shot: a camper by the fire and a gnome on the table.
-            StyleTestBuilder.ModelConverted(root, "campista", "Prefabs/Camper", new Vector3(1.4f, 0f, 1.4f), 1.8f, 200f).name = "CampistaReferencia";
-            StyleTestBuilder.ModelConverted(root, "gnomo1", "Prefabs/Gnome", new Vector3(TableX + 0.3f, TableTop, TableZ), 0.5f, 140f).name = "GnomoReferencia";
+            var camperRef = StyleTestBuilder.ModelConverted(root, "campista", "Prefabs/Camper", new Vector3(1.4f, 0f, 1.4f), 1.8f, 200f);
+            camperRef.name = "CampistaReferencia";
+            Animate(camperRef, "Prefabs/Camper");
+            var gnomeRef = StyleTestBuilder.ModelConverted(root, "gnomo1", "Prefabs/Gnome", new Vector3(TableX + 0.3f, TableTop, TableZ), 0.5f, 140f);
+            gnomeRef.name = "GnomoReferencia";
+            Animate(gnomeRef, "Prefabs/Gnome");
 
             var camera = Camera.main;
             if (camera != null)
@@ -385,6 +392,20 @@ namespace BetterTogether.EditorTools.V2
                 camera.transform.position = new Vector3(-7f, 5f, -11f);
                 camera.transform.LookAt(new Vector3(-1f, 1.2f, 1f));
             }
+        }
+
+        private static void Animate(GameObject model, string prefab)
+        {
+            if (model == null)
+                return;
+            var source = AssetDatabase.LoadAssetAtPath<GameObject>($"Assets/_Project/{prefab}.prefab").GetComponentInChildren<Animator>(true);
+            // Unity's fake-null components defeat ??: test explicitly.
+            if (!model.TryGetComponent<Animator>(out var animator))
+                animator = model.AddComponent<Animator>();
+            animator.runtimeAnimatorController = source.runtimeAnimatorController;
+            animator.avatar = source.avatar;
+            animator.applyRootMotion = false;
+            animator.cullingMode = AnimatorCullingMode.AlwaysAnimate;
         }
 
         // ---------- Helpers ----------

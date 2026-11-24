@@ -42,7 +42,15 @@ namespace BetterTogether.Diagnostics
         [Tooltip("Throw: horizontal distance (m).")]
         [SerializeField] private float _throwDistance = 4f;
 
+        private static readonly int MovementId = Animator.StringToHash("Movement");
+        private static readonly int JumpId = Animator.StringToHash("IsJump");
+        private static readonly int VerticalSpeedId = Animator.StringToHash("VerticalSpeed");
+
         private CharacterController _controller;
+        private Animator _gnomeAnimator;
+        private Animator _camperAnimator;
+        private float _lastY;
+        private float _airTime;
         private readonly RaycastHit[] _cameraHits = new RaycastHit[16];
         private Camera _camera;
         private bool _isCamper;
@@ -60,6 +68,11 @@ namespace BetterTogether.Diagnostics
         private void Awake()
         {
             _controller = GetComponent<CharacterController>();
+            if (_gnome.Body != null)
+                _gnomeAnimator = _gnome.Body.GetComponentInChildren<Animator>(true);
+            if (_camper.Body != null)
+                _camperAnimator = _camper.Body.GetComponentInChildren<Animator>(true);
+            _lastY = transform.position.y;
             _camera = Camera.main;
             ApplyProfile();
         }
@@ -138,6 +151,28 @@ namespace BetterTogether.Diagnostics
             _verticalSpeed -= Gravity * dt;
             _controller.Move((_velocity + _airVelocity + Vector3.up * _verticalSpeed) * dt);
             _bestHeight = grounded ? transform.position.y : Mathf.Max(_bestHeight, transform.position.y);
+            Animate(dt, run);
+        }
+
+        // Same parameters and scale as PlayerMovement: the gnome's tree ends at 0.5 (walk 0.25, run 0.5); the camper walks at
+        // 0.5 and sprints at 1. Airborne drives the jump / fall / land states through IsJump and VerticalSpeed.
+        private void Animate(float dt, bool run)
+        {
+            var animator = _isCamper ? _camperAnimator : _gnomeAnimator;
+            if (animator == null || !animator.isActiveAndEnabled)
+                return;
+
+            var p = Current;
+            var planar = new Vector3(_velocity.x, 0f, _velocity.z).magnitude;
+            var scale = _isCamper ? (run ? 1f : 0.5f) : (run ? 0.5f : 0.25f);
+            var movement = Mathf.Clamp01(planar / Mathf.Max(run ? p.Run : p.Walk, 0.01f)) * scale;
+            animator.SetFloat(MovementId, movement, 0.1f, dt);
+            var verticalSpeed = dt > 0f ? (transform.position.y - _lastY) / dt : 0f;
+            _lastY = transform.position.y;
+            // A few frames off the ground (a step, a bump) are not a jump: only count as airborne after a short grace time.
+            _airTime = _controller.isGrounded ? 0f : _airTime + dt;
+            animator.SetBool(JumpId, _airTime > 0.08f);
+            animator.SetFloat(VerticalSpeedId, verticalSpeed);
         }
 
         /// <summary>Starts a jump that peaks <paramref name="height"/> above the feet, with an optional horizontal push.</summary>
