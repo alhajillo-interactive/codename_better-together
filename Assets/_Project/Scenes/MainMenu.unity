@@ -933,8 +933,8 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::BetterTogether.Networking.ConnectionManager
   _maxPlayers: 8
   _gameplayScene:
-    asset: {fileID: 102900000, guid: 5432978b67195884e96d6c3c442180c9, type: 3}
-    guid: 5432978b67195884e96d6c3c442180c9
+    asset: {fileID: 102900000, guid: d54e938bcd0fa604b9fb8ee83aaa20d1, type: 3}
+    guid: d54e938bcd0fa604b9fb8ee83aaa20d1
   _menuScene:
     asset: {fileID: 102900000, guid: c171c6aacc82eeacabeb3525857b2cac, type: 3}
     guid: c171c6aacc82eeacabeb3525857b2cac

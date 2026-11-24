@@ -32,11 +32,11 @@ namespace BetterTogether.EditorTools.V2
             public const string Sun = "#FFF4E6";
         }
 
-        private static Material _grass, _soil, _coral, _vanilla, _lilac, _lemon, _mint, _aubergine, _teal;
-        private static Material _fernGold, _fernSunset, _fernTeal, _grassBlades, _trapSkin, _trapTeeth, _trapLeaf, _stem, _pitcher, _capPink, _capStem, _fiddle;
-        private static Material _pitcherLidMat, _lip, _spot, _trunk, _trapLip, _anemoneStalk, _anemoneDew;
-        private static Material _lanternCap, _lanternStem, _parasolCap, _parasolStem, _puff, _bracket, _twistCap, _twistStem;
-        private static Vector3 _cameraPosition;
+        internal static Material _grass, _soil, _coral, _vanilla, _lilac, _lemon, _mint, _aubergine, _teal;
+        internal static Material _fernGold, _fernSunset, _fernTeal, _grassBlades, _trapSkin, _trapTeeth, _trapLeaf, _stem, _pitcher, _capPink, _capStem, _fiddle;
+        internal static Material _pitcherLidMat, _lip, _spot, _trunk, _trapLip, _anemoneStalk, _anemoneDew;
+        internal static Material _lanternCap, _lanternStem, _parasolCap, _parasolStem, _puff, _bracket, _twistCap, _twistStem;
+        internal static Vector3 _cameraPosition;
 
         [MenuItem("GnoMore/V2/Construir escena de estilo")]
         public static void Build()
@@ -63,7 +63,7 @@ namespace BetterTogether.EditorTools.V2
 
         // ---------- Materials ----------
 
-        private static void BuildMaterials()
+        internal static void BuildMaterials()
         {
             _grass = Mat("Cesped", "#6CCB7E", "#2F8F86");
             _grass.SetColor("_PatchColor", Hex("#9BE36F"));
@@ -129,7 +129,7 @@ namespace BetterTogether.EditorTools.V2
         }
 
         // Carnivores glow from the inside; mushrooms come in five more species, each with one magic trick.
-        private static void BuildMagicMaterials()
+        internal static void BuildMagicMaterials()
         {
             _trapSkin.SetColor("_SpotColor", new Color(0.62f, 0.06f, 0.24f, 0.75f));
             _trapSkin.SetFloat("_SpotDensity", 9f);
@@ -188,7 +188,7 @@ namespace BetterTogether.EditorTools.V2
             _twistStem = Plant("RetorcidoPie", "#FFD9A8", "#FFF6E0", "#FFF6E0", 0f, "#FFFFFF", 0f, wind: 0f);
         }
 
-        private static void Glow(Material material, Color colour, float start, bool backOnly, float pulse)
+        internal static void Glow(Material material, Color colour, float start, bool backOnly, float pulse)
         {
             material.SetColor("_GlowColor", colour);
             material.SetFloat("_GlowStart", start);
@@ -196,7 +196,7 @@ namespace BetterTogether.EditorTools.V2
             material.SetFloat("_GlowPulse", pulse);
         }
 
-        private static Material Plant(string name, string root, string tip, string edge, float edgeWidth, string midrib, float midribStrength,
+        internal static Material Plant(string name, string root, string tip, string edge, float edgeWidth, string midrib, float midribStrength,
             float leaflets = 0f, float cut = 0f, float wind = 0.05f, float power = 1f)
         {
             var path = $"{MaterialFolder}/M2P_{name}.mat";
@@ -236,7 +236,7 @@ namespace BetterTogether.EditorTools.V2
             return material;
         }
 
-        private static Material Mat(string name, string light, string shadow)
+        internal static Material Mat(string name, string light, string shadow)
         {
             var path = $"{MaterialFolder}/M2_{name}.mat";
             var material = AssetDatabase.LoadAssetAtPath<Material>(path);
@@ -255,7 +255,7 @@ namespace BetterTogether.EditorTools.V2
         }
 
         /// <summary>LigneClaire copy of an imported material: same colour and texture, shadow derived by shifting toward violet.</summary>
-        private static Material Convert(Material source)
+        internal static Material Convert(Material source)
         {
             var path = $"{AutoFolder}/M2A_{source.name}.mat";
             var material = AssetDatabase.LoadAssetAtPath<Material>(path);
@@ -280,12 +280,12 @@ namespace BetterTogether.EditorTools.V2
         }
 
         // Character colours that the V2 palette fixes instead of deriving: the camper wears the scene's strongest accent.
-        private static readonly Dictionary<string, string> Accents = new()
+        internal static readonly Dictionary<string, string> Accents = new()
         {
             { "Clothes_yellow", "#FF7A1A" },
         };
 
-        private static Color Vivid(Color colour)
+        internal static Color Vivid(Color colour)
         {
             Color.RGBToHSV(colour, out var h, out var s, out var v);
             if (v < 0.18f)
@@ -293,7 +293,7 @@ namespace BetterTogether.EditorTools.V2
             return Color.HSVToRGB(h, Mathf.Clamp01(s * 1.15f), Mathf.Clamp01(v * 1.08f + 0.04f));
         }
 
-        private static Color ShadowOf(Color light)
+        internal static Color ShadowOf(Color light)
         {
             Color.RGBToHSV(light, out var h, out var s, out var v);
             const float violet = 0.74f;
@@ -354,7 +354,7 @@ namespace BetterTogether.EditorTools.V2
             SetupPostProcess(cam);
         }
 
-        private static void BuildSet()
+        internal static void BuildSet()
         {
             var root = new GameObject("EstiloV2").transform;
             var random = new System.Random(3);
@@ -507,7 +507,7 @@ namespace BetterTogether.EditorTools.V2
 
         // ---------- Vegetation ----------
 
-        private static void BuildGrass(Transform root)
+        internal static void BuildGrass(Transform root)
         {
             const float pathYaw = 4f * Mathf.Deg2Rad;
             bool Keep(Vector2 p)
@@ -529,7 +529,7 @@ namespace BetterTogether.EditorTools.V2
             }
         }
 
-        private static void Fern(Transform root, Mesh mesh, Material material, Vector3 position, float size)
+        internal static void Fern(Transform root, Mesh mesh, Material material, Vector3 position, float size)
         {
             var yaw = Mathf.Repeat(position.x * 53f + position.z * 31f, 360f);
             var go = Spawn(root, "Helecho", mesh, material, position, Quaternion.Euler(0f, yaw, 0f), size);
@@ -539,15 +539,15 @@ namespace BetterTogether.EditorTools.V2
             Alive(go, 1.2f, 0.3f, 0.02f).ConfigureReaction(1.0f, 0.1f, 10f, flecks, 10);
         }
 
-        private static readonly List<Vector3> _pitcherRim = new();
-        private static readonly List<Vector3> _trapSpine = new();
-        private static Mesh _trapLipMesh, _trapCollar, _trapStemLeaf, _pitcherTendril, _anemone, _anemoneDrops;
-        private static Mesh _lanternStemMesh, _lanternCapMesh, _parasolStemMesh, _parasolSkirt, _parasolCapMesh, _puffMesh, _bracketMesh, _twistStemMesh, _twistCapMesh;
-        private static Vector3 _twistTop;
-        private static Vector3 _lidAnchor;
-        private static List<Vector3> _treeFernSpine;
+        internal static readonly List<Vector3> _pitcherRim = new();
+        internal static readonly List<Vector3> _trapSpine = new();
+        internal static Mesh _trapLipMesh, _trapCollar, _trapStemLeaf, _pitcherTendril, _anemone, _anemoneDrops;
+        internal static Mesh _lanternStemMesh, _lanternCapMesh, _parasolStemMesh, _parasolSkirt, _parasolCapMesh, _puffMesh, _bracketMesh, _twistStemMesh, _twistCapMesh;
+        internal static Vector3 _twistTop;
+        internal static Vector3 _lidAnchor;
+        internal static List<Vector3> _treeFernSpine;
 
-        private static void TreeFern(Transform root, Mesh trunk, Vector3 top, Mesh crown, Material crownMaterial, Vector3 position, float height)
+        internal static void TreeFern(Transform root, Mesh trunk, Vector3 top, Mesh crown, Material crownMaterial, Vector3 position, float height)
         {
             var yaw = Mathf.Repeat(position.x * 29f + position.z * 47f, 360f);
             var plant = Spawn(root, "HelechoArboreo", trunk, _trunk, position, Quaternion.Euler(0f, yaw, 0f), height / 4.3f);
@@ -567,14 +567,14 @@ namespace BetterTogether.EditorTools.V2
             Alive(plant, 1.8f, 0.15f, 0.012f).ConfigureReaction(0.7f, 0.04f, 4f, null, 0);
         }
 
-        private static Mesh _trapStem, _trapLobe, _trapTeethMesh, _trapLeaves, _pitcherBody, _pitcherLid, _pitcherLip, _mushroomCap, _mushroomStem;
+        internal static Mesh _trapStem, _trapLobe, _trapTeethMesh, _trapLeaves, _pitcherBody, _pitcherLid, _pitcherLip, _mushroomCap, _mushroomStem;
 
         private const float TrapUnitHeight = 3f;
         private const float JawWidth = 1.5f;
         private const float JawLength = 1.9f;
         private const float JawCup = 0.5f;
 
-        private static void BuildCarnivoreMeshes()
+        internal static void BuildCarnivoreMeshes()
         {
             var spine = new List<Vector3>();
             for (var i = 0; i <= 16; i++)
@@ -628,7 +628,7 @@ namespace BetterTogether.EditorTools.V2
                     _lidAnchor = point;
         }
 
-        private static void BuildMushroomMeshes()
+        internal static void BuildMushroomMeshes()
         {
             _mushroomCap = PlantMeshFactory.Lathe("Seta_Sombrero", new[]
             {
@@ -641,7 +641,7 @@ namespace BetterTogether.EditorTools.V2
             _mushroomStem = PlantMeshFactory.Tube("Seta_Pie", spine, Taper(11, 0.24f, 0.15f), 14);
         }
 
-        private static void Flytrap(Transform root, Vector3 position, float height)
+        internal static void Flytrap(Transform root, Vector3 position, float height)
         {
             var scale = height / (TrapUnitHeight + 0.6f);
             var plant = new GameObject("Atrapamoscas").transform;
@@ -675,7 +675,7 @@ namespace BetterTogether.EditorTools.V2
             Alive(plant.gameObject, 2.5f, 0.2f, 0.015f).ConfigureReaction(0.6f, 0.06f, 6f, null, 0);
         }
 
-        private static Transform Jaw(Transform head, string name, bool upper)
+        internal static Transform Jaw(Transform head, string name, bool upper)
         {
             var jaw = new GameObject(name).transform;
             jaw.SetParent(head, false);
@@ -688,7 +688,7 @@ namespace BetterTogether.EditorTools.V2
             return jaw;
         }
 
-        private static void Pitcher(Transform root, Vector3 position, float height, float yaw)
+        internal static void Pitcher(Transform root, Vector3 position, float height, float yaw)
         {
             var plant = Spawn(root, "Jarra", _pitcherBody, _pitcher, position, Quaternion.Euler(0f, yaw, 0f), height / 1.95f);
             Spawn(plant.transform, "Labio", _pitcherLip, _lip, Vector3.zero, Quaternion.identity, 1f, local: true);
@@ -707,7 +707,7 @@ namespace BetterTogether.EditorTools.V2
             Alive(plant, 2f, 0.18f, 0.03f).ConfigureReaction(1.1f, 0.16f, 9f, bubbles, 14);
         }
 
-        private static void Mushroom(Transform root, Vector3 position, float height)
+        internal static void Mushroom(Transform root, Vector3 position, float height)
         {
             var scale = height / 2.9f;
             var yaw = Mathf.Repeat(position.x * 41f + position.z * 17f, 360f);
@@ -735,7 +735,7 @@ namespace BetterTogether.EditorTools.V2
             Alive(plant, 1.5f, 0.12f, 0.03f).ConfigureReaction(1.3f, 0.3f, 5f, spores, 30);
         }
 
-        private static void Anemone(Transform root, Vector3 position, float size)
+        internal static void Anemone(Transform root, Vector3 position, float size)
         {
             var yaw = Mathf.Repeat(position.x * 23f + position.z * 11f, 360f);
             var plant = Spawn(root, "Anemona", _anemone, _anemoneStalk, position, Quaternion.Euler(0f, yaw, 0f), size);
@@ -746,7 +746,7 @@ namespace BetterTogether.EditorTools.V2
             Alive(plant, 3f, 0.3f, 0.03f).ConfigureReaction(1.1f, 0.18f, 12f, sparks, 18);
         }
 
-        private static void BuildMushroomVariants()
+        internal static void BuildMushroomVariants()
         {
             var lanternSpine = new List<Vector3>();
             for (var i = 0; i <= 8; i++)
@@ -798,7 +798,7 @@ namespace BetterTogether.EditorTools.V2
         }
 
         /// <summary>Bell-capped lanterns of different heights whose rims glow and breathe.</summary>
-        private static void LanternCluster(Transform root, Vector3 centre, int count, int seed)
+        internal static void LanternCluster(Transform root, Vector3 centre, int count, int seed)
         {
             var random = new System.Random(seed);
             for (var i = 0; i < count; i++)
@@ -821,7 +821,7 @@ namespace BetterTogether.EditorTools.V2
         }
 
         /// <summary>A tall parasol with a frilly lilac cap, cream spots and a ruffled skirt on the stem.</summary>
-        private static void Parasol(Transform root, Vector3 position, float height)
+        internal static void Parasol(Transform root, Vector3 position, float height)
         {
             var plant = Spawn(root, "Parasol", _parasolStemMesh, _parasolStem, position, Quaternion.Euler(0f, position.x * 37f, 0f), height / 3.75f);
             Spawn(plant.transform, "Falda", _parasolSkirt, _parasolStem, new Vector3(0.1f, 2.6f, 0f), Quaternion.identity, 1f, local: true);
@@ -832,7 +832,7 @@ namespace BetterTogether.EditorTools.V2
         }
 
         /// <summary>A family of round puffballs that squash hard and puff a cloud when touched.</summary>
-        private static void Puffballs(Transform root, Vector3 centre, int count, int seed)
+        internal static void Puffballs(Transform root, Vector3 centre, int count, int seed)
         {
             var random = new System.Random(seed);
             for (var i = 0; i < count; i++)
@@ -848,14 +848,14 @@ namespace BetterTogether.EditorTools.V2
         }
 
         /// <summary>A mushroom whose stem corkscrews up to a tilted witch-hat cap.</summary>
-        private static void Twisted(Transform root, Vector3 position, float height, float yaw)
+        internal static void Twisted(Transform root, Vector3 position, float height, float yaw)
         {
             var plant = Spawn(root, "Retorcido", _twistStemMesh, _twistStem, position, Quaternion.Euler(0f, yaw, 0f), height / 3.1f);
             Spawn(plant.transform, "Sombrero", _twistCapMesh, _twistCap, _twistTop - Vector3.up * 0.1f, Quaternion.Euler(18f, 0f, 10f), 1f, local: true);
             Alive(plant, 3f, 0.2f, 0.03f).ConfigureReaction(0.9f, 0.18f, 10f, null, 0);
         }
 
-        private static float[] Taper(int count, float from, float to)
+        internal static float[] Taper(int count, float from, float to)
         {
             var radii = new float[count];
             for (var i = 0; i < count; i++)
@@ -863,13 +863,13 @@ namespace BetterTogether.EditorTools.V2
             return radii;
         }
 
-        private static float FaceCamera(Vector3 position)
+        internal static float FaceCamera(Vector3 position)
         {
             var toCamera = _cameraPosition - position;
             return Mathf.Atan2(toCamera.x, toCamera.z) * Mathf.Rad2Deg;
         }
 
-        private static GameObject Spawn(Transform parent, string name, Mesh mesh, Material material, Vector3 position, Quaternion rotation, float scale, bool local = false)
+        internal static GameObject Spawn(Transform parent, string name, Mesh mesh, Material material, Vector3 position, Quaternion rotation, float scale, bool local = false)
         {
             var go = new GameObject(name);
             go.transform.SetParent(parent, false);
@@ -889,7 +889,7 @@ namespace BetterTogether.EditorTools.V2
             return go;
         }
 
-        private static LivingPlant Alive(GameObject go, float swayDegrees, float swaySpeed, float breath)
+        internal static LivingPlant Alive(GameObject go, float swayDegrees, float swaySpeed, float breath)
         {
             var plant = go.AddComponent<LivingPlant>();
             var so = new SerializedObject(plant);
@@ -902,10 +902,10 @@ namespace BetterTogether.EditorTools.V2
 
         // ---------- Particles ----------
 
-        private static Material _particleSoft, _particleAdd;
+        internal static Material _particleSoft, _particleAdd;
 
         /// <summary>Soft-dot particle system. Rate 0 = burst only (LivingPlant.Kick emits); up = cone/hemisphere pointing up.</summary>
-        private static ParticleSystem Particles(Transform parent, string name, Vector3 localPosition, string colourA, string colourB, Vector2 size,
+        internal static ParticleSystem Particles(Transform parent, string name, Vector3 localPosition, string colourA, string colourB, Vector2 size,
             Vector2 speed, Vector2 life, float gravity, float rate, ParticleSystemShapeType shape, float radius, float angle, Vector3 box,
             float noise, int max, bool up = true, bool additive = false)
         {
@@ -967,14 +967,14 @@ namespace BetterTogether.EditorTools.V2
             return system;
         }
 
-        private static string HexOf(Material material, string property) => "#" + ColorUtility.ToHtmlStringRGB(material.GetColor(property));
+        internal static string HexOf(Material material, string property) => "#" + ColorUtility.ToHtmlStringRGB(material.GetColor(property));
 
         // ---------- Post-processing ----------
 
         private const string ProfilePath = "Assets/_Project/Settings/V2/PP_EstiloV2.asset";
 
         /// <summary>Light bloom so translucent tips glow, a soft aubergine vignette and a touch more saturation.</summary>
-        private static void SetupPostProcess(Camera camera)
+        internal static void SetupPostProcess(Camera camera)
         {
             camera.GetUniversalAdditionalCameraData().renderPostProcessing = true;
             EnsureFolder(Path.GetDirectoryName(ProfilePath)!.Replace('\\', '/'));
@@ -1004,7 +1004,7 @@ namespace BetterTogether.EditorTools.V2
             volume.sharedProfile = profile;
         }
 
-        private static void Box(Transform parent, string name, Vector3 position, Vector3 size, Material material, float yaw)
+        internal static void Box(Transform parent, string name, Vector3 position, Vector3 size, Material material, float yaw)
         {
             var box = GameObject.CreatePrimitive(PrimitiveType.Cube);
             box.name = name;
@@ -1014,7 +1014,7 @@ namespace BetterTogether.EditorTools.V2
             box.GetComponent<Renderer>().sharedMaterial = material;
         }
 
-        private static void BoxLocal(Transform parent, string name, Vector3 position, Vector3 size, Material material)
+        internal static void BoxLocal(Transform parent, string name, Vector3 position, Vector3 size, Material material)
         {
             var box = GameObject.CreatePrimitive(PrimitiveType.Cube);
             box.name = name;
@@ -1024,7 +1024,7 @@ namespace BetterTogether.EditorTools.V2
             box.GetComponent<Renderer>().sharedMaterial = material;
         }
 
-        private static GameObject Model(Transform parent, string model, Vector3 position, float height, float yaw, Material material)
+        internal static GameObject Model(Transform parent, string model, Vector3 position, float height, float yaw, Material material)
         {
             var instance = Place(parent, model, position, height, yaw);
             if (instance == null)
@@ -1077,7 +1077,7 @@ namespace BetterTogether.EditorTools.V2
         }
 
         /// <summary>Instantiates a model scaled to a height, standing on y = position.y (its lowest point measured, not assumed).</summary>
-        private static GameObject Place(Transform parent, string model, Vector3 position, float height, float yaw)
+        internal static GameObject Place(Transform parent, string model, Vector3 position, float height, float yaw)
         {
             var asset = AssetDatabase.LoadAssetAtPath<GameObject>($"{ModelFolder}/{model}.fbx");
             if (asset == null)
@@ -1096,7 +1096,7 @@ namespace BetterTogether.EditorTools.V2
             return instance;
         }
 
-        private static Bounds MeasureBounds(GameObject instance)
+        internal static Bounds MeasureBounds(GameObject instance)
         {
             var renderers = instance.GetComponentsInChildren<Renderer>();
             if (renderers.Length == 0)
@@ -1109,7 +1109,7 @@ namespace BetterTogether.EditorTools.V2
 
         // ---------- Helpers ----------
 
-        private static Color Hex(string hex) => ColorUtility.TryParseHtmlString(hex, out var colour) ? colour : Color.magenta;
+        internal static Color Hex(string hex) => ColorUtility.TryParseHtmlString(hex, out var colour) ? colour : Color.magenta;
 
         internal static void EnsureFolder(string path)
         {

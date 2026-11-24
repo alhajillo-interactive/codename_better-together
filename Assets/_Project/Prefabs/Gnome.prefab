@@ -10632,6 +10632,7 @@ GameObject:
   - component: {fileID: 7167397901127304381}
   - component: {fileID: 954822345947241294}
   - component: {fileID: 4443711777573779715}
+  - component: {fileID: 8228994381784796713}
   m_Layer: 9
   m_Name: Gnome
   m_TagString: Untagged
@@ -11163,7 +11164,7 @@ MonoBehaviour:
   _towerJumpHeight: 0.9
   _handOffCooldown: 0.35
   _throwHeight: 2.5
-  _throwDistance: 4
+  _throwDistance: 5
   _mountFovPunch: 3
   _mountFovPunchTime: 0.2
   _mountSfx: {fileID: 11400000, guid: 0c11d64643e6f6842977f14f07f7d875, type: 2}
@@ -11387,6 +11388,20 @@ MonoBehaviour:
   _boostHeight: 1.3
   _boostForward: 1.2
   _boostCooldown: 0.8
+--- !u!114 &8228994381784796713
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 7618880620199038078}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: b58ab6c76cee14245bb937924a269c79, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::BetterTogether.Environment.PlantToucher
+  _radius: 0.8
+  _height: 0.4
 --- !u!1 &7782089374642317358
 GameObject:
   m_ObjectHideFlags: 0

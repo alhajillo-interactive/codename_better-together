@@ -149,7 +149,7 @@ namespace BetterTogether.Tests
                 Debug.Log($"[AlturasCoopTests] throw peak {throwPeak:0.00}, travelled {travelled:0.00} m, riding {Prop(stackB, "IsRiding")}");
                 Assert.IsFalse((bool)Prop(stackB, "IsRiding"), "Thrown gnome is still riding.");
                 Assert.That(throwPeak, Is.GreaterThan(2.0f), "Thrown gnome did not fly high.");
-                Assert.That(travelled, Is.GreaterThan(3.2f), "Thrown gnome did not travel the ~4 m of the design.");
+                Assert.That(travelled, Is.GreaterThan(3.4f), "Thrown gnome did not travel the ~4 m of the design.");
 
                 // ---- 3. Puffball: B drops on it and bounces.
                 Teleport(b.assist, new Vector3(-3f, 1.6f, -6f));

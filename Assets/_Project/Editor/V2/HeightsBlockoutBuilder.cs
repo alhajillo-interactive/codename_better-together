@@ -60,7 +60,7 @@ namespace BetterTogether.EditorTools.V2
         }
 
         /// <summary>The whole level (floor, borders, props, helpers, prank markers) under a new "Alturas" root.</summary>
-        private static Transform BuildGeometry()
+        private static Transform BuildGeometry(bool network = false)
         {
             var root = new GameObject("Alturas").transform;
             Floor(root);
@@ -69,6 +69,7 @@ namespace BetterTogether.EditorTools.V2
             South(root);
             East(root);
             Pranks(root);
+            AlturasDressing.Dress(root, network);
             return root;
         }
 
@@ -95,6 +96,7 @@ namespace BetterTogether.EditorTools.V2
             }
 
             EnsureGnomeAssist();
+            EnsureCamperToucher();
             LoadMaterials();
             AssetDatabase.DeleteAsset(NetworkScenePath);
             if (!AssetDatabase.CopyAsset(MatchSourcePath, NetworkScenePath))
@@ -113,7 +115,14 @@ namespace BetterTogether.EditorTools.V2
             foreach (var area in Object.FindObjectsByType<BetterTogether.UI.MinimapArea>(FindObjectsInactive.Include, FindObjectsSortMode.None))
                 Object.DestroyImmediate(area.gameObject);
 
-            var root = BuildGeometry();
+            var root = BuildGeometry(true);
+            // V2 sky and aerial perspective (the copied DayNightCycle still drives the sun over the match).
+            RenderSettings.skybox = AssetDatabase.LoadAssetAtPath<Material>("Assets/_Project/Materials/V2/M2_Cielo.mat");
+            RenderSettings.fog = true;
+            RenderSettings.fogMode = FogMode.Linear;
+            RenderSettings.fogColor = new Color(1f, 0.9f, 0.85f);
+            RenderSettings.fogStartDistance = 22f;
+            RenderSettings.fogEndDistance = 150f;
             var environment = LayerMask.NameToLayer("Environment");
             foreach (var t in root.GetComponentsInChildren<Transform>(true))
                 t.gameObject.layer = environment;
@@ -158,14 +167,35 @@ namespace BetterTogether.EditorTools.V2
             }
         }
 
+        // Grass and plants part around the camper too (local presentation, no network state).
+        private static void EnsureCamperToucher()
+        {
+            const string camperPath = "Assets/_Project/Prefabs/Camper.prefab";
+            var contents = PrefabUtility.LoadPrefabContents(camperPath);
+            try
+            {
+                if (contents.GetComponent<PlantToucher>() != null)
+                    return;
+                contents.AddComponent<PlantToucher>();
+                PrefabUtility.SaveAsPrefabAsset(contents, camperPath);
+            }
+            finally
+            {
+                PrefabUtility.UnloadPrefabContents(contents);
+            }
+        }
+
         private static void EnsureGnomeAssist()
         {
             var contents = PrefabUtility.LoadPrefabContents(GnomePrefabPath);
             try
             {
-                if (contents.GetComponent<BetterTogether.Player.GnomeAssist>() != null)
+                if (contents.GetComponent<BetterTogether.Player.GnomeAssist>() != null && contents.GetComponent<PlantToucher>() != null)
                     return;
-                contents.AddComponent<BetterTogether.Player.GnomeAssist>();
+                if (contents.GetComponent<BetterTogether.Player.GnomeAssist>() == null)
+                    contents.AddComponent<BetterTogether.Player.GnomeAssist>();
+                if (contents.GetComponent<PlantToucher>() == null)
+                    contents.AddComponent<PlantToucher>();
                 PrefabUtility.SaveAsPrefabAsset(contents, GnomePrefabPath);
                 Debug.Log($"{LogPrefix} GnomeAssist added to the gnome prefab.");
             }

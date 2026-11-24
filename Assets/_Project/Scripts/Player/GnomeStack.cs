@@ -63,7 +63,7 @@ namespace BetterTogether.Player
         [Tooltip("Apex of a thrown rider above the seat it leaves (m).")]
         [SerializeField, Min(0f)] private float _throwHeight = 2.5f;
         [Tooltip("Horizontal distance a thrown rider covers before coming back to seat height (m).")]
-        [SerializeField, Min(0f)] private float _throwDistance = 4f;
+        [SerializeField, Min(0f)] private float _throwDistance = 5f;
 
         [Header("Feedback")]
         [Tooltip("Field of view added for a moment on the local camera when climbing.")]

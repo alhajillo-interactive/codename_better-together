@@ -59,6 +59,7 @@ GameObject:
   - component: {fileID: 599096684618621986}
   - component: {fileID: 561046944897399364}
   - component: {fileID: 1301473011332579000}
+  - component: {fileID: 3482839212612543401}
   m_Layer: 8
   m_Name: Camper
   m_TagString: Untagged
@@ -428,6 +429,7 @@ MonoBehaviour:
   _halfAngle: 22
   _comebackHalfAngle: 26
   _range: 8
+  _grassSightDistance: 2
   _occluders:
     serializedVersion: 2
     m_Bits: 6656
@@ -592,6 +594,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 11fd5f05325d47c5b2c92d22a38a0f01, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::BetterTogether.Interaction.GnomeCarrier
+  _botControlled: 0
   _carryAnchor: {fileID: 1843962199840475517}
   _fallbackOffset: {x: 0, y: 1, z: 0.6}
   _pickupDistance: 2
@@ -639,6 +642,20 @@ MonoBehaviour:
   _dustSize: 0.12
   _leafSize: 0.06
   _gnomeScale: 0.35
+--- !u!114 &3482839212612543401
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2407974724338023452}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: b58ab6c76cee14245bb937924a269c79, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::BetterTogether.Environment.PlantToucher
+  _radius: 0.8
+  _height: 0.4
 --- !u!1 &3840529701168068516
 GameObject:
   m_ObjectHideFlags: 0
