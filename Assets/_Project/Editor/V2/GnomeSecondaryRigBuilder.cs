@@ -51,20 +51,23 @@ namespace BetterTogether.EditorTools.V2
             {
                 Rig(hat, up, new Spec
                 {
-                    Renderer = "Cone.006", Prefix = "Gorro", Knots = new[] { 0.22f, 0.5f, 0.75f }, RigidUntil = 0.1f, FreeFrom = 0.22f,
-                    Stiffness = new Vector3(140f, 100f, 75f), Damping = new Vector3(9f, 7.5f, 6f), MaxAngle = new Vector3(22f, 32f, 42f),
-                    Gravity = new Vector3(0.3f, 0.6f, 1f),
+                    // Brim and lower third stay on the head (it bends, it doesn't melt); a solid base, a whip at the tip.
+                    Renderer = "Cone.006", Prefix = "Gorro", Knots = new[] { 0.35f, 0.6f, 0.85f }, RigidUntil = 0.25f, FreeFrom = 0.4f,
+                    Stiffness = new Vector3(170f, 110f, 60f), Damping = new Vector3(13f, 10f, 7f), MaxAngle = new Vector3(12f, 26f, 40f),
+                    Gravity = new Vector3(0.3f, 0.8f, 1.8f),
                 }),
                 Rig(renderers["Cube.010"], -up, new Spec
                 {
                     Renderer = "Cube.010", Prefix = "Barba", Knots = new[] { 0.45f, 0.78f }, RigidUntil = 0.25f, FreeFrom = 0.6f,
-                    Stiffness = new Vector3(120f, 85f, 0f), Damping = new Vector3(10f, 8f, 0f), MaxAngle = new Vector3(18f, 28f, 0f),
+                    // Heavier and slower than the hat: the beard is the main mass of the silhouette.
+                    Stiffness = new Vector3(100f, 65f, 0f), Damping = new Vector3(10.5f, 8.5f, 0f), MaxAngle = new Vector3(14f, 24f, 0f),
                     Gravity = new Vector3(1.2f, 2f, 0f),
                 }),
                 Rig(renderers["Cube.009"], Vector3.zero, new Spec
                 {
                     Renderer = "Cube.009", Prefix = "Nariz", Knots = new[] { 0.2f }, RigidUntil = 0.05f, FreeFrom = 0.3f,
-                    Stiffness = new Vector3(220f, 0f, 0f), Damping = new Vector3(11f, 0f, 0f), MaxAngle = new Vector3(22f, 0f, 0f),
+                    // A quick toy-spring quiver, kept small so it never pokes through the glasses.
+                    Stiffness = new Vector3(260f, 0f, 0f), Damping = new Vector3(16f, 0f, 0f), MaxAngle = new Vector3(10f, 0f, 0f),
                     Gravity = Vector3.zero,
                 }),
             };

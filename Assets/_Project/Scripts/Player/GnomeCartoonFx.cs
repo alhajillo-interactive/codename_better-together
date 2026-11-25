@@ -36,12 +36,11 @@ namespace BetterTogether.Player
         private static readonly int ThrowId = Animator.StringToHash("Lanzar");
         private static readonly int FidgetId = Animator.StringToHash("Impaciencia");
         private static readonly int TowerLoadParameter = Animator.StringToHash("TowerLoad");
-        private static readonly int LocomotionId = Animator.StringToHash("Locomotion");
         private static readonly int JumpUpId = Animator.StringToHash("JumpUp");
         private static readonly int FallId = Animator.StringToHash("Fall");
         private static readonly int DanceId = Animator.StringToHash("Baile");
         private static readonly int TowerTopId = Animator.StringToHash("TorreArriba");
-        private static readonly int MovementParameter = Animator.StringToHash("Movement");
+        private static readonly int DizzyId = Animator.StringToHash("stunned");
         private static readonly int FallHeightParameter = Animator.StringToHash("FallHeight");
         private static readonly Color[] NoteColors = { new(1f, 0.55f, 0.75f), new(1f, 0.85f, 0.3f), new(0.55f, 0.85f, 1f) };
         private static readonly Color MarkColor = new(1f, 0.35f, 0.3f);
@@ -83,8 +82,6 @@ namespace BetterTogether.Player
         [SerializeField, Min(0f)] private float _hatTip = 0.16f;
         [Tooltip("Width of an onomatopoeia at its biggest (m).")]
         [SerializeField, Min(0.05f)] private float _wordWidth = 0.22f;
-        [Tooltip("Seconds between sweat drops while carrying one gnome; two gnomes sweat twice as fast.")]
-        [SerializeField, Min(0.05f)] private float _sweatInterval = 0.5f;
         [Tooltip("Ground layers the dust lies on.")]
         [SerializeField] private LayerMask _groundMask = ~0;
 
@@ -95,8 +92,7 @@ namespace BetterTogether.Player
         private ParticleSystem _marks;
         private ParticleSystem _stars;
         private ParticleSystem _streaks;
-        private float _nextNote, _nextMark, _nextStreak, _nextTear, _nextFallDrop;
-        private int _lastStep;
+        private float _nextNote, _nextMark, _nextStreak;
         private Transform _impactQuad;
         private TrailRenderer _trail;
         private readonly TextMeshPro[] _words = new TextMeshPro[3];
@@ -106,12 +102,14 @@ namespace BetterTogether.Player
         private int _state;
         private float _lastTime;
         private float _stateTime;
-        private float _nextSweat, _nextSkidPuff;
+        private float _nextSkidPuff;
         private bool _kickCloudDone;
         private Vector3 _lastPosition, _velocity;
         private bool _ready;
         private Camera _camera;
         private GnomeCartoonCues _cues;
+        private GnomeSecondaryRig _rig;
+        private bool _noteLeft;
         private ParticleSystem.EmitParams _emit;
 
         private const float WordLife = 0.75f;
@@ -182,6 +180,7 @@ namespace BetterTogether.Player
             CreateWords();
             _lastPosition = transform.position;
             TryGetComponent(out _cues);
+            TryGetComponent(out _rig);
             _ready = true;
         }
 
@@ -240,12 +239,15 @@ namespace BetterTogether.Player
             if (state == LandId)
             {
                 HardLanding();
-                Stars(transform.position + Vector3.up * 0.25f, 2);
+                // The hat flops forward over the eyes and hangs there, then springs back; the beard swings down.
+                Kick(GnomeSecondaryRig.Parts.Hat, (ViewForward() * 0.4f + transform.forward + Vector3.down * 1.2f).normalized * 3f, 0.25f, 1f, 0.2f);
+                Kick(GnomeSecondaryRig.Parts.Beard, Vector3.down * 1.5f);
             }
             else if (state == DashId)
             {
                 Burst(feet - transform.forward * 0.06f, -transform.forward + Vector3.up * 0.3f, 1, 0.6f, _puffSize * 1.4f);
                 Streaks(transform.position + Vector3.up * 0.15f, -transform.forward, 3, 0.12f);
+                Kick(GnomeSecondaryRig.Parts.Hat | GnomeSecondaryRig.Parts.Beard, -transform.forward * 2f);
             }
             else if (state == BulletId)
             {
@@ -258,14 +260,32 @@ namespace BetterTogether.Player
             }
             else if (state == JumpUpId)
             {
-                Ring(feet, 3, 0.7f, _puffSize * 0.55f);
+                // No dust (every jump, unseen at distance): the hat squashes down on take-off and whips up at the top.
+                Kick(GnomeSecondaryRig.Parts.Hat, Vector3.down * 1.5f);
+            }
+            else if (state == DoubleTakeId)
+            {
+                // The hat stands up stiff with fright for the take, then wilts.
+                Kick(GnomeSecondaryRig.Parts.Hat, Vector3.up * 1f, 3f, 0f, 0.6f);
+            }
+            else if (state == DizzyId)
+            {
+                Kick(GnomeSecondaryRig.Parts.Hat, Vector3.zero, 0.6f, 4f, 30f);
             }
             else if (state == FallStartId)
                 HatDrop();
             else if (state == KickedId)
             {
                 ShowImpact();
-                Stars(transform.position + Vector3.up * 0.3f, 3);
+                // Hat and beard drag behind the push; the nose wobbles sideways.
+                var push = Vector3.ProjectOnPlane(Push(), Vector3.up);
+                var away = push.sqrMagnitude > 0.0001f ? push.normalized : -transform.forward;
+                Kick(GnomeSecondaryRig.Parts.Hat | GnomeSecondaryRig.Parts.Beard, -away * 2.5f);
+                Kick(GnomeSecondaryRig.Parts.Nose, Vector3.Cross(Vector3.up, away) * 1.5f);
+            }
+            else if (_state == DizzyId)
+            {
+                Kick(GnomeSecondaryRig.Parts.Hat, Vector3.up * 1.2f, 1f, 1f, 0.01f); // leaving the daze: the hat perks up
             }
 
             if (_trail != null)
@@ -289,10 +309,7 @@ namespace BetterTogether.Player
             {
                 _kickCloudDone = true;
                 KickFan(feet);
-            }
-            else if (state == DoubleTakeId && Crossed(time, T.DoubleTake / length))
-            {
-                Sweat(2);
+                Stars(transform.position + Vector3.up * 0.3f, 3); // first the hit, then the daze
             }
             else if (state == LaughId)
             {
@@ -300,6 +317,8 @@ namespace BetterTogether.Player
                 {
                     if (ShowGnomeWordsToEveryone || GnomeStack.Local != null)
                         Word("¡JA!", new Color(1f, 0.82f, 0.25f));
+                    if (Crossed(time, T.LaughHa / length))
+                        Tears();
                 }
             }
             else if ((state == TauntId && Crossed(time, T.TauntRaspberry / length)) ||
@@ -307,12 +326,6 @@ namespace BetterTogether.Player
             {
                 Spit();
                 Word("¡PFFT!", new Color(1f, 0.55f, 0.7f));
-            }
-            else if (state == TowerBaseId && Time.time >= _nextSweat)
-            {
-                var load = Mathf.Max(_animator.GetFloat(TowerLoadParameter), 1f);
-                _nextSweat = Time.time + _sweatInterval / load;
-                Sweat(1);
             }
             else if (state == BoostId && Crossed(time, T.BoostPush / length))
             {
@@ -338,65 +351,35 @@ namespace BetterTogether.Player
         // Extra punctuation, each one rate limited so three gnomes on screen stay readable.
         private void Extras(int state, float time, float length)
         {
+            // A statue must not give itself away: nothing keeps coming out of a frozen gnome.
+            if (_animator.speed <= 0f)
+                return;
+
             var now = Time.time;
             var body = transform.position + Vector3.up * 0.15f;
-            if (state == LocomotionId)
+            if (state == FallId && _animator.GetFloat(FallHeightParameter) > 0.8f && now >= _nextStreak)
             {
-                // Walking (sprint dust is SprintFeel's): a tiny puff on each step, alternating feet.
-                var movement = _animator.GetFloat(MovementParameter);
-                var step = Mathf.FloorToInt(time * 2f);
-                if (step != _lastStep && movement > 0.1f && movement < 0.4f)
-                {
-                    var side = (step & 1) == 0 ? 1f : -1f;
-                    Burst(transform.position + transform.right * (0.04f * side) + Vector3.up * 0.01f, Vector3.up - transform.forward, 1, 0.3f, _puffSize * 0.35f);
-                }
-
-                _lastStep = step;
-            }
-            else if (state == FallId && _animator.GetFloat(FallHeightParameter) > 0.8f)
-            {
-                // A long fall: streaks the gnome drops past (they stay, it falls), and sweat flying off.
-                if (now >= _nextStreak)
-                {
-                    _nextStreak = now + 0.05f;
-                    // In a ring round the body and a little behind it, never across the face.
-                    var around = Random.insideUnitCircle.normalized * Random.Range(0.17f, 0.26f);
-                    Streaks(body + new Vector3(around.x, 0.25f, around.y) + ViewForward() * 0.08f, Vector3.up, 1, 0.2f);
-                }
-
-                if (now >= _nextFallDrop)
-                {
-                    _nextFallDrop = now + 0.2f;
-                    Sweat(1);
-                }
-            }
-            else if ((state == BulletId || state == ThrownId || state == SkidId) && now >= _nextStreak)
-            {
-                _nextStreak = now + 0.06f;
-                var back = _velocity.sqrMagnitude > 0.01f ? -_velocity.normalized : -transform.forward;
-                Streaks(body + Random.insideUnitSphere * 0.08f, back, 1, 0.15f);
-            }
-            else if (state == LaughId && time * length > 0.22f && time * length < 1.0f && now >= _nextTear)
-            {
-                // Tears of laughter squirting sideways.
-                _nextTear = now + 0.12f;
-                Tears();
+                // A long fall: streaks the gnome drops past (they stay, it falls), in a ring outside its silhouette and behind it.
+                _nextStreak = now + 0.125f;
+                var around = Random.insideUnitCircle.normalized * Random.Range(0.3f, 0.38f);
+                Streaks(body + new Vector3(around.x, 0.25f, around.y) + ViewForward() * 0.2f, Vector3.up, 1, 0.2f);
             }
             else if (state == DanceId && now >= _nextNote)
             {
-                _nextNote = now + 0.28f;
+                _nextNote = now + 0.5f;
                 Note();
             }
             else if (state == TowerBaseId && now >= _nextMark && (time % 1f) > 0.45f)
             {
-                _nextMark = now + 0.6f;
+                _nextMark = now + 1.2f;
                 Strain();
             }
-            else if (state == TowerTopId && now >= _nextFallDrop && ((time % 1f) is > 0.15f and < 0.3f or > 0.65f and < 0.8f))
+            else if (state == TowerTopId)
             {
-                // Nearly falling off: sweat flies at each wobble.
-                _nextFallDrop = now + 0.25f;
-                Sweat(2);
+                // Nearly falling off: one drop at the far end of each wobble (see TowerTopKeys: 0.4 s and 1.8 s of 2.8 s).
+                var wobble = time % 1f;
+                if (Crossed(wobble + Mathf.Floor(time), Mathf.Floor(time) + 0.15f) || Crossed(wobble + Mathf.Floor(time), Mathf.Floor(time) + 0.65f))
+                    Sweat(1);
             }
 
             if (state == BoostId && Crossed(time, 0.22f / length))
@@ -408,7 +391,7 @@ namespace BetterTogether.Player
             else if ((state == TauntId || state == TauntEchoId) && length > 0f)
             {
                 var offset = state == TauntEchoId ? T.TauntEchoDelay : 0f;
-                for (var i = 0; i < 6; i++)
+                for (var i = 0; i < 6; i += 3)
                 {
                     if (Crossed(time, (0.5f + i * 0.13f + offset) / length))
                     {
@@ -420,6 +403,12 @@ namespace BetterTogether.Player
         }
 
         private bool Crossed(float time, float mark) => _lastTime < mark && time >= mark;
+
+        private void Kick(GnomeSecondaryRig.Parts parts, Vector3 velocity, float stiffness = 1f, float gravity = 1f, float seconds = 0f)
+        {
+            if (_rig != null)
+                _rig.Impulse(parts, velocity, stiffness, gravity, seconds);
+        }
 
         // Where the kick sends the gnome: the kicker knows it at once (its own prediction); everyone else sees it move.
         private Vector3 Push()
@@ -544,8 +533,8 @@ namespace BetterTogether.Player
                 return;
             for (var side = -1; side <= 1; side += 2)
             {
-                var direction = ViewRight() * side + Vector3.up * 0.8f;
-                Emit(_drops, _head.position + Vector3.up * 0.04f + ViewRight() * (0.06f * side), direction * 1.4f, _puffSize * 0.42f, Color.white);
+                var direction = ViewRight() * side + Vector3.up * 1.1f;
+                Emit(_drops, _head.position + Vector3.up * 0.05f + ViewRight() * (0.07f * side), direction * 1.5f, _puffSize * 0.9f, Color.white);
             }
         }
 
@@ -553,9 +542,11 @@ namespace BetterTogether.Player
         {
             if (_head == null)
                 return;
-            var side = Random.value < 0.5f ? -1f : 1f;
+            _noteLeft = !_noteLeft;
+            var side = _noteLeft ? -1f : 1f;
             var color = NoteColors[Random.Range(0, NoteColors.Length)];
-            Emit(_notes, _head.position + Vector3.up * 0.3f + ViewRight() * (0.12f * side), ViewRight() * (0.15f * side) + Vector3.up * 0.25f, _puffSize * 1.3f, color);
+            var tip = _head.position + _head.up * (_hatTip + 0.1f);
+            Emit(_notes, tip + ViewRight() * (0.1f * side), ViewRight() * (0.12f * side) + Vector3.up * 0.25f, _puffSize * 1.5f, color);
         }
 
         private void Strain()

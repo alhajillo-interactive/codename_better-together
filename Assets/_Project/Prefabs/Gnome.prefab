@@ -11460,7 +11460,6 @@ MonoBehaviour:
   _impact: {x: 0.18, y: 0.06666667}
   _hatTip: 0.16
   _wordWidth: 0.22
-  _sweatInterval: 0.5
   _groundMask:
     serializedVersion: 2
     m_Bits: 4294967295
@@ -11479,6 +11478,7 @@ MonoBehaviour:
   _data: {fileID: 11400000, guid: 5ea5789096bd54344aa59eac08e6e48f, type: 2}
   _stiffnessScale: 1
   _teleportDistance: 1
+  _maxStep: 0.033333335
 --- !u!1 &7782089374642317358
 GameObject:
   m_ObjectHideFlags: 0

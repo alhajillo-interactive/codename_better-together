@@ -20,31 +20,31 @@ MonoBehaviour:
     Bones:
     - Name: Gorro_0
       Parent: -1
-      Position: {x: -0.000099117126, y: 0.00069920724, z: -0.0003793013}
-      Rotation: {x: -0.48046878, y: 0, z: 0.024438694, w: 0.8766713}
-      Length: 0.0005155007
-      Stiffness: 140
-      Damping: 9
-      MaxAngle: 22
+      Position: {x: -0.00008854177, y: 0.0007710361, z: -0.0006529311}
+      Rotation: {x: 0.1942719, y: 0, z: -0.041729525, w: 0.98005974}
+      Length: 0.0008616005
+      Stiffness: 170
+      Damping: 13
+      MaxAngle: 12
       Gravity: 0.3
     - Name: Gorro_1
       Parent: 0
-      Position: {x: -1.6227479e-12, y: 0.0005155006, z: 2.9940588e-11}
-      Rotation: {x: 0.38617632, y: 0.03672017, z: -0.0866428, w: 0.91761243}
-      Length: 0.0006159111
-      Stiffness: 100
-      Damping: 7.5
-      MaxAngle: 32
-      Gravity: 0.6
+      Position: {x: 1.5533854e-12, y: 0.00086160057, z: 5.244235e-11}
+      Rotation: {x: -0.77578616, y: -0.021223858, z: 0.05956881, w: 0.6278193}
+      Length: 0.0007068371
+      Stiffness: 110
+      Damping: 10
+      MaxAngle: 26
+      Gravity: 0.8
     - Name: Gorro_2
       Parent: 1
-      Position: {x: 2.9602716e-12, y: 0.00061591103, z: 3.3889887e-11}
-      Rotation: {x: 0.16699599, y: 0.0025666284, z: 0.09047166, w: 0.9817946}
-      Length: 0.0003626358
-      Stiffness: 75
-      Damping: 6
-      MaxAngle: 42
-      Gravity: 1
+      Position: {x: -1.3808056e-12, y: 0.00070683705, z: 1.0918205e-10}
+      Rotation: {x: 0.8052131, y: -0.0065799877, z: -0.027434222, w: 0.59231406}
+      Length: 0.00027056423
+      Stiffness: 60
+      Damping: 7
+      MaxAngle: 40
+      Gravity: 1.8
   - Renderer: Cube.010
     SourceMesh: Cube.010
     Mesh: {fileID: 4300000, guid: e09e86dfc1cef0b4d9999ea1b0025404, type: 2}
@@ -54,18 +54,18 @@ MonoBehaviour:
       Position: {x: -0.000005457765, y: -0.00033237354, z: 0.0005039826}
       Rotation: {x: -0.6518913, y: 0, z: 0.74337894, w: -0.1497517}
       Length: 0.0005530967
-      Stiffness: 120
-      Damping: 10
-      MaxAngle: 18
+      Stiffness: 100
+      Damping: 10.5
+      MaxAngle: 14
       Gravity: 1.2
     - Name: Barba_1
       Parent: 0
       Position: {x: 1.07427366e-11, y: 0.00055309664, z: 1.0463276e-11}
       Rotation: {x: 0.016619703, y: 0.97839177, z: 0.20580278, w: -0.010888821}
       Length: 0.0002947296
-      Stiffness: 85
-      Damping: 8
-      MaxAngle: 28
+      Stiffness: 65
+      Damping: 8.5
+      MaxAngle: 24
       Gravity: 2
   - Renderer: Cube.009
     SourceMesh: Cube.009
@@ -76,7 +76,7 @@ MonoBehaviour:
       Position: {x: 0.00000982845, y: 0.00026607543, z: 0.0005664006}
       Rotation: {x: 0.5219084, y: 0, z: 0.020690499, w: 0.8527506}
       Length: 0.00027306378
-      Stiffness: 220
-      Damping: 11
-      MaxAngle: 22
+      Stiffness: 260
+      Damping: 16
+      MaxAngle: 10
       Gravity: 0
