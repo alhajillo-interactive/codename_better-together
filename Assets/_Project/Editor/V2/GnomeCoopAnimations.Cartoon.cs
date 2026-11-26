@@ -81,6 +81,7 @@ namespace BetterTogether.EditorTools.V2
                 ["Carcajada"] = Save(rig, "Gnomo_Carcajada", LaughKeys(), false),
                 ["Baile"] = Save(rig, "Gnomo_Baile", DanceKeys(), true),
             };
+            AddGestureClips(rig, clips);
             return clips;
         }
 
@@ -695,6 +696,8 @@ namespace BetterTogether.EditorTools.V2
             var controller = AssetDatabase.LoadAssetAtPath<AnimatorController>(ControllerPath);
             foreach (var trigger in new[] { "Boost", "Throw", "Thrown", "Taunt", "TauntMirror", "Fidget", "Skid", "Dash", "Laugh", "Unfreeze", "Kicked", "BigFall" })
                 EnsureParameter(controller, trigger, AnimatorControllerParameterType.Trigger);
+            foreach (var gesture in Gestures)
+                EnsureParameter(controller, gesture.Trigger, AnimatorControllerParameterType.Trigger);
             EnsureParameter(controller, "TowerBase", AnimatorControllerParameterType.Bool);
             EnsureParameter(controller, "TowerTop", AnimatorControllerParameterType.Bool);
             EnsureParameter(controller, "FallHeight", AnimatorControllerParameterType.Float);
@@ -706,6 +709,8 @@ namespace BetterTogether.EditorTools.V2
                 machine.RemoveAnyStateTransition(any);
 
             var owned = new HashSet<string>(OwnedStates);
+            foreach (var gesture in Gestures)
+                owned.Add(gesture.State);
             var states = new Dictionary<string, AnimatorState>();
             foreach (var child in machine.states)
             {
@@ -855,6 +860,8 @@ namespace BetterTogether.EditorTools.V2
             To(bullet, faceplant, "IsJump", false, 0.03f);
             To(thrown, faceplant, "IsJump", false, 0.03f);
             Exit(faceplant, locomotion, 0.95f);
+
+            WireGestures(machine, clips, locomotion, towerTop, Add);
 
             EditorUtility.SetDirty(controller);
         }

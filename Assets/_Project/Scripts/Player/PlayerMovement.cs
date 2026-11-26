@@ -183,6 +183,15 @@ namespace BetterTogether.Player
         private static readonly int TauntParameter = Animator.StringToHash("Taunt");
         private static readonly int TauntMirrorParameter = Animator.StringToHash("TauntMirror");
         private static readonly int TowerLoadParameter = Animator.StringToHash("TowerLoad");
+        // Social gestures (B4.3), indexed by CoopGesture - FirstSocialGesture.
+        private static readonly int[] SocialGestureParameters =
+        {
+            Animator.StringToHash("HighFive"), Animator.StringToHash("NodPoint"), Animator.StringToHash("CoverFace"),
+            Animator.StringToHash("ShakeFist"), Animator.StringToHash("Stiff"), Animator.StringToHash("WagFinger"),
+            Animator.StringToHash("Shrug"), Animator.StringToHash("Giddyup"),
+        };
+        private const CoopGesture FirstSocialGesture = CoopGesture.HighFive;
+        private uint _socialGestureMask; // bit i set when the animator has SocialGestureParameters[i]
         private bool _hasTauntMirrorParameter;
         private bool _hasTowerLoadParameter;
         private bool _hasCoopParameters;
@@ -190,8 +199,11 @@ namespace BetterTogether.Player
         private float _thrownPoseUntil;
         private const float ThrownPoseMinimum = 0.35f;
 
-        /// <summary>One-shot cooperative gestures of the gnome (V2): played on every client, no state.</summary>
-        public enum CoopGesture : byte { Boost, Throw, Thrown, Taunt }
+        /// <summary>
+        /// One-shot gestures of the gnome (V2): played on every client, no state. Append only (the byte goes over the wire).
+        /// Giddyup only plays while riding another gnome (GnomeStack.IsRiding).
+        /// </summary>
+        public enum CoopGesture : byte { Boost, Throw, Thrown, Taunt, HighFive, NodPoint, CoverFace, ShakeFist, Stiff, WagFinger, Shrug, Giddyup }
 
         [Networked] private float AnimationMovement { get; set; }
         [Networked] private NetworkBool AnimationJump { get; set; }
@@ -243,6 +255,13 @@ namespace BetterTogether.Player
             _hasTauntParameter = HasAnimatorParameter(TauntParameter, AnimatorControllerParameterType.Trigger);
             _hasTauntMirrorParameter = HasAnimatorParameter(TauntMirrorParameter, AnimatorControllerParameterType.Trigger);
             _hasTowerLoadParameter = HasAnimatorParameter(TowerLoadParameter, AnimatorControllerParameterType.Float);
+            _socialGestureMask = 0u;
+            for (var i = 0; i < SocialGestureParameters.Length; i++)
+            {
+                if (HasAnimatorParameter(SocialGestureParameters[i], AnimatorControllerParameterType.Trigger))
+                    _socialGestureMask |= 1u << i;
+            }
+
             ApplyCrouchShape(Crouching);
 
             if (!HasStateAuthority)
@@ -999,7 +1018,10 @@ namespace BetterTogether.Player
         [Rpc(RpcSources.StateAuthority, RpcTargets.All)]
         private void RPC_PlayCoopGesture(CoopGesture gesture)
         {
-            if (!CanAnimate || (gesture == CoopGesture.Taunt ? !_hasTauntParameter : !_hasCoopParameters))
+            if (!CanAnimate || !HasGestureParameter(gesture))
+                return;
+            // The giddy-up belongs on top of a tower; a stale trigger would fire on the next climb.
+            if (gesture == CoopGesture.Giddyup && (_stack == null || !_stack.IsRiding))
                 return;
 
             if (gesture == CoopGesture.Thrown)
@@ -1010,7 +1032,7 @@ namespace BetterTogether.Player
                 CoopGesture.Throw => ThrowParameter,
                 CoopGesture.Thrown => ThrownParameter,
                 CoopGesture.Taunt => TauntParameter,
-                _ => 0,
+                _ => SocialGestureParameters[gesture - FirstSocialGesture], // in range: HasGestureParameter checked it
             };
             if (trigger == 0)
                 return;
@@ -1019,6 +1041,16 @@ namespace BetterTogether.Player
                 trigger = TauntMirrorParameter;
             _animator.ResetTrigger(trigger);
             _animator.SetTrigger(trigger);
+        }
+
+        private bool HasGestureParameter(CoopGesture gesture)
+        {
+            if (gesture == CoopGesture.Taunt)
+                return _hasTauntParameter;
+            if (gesture < FirstSocialGesture)
+                return _hasCoopParameters;
+            var index = gesture - FirstSocialGesture;
+            return index < SocialGestureParameters.Length && (_socialGestureMask & (1u << index)) != 0;
         }
 
         /// <summary>Plays the camper's attack on every client, including when the kick misses.</summary>

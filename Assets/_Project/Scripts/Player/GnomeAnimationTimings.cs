@@ -42,5 +42,14 @@ namespace BetterTogether.Player
 
         // Double take: the second look.
         public const float DoubleTake = 0.38f;
+
+        // Social gestures (B4.3): the punchline of each one, for any effect or bark that wants to land on it.
+        public const float HighFiveSlap = 0.3f;
+        public const float NodPointJab = 0.66f;
+        public const float CoverFaceSlap = 0.2f;
+        public const float ShakeFistStart = 0.32f;
+        public const float WagFingerStart = 0.36f;
+        public const float ShrugPop = 0.2f;
+        public const float GiddyupYell = 0.26f;
     }
 }
