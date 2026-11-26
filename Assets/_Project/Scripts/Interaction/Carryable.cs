@@ -291,6 +291,9 @@ namespace BetterTogether.Interaction
         /// <summary>The span at which two carriers drop the item.</summary>
         public float MaxGnomeSpan => _maxGnomeSpan;
 
+        /// <summary>The horizontal distance at which the authority drops a pair carry (MaxGnomeSpan plus its slack).</summary>
+        public float DropSpan => _maxGnomeSpan + _pairDropSlack;
+
         /// <summary>
         /// Both carriers of a pair carry (replicated state only) and how close they are to dropping it:
         /// 0 = standing together, 1 = at <see cref="MaxGnomeSpan"/>. Same measure the authority uses to drop the item.
@@ -886,7 +889,7 @@ namespace BetterTogether.Interaction
             // Taking what the camper held last is a steal (the flag clears once a gnome holds it, so it can't be farmed).
             if (LastHeldByCamper && who.Role == PlayerRole.Gnome && MatchManager.Instance != null)
             {
-                MatchManager.Instance.Award(who.Object.StateAuthority, MatchManager.ScoreReason.Steal);
+                MatchManager.Instance.Award(PlayerCharacter.ParticipantOf(who), MatchManager.ScoreReason.Steal);
                 LastHeldByCamper = false;
             }
 
@@ -1779,8 +1782,12 @@ namespace BetterTogether.Interaction
 
         private int RequiredHolders(PlayerInteractor who) => who.Role == PlayerRole.Camper ? 1 : _gnomesRequired;
 
-        private bool IsHeldBy(PlayerInteractor interactor) =>
-            interactor != null && (Valid(HolderA) == interactor || Valid(HolderB) == interactor);
+        /// <summary>True while <paramref name="interactor"/> is one of the live holders (replicated state only, false before Spawned).</summary>
+        public bool IsHeldBy(PlayerInteractor interactor) =>
+            _isSpawned && interactor != null && (Valid(HolderA) == interactor || Valid(HolderB) == interactor);
+
+        /// <summary>Gnomes needed to move the item (2 = heavy). Read-only view of the serialized value; for the bots (B2.4).</summary>
+        public int GnomesRequired => _gnomesRequired;
 
         /// <summary>The i-th live holder; holders that left the game count as empty.</summary>
         private PlayerInteractor Holder(int i)

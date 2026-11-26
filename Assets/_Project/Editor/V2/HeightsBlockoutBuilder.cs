@@ -21,11 +21,11 @@ namespace BetterTogether.EditorTools.V2
         private const float CaravanRoof = 2.6f;
         private const float Awning = 2.0f;
         private const float Antenna = 3.2f;
-        private const float CabHood = 1.1f;
+        internal const float CabHood = 1.1f;
         private const float TableTop = 0.72f;
         private const float ChairSeat = 0.42f;
         private const float Cooler = 0.42f;
-        private const float Grill = 0.85f;
+        internal const float Grill = 0.85f;
         private const float Clothesline = 1.8f;
         private const float Tent = 1.2f;
         private const float GiantParasol = 3.2f;
@@ -40,6 +40,12 @@ namespace BetterTogether.EditorTools.V2
         [MenuItem("GnoMore/V2/Construir blockout de Alturas")]
         public static void Build()
         {
+            if (EditorApplication.isPlayingOrWillChangePlaymode)
+            {
+                Debug.LogError($"{LogPrefix} Leave Play Mode first.");
+                return;
+            }
+
             if (SceneManager.GetActiveScene().isDirty)
             {
                 Debug.LogError($"{LogPrefix} Save or discard the open scene first.");
@@ -89,6 +95,13 @@ namespace BetterTogether.EditorTools.V2
         [MenuItem("GnoMore/V2/Construir Alturas en red")]
         public static void BuildNetwork()
         {
+            // The scene file is deleted and recopied before it is opened: in Play Mode the open fails and AlturasRed is lost.
+            if (EditorApplication.isPlayingOrWillChangePlaymode)
+            {
+                Debug.LogError($"{LogPrefix} Leave Play Mode first.");
+                return;
+            }
+
             if (SceneManager.GetActiveScene().isDirty)
             {
                 Debug.LogError($"{LogPrefix} Save or discard the open scene first.");
@@ -116,6 +129,7 @@ namespace BetterTogether.EditorTools.V2
                 Object.DestroyImmediate(area.gameObject);
 
             var root = BuildGeometry(true);
+            MatchSkyToHeights();
             // V2 sky and aerial perspective (the copied DayNightCycle still drives the sun over the match).
             RenderSettings.fog = true;
             RenderSettings.fogMode = FogMode.Linear;
@@ -139,9 +153,25 @@ namespace BetterTogether.EditorTools.V2
                 PlaceSpawn($"SpawnPoint{i + 1}", new Vector3(-3f + i * 0.9f, 0.2f, -7.5f));
             }
 
+            GnomeNavMeshBaker.Bake();
             EditorSceneManager.SaveScene(scene);
             Debug.Log($"{LogPrefix} {NetworkScenePath} built. Remaining roots: {string.Join(", ", System.Array.ConvertAll(scene.GetRootGameObjects(), g => g.name))}");
             AbrazoLevelBuilder.SetGameplayScene(NetworkScenePath);
+        }
+
+        // The copied day cycle (SkyLighting) rewrites the ambient and the sun every frame with the camp's colours, which washed
+        // out the heights look: give it the heights values, so the match shows the same dusk and still turns to night.
+        private static void MatchSkyToHeights()
+        {
+            foreach (var sky in Object.FindObjectsByType<BetterTogether.Environment.SkyLighting>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+            {
+                var so = new SerializedObject(sky);
+                so.FindProperty("_dayAmbient").colorValue = AlturasDressing.AmbientColour;
+                so.FindProperty("_nightAmbient").colorValue = AlturasDressing.NightAmbientColour;
+                so.FindProperty("_sunIntensity").floatValue = AlturasDressing.SunIntensity;
+                so.FindProperty("_sunYaw").floatValue = AlturasDressing.SunYaw;
+                so.ApplyModifiedPropertiesWithoutUndo();
+            }
         }
 
         private static void MoveRoot(Scene scene, string name, Vector3 position, Transform level, string standIn)

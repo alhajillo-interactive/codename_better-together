@@ -238,9 +238,12 @@ namespace BetterTogether.Gaze
             if (!HasStateAuthority)
                 return;
 
+            MatchManager.OnGameStarted += HandleGameStarted;
+            if (!PlayerCharacter.IsLocalHumanObject(this))
+                return;
+
             Local = this;
             _interact = InputSystem.actions.FindAction("Player/Interact");
-            MatchManager.OnGameStarted += HandleGameStarted;
         }
 
         public override void Despawned(NetworkRunner runner, bool hasState)
@@ -313,6 +316,23 @@ namespace BetterTogether.Gaze
                 GazeImmunity = TickTimer.CreateFromSeconds(Runner, immunitySeconds);
         }
 
+        /// <summary>
+        /// Bot verb (owner of a bot only): one press of the interact key while stone, counted exactly like a human press
+        /// (not while caged), without the owner's 2D sound. FixedUpdateNetwork applies it. Returns whether it was counted.
+        /// </summary>
+        public bool BotPress()
+        {
+            if (!_isSpawned || !IsPetrified || GnomeCage.IsCaged(Object.Id))
+                return false;
+
+            if (!TryGetComponent<PlayerCharacter>(out var character) || !character.IsBotSimulated)
+                return false;
+
+            _pendingPresses++;
+            PressCount++;
+            return true;
+        }
+
         // Owner only, every frame: local input and presentation. Nothing networked is written here; the presses
         // are counted and handed to FixedUpdateNetwork, which owns the state.
         private void Update()
@@ -362,7 +382,13 @@ namespace BetterTogether.Gaze
                 BeginFreeze();
 
             if (IsPetrified)
+            {
+                // A new authority (master change, e.g. a bot gnome) never ran BeginFreeze: recompute the presses it needs
+                // instead of breaking free on the first tick.
+                if (_requiredForFreeze <= 0f)
+                    _requiredForFreeze = ComputeRequired();
                 UpdateBreaking(presses);
+            }
 
             _movement.IsFrozen = HoldsStill || _movement.IsCaptured;
         }
@@ -428,7 +454,8 @@ namespace BetterTogether.Gaze
                 return;
             }
 
-            var forward = FirstPersonCamera.Instance != null ? FirstPersonCamera.Instance.transform.forward : transform.forward;
+            // Local is only assigned to the local human: a bot never reads the master's camera.
+            var forward = Local == this && FirstPersonCamera.Instance != null ? FirstPersonCamera.Instance.transform.forward : transform.forward;
             forward = Vector3.ProjectOnPlane(forward, Vector3.up);
             forward = forward.sqrMagnitude > 0.0001f ? forward.normalized : transform.forward;
             _movement.ApplyKnockback(forward * _hopForward + Vector3.up * _hopUp, _hopStun);

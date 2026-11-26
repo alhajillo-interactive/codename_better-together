@@ -108,10 +108,10 @@ namespace BetterTogether.UI
             var list = TravesuraLayout.Current;
             var done = match.TravesurasDone;
             var active = match.ActiveTravesura;
-            var isBoss = match.TravesuraBoss == PlayerCharacter.Local.Object.StateAuthority;
+            var isBoss = match.TravesuraBoss == PlayerCharacter.Local.Participant;
             var open = match.TravesuraOpenToAll;
             var hidden = PlayerCharacter.Local.TryGetComponent<GardenDisguise>(out var disguise) && disguise.IsHiddenInGrass;
-            var state = done | ((active + 1) << 4) | (isBoss ? 1 << 8 : 0) | (camper ? 1 << 9 : 0) | (open ? 1 << 10 : 0) | (hidden ? 1 << 11 : 0) | (match.TravesuraBoss.PlayerId << 12);
+            var state = done | ((active + 1) << 4) | (isBoss ? 1 << 8 : 0) | (camper ? 1 << 9 : 0) | (open ? 1 << 10 : 0) | (hidden ? 1 << 11 : 0) | (match.TravesuraBoss.Raw << 12);
             UpdateSounds(done, list.Needed);
             if (state == _shownState)
                 return;
@@ -140,13 +140,8 @@ namespace BetterTogether.UI
 
         private static string BossName(MatchManager match)
         {
-            foreach (var character in PlayerCharacter.All)
-            {
-                if (character != null && character.Object != null && character.Object.StateAuthority == match.TravesuraBoss)
-                    return character.DisplayName;
-            }
-
-            return "?";
+            var boss = PlayerCharacter.Find(match.Runner, match.TravesuraBoss);
+            return boss != null ? boss.DisplayName : "?";
         }
 
         private void Refresh(MatchManager match, MissionLayout layout, bool camper)

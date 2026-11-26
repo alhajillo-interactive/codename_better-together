@@ -8,8 +8,9 @@ namespace BetterTogether.Player
     /// <summary>
     /// Drives the scene's Cinemachine camera: mounts on the local player's camera anchor and handles mouse look.
     /// The Unity Camera renders through the CinemachineBrain, which adds effects such as impulse shake on top.
+    /// Third person over the shoulder by default (V switches to first person and back, saved per player).
     /// Exposes <see cref="Yaw"/> so movement can walk relative to where the player is looking;
-    /// gameplay raycasts use this transform, so shake never affects them.
+    /// gameplay raycasts start at <see cref="AimOrigin"/> along this transform's forward, so shake never affects them.
     /// </summary>
     [DefaultExecutionOrder(-200)]
     public class FirstPersonCamera : MonoBehaviour
@@ -22,7 +23,25 @@ namespace BetterTogether.Player
         [Tooltip("Seconds the eye takes to move between standing and crouched height.")]
         [SerializeField, Min(0.01f)] private float _crouchEyeSmoothTime = 0.15f;
 
-        [Header("Third person (garden-gnome disguise)")]
+        [Header("Third person")]
+        [Tooltip("Play in third person by default (the player can switch with V; the choice is saved in PlayerPrefs «gm_cam3p»).")]
+        [SerializeField] private bool _thirdPersonByDefault = true;
+        [Tooltip("Camper: distance (m) of the camera behind the aim pivot.")]
+        [SerializeField, Min(0f)] private float _camperDistance = 3f;
+        [Tooltip("Camper: height (m) of the aim pivot above the eye.")]
+        [SerializeField] private float _camperHeight = 0.35f;
+        [Tooltip("Camper: sideways offset (m) of the aim pivot, to the right, so the body does not cover the crosshair.")]
+        [SerializeField] private float _camperShoulder = 0.55f;
+        [Tooltip("Gnome: distance (m) of the camera behind the aim pivot.")]
+        [SerializeField, Min(0f)] private float _gnomeDistance = 1.8f;
+        [Tooltip("Gnome: height (m) of the aim pivot above the eye.")]
+        [SerializeField] private float _gnomeHeight = 0.3f;
+        [Tooltip("Gnome: sideways offset (m) of the aim pivot, to the right.")]
+        [SerializeField] private float _gnomeShoulder = 0.3f;
+        [Tooltip("Below this camera-to-pivot distance (m) the own body is hidden again, so a wall behind never fills the screen with it.")]
+        [SerializeField, Min(0f)] private float _hideBodyBelow = 0.45f;
+
+        [Header("Third person (garden-gnome disguise, when first person is chosen)")]
         [Tooltip("Distance (m) behind the eye while the local gnome is disguised as an ornament, so it sees itself and around.")]
         [SerializeField, Min(0f)] private float _thirdPersonDistance = 1.1f;
         [Tooltip("Height (m) added above the eye in third person.")]
@@ -47,15 +66,42 @@ namespace BetterTogether.Player
         private GardenDisguise _targetDisguise;
         private LocalPlayerView _targetView;
         private float _thirdPerson;
+        private PlayerCharacter _targetCharacter;
 
         public float Yaw { get; private set; }
         public float Pitch => _pitch;
+
+        /// <summary>
+        /// Where gameplay aiming starts (interaction focus, throws): a point on the camera's forward line at the player's
+        /// head, so the screen centre and the aim agree in first and third person and reach is measured from the player.
+        /// </summary>
+        public Vector3 AimOrigin { get; private set; }
+
+        public const string ThirdPersonPrefsKey = "gm_cam3p";
+
+        /// <summary>Player choice between third (true) and first person, saved in PlayerPrefs «gm_cam3p».</summary>
+        public bool ThirdPersonChosen
+        {
+            get => PlayerPrefs.GetInt(ThirdPersonPrefsKey, _thirdPersonByDefault ? 1 : 0) == 1;
+            set => PlayerPrefs.SetInt(ThirdPersonPrefsKey, value ? 1 : 0);
+        }
+
+        private bool _thirdPersonChosen;
 
         /// <summary>Movement of the local player this camera is mounted on, or null while it follows nobody.</summary>
         public PlayerMovement TargetMovement => _targetMovement;
 
         /// <summary>Multiplies the mouse sensitivity, e.g. lowered while the camper focuses.</summary>
         public float SensitivityScale { get; set; } = 1f;
+
+        /// <summary>While above 0 mouse look is held still. A counter (each lock must be released once), separate from <see cref="SensitivityScale"/>, which other scripts rewrite every frame.</summary>
+        public int LookLocks { get; private set; }
+
+        /// <summary>Holds the camera still until a matching <see cref="UnlockLook"/>.</summary>
+        public void LockLook() => LookLocks++;
+
+        /// <summary>Releases one <see cref="LockLook"/>.</summary>
+        public void UnlockLook() => LookLocks = Mathf.Max(0, LookLocks - 1);
 
         public const string SensitivityPrefsKey = "gm_sens";
 
@@ -110,6 +156,8 @@ namespace BetterTogether.Player
             _eyeDropVelocity = 0f;
             _targetDisguise = anchor.GetComponentInParent<GardenDisguise>();
             _targetView = anchor.GetComponentInParent<LocalPlayerView>();
+            _targetCharacter = anchor.GetComponentInParent<PlayerCharacter>();
+            _thirdPersonChosen = ThirdPersonChosen;
             _thirdPerson = 0f;
             if (_thirdPersonBlockers.value == 0)
                 _thirdPersonBlockers = LayerMask.GetMask("Environment", "Occluder");
@@ -133,6 +181,7 @@ namespace BetterTogether.Player
             _targetMovement = null;
             _targetDisguise = null;
             _targetView = null;
+            _targetCharacter = null;
             _thirdPerson = 0f;
             SetCursorLocked(false);
         }
@@ -162,6 +211,12 @@ namespace BetterTogether.Player
             else if (cursorLocked)
                 ApplyLook();
 
+            if (!cursorFree && !IsTyping && Keyboard.current != null && Keyboard.current.vKey.wasPressedThisFrame)
+            {
+                _thirdPersonChosen = !_thirdPersonChosen;
+                ThirdPersonChosen = _thirdPersonChosen;
+            }
+
             var targetDrop = _targetMovement != null && _targetMovement.IsCrouching
                 ? _targetMovement.CrouchEyeDrop(_standingEyeHeight)
                 : 0f;
@@ -172,34 +227,80 @@ namespace BetterTogether.Player
             transform.SetPositionAndRotation(ThirdPersonOffset(eye, rotation), rotation);
         }
 
-        // Orbits behind the eye while the local gnome is a garden ornament, blending in and out; first person otherwise.
+        // Third person (the player's choice, or while the local gnome is a garden ornament): the camera sits behind an aim
+        // pivot over the right shoulder, blending in and out. First person otherwise. Sets AimOrigin to the pivot.
         private Vector3 ThirdPersonOffset(Vector3 eye, Quaternion rotation)
         {
-            var wanted = _targetDisguise != null && _targetDisguise.IsDisguised ? 1f : 0f;
+            var disguised = _targetDisguise != null && _targetDisguise.IsDisguised;
+            var wanted = _thirdPersonChosen || disguised ? 1f : 0f;
             _thirdPerson = Mathf.MoveTowards(_thirdPerson, wanted, Time.deltaTime / _thirdPersonBlendTime);
-            if (_targetView != null)
-                _targetView.SetBodyVisible(_thirdPerson > 0.3f);
             if (_thirdPerson <= 0f)
+            {
+                if (_targetView != null)
+                    _targetView.SetBodyVisible(false);
+                AimOrigin = eye;
                 return eye;
+            }
+
+            float height, shoulder, maxDistance;
+            if (!_thirdPersonChosen)
+            {
+                height = _thirdPersonHeight;
+                shoulder = 0f;
+                maxDistance = _thirdPersonDistance;
+            }
+            else if (_targetCharacter != null && _targetCharacter.Role == PlayerRole.Camper)
+            {
+                height = _camperHeight;
+                shoulder = _camperShoulder;
+                maxDistance = _camperDistance;
+            }
+            else
+            {
+                height = _gnomeHeight;
+                shoulder = _gnomeShoulder;
+                maxDistance = _gnomeDistance;
+            }
 
             var t = _thirdPerson * _thirdPerson * (3f - 2f * _thirdPerson);
-            var pivot = eye + Vector3.up * (_thirdPersonHeight * t);
+            // The pivot itself never goes through a wall beside or above the head.
+            var toPivot = Vector3.up * (height * t) + Quaternion.Euler(0f, Yaw, 0f) * Vector3.right * (shoulder * t);
+            var pivotDistance = toPivot.magnitude;
+            var pivot = eye;
+            if (pivotDistance > 0.001f)
+            {
+                var pivotDirection = toPivot / pivotDistance;
+                pivot = eye + pivotDirection * ProbeDistance(eye, pivotDirection, pivotDistance);
+            }
+
             var back = rotation * Vector3.back;
-            var distance = _thirdPersonDistance * t;
-            // Pull in only for solid scenery: vegetation (anything with LivingPlant) is looked through, not dodged.
-            var count = Physics.SphereCastNonAlloc(pivot, _thirdPersonProbeRadius, back, _probeHits, distance, _thirdPersonBlockers, QueryTriggerInteraction.Ignore);
+            var distance = ProbeDistance(pivot, back, maxDistance * t);
+            if (_targetView != null)
+                _targetView.SetBodyVisible(_thirdPerson > 0.3f && distance > _hideBodyBelow * t);
+            AimOrigin = pivot;
+            return pivot + back * distance;
+        }
+
+        // How far the camera can go from origin along direction before solid scenery. Vegetation (anything with
+        // LivingPlant) is looked through, not dodged.
+        private float ProbeDistance(Vector3 origin, Vector3 direction, float distance)
+        {
+            var count = Physics.SphereCastNonAlloc(origin, _thirdPersonProbeRadius, direction, _probeHits, distance, _thirdPersonBlockers, QueryTriggerInteraction.Ignore);
             for (var i = 0; i < count; i++)
             {
                 if (_probeHits[i].collider.GetComponentInParent<LivingPlant>() != null)
                     continue;
                 distance = Mathf.Min(distance, Mathf.Max(0f, _probeHits[i].distance - 0.02f));
             }
-            return pivot + back * distance;
+            return distance;
         }
 
         private void ApplyLook()
         {
             _look ??= InputSystem.actions.FindAction("Player/Look");
+            if (LookLocks > 0)
+                return;
+
             var delta = _look.ReadValue<Vector2>();
 
             var sensitivity = _mouseSensitivity * SensitivityScale * SensitivityMultiplier;

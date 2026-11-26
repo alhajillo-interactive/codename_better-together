@@ -782,7 +782,7 @@ namespace BetterTogether.Fireplace
         {
             if (Telemetry.Enabled) LogDoused(by);
             if (MatchManager.Instance != null && by != null && by.Object != null && by.Object.IsValid)
-                MatchManager.Instance.Award(by.Object.StateAuthority, MatchManager.ScoreReason.Douse);
+                MatchManager.Instance.Award(PlayerCharacter.ParticipantOf(by), MatchManager.ScoreReason.Douse);
             ClearPour();
             IsLit = false;
             LitGrace = default;

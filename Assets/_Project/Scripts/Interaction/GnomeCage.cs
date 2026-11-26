@@ -47,6 +47,9 @@ namespace BetterTogether.Interaction
         /// <summary>Earliest moment the safety net may open the cage. Written only by the state authority.</summary>
         [Networked] private TickTimer CageTimer { get; set; }
 
+        /// <summary>Every spawned cage (read-only; bots look for an occupied one).</summary>
+        public static IReadOnlyList<GnomeCage> All => AllCages;
+
         public float CageSeconds => _cageSeconds;
         public Transform InsidePoint => _inside != null ? _inside : transform;
         public Transform ExitPoint => _exit != null ? _exit : transform;
@@ -205,7 +208,7 @@ namespace BetterTogether.Interaction
             var gnome = Caged;
             Open();
             if (MatchManager.Instance != null)
-                MatchManager.Instance.Award(who.Object.StateAuthority, MatchManager.ScoreReason.FreeTeammate);
+                MatchManager.Instance.Award(PlayerCharacter.ParticipantOf(who), MatchManager.ScoreReason.FreeTeammate);
             if (Telemetry.Enabled)
                 Telemetry.Begin("gnome_freed", who).Str("by", "teammate").Int("gnome", GnomeOwnerId(gnome)).Send();
         }

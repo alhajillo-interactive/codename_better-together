@@ -118,7 +118,7 @@ namespace BetterTogether.Interaction
         {
             _isSpawned = true;
             AllCarriers.Add(this);
-            if (!HasStateAuthority || _botControlled)
+            if (!PlayerCharacter.IsLocalHumanObject(this) || _botControlled)
                 return;
 
             Local = this;

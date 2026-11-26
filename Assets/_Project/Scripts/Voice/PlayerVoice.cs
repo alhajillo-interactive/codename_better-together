@@ -30,6 +30,7 @@ namespace BetterTogether.Voice
 
         private VoiceNetworkObject _voiceObject;
         private FusionVoiceClient _voiceClient;
+        private bool _isLocalHuman;
 
         // Set with the mute key (M). Independent of push-to-talk, so both can apply at once.
         // Static on purpose: only the local player drives it, and it must survive a role respawn (gnome to camper or back),
@@ -63,7 +64,9 @@ namespace BetterTogether.Voice
         {
             _settings.ApplyToVoice(_speakerSource);
 
-            if (!HasStateAuthority)
+            // A bot (authority without being the human) never touches the voice client.
+            _isLocalHuman = PlayerCharacter.IsLocalHumanObject(this);
+            if (!_isLocalHuman)
                 return;
 
             Local = this;
@@ -110,7 +113,7 @@ namespace BetterTogether.Voice
 
         public override void FixedUpdateNetwork()
         {
-            if (HasStateAuthority)
+            if (_isLocalHuman)
                 IsTalking = _voiceObject.IsRecording;
         }
 

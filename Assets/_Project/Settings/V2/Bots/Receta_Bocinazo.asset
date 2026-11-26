@@ -1,0 +1,87 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 2e43833aa43ee5e41836d6fd14389139, type: 3}
+  m_Name: Receta_Bocinazo
+  m_EditorClassIdentifier: Assembly-CSharp::BetterTogether.Bot.CoopRecipe
+  _id: bocinazo
+  _travesura: 0
+  _steps:
+  - slot: 0
+    verb: 0
+    spotId: capo.base
+    timeout: 30
+    optionalForHuman: 0
+  - slot: 1
+    verb: 0
+    spotId: capo.flyer
+    timeout: 30
+    optionalForHuman: 0
+  - slot: 0
+    verb: 1
+    spotId: capo.landing
+    timeout: 5
+    optionalForHuman: 0
+  - slot: 1
+    verb: 1
+    spotId: capo.landing
+    timeout: 5
+    optionalForHuman: 0
+  - slot: 0
+    verb: 2
+    spotId: 
+    timeout: 40
+    optionalForHuman: 0
+  - slot: 1
+    verb: 2
+    spotId: 
+    timeout: 40
+    optionalForHuman: 0
+  - slot: 0
+    verb: 3
+    spotId: capo.landing
+    timeout: 12
+    optionalForHuman: 0
+  - slot: 1
+    verb: 8
+    spotId: capo.landing
+    timeout: 14
+    optionalForHuman: 0
+  - slot: 1
+    verb: 0
+    spotId: capo.landing
+    timeout: 8
+    optionalForHuman: 0
+  - slot: 0
+    verb: 0
+    spotId: bocina.pedal
+    timeout: 15
+    optionalForHuman: 0
+  - slot: 0
+    verb: 2
+    spotId: 
+    timeout: 25
+    optionalForHuman: 0
+  - slot: 1
+    verb: 2
+    spotId: 
+    timeout: 25
+    optionalForHuman: 0
+  - slot: 0
+    verb: 7
+    spotId: bocina.pedal
+    timeout: 25
+    optionalForHuman: 0
+  - slot: 1
+    verb: 7
+    spotId: bocina.volante
+    timeout: 25
+    optionalForHuman: 0

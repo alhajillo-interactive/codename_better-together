@@ -154,9 +154,12 @@ namespace BetterTogether.Interaction
             if (!HasStateAuthority)
                 return;
 
+            _movement = GetComponent<PlayerMovement>();
+            if (!PlayerCharacter.IsLocalHumanObject(this))
+                return;
+
             Local = this;
             _interact = InputSystem.actions.FindAction("Player/Interact");
-            _movement = GetComponent<PlayerMovement>();
         }
 
         public override void Despawned(NetworkRunner runner, bool hasState)
@@ -171,7 +174,8 @@ namespace BetterTogether.Interaction
 
         public override void FixedUpdateNetwork()
         {
-            if (!HasStateAuthority || FirstPersonCamera.Instance == null)
+            // Local is only assigned to the local human, so a bot never reads the camera (its pitch stays 0 for now).
+            if (!HasStateAuthority || Local != this || FirstPersonCamera.Instance == null)
                 return;
 
             // Nobody needs the pitch unless an item is held, about to be (looking at one) or just requested.
@@ -392,6 +396,215 @@ namespace BetterTogether.Interaction
             HoldProgress = 0f;
         }
 
+        // ---- Bot hold (B1.2): the same "hold E" a human does, driven in FixedUpdateNetwork by the bot's brain. ----
+
+        private IHoldInteractable _botHoldTarget;
+        private IInteractable _botHoldInteractable;
+        private Component _botHoldComponent;
+        private Collider[] _botHoldColliders; // Found once when the hold starts (a hold starts a few times per match, never per tick).
+        private Component _botHoldCacheOwner;
+        private Collider[] _botHoldCache;
+        private float _botHoldElapsed;
+
+        // A bot may stand a bit further than the focus reach, as the authority accepts (see GnomeCage max distance).
+        private const float BotHoldReachSlack = 0.75f;
+
+        /// <summary>Bot: how far the current hold is, 0 to 1 (0 when nothing is being held).</summary>
+        public float BotHoldProgress { get; private set; }
+
+        /// <summary>Bot: true after the last <see cref="BotHoldTick"/> completed the hold (the action was sent), false after a start or a cancel.</summary>
+        public bool BotHoldJustCompleted { get; private set; }
+
+        /// <summary>Bot: whether a hold is in progress.</summary>
+        public bool IsBotHolding => _botHoldTarget != null;
+
+        /// <summary>
+        /// Bot verb (owner of a bot only): starts holding the interact key on <paramref name="target"/>. Refused when this is not a
+        /// bot owned here, the target does not accept it or it is out of reach. The progress is driven by <see cref="BotHoldTick"/>.
+        /// </summary>
+        public bool BotHold(IHoldInteractable target, IInteractable asInteractable)
+        {
+            if (target == null || asInteractable == null || _character == null || !_character.IsBotSimulated || !_isSpawned)
+                return false;
+
+            if (!asInteractable.CanInteract(this) || target.GetHoldTime(this) <= 0f)
+                return false;
+
+            _botHoldComponent = asInteractable as Component;
+            if (_botHoldComponent == null)
+                return false;
+
+            // The whole networked object (a stone rescue sits on the gnome's child, the cage on its own root).
+            // Cached per target: a refused start (out of reach) may be retried every tick and must not allocate each time.
+            if (_botHoldCacheOwner != _botHoldComponent || _botHoldCache == null)
+            {
+                var root = _botHoldComponent.GetComponentInParent<NetworkObject>();
+                _botHoldCache = (root != null ? root.transform : _botHoldComponent.transform).GetComponentsInChildren<Collider>(false);
+                _botHoldCacheOwner = _botHoldComponent;
+            }
+
+            _botHoldColliders = _botHoldCache;
+            if (!BotHoldInReach())
+            {
+                CancelBotHold();
+                return false;
+            }
+
+            _botHoldTarget = target;
+            _botHoldInteractable = asInteractable;
+            _botHoldElapsed = 0f;
+            BotHoldProgress = 0f;
+            BotHoldJustCompleted = false;
+            return true;
+        }
+
+        /// <summary>
+        /// Bot: once per tick (<paramref name="dt"/> is the runner's delta time). Cancels the hold when the target stops accepting
+        /// this bot or it is out of reach; at 100 % it completes the action, which sends the RPC the authority validates.
+        /// Returns true while the hold goes on, false when it finished or was cancelled.
+        /// </summary>
+        public bool BotHoldTick(float dt)
+        {
+            if (_botHoldTarget == null)
+                return false;
+
+            if (_character == null || !_character.IsBotSimulated || !_botHoldInteractable.CanInteract(this) || !BotHoldInReach()
+                || (_movement != null && (_movement.IsStunned || _movement.IsFrozen)))
+            {
+                CancelBotHold();
+                return false;
+            }
+
+            var time = _botHoldTarget.GetHoldTime(this);
+            _botHoldElapsed += dt;
+            BotHoldProgress = time > 0f ? Mathf.Clamp01(_botHoldElapsed / time) : 1f;
+            if (BotHoldProgress < 1f)
+                return true;
+
+            var target = _botHoldTarget;
+            CancelBotHold();
+            BotHoldJustCompleted = true;
+            target.OnHoldComplete(this);
+            return false;
+        }
+
+        /// <summary>Bot: drops the hold in progress (if any).</summary>
+        public void CancelBotHold()
+        {
+            BotHoldJustCompleted = false;
+            _botHoldTarget = null;
+            _botHoldInteractable = null;
+            _botHoldComponent = null;
+            _botHoldColliders = null;
+            _botHoldElapsed = 0f;
+            BotHoldProgress = 0f;
+        }
+
+        // ---- Bot tap verbs (B2.1): the same Interact / release a human triggers with E, without camera or keys. ----
+
+        private Component _botTapOwner;
+        private Collider[] _botTapCache;
+
+        /// <summary>
+        /// Bot verb (owner of a bot only): the tap "E" on <paramref name="target"/> (take, put down, grab the other end of a
+        /// <see cref="Carryable"/>). Same mirror predicate (<c>CanInteract</c>) and the same RPC path as the human; refused when this
+        /// is not a bot owned here, the player is stunned or frozen, the target is gone or out of reach (focus reach plus latency slack).
+        /// </summary>
+        public bool TryInteract(IInteractable target)
+        {
+            var ok = TryInteractInternal(target);
+            if (Telemetry.Enabled)
+                Telemetry.Begin("bot_verb", _character).Str("verb", "interact").Int("ok", ok ? 1 : 0).Send();
+            return ok;
+        }
+
+        private bool TryInteractInternal(IInteractable target)
+        {
+            if (target == null || _character == null || !_character.IsBotSimulated || !_isSpawned)
+                return false;
+
+            if (_movement != null && (_movement.IsStunned || _movement.IsFrozen))
+                return false;
+
+            // The human's Update gates that no authority checks again: riding (only UseCarried), a grab still pending, and a
+            // water balloon in the hands (no Carryable can be taken).
+            if ((_stack != null && _stack.IsRiding) || (Carried == null && CarriedOrPredicted != null) ||
+                (_balloon != null && _balloon.HasBalloon && target is Carryable))
+                return false;
+
+            // A hold target does nothing on a tap for a human either: holds go through BotHold.
+            if (target is IHoldInteractable hold && hold.GetHoldTime(this) > 0f)
+                return false;
+
+            // A Unity-destroyed target compares equal to null through the Component overload.
+            var component = target as Component;
+            if (component == null || !target.CanInteract(this))
+                return false;
+
+            if (_botTapOwner != component || _botTapCache == null)
+            {
+                var root = component.GetComponentInParent<NetworkObject>();
+                _botTapCache = (root != null ? root.transform : component.transform).GetComponentsInChildren<Collider>(false);
+                _botTapOwner = component;
+            }
+
+            var eye = EyePosition;
+            var limit = _reach + BotHoldReachSlack;
+            var inReach = false;
+            for (var i = 0; i < _botTapCache.Length && !inReach; i++)
+            {
+                var col = _botTapCache[i];
+                inReach = col != null && col.enabled && (col.bounds.ClosestPoint(eye) - eye).sqrMagnitude <= limit * limit;
+            }
+
+            if (!inReach)
+                return false;
+
+            NoteInteraction();
+            target.Interact(this);
+            return true;
+        }
+
+        /// <summary>
+        /// Bot verb (owner of a bot only): lets go of what it carries, as E does with empty focus. Refused when it carries nothing.
+        /// </summary>
+        public bool TryRelease()
+        {
+            var ok = false;
+            if (_character != null && _character.IsBotSimulated && _isSpawned)
+            {
+                var carried = Carried;
+                if (carried != null)
+                {
+                    NoteInteraction();
+                    carried.RequestRelease(this);
+                    ok = true;
+                }
+            }
+
+            if (Telemetry.Enabled)
+                Telemetry.Begin("bot_verb", _character).Str("verb", "release").Int("ok", ok ? 1 : 0).Send();
+            return ok;
+        }
+
+        // The target's bounds must be within the reach (plus the slack for latency) of the bot's eyes. A destroyed target counts as out of reach.
+        private bool BotHoldInReach()
+        {
+            if (_botHoldComponent == null || _botHoldColliders == null)
+                return false;
+
+            var eye = EyePosition;
+            var limit = _reach + BotHoldReachSlack;
+            for (var i = 0; i < _botHoldColliders.Length; i++)
+            {
+                var col = _botHoldColliders[i];
+                if (col != null && col.enabled && (col.bounds.ClosestPoint(eye) - eye).sqrMagnitude <= limit * limit)
+                    return true;
+            }
+
+            return false;
+        }
+
         // Returns true while the focused interactable is a hold target for this player (the tap path must not run).
         // The hold starts only on a fresh press while looking at the target, and restarts if the focus changes, the key is
         // released or the target stops accepting this player.
@@ -483,8 +696,8 @@ namespace BetterTogether.Interaction
             if (view == null)
                 return;
 
-            var origin = view.transform;
-            var count = Physics.SphereCastNonAlloc(origin.position, _aimRadius, origin.forward, FocusHits, _reach, _interactionMask, QueryTriggerInteraction.Ignore);
+            // From the aim pivot at the player's head, not the camera: in third person the camera is metres behind.
+            var count = Physics.SphereCastNonAlloc(view.AimOrigin, _aimRadius, view.transform.forward, FocusHits, _reach, _interactionMask, QueryTriggerInteraction.Ignore);
             System.Array.Sort(FocusHits, 0, count, HitDistanceComparer.Instance);
 
             for (var i = 0; i < count; i++)

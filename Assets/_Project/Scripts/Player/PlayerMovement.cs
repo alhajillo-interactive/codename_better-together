@@ -110,10 +110,7 @@ namespace BetterTogether.Player
         private NetworkTransform _networkTransform;
         private Vector3 _knockback;
         private float _stunTimer;
-        private InputAction _move;
         private InputAction _jump;
-        private InputAction _sprint;
-        private InputAction _dance;
         private Kickable _kickable;
         private Petrifiable _petrifiable;
         private float _verticalVelocity;
@@ -135,7 +132,6 @@ namespace BetterTogether.Player
         // Owner only, local simulation state: floating gnome, and the jump that leaves the surface (gravity stays normal until it falls back).
         private bool _floating;
         private bool _swimJumped;
-        private InputAction _crouch;
         private GnomeStack _stack;
         private float _standHeight;
         private float _standRadius;
@@ -211,6 +207,7 @@ namespace BetterTogether.Player
         private void Awake()
         {
             _controller = GetComponent<CharacterController>();
+            _character = GetComponent<PlayerCharacter>();
             _networkTransform = GetComponent<NetworkTransform>();
             _kickable = GetComponent<Kickable>();
             _petrifiable = GetComponent<Petrifiable>();
@@ -251,12 +248,31 @@ namespace BetterTogether.Player
             if (!HasStateAuthority)
                 return;
 
-            var actions = InputSystem.actions;
-            _move = actions.FindAction("Player/Move");
-            _jump = actions.FindAction("Player/Jump");
-            _sprint = actions.FindAction("Player/Sprint");
-            _dance = actions.FindAction("Player/Dance");
-            _crouch = actions.FindAction("Player/Crouch");
+            if (_character != null && _character.IsLocalHuman)
+            {
+                var actions = InputSystem.actions;
+                _jump = actions.FindAction("Player/Jump");
+                IntentSource = new HumanMoveIntent(this, actions.FindAction("Player/Move"), actions.FindAction("Player/Sprint"),
+                    actions.FindAction("Player/Crouch"), actions.FindAction("Player/Dance"));
+            }
+            else
+            {
+                // A bot: no keyboard, no camera. Its spawner (or brain) may replace this empty source.
+                IntentSource ??= new BetterTogether.Bot.BotMoveIntent();
+            }
+        }
+
+        /// <summary>Owner only: where the movement intent comes from. A person's keyboard, or a bot's brain.</summary>
+        public IMoveIntentSource IntentSource { get; set; }
+
+        private PlayerCharacter _character;
+
+        // Owner only, once per tick: the continuous intent (pre-filled with the current yaw; the source overrides what it knows).
+        private MoveIntent ReadIntent()
+        {
+            var intent = new MoveIntent { Yaw = transform.eulerAngles.y };
+            IntentSource?.Read(ref intent);
+            return intent;
         }
 
         public override void Despawned(NetworkRunner runner, bool hasState)
@@ -340,12 +356,12 @@ namespace BetterTogether.Player
         }
 
         // Owner only, in FixedUpdateNetwork: hold Crouch to crouch; on release stand only if there is room.
-        private void TickCrouch(bool blocked)
+        private void TickCrouch(bool blocked, bool wantsCrouch)
         {
             var crouching = Crouching;
             var hasRiders = _stack != null && _stack.RidersAbove > 0;
             // Blocked (stunned, frozen, match locked) keeps the current state, so a statue doesn't stand up by itself.
-            bool wants = blocked ? (bool)crouching : _crouch != null && _crouch.IsPressed();
+            bool wants = blocked ? (bool)crouching : wantsCrouch;
             if (hasRiders)
                 wants = false;
             if (!crouching && wants && (_stack == null || !_stack.IsRiding))
@@ -463,7 +479,7 @@ namespace BetterTogether.Player
             if (_networkTransform != null)
                 _networkTransform.Teleport(position, rotation);
 
-            if (FirstPersonCamera.Instance != null)
+            if (FirstPersonCamera.Instance != null && _character != null && _character.IsLocalHuman)
                 FirstPersonCamera.Instance.SetYaw(rotation.eulerAngles.y);
 
             Teleported?.Invoke();
@@ -559,6 +575,10 @@ namespace BetterTogether.Player
             if (!HasStateAuthority)
                 return;
 
+            // After a master migration the new master never runs Spawned for the bot it inherits: give it its intent source here (once).
+            if (IntentSource == null && _character != null && _character.IsBot)
+                IntentSource = new BetterTogether.Bot.BotMoveIntent();
+
             if (IsCaptured)
             {
                 CapturedTick();
@@ -571,6 +591,13 @@ namespace BetterTogether.Player
                 return;
             }
 
+            // In Shared mode NetworkTransform interpolates the state authority in Render and restores the simulated Transform
+            // before each tick, but with auto sync off PhysX keeps the interpolated pose once a physics step has synced it
+            // (one tick behind). CharacterController.Move starts from the PhysX pose, so without this sync the first tick
+            // after each such frame lost up to a tick of movement: frame-rate dependent jumps (boost apex 0.99 m instead of
+            // 1.31 m) and slower walking. Only the owner's moving player calls it, once per tick; no allocation.
+            Physics.SyncTransforms();
+
             var touching = _controller.isGrounded;
             // Resting on another player's head is not ground: no jump, no coyote time, and we slide off.
             var onPlayer = touching && _onPlayerLastMove && !_groundLastMove;
@@ -580,13 +607,19 @@ namespace BetterTogether.Player
 
             var dt = Runner.DeltaTime;
             var stunned = IsStunned || IsFrozen;
-            var locked = !MatchManager.AllowsMovement || FirstPersonCamera.IsTyping;
+            var intent = ReadIntent();
+            // A person types in chat; a bot never does.
+            var locked = !MatchManager.AllowsMovement || (FirstPersonCamera.IsTyping && _character != null && _character.IsLocalHuman);
             _stunTimer = Mathf.Max(0f, _stunTimer - dt);
 
-            var yaw = FirstPersonCamera.Instance != null && !IsFrozen ? FirstPersonCamera.Instance.Yaw : transform.eulerAngles.y;
-            var move = stunned || locked ? Vector2.zero : _move.ReadValue<Vector2>();
+            // A bot's jump request starts the same buffer a person's key press does (the person's is buffered in Update).
+            if (intent.Jump)
+                _jumpBufferTimer = Mathf.Max(_jumpBuffer, 0.001f);
+
+            var yaw = intent.Yaw;
+            var move = stunned || locked ? Vector2.zero : intent.Move;
             var direction = Vector3.ClampMagnitude(Quaternion.Euler(0f, yaw, 0f) * new Vector3(move.x, 0f, move.y), 1f);
-            TickCrouch(stunned || locked);
+            TickCrouch(stunned || locked, intent.Crouch);
             TickHeavyCarry(move, yaw, stunned || locked, dt);
             var crouching = Crouching;
             var waterDepth = WaterDepthUnderFeet;
@@ -599,7 +632,7 @@ namespace BetterTogether.Player
             if (!_floating && (_verticalVelocity <= 0f || waterDepth <= 0f))
                 _swimJumped = false;
 
-            var sprinting = !locked && !crouching && !_floating && _sprint.IsPressed();
+            var sprinting = !locked && !crouching && !_floating && intent.Sprint;
             var waterSpeed = 1f;
             if (_floating)
                 waterSpeed = _swimSpeedMultiplier;
@@ -678,7 +711,7 @@ namespace BetterTogether.Player
             // quantization is what saves bandwidth (analogue noise no longer changes the value every tick).
             AnimationMovement = Mathf.Round(Mathf.Clamp01(move.magnitude) * movementScale * 20f) / 20f;
             AnimationJump = !stunned && (jumped || (!_controller.isGrounded && !_floating));
-            AnimationDancing = _petrifiable != null && _dance != null && _dance.IsPressed() && !stunned && !locked &&
+            AnimationDancing = _petrifiable != null && intent.Dance && !stunned && !locked &&
                 _controller.isGrounded && move.sqrMagnitude < 0.01f && _knockback.sqrMagnitude < 0.01f;
         }
 
@@ -828,8 +861,7 @@ namespace BetterTogether.Player
             _stunTimer = Mathf.Max(0f, _stunTimer - Runner.DeltaTime);
             ClearJump();
 
-            var yaw = FirstPersonCamera.Instance != null && !IsFrozen ? FirstPersonCamera.Instance.Yaw : transform.eulerAngles.y;
-            transform.rotation = Quaternion.Euler(0f, yaw, 0f);
+            transform.rotation = Quaternion.Euler(0f, ReadIntent().Yaw, 0f);
 
             AnimationMovement = 0f;
             AnimationJump = false;

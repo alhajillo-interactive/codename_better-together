@@ -65,6 +65,9 @@ namespace BetterTogether.Player
         [Tooltip("Horizontal distance a thrown rider covers before coming back to seat height (m).")]
         [SerializeField, Min(0f)] private float _throwDistance = 5f;
 
+        [Tooltip("Seconds a bot waits (A la de tres) between a human rider asking to be thrown and the throw (B2.3).")]
+        [SerializeField, Min(0f)] private float _throwCountdownSeconds = 0.9f;
+
         [Header("Feedback")]
         [Tooltip("Field of view added for a moment on the local camera when climbing.")]
         [SerializeField] private float _mountFovPunch = 3f;
@@ -103,6 +106,10 @@ namespace BetterTogether.Player
         private bool _mountHadMount;
         private bool _isSpawned;
         private bool _wasTowerFrozen;
+        // Authority-local (never replicated): a human rider asked this bot mount to throw it; the throw happens when the timer ends.
+        private TickTimer _throwTimer;
+        private Vector3 _throwDirection;
+        private GnomeStack _throwRider;
 
         [Networked] private GnomeStack MountRef { get; set; }
 
@@ -273,8 +280,11 @@ namespace BetterTogether.Player
             if (!HasStateAuthority)
                 return;
 
-            Local = this;
             _movement.Teleported += HandleTeleported;
+            if (!PlayerCharacter.IsLocalHumanObject(this))
+                return;
+
+            Local = this;
             _attack = InputSystem.actions.FindAction("Player/Attack");
             _jump = InputSystem.actions.FindAction("Player/Jump");
             _focus = InputSystem.actions.FindAction("Player/Focus");
@@ -283,6 +293,8 @@ namespace BetterTogether.Player
         public override void Despawned(NetworkRunner runner, bool hasState)
         {
             _isSpawned = false;
+            _throwTimer = default;
+            _throwRider = null;
             _all.Remove(this);
             _movement.Teleported -= HandleTeleported;
             if (Local == this)
@@ -349,6 +361,7 @@ namespace BetterTogether.Player
                 return;
 
             _movement.LoadMultiplier = Mathf.Pow(_speedPerRider, RidersAbove);
+            TickThrowRequest();
 
             var towerFrozen = IsTowerFrozen;
             if (towerFrozen && !_wasTowerFrozen && Telemetry.Enabled)
@@ -634,11 +647,90 @@ namespace BetterTogether.Player
         private void Dismount()
         {
             var view = FirstPersonCamera.Instance;
-            var forward = Vector3.ProjectOnPlane(view != null ? view.transform.forward : transform.forward, Vector3.up);
+            DismountJump(view != null ? view.transform.forward : transform.forward);
+        }
+
+        // Shared by the human (camera forward) and the bot (RequestDismount): the same hop, same height, same stun.
+        private void DismountJump(Vector3 direction)
+        {
+            var forward = Vector3.ProjectOnPlane(direction, Vector3.up);
             forward = forward.sqrMagnitude > 0.0001f ? forward.normalized : transform.forward;
 
             ClearMount();
             _movement.ApplyKnockback(forward * _dismountForward + Vector3.up * _movement.JumpSpeedForHeight(_towerJumpHeight), _dismountStun);
+        }
+
+        // ---------------- Bot verbs (B2.1): same predicates as the human, no camera or keys ----------------
+
+        /// <summary>
+        /// Bot verb (owner of a bot only): climb onto <paramref name="target"/>'s tower. Same predicate as the prompt
+        /// (<see cref="EvaluateClimb"/>, empty hands included) plus the human's reach: the target's body centre within
+        /// <see cref="_reach"/> of this gnome's eyes with a clear line of sight (<see cref="_aimMask"/>).
+        /// </summary>
+        public bool TryClimbOnto(GnomeStack target)
+        {
+            var ok = TryClimbOntoInternal(target);
+            if (Telemetry.Enabled)
+                Telemetry.Begin("bot_verb", _character).Str("verb", "climb").Int("ok", ok ? 1 : 0).Send();
+            return ok;
+        }
+
+        private bool TryClimbOntoInternal(GnomeStack target)
+        {
+            if (_character == null || !_character.IsBotSimulated)
+                return false;
+
+            return ClimbOntoCore(target, true);
+        }
+
+        // Shared by the bot verb and the test hook. A target that left is a Unity-null: refused.
+        private bool ClimbOntoCore(GnomeStack target, bool requireReach)
+        {
+            if (target == null || !_isSpawned || !target._isSpawned || IsRiding)
+                return false;
+
+            if (!EvaluateClimb(target, out _))
+                return false;
+
+            // The human's own gates (cooldown, phase, roles, reach); the test hook keeps its old, laxer behaviour.
+            if (requireReach)
+            {
+                if (Time.time < _nextClimbTime || !MatchManager.AllowsInteraction || _character.Role != PlayerRole.Gnome ||
+                    target._character.Role != PlayerRole.Gnome || (_balloon != null && _balloon.HasBalloon))
+                    return false;
+
+                var eye = _interactor != null ? _interactor.EyePosition : transform.position + Vector3.up * _bodyHeight;
+                var center = target.PosedPosition + Vector3.up * (_bodyHeight * 0.5f);
+                if ((center - eye).sqrMagnitude > _reach * _reach || !HasLineOfSight(eye, center, target))
+                    return false;
+            }
+
+            // The camera FOV punch of the human climb is local presentation of the human's own view: not for a bot.
+            BeginClimbBlend(transform.position);
+            SetMount(target.Top);
+            SetRidingBody(true);
+            return true;
+        }
+
+        /// <summary>
+        /// Bot verb (owner of a bot only): get off the tower. With <paramref name="jump"/> it is the human hop
+        /// (<see cref="_towerJumpHeight"/>) towards <paramref name="direction"/>; without it, just step off.
+        /// Refused when not riding, frozen or the tower is frozen.
+        /// </summary>
+        public bool RequestDismount(bool jump, Vector3 direction)
+        {
+            var ok = _isSpawned && _character != null && _character.IsBotSimulated && IsRiding && !_movement.IsFrozen && !IsTowerFrozen;
+            if (ok)
+            {
+                if (jump)
+                    DismountJump(direction);
+                else
+                    ClearMount();
+            }
+
+            if (Telemetry.Enabled)
+                Telemetry.Begin("bot_verb", _character).Str("verb", "dismount").Int("ok", ok ? 1 : 0).Send();
+            return ok;
         }
 
         // ---------------- Throw (V2): the gnome below launches its rider ----------------
@@ -655,13 +747,85 @@ namespace BetterTogether.Player
         }
 
         /// <summary>Owner of the thrower: asks the rider's authority to leave the seat flying along <paramref name="direction"/>.</summary>
-        public void ThrowRider(Vector3 direction)
+        public bool ThrowRider(Vector3 direction)
         {
             if (!HasStateAuthority || !CanThrowRider(out var rider))
-                return;
+            {
+                if (Telemetry.Enabled && _character != null && _character.IsBotSimulated)
+                    Telemetry.Begin("bot_verb", _character).Str("verb", "throw").Int("ok", 0).Send();
+                return false;
+            }
 
             rider.RPC_Thrown(Id, direction);
             _movement.PlayCoopGesture(PlayerMovement.CoopGesture.Throw);
+            if (Telemetry.Enabled && _character != null && _character.IsBotSimulated)
+                Telemetry.Begin("bot_verb", _character).Str("verb", "throw").Int("ok", 1).Send();
+            return true;
+        }
+
+        // ---- Contract with humans (B2.3): a human riding a bot asks for the throw; the bot never throws a human on its own ----
+
+        /// <summary>True when the gnome below is a bot (a human rider may ask it to throw).</summary>
+        private bool MountIsBot => Mount != null && Mount._character != null && Mount._character.IsBot;
+
+        /// <summary>Local human: T would ask the bot below to throw this gnome (same predicate its authority checks).</summary>
+        public bool CanRequestThrow
+        {
+            get
+            {
+                if (!_isSpawned || !MountIsBot)
+                    return false;
+
+                return Mount.CanThrowRider(out var rider) && rider == this;
+            }
+        }
+
+        /// <summary>Local human, riding a bot: asks it to throw this gnome along <paramref name="direction"/> after its countdown.</summary>
+        public bool RequestThrowFromMount(Vector3 direction)
+        {
+            if (!CanRequestThrow)
+                return false;
+
+            Mount.RPC_RequestThrow(direction);
+            return true;
+        }
+
+        /// <summary>
+        /// Runs on the bot mount's authority. Accepts only from the rider's own client, with the mirror predicate
+        /// (<see cref="CanThrowRider"/>), then counts down and throws if it still holds.
+        /// </summary>
+        [Rpc(RpcSources.All, RpcTargets.StateAuthority)]
+        private void RPC_RequestThrow(Vector3 direction, RpcInfo info = default)
+        {
+            if (!_isSpawned || _character == null || !_character.IsBotSimulated || _throwTimer.IsRunning || !CanThrowRider(out var rider))
+                return;
+            // Only the rider's own client may ask in its name. A call made on this very peer carries no remote source.
+            var owner = rider.Object.StateAuthority;
+            if (rider.Mount != this || (info.Source != owner && !(info.Source == PlayerRef.None && Runner.LocalPlayer == owner)))
+                return;
+
+            _throwRider = rider;
+            _throwDirection = direction;
+            _throwTimer = TickTimer.CreateFromSeconds(Runner, _throwCountdownSeconds);
+            if (Telemetry.Enabled)
+                Telemetry.Begin("bot_verb", _character).Str("verb", "throw_request").Int("ok", 1).Send();
+        }
+
+        /// <summary>Bot mount, authority only: a request is waiting for its countdown (A la de tres). Not replicated.</summary>
+        public bool ThrowCountdownRunning => _throwTimer.IsRunning;
+
+        // Authority only, in FixedUpdateNetwork.
+        private void TickThrowRequest()
+        {
+            if (!_throwTimer.IsRunning || !_throwTimer.Expired(Runner))
+                return;
+
+            _throwTimer = default;
+            var rider = _throwRider;
+            _throwRider = null;
+            // Still valid: the same rider is on us and both can act. Otherwise the request just lapses.
+            if (rider != null && _character != null && _character.IsBotSimulated && CanThrowRider(out var current) && current == rider)
+                ThrowRider(_throwDirection);
         }
 
         [Rpc(RpcSources.All, RpcTargets.StateAuthority)]
@@ -690,11 +854,7 @@ namespace BetterTogether.Player
         /// <summary>Test hook (multi-peer smoke test): climb onto a gnome as if it were aimed and clicked.</summary>
         public bool TestClimbOnto(GnomeStack target)
         {
-            if (!HasStateAuthority || target == null || !EvaluateClimb(target, out _))
-                return false;
-            SetMount(target.Top);
-            SetRidingBody(true);
-            return true;
+            return HasStateAuthority && ClimbOntoCore(target, false);
         }
 #endif
 

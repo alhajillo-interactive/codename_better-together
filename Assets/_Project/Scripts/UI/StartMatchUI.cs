@@ -141,7 +141,7 @@ public class StartMatchUI : MonoBehaviour
             for (var i = 0; i < all.Count; i++)
             {
                 var character = all[i];
-                hash = hash * 31 + character.Object.StateAuthority.PlayerId;
+                hash = hash * 31 + character.Participant.Raw;
                 hash = hash * 31 + (character.IsReady ? 1 : 0);
             }
 
@@ -164,7 +164,8 @@ public class StartMatchUI : MonoBehaviour
             if (character.Object == null || !character.Object.IsValid)
                 continue;
 
-            var id = character.Object.StateAuthority.PlayerId;
+            // Keyed by participant, not by state authority: the master's bots share its authority but are their own rows.
+            var id = character.Participant.Raw;
             var duplicate = false;
             for (var j = 0; j < count; j++)
                 duplicate |= _orderIds[j] == id;
@@ -189,7 +190,8 @@ public class StartMatchUI : MonoBehaviour
         for (var i = 0; i < count; i++)
         {
             var character = _order[i];
-            var isLocal = character.Object.StateAuthority == manager.Runner.LocalPlayer;
+            var isBot = character.IsBot;
+            var isLocal = !isBot && character.Object.StateAuthority == manager.Runner.LocalPlayer;
             var ready = character.IsReady;
             if (ready) readyCount++;
             if (isLocal) localReady = ready;
@@ -199,9 +201,10 @@ public class StartMatchUI : MonoBehaviour
 
             var row = playerRows[i];
             row.gameObject.SetActive(true);
-            var isCamper = camper != PlayerRef.None && character.Object.StateAuthority == camper;
+            var isCamper = !isBot && camper != PlayerRef.None && character.Object.StateAuthority == camper;
             row.text = string.Concat(
                 character.DisplayName,
+                isBot ? $" <size=70%><color={WaitColor}>bot</color></size>" : "",
                 isLocal ? " (tú)" : "",
                 isCamper ? $"   <color={CamperColor}>CAMPISTA</color>" : "",
                 ready ? $"   <color={ReadyColor}>LISTO</color>" : $"   <color={WaitColor}>esperando</color>");

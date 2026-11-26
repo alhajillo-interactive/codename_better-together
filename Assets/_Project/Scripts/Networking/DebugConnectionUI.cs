@@ -169,7 +169,7 @@ namespace BetterTogether.Networking
             foreach (var player in players)
             {
                 GUILayout.BeginHorizontal();
-                var you = player.HasStateAuthority ? " (tú)" : "";
+                var you = player.IsLocalHuman ? " (tú)" : "";
                 GUILayout.Label($"{player.DisplayName}{you}: {RoleName(player.Role)}", GUILayout.Width(170f));
                 RoleButton(player, PlayerRole.Camper);
                 RoleButton(player, PlayerRole.Gnome);
@@ -250,7 +250,7 @@ namespace BetterTogether.Networking
                 player.RPC_RequestRole(role);
 
                 // Switching your own role respawns you: close the panel so the mouse goes back to the camera.
-                if (player.HasStateAuthority)
+                if (player.IsLocalHuman)
                     SetRolePanelOpen(false);
             }
             GUI.enabled = wasEnabled;

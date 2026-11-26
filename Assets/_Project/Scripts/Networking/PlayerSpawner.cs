@@ -48,12 +48,15 @@ namespace BetterTogether.Networking
         }
 
         /// <summary>Where this player starts a match; this object's own pose if no spawn points are set.</summary>
-        public (Vector3 position, Quaternion rotation) GetSpawnPose(PlayerRef player)
+        public (Vector3 position, Quaternion rotation) GetSpawnPose(PlayerRef player) => GetSpawnPose(ParticipantId.FromPlayer(player));
+
+        /// <summary>Lobby pose of a participant: humans by player id, bots after the highest player id (never equal to a human index).</summary>
+        public (Vector3 position, Quaternion rotation) GetSpawnPose(ParticipantId participant)
         {
             if (_spawnPoints is not { Length: > 0 })
                 return (transform.position, transform.rotation);
 
-            var index = Mathf.Abs(player.PlayerId);
+            var index = participant.IsBot ? HighestActivePlayerId() + participant.BotSeat : Mathf.Abs(participant.ToPlayer().PlayerId);
             var point = _spawnPoints[index % _spawnPoints.Length];
             if (point == null)
                 return (transform.position, transform.rotation);
@@ -67,9 +70,9 @@ namespace BetterTogether.Networking
 
         /// <summary>
         /// Match start pose: camper at <c>_camperSpawn</c>, gnomes at <c>_gnomeSpawns[i]</c> with i = rank among the
-        /// gnomes by PlayerId (deterministic on every peer, no networked state). Falls back to <see cref="GetSpawnPose"/>.
+        /// gnomes by ParticipantId (humans by PlayerId, then bots by seat; deterministic on every peer, no networked state). Falls back to <see cref="GetSpawnPose"/>.
         /// </summary>
-        public (Vector3 position, Quaternion rotation) GetMatchSpawnPose(PlayerRef player, PlayerRole role)
+        public (Vector3 position, Quaternion rotation) GetMatchSpawnPose(ParticipantId player, PlayerRole role)
         {
             var camper = MatchManager.Instance != null ? MatchManager.Instance.Camper : PlayerRef.None;
             var index = -1;
@@ -84,21 +87,8 @@ namespace BetterTogether.Networking
             }
             else if (_gnomeSpawns is { Length: > 0 })
             {
-                index = 0;
-                foreach (var other in Runner.ActivePlayers)
-                    if (other != camper && other.PlayerId < player.PlayerId)
-                        index++;
-
-                // With a seed only every other point is used, so the points run out twice as fast.
-                var seeded = MatchManager.Instance != null && MatchManager.Instance.Seed != 0;
-                var round = index / Mathf.Max(1, seeded ? _gnomeSpawns.Length / 2 : _gnomeSpawns.Length);
-                point = _gnomeSpawns[GnomeSpawnIndex(index)];
-                if (point != null)
-                {
-                    // Extra gnomes reuse the points, shifted sideways like GetSpawnPose does.
-                    var side = round % 2 == 0 ? 1f : -1f;
-                    pose = (point.position + point.right * (side * ((round + 1) / 2) * _overflowSpacing), point.rotation);
-                }
+                index = GnomeRank(player, camper);
+                point = GnomePointAt(index, out pose);
             }
 
             if (point == null)
@@ -111,6 +101,60 @@ namespace BetterTogether.Networking
             }
 
             return pose;
+        }
+
+        /// <summary>True when the gnome spawn points are set; <see cref="TryGetGnomePoseByRank"/> needs it.</summary>
+        public bool HasGnomeSpawns => _gnomeSpawns is { Length: > 0 };
+
+        /// <summary>Match start pose of the gnome at <paramref name="rank"/> (same math as <see cref="GetMatchSpawnPose"/>). Needs <see cref="HasGnomeSpawns"/>.</summary>
+        public bool TryGetGnomePoseByRank(int rank, out (Vector3 position, Quaternion rotation) pose) =>
+            GnomePointAt(rank, out pose) != null; // An empty array entry has no pose: never the world origin.
+
+        private Transform GnomePointAt(int index, out (Vector3 position, Quaternion rotation) pose)
+        {
+            pose = (Vector3.zero, Quaternion.identity);
+
+            // With a seed only every other point is used, so the points run out twice as fast.
+            var seeded = MatchManager.Instance != null && MatchManager.Instance.Seed != 0;
+            var round = index / Mathf.Max(1, seeded ? _gnomeSpawns.Length / 2 : _gnomeSpawns.Length);
+            var point = _gnomeSpawns[GnomeSpawnIndex(index)];
+            if (point != null)
+            {
+                // Extra gnomes reuse the points, shifted sideways like GetSpawnPose does.
+                var side = round % 2 == 0 ? 1f : -1f;
+                pose = (point.position + point.right * (side * ((round + 1) / 2) * _overflowSpacing), point.rotation);
+            }
+
+            return point;
+        }
+
+        private int HighestActivePlayerId()
+        {
+            var highest = 0;
+            foreach (var player in Runner.ActivePlayers)
+                highest = Mathf.Max(highest, Mathf.Abs(player.PlayerId));
+
+            return highest;
+        }
+
+        // Rank of a gnome among the match's gnomes. A human: how many connected humans (minus the camper) have a lower PlayerId.
+        // A bot: all the human gnomes plus (seat - 1). Built only from the active players and the seat, never from which bot
+        // characters exist, so every peer gets the same number even while a bot is being swapped for a human.
+        private int GnomeRank(ParticipantId id, PlayerRef camper)
+        {
+            var humansBefore = 0;
+            var humanGnomes = 0;
+            foreach (var other in Runner.ActivePlayers)
+            {
+                if (other == camper)
+                    continue;
+
+                humanGnomes++;
+                if (!id.IsBot && ParticipantId.FromPlayer(other).CompareTo(id) < 0)
+                    humansBefore++;
+            }
+
+            return id.IsBot ? humanGnomes + Mathf.Max(0, id.BotSeat - 1) : humansBefore;
         }
 
         // With a match seed the set of points turns, and gnomes take every other one so they stay apart. Same on every peer.
@@ -130,7 +174,7 @@ namespace BetterTogether.Networking
         /// </summary>
         public void RespawnLocal(PlayerRole role)
         {
-            var (position, rotation) = GetMatchSpawnPose(Runner.LocalPlayer, role);
+            var (position, rotation) = GetMatchSpawnPose(ParticipantId.FromPlayer(Runner.LocalPlayer), role);
             var current = FindLocalCharacter();
             if (current != null && current.Role == role)
             {
@@ -157,7 +201,7 @@ namespace BetterTogether.Networking
         private PlayerCharacter FindLocalCharacter()
         {
             foreach (var character in PlayerCharacter.All)
-                if (character != null && character.Runner == Runner && character.HasStateAuthority)
+                if (character != null && character.Runner == Runner && character.IsLocalHuman)
                     return character;
 
             return null;

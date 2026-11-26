@@ -33,14 +33,14 @@ namespace BetterTogether.Match
         [Networked] private byte TravDone { get; set; }
         [Networked] private int TravActive { get; set; }
         [Networked] private byte TravPoints { get; set; }
-        [Networked] private PlayerRef TravFirst { get; set; }
-        [Networked] private PlayerRef TravBoss { get; set; }
+        [Networked] private ParticipantId TravFirst { get; set; }
+        [Networked] private ParticipantId TravBoss { get; set; }
         [Networked] private TickTimer TravWindow { get; set; }
         [Networked] private TickTimer TravPatience { get; set; }
         [Networked] private TickTimer TravBossTimer { get; set; }
         [Networked] private int TravFireOuts { get; set; }
 
-        private int _lastBossId;
+        private int _lastBossRaw;
 
         /// <summary>True once the replicated state can be read.</summary>
         public bool IsReady => _isSpawned;
@@ -57,11 +57,17 @@ namespace BetterTogether.Match
         /// <summary>Finished pranks.</summary>
         public int TravesurasDone => _isSpawned ? CountBits(TravDone) : 0;
 
-        /// <summary>The gnome who reads the active prank.</summary>
-        public PlayerRef TravesuraBoss => _isSpawned ? TravBoss : PlayerRef.None;
+        /// <summary>Who used the first point of the active prank (None while no point is used). Read-only, for the bots.</summary>
+        public ParticipantId TravesuraFirst => _isSpawned ? TravFirst : ParticipantId.None;
 
-        /// <summary>True once every gnome can read the prank. Presentation only.</summary>
-        public bool TravesuraOpenToAll => _isSpawned && TravBossTimer.ExpiredOrNotRunning(Runner);
+        /// <summary>The gnome who reads the active prank.</summary>
+        public ParticipantId TravesuraBoss => _isSpawned ? TravBoss : ParticipantId.None;
+
+        /// <summary>
+        /// True once every gnome can read the prank. Presentation only. With a bot gnome in the match it is open from the
+        /// start, because everybody sees the instruction (bots count exactly as players).
+        /// </summary>
+        public bool TravesuraOpenToAll => _isSpawned && (TravBossTimer.ExpiredOrNotRunning(Runner) || AnyBotGnome());
 
         /// <summary>True when this point of the active prank still has to be used.</summary>
         public bool IsPointNeeded(int travesura, int point) =>
@@ -80,7 +86,7 @@ namespace BetterTogether.Match
                 return false;
 
             // A prank is for a team: the same gnome cannot do both parts, unless there is nobody else in the match.
-            if (TravPoints != 0 && interactor.Object.StateAuthority == TravFirst && GnomeCount() > 1)
+            if (TravPoints != 0 && character.Participant == TravFirst && GnomeCount() > 1)
                 return false;
 
             var carried = interactor.Carried;
@@ -106,7 +112,7 @@ namespace BetterTogether.Match
             var entry = TravesuraLayout.Current.Get(travesura);
             if (TravPoints == 0)
             {
-                TravFirst = who.Object.StateAuthority;
+                TravFirst = PlayerCharacter.ParticipantOf(who);
                 TravPatience = TickTimer.CreateFromSeconds(Runner, _travesuraPatience);
                 TravWindow = entry.WindowSeconds > 0f ? TickTimer.CreateFromSeconds(Runner, entry.WindowSeconds) : default;
             }
@@ -172,7 +178,28 @@ namespace BetterTogether.Match
                     count++;
             }
 
+            var all = PlayerCharacter.All;
+            for (var i = 0; i < all.Count; i++)
+            {
+                var character = all[i];
+                if (character != null && character.Runner == Runner && character.IsBot && character.Role == PlayerRole.Gnome)
+                    count++;
+            }
+
             return count;
+        }
+
+        private bool AnyBotGnome()
+        {
+            var all = PlayerCharacter.All;
+            for (var i = 0; i < all.Count; i++)
+            {
+                var character = all[i];
+                if (character != null && character.Runner == Runner && character.IsBot && character.Role == PlayerRole.Gnome)
+                    return true;
+            }
+
+            return false;
         }
 
         private void FinishTravesura()
@@ -187,7 +214,7 @@ namespace BetterTogether.Match
         {
             TravActive = NoTravesura;
             TravPatience = default;
-            TravBoss = PlayerRef.None;
+            TravBoss = ParticipantId.None;
             TravBossTimer = default;
             ResetPoints();
         }
@@ -195,7 +222,7 @@ namespace BetterTogether.Match
         private void ResetPoints()
         {
             TravPoints = 0;
-            TravFirst = PlayerRef.None;
+            TravFirst = ParticipantId.None;
             TravWindow = default;
         }
 
@@ -272,38 +299,42 @@ namespace BetterTogether.Match
             for (var i = 0; i < gnomes.Count; i++)
             {
                 var gnome = gnomes[i];
-                if (gnome != null && gnome.IsAvailable && gnome.Object.StateAuthority == TravBoss)
+                if (gnome != null && gnome.IsAvailable && ParticipantOfGnome(gnome) == TravBoss)
                     return !gnome.IsLockedInCage;
             }
 
             return false;
         }
 
-        // The free gnome with the lowest id above the last Boss, wrapping, so the job rotates.
-        private PlayerRef NextBoss()
+        private static ParticipantId ParticipantOfGnome(Petrifiable gnome) =>
+            gnome.TryGetComponent<PlayerCharacter>(out var character) ? character.Participant : ParticipantId.None;
+
+        // The free gnome with the lowest participant id above the last Boss, wrapping, so the job rotates (humans by
+        // player id, then bots by seat).
+        private ParticipantId NextBoss()
         {
-            var best = PlayerRef.None;
-            var lowest = PlayerRef.None;
+            var best = ParticipantId.None;
+            var lowest = ParticipantId.None;
             var gnomes = Petrifiable.All;
             for (var i = 0; i < gnomes.Count; i++)
             {
                 var gnome = gnomes[i];
-                if (gnome == null || !gnome.IsAvailable || gnome.IsLockedInCage)
+                if (gnome == null || !gnome.IsAvailable || gnome.IsLockedInCage || !gnome.TryGetComponent<PlayerCharacter>(out var character))
                     continue;
 
-                var player = gnome.Object.StateAuthority;
-                if (player == CurrentCamper)
+                var id = character.Participant;
+                if (!id.IsValid || (!id.IsBot && id.ToPlayer() == CurrentCamper))
                     continue;
 
-                if (lowest == PlayerRef.None || player.PlayerId < lowest.PlayerId)
-                    lowest = player;
-                if (player.PlayerId > _lastBossId && (best == PlayerRef.None || player.PlayerId < best.PlayerId))
-                    best = player;
+                if (!lowest.IsValid || id.CompareTo(lowest) < 0)
+                    lowest = id;
+                if (id.Raw > _lastBossRaw && (!best.IsValid || id.CompareTo(best) < 0))
+                    best = id;
             }
 
-            var next = best != PlayerRef.None ? best : lowest;
-            if (next != PlayerRef.None)
-                _lastBossId = next.PlayerId;
+            var next = best.IsValid ? best : lowest;
+            if (next.IsValid)
+                _lastBossRaw = next.Raw;
 
             return next;
         }

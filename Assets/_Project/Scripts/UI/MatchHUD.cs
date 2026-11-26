@@ -883,13 +883,13 @@ namespace BetterTogether.UI
                 if (character == null || character.Object == null || !character.Object.IsValid || character.Role != PlayerRole.Gnome)
                     continue;
 
-                var owner = character.Object.StateAuthority;
+                var owner = character.Participant;
                 var found = false;
                 for (var j = 0; j < _scoreRows.Count && !found; j++)
-                    found = _scoreRows[j].Player == owner;
+                    found = _scoreRows[j].Participant == owner;
 
                 if (!found)
-                    _scoreRows.Add(new MatchManager.ScoreEntry { Player = owner });
+                    _scoreRows.Add(new MatchManager.ScoreEntry { Participant = owner });
             }
 
             for (var i = 1; i < _scoreRows.Count; i++)
@@ -909,7 +909,7 @@ namespace BetterTogether.UI
             sb.Clear();
             var best = _scoreRows.Count > 0 ? _scoreRows[0].Points : 0;
             for (var i = 0; i < _scoreRows.Count; i++)
-                sb.Append(i + 1).Append(". ").Append(NameOf(_scoreRows[i].Player)).Append(" - ").Append(_scoreRows[i].Points).Append(" pts\n");
+                sb.Append(i + 1).Append(". ").Append(NameOf(match.Runner, _scoreRows[i].Participant)).Append(" - ").Append(_scoreRows[i].Points).Append(" pts\n");
 
             if (_scoreRows.Count > 0 && best > 0)
             {
@@ -919,7 +919,7 @@ namespace BetterTogether.UI
                 {
                     if (!first)
                         sb.Append(" y ");
-                    sb.Append(NameOf(_scoreRows[i].Player));
+                    sb.Append(NameOf(match.Runner, _scoreRows[i].Participant));
                     first = false;
                 }
 
@@ -937,18 +937,15 @@ namespace BetterTogether.UI
             _endScores.text = sb.ToString();
         }
 
-        // The player's name, or "Jugador N" when it has left (its character no longer exists).
-        private static string NameOf(Fusion.PlayerRef player)
+        // The participant's name, or "Jugador N" / "Gnomo N" when it has left (its character no longer exists).
+        // Bots carry a small discreet "bot" mark (end screen only; never during the match).
+        private static string NameOf(Fusion.NetworkRunner runner, ParticipantId participant)
         {
-            var all = PlayerCharacter.All;
-            for (var i = 0; i < all.Count; i++)
-            {
-                var character = all[i];
-                if (character != null && character.Object != null && character.Object.IsValid && character.Object.StateAuthority == player)
-                    return character.DisplayName;
-            }
-
-            return $"Jugador {player.PlayerId}";
+            var character = PlayerCharacter.Find(runner, participant);
+            var name = character != null
+                ? character.DisplayName
+                : participant.IsBot ? $"Gnomo {participant.BotSeat}" : $"Jugador {participant.ToPlayer().PlayerId}";
+            return participant.IsBot ? name + " <size=70%>(bot)</size>" : name;
         }
 
         private void HideEndScreen()

@@ -113,6 +113,12 @@ namespace BetterTogether.Tests
                 }, "two peers to play a gnome");
                 yield return new WaitForSeconds(1.5f);
 
+                // B's height is sampled after every simulated tick on B's own peer: an editor hitch runs several ticks in one
+                // frame (gaps of 200-300 ms here), so per-frame sampling can skip the apex and report a flight lower than it was.
+                var peak = b.runner.gameObject.AddComponent<TickPeak>();
+                peak.Target = b.assist.transform;
+                b.runner.AddGlobal(peak);
+
                 // ---- 1. Boost: A pushes B up.
                 yield return PlaceSideBySide(a, b, new Vector3(-6f, 0.1f, -6.5f));
                 var bOnA = Same(a.runner, b.assist);
@@ -128,18 +134,20 @@ namespace BetterTogether.Tests
 
                     Assert.Fail($"A could not boost B. A: {Describe(a.assist)} | B on A: {Describe(bOnA)} | B own: {Describe(b.assist)} | playing={MatchPlaying(a.runner)}");
                 }
-                var boostPeak = 0f;
+                var framePeak = 0f;
                 var boostPeakSeenByA = 0f;
                 var trace = new System.Text.StringBuilder();
                 var t0 = Time.realtimeSinceStartup;
+                peak.Restart();
                 // Up to 6 s: three heavy scenes in one process delay what the helper's peer receives (not the case in a real match).
                 yield return Track(6f, () =>
                 {
                     trace.Append($"{Time.realtimeSinceStartup - t0:0.00}:{b.assist.transform.position.y:0.00} ");
-                    boostPeak = Mathf.Max(boostPeak, b.assist.transform.position.y);
+                    framePeak = Mathf.Max(framePeak, b.assist.transform.position.y);
                     boostPeakSeenByA = Mathf.Max(boostPeakSeenByA, bOnA.transform.position.y);
                 });
-                Debug.Log($"[AlturasCoopTests] boost peak {boostPeak:0.00} (seen by A {boostPeakSeenByA:0.00})");
+                var boostPeak = peak.Peak;
+                Debug.Log($"[AlturasCoopTests] boost peak {boostPeak:0.00} per tick over {peak.Ticks} ticks (per frame {framePeak:0.00}, seen by A {boostPeakSeenByA:0.00})");
                 Debug.Log($"[AlturasCoopTests] boost trace (tick {b.runner.DeltaTime:0.000}s) start {b.assist.transform.position}: {trace}");
                 Assert.That(boostPeak, Is.GreaterThan(1.15f), "Boosted gnome did not reach the 1.2 m design height on its own peer.");
                 Assert.That(boostPeakSeenByA, Is.GreaterThan(0.8f), "The helper's peer did not see the boost.");
@@ -154,8 +162,9 @@ namespace BetterTogether.Tests
                 yield return WaitUntil(() => Prop(stackA, "Rider") != null, "A's peer to see B riding");
                 var start2 = b.assist.transform.position;
                 Call(stackA, "ThrowRider", Vector3.forward);
-                var throwPeak = 0f;
-                yield return Track(2.2f, () => throwPeak = Mathf.Max(throwPeak, b.assist.transform.position.y));
+                peak.Restart();
+                yield return Track(2.2f, () => { });
+                var throwPeak = peak.Peak;
                 var travelled = Vector3.ProjectOnPlane(b.assist.transform.position - start2, Vector3.up).magnitude;
                 Debug.Log($"[AlturasCoopTests] throw peak {throwPeak:0.00}, travelled {travelled:0.00} m, riding {Prop(stackB, "IsRiding")}");
                 Assert.IsFalse((bool)Prop(stackB, "IsRiding"), "Thrown gnome is still riding.");
@@ -164,9 +173,10 @@ namespace BetterTogether.Tests
 
                 // ---- 3. Puffball: B drops on it and bounces.
                 Teleport(b.assist, new Vector3(-3f, 1.6f, -6f));
-                var bouncePeak = 0f;
                 yield return new WaitForSeconds(0.5f);
-                yield return Track(1.5f, () => bouncePeak = Mathf.Max(bouncePeak, b.assist.transform.position.y));
+                peak.Restart();
+                yield return Track(1.5f, () => { });
+                var bouncePeak = peak.Peak;
                 Debug.Log($"[AlturasCoopTests] puffball peak {bouncePeak:0.00}");
                 Assert.That(bouncePeak, Is.GreaterThan(1.0f), "Landing on the puffball did not launch the gnome.");
             }
@@ -179,6 +189,29 @@ namespace BetterTogether.Tests
         }
 
         // ------------------------------------------------------------------ helpers
+
+        // Highest Y of Target after each simulated tick of the runner it is registered on (the target's own peer, which
+        // moves it in FixedUpdateNetwork). Independent of the editor frame rate.
+        private sealed class TickPeak : SimulationBehaviour, IAfterTick
+        {
+            public Transform Target;
+            public float Peak { get; private set; }
+            public int Ticks { get; private set; }
+
+            public void Restart()
+            {
+                Peak = Target != null ? Target.position.y : float.MinValue;
+                Ticks = 0;
+            }
+
+            public void AfterTick()
+            {
+                if (Target == null)
+                    return;
+                Ticks++;
+                Peak = Mathf.Max(Peak, Target.position.y);
+            }
+        }
 
         private IEnumerator PlaceSideBySide((NetworkRunner runner, NetworkBehaviour assist) a, (NetworkRunner runner, NetworkBehaviour assist) b, Vector3 at)
         {

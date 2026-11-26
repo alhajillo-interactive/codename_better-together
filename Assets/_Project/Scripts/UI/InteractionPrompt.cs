@@ -47,6 +47,8 @@ namespace BetterTogether.UI
         private GnomeStack _lastAimed;
         private bool _lastStunned;
         private bool _lastRiding;
+        private GnomeAssist _lastOffer;
+        private bool _lastCanRequestThrow;
         private bool _lastKickReady;
         private bool _lastConfirmed;
         private int _lastHoldStep = -1;
@@ -120,6 +122,8 @@ namespace BetterTogether.UI
             var stack = GnomeStack.Local;
             var riding = stack != null && stack.IsRiding;
             var aimed = stack != null ? stack.Aimed : null;
+            var offer = GnomeAssist.Local != null ? GnomeAssist.Local.HandsOfferTarget : null;
+            var canRequestThrow = stack != null && stack.CanRequestThrow;
             var kickReady = CamperKick.Local is { HasTargetInRange: true, IsReady: true };
             var confirmed = local.Carried != null;
             var holdStep = local.HoldProgress > 0f ? local.HoldPercentStep : -1;
@@ -129,6 +133,8 @@ namespace BetterTogether.UI
                           || carried != _lastCarried
                           || stunned != _lastStunned
                           || riding != _lastRiding
+                          || offer != _lastOffer
+                          || canRequestThrow != _lastCanRequestThrow
                           || aimed != _lastAimed
                           || kickReady != _lastKickReady
                           || confirmed != _lastConfirmed;
@@ -137,6 +143,8 @@ namespace BetterTogether.UI
             _lastCarried = carried;
             _lastStunned = stunned;
             _lastRiding = riding;
+            _lastOffer = offer;
+            _lastCanRequestThrow = canRequestThrow;
             _lastAimed = aimed;
             _lastKickReady = kickReady;
             _lastConfirmed = confirmed;
@@ -182,7 +190,12 @@ namespace BetterTogether.UI
             }
             else if (carried == null && GnomeStack.Local != null && GnomeStack.Local.IsRiding && Petrifiable.Local is not { IsStone: true })
             {
-                text = "[Espacio] Bajarte";
+                text = GnomeStack.Local.CanRequestThrow ? "[Espacio] Bajarte\n[T] Pedir lanzamiento" : "[Espacio] Bajarte";
+            }
+            else if (local.Focused == null && carried == null && GnomeAssist.Local != null && GnomeAssist.Local.HandsOfferTarget != null)
+            {
+                // A bot offers its hands (replicated BotOffer 1): R asks it to boost us, same predicate its authority checks.
+                text = $"[R] Subir a las manos de {GnomeAssist.Local.HandsOfferTarget.GetComponent<PlayerCharacter>().DisplayName}";
             }
             else if (local.Focused == null && carried == null && BalloonThrower.Local is not { HasBalloon: true } and not { CanFill: true }
                 && GnomeStack.Local != null && GnomeStack.Local.Aimed != null)

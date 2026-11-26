@@ -57,6 +57,10 @@ namespace BetterTogether.UI
         [SerializeField] private Button _renderScaleButton;
         [SerializeField] private TMP_Text _renderScaleLabel;
 
+        [Tooltip("Button that cycles 'Charla de bots: Normal / Poca / Nada' (speech bubbles of the bots). Saved in PlayerPrefs 'botChat'. When left empty, the panel clones the map-mode button at run time.")]
+        [SerializeField] private Button _botChatButton;
+        [SerializeField] private TMP_Text _botChatLabel;
+
         [SerializeField] private Button _closeButton;
 
         private bool _open;
@@ -86,6 +90,9 @@ namespace BetterTogether.UI
                 _speedFxButton.onClick.AddListener(OnSpeedFxClicked);
             if (_renderScaleButton != null)
                 _renderScaleButton.onClick.AddListener(OnRenderScaleClicked);
+            EnsureBotChatButton();
+            if (_botChatButton != null)
+                _botChatButton.onClick.AddListener(OnBotChatClicked);
             if (_closeButton != null)
                 _closeButton.onClick.AddListener(Close);
 
@@ -111,6 +118,8 @@ namespace BetterTogether.UI
                 _speedFxButton.onClick.RemoveListener(OnSpeedFxClicked);
             if (_renderScaleButton != null)
                 _renderScaleButton.onClick.RemoveListener(OnRenderScaleClicked);
+            if (_botChatButton != null)
+                _botChatButton.onClick.RemoveListener(OnBotChatClicked);
             if (_closeButton != null)
                 _closeButton.onClick.RemoveListener(Close);
         }
@@ -196,6 +205,7 @@ namespace BetterTogether.UI
             RefreshMapMode();
             RefreshSpeedFx();
             RefreshRenderScale();
+            RefreshBotChat();
         }
 
         private static void SetSlider(Slider slider, float value)
@@ -268,6 +278,32 @@ namespace BetterTogether.UI
             RenderScaleSettings.Next();
             PlayerPrefs.Save();
             RefreshRenderScale();
+        }
+
+        // The option is added without touching the scene: the first time, the map-mode toggle is cloned right after itself (same style, same row).
+        private void EnsureBotChatButton()
+        {
+            if (_botChatButton != null || _mapModeButton == null)
+                return;
+
+            var clone = Instantiate(_mapModeButton.gameObject, _mapModeButton.transform.parent);
+            clone.name = "BotChatButton";
+            clone.transform.SetSiblingIndex(_mapModeButton.transform.GetSiblingIndex() + 1);
+            _botChatButton = clone.GetComponent<Button>();
+            _botChatLabel = clone.GetComponentInChildren<TMP_Text>();
+        }
+
+        private void OnBotChatClicked()
+        {
+            BotChatSettings.Next();
+            PlayerPrefs.Save();
+            RefreshBotChat();
+        }
+
+        private void RefreshBotChat()
+        {
+            if (_botChatLabel != null)
+                _botChatLabel.text = "Charla de bots: " + BotChatSettings.Label(BotChatSettings.Mode);
         }
 
         private void RefreshRenderScale()

@@ -46,9 +46,30 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: ec2f8eb461904279ae0946dd5aaad9f3, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::BetterTogether.Match.MatchManager
+  _fillWithBots: 0
+  _gnomeTarget: 3
+  _botGnomePrefab: {fileID: 8397071956332482713, guid: 710e5ce8ad1acec46b61da29d5c11950, type: 3}
+  _botNames:
+  - "Ram\xF3n"
+  - Tina
+  - Pipo
+  _fillDelaySeconds: 5
+  _handoverMaxSeconds: 20
+  _handoverSafeDistance: 8
+  _pointsButterfly: 1
+  _revealSeconds: 6
+  _swarmSeconds: 6
+  _missionDistanceMargin: 3
+  _catchDistance: 3.5
+  _travesuraDistance: 3.5
+  _bombDistance: 3
+  _travesuraPatience: 75
+  _pointNoiseRadius: 14
+  _bossSeconds: 20
   _minPlayers: 2
   _allowSoloStart: 0
   _autoStart: 0
+  _botCamper: 0
   _rotateCamper: 1
   _countdown: 3
   _matchDuration: 600
@@ -56,6 +77,7 @@ MonoBehaviour:
   _pointsDouse: 3
   _pointsFill: 1
   _pointsHide: 2
+  _pointsFreeTeammate: 2
   _pointsSteal: 1
   _maxFillAwards: 3
   _pointsBurntSausage: 3

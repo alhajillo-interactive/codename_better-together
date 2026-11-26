@@ -92,7 +92,7 @@ namespace BetterTogether.Match
 
             var before = CountBits(ButterfliesCaught);
             ButterfliesCaught |= 1 << index;
-            AwardInternal(who.Object.StateAuthority, _pointsButterfly, "butterfly");
+            AwardInternal(PlayerCharacter.ParticipantOf(who), _pointsButterfly, "butterfly");
             if (Telemetry.Enabled) Telemetry.Begin("butterfly").Int("spot", index).Int("total", before + 1).Send();
 
             // Only the catch that reaches the goal starts the swarm; the spare butterflies give points and nothing more.

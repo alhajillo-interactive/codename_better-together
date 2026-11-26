@@ -157,11 +157,15 @@ namespace BetterTogether.Combat
 
             _movement.ApplyKnockback(Vector3.ClampMagnitude(velocity, _maxKickSpeed), _stunDuration);
 
-            // Runs on the kicked player's own client, so only their camera shakes.
-            if (_kickShake != null)
-                _kickShake.GenerateImpulseWithVelocity(velocity.normalized * _kickShakeForce);
+            // Runs on the kicked player's own client, so only their camera shakes. A bot gnome's authority is the master,
+            // whose camera belongs to someone else: no shake, roll or flash there.
+            if (PlayerCharacter.IsLocalHumanObject(this))
+            {
+                if (_kickShake != null)
+                    _kickShake.GenerateImpulseWithVelocity(velocity.normalized * _kickShakeForce);
 
-            PlayHitFeedback(kickerPosition);
+                PlayHitFeedback(kickerPosition);
+            }
         }
 
         // Telemetry only. Runs on the kicked player's own client (the state authority of this player), before the item is dropped.

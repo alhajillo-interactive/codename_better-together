@@ -1,6 +1,11 @@
+using System.Text;
 using BetterTogether.Audio;
+using BetterTogether.Bot;
 using BetterTogether.Diagnostics;
+using BetterTogether.Gaze;
 using BetterTogether.Interaction;
+using BetterTogether.Match;
+using BetterTogether.UI;
 using Fusion;
 using TMPro;
 using UnityEngine;
@@ -12,6 +17,10 @@ namespace BetterTogether.Player
     /// Silent coordination for gnomes: pressing Ping marks the world point the gnome looks at, and only gnomes see
     /// the marker for a few seconds. The ping is a stateless presentation event (no networked state), so a late
     /// joiner simply misses past pings, a master change does not matter and a gnome that leaves just stops pinging.
+    /// With bots in the match (B2.5) holding the key for <see cref="BotBarkTable.holdSeconds"/> opens the ping wheel
+    /// (¡Ayuda!, Ven, Distrae, Torre aquí): releasing on an option sends <see cref="MatchManager.RequestBotOrder"/> to the master. A short press stays
+    /// the normal ping and never moves a bot. Repeating a ping on the marker of the last order cancels it. Markers carry one glyph per kind
+    /// (eye, arrow down, hand, raised hand) so colour is not the only cue.
     /// </summary>
     public class GnomePing : NetworkBehaviour
     {
@@ -35,36 +44,75 @@ namespace BetterTogether.Player
         [SerializeField] private Color _placeColor = new(1f, 0.85f, 0.2f);
         [SerializeField] private Color _objectColor = new(0.4f, 0.9f, 1f);
         [SerializeField] private Color _camperColor = new(1f, 0.3f, 0.3f);
+        [Tooltip("Size of the glyph above the marker text, in marker units (the marker itself is scaled by distance).")]
+        [SerializeField] private float _glyphSize = 1.1f;
+        [Tooltip("Height of the glyph above the marker text, in marker units.")]
+        [SerializeField] private float _glyphLift = 1.1f;
         [Tooltip("Played where the ping lands, for gnomes only. May stay empty.")]
         [SerializeField] private SoundCue _pingSfx;
 
-        private const byte KindPlace = 0;
-        private const byte KindObject = 1;
-        private const byte KindCamper = 2;
+        /// <summary>Ping kinds (the byte sent to every peer).</summary>
+        public const byte KindPlace = 0;
+        public const byte KindObject = 1;
+        public const byte KindCamper = 2;
+        /// <summary>Marker of an order given with the wheel (raised hand). Sent only by the local human; a bot never uses it.</summary>
+        public const byte KindOrder = 3;
         private const string OutlineMaterialPath = "Fonts & Materials/LiberationSans SDF - Outline";
 
         private TextMeshPro[] _markers;
+        private SpriteRenderer[] _glyphs;
+        private string[] _prefix;
+        private readonly StringBuilder _text = new(48);
         private float[] _expireTime;
         private byte[] _kinds;
         private int[] _shownMeters;
         private int _next;
         private InputAction _ping;
+        private InputAction _look;
         private float _readyTime;
         private bool _isSpawned;
+
+        // Ping wheel (B2.5), local human only.
+        private bool _holding;
+        private float _pressTime;
+        private bool _wheelOpen;
+        private Vector2 _selection;
+        private FirstPersonCamera _lockedCamera;
+        private PlayerCharacter _character;
+        private SpriteRenderer _ghost;
+        private bool _aimed;
+        private Vector3 _aimPoint;
+        private bool _hasOrder;
+        private Vector3 _orderPoint;
+        private float _orderUntil;
+        private int _orderMarker = -1;
 
         public override void Spawned()
         {
             _isSpawned = true;
-            if (HasStateAuthority)
+            if (PlayerCharacter.IsLocalHumanObject(this))
+            {
                 _ping = InputSystem.actions.FindAction("Player/Ping");
+                _look = InputSystem.actions.FindAction("Player/Look");
+                TryGetComponent(out _character);
+                BotFeedbackHUD.EnsureExists();
+            }
 
+            _holding = false;
+            _wheelOpen = false;
+            _hasOrder = false;
             BuildPool();
         }
 
         public override void Despawned(NetworkRunner runner, bool hasState)
         {
+            CloseWheel(false);
+            if (_ghost != null)
+                Destroy(_ghost.gameObject);
+
             _isSpawned = false;
             _ping = null;
+            _look = null;
             if (_markers == null)
                 return;
 
@@ -80,19 +128,25 @@ namespace BetterTogether.Player
         private void BuildPool()
         {
             _markers = new TextMeshPro[_poolSize];
+            _glyphs = new SpriteRenderer[_poolSize];
+            _prefix = new string[_poolSize];
             _expireTime = new float[_poolSize];
             _kinds = new byte[_poolSize];
             _shownMeters = new int[_poolSize];
 
-            var outline = Resources.Load<Material>(OutlineMaterialPath);
+            // LilitaOne with the aubergine outline (B2.5); without a theme the old LiberationSans outline is used.
+            var theme = UiTheme.Safe;
+            var outline = theme.titleOutline != null ? theme.titleOutline : Resources.Load<Material>(OutlineMaterialPath);
             for (var i = 0; i < _poolSize; i++)
             {
                 // Parentless on purpose: the marker stays where the ping landed, whatever this gnome does.
                 var marker = new GameObject("PingMarker");
                 var text = marker.AddComponent<TextMeshPro>();
-                text.font = TMP_Settings.defaultFontAsset;
+                text.font = theme.titleFont != null ? theme.titleFont : TMP_Settings.defaultFontAsset;
                 if (outline != null)
                     text.fontSharedMaterial = outline;
+                text.outlineColor = theme.aubergine;
+                text.outlineWidth = theme.outlineWidth;
                 text.alignment = TextAlignmentOptions.Center;
                 text.textWrappingMode = TextWrappingModes.NoWrap;
                 text.fontSize = _fontSize;
@@ -100,19 +154,268 @@ namespace BetterTogether.Player
                 text.enabled = false;
                 _markers[i] = text;
                 _expireTime[i] = float.NegativeInfinity;
+
+                // One glyph per kind above the text: a sprite that turns with the marker (the marker is a billboard).
+                var glyph = new GameObject("Glyph").AddComponent<SpriteRenderer>();
+                glyph.transform.SetParent(marker.transform, false);
+                glyph.transform.localPosition = new Vector3(0f, _glyphLift, 0f);
+                glyph.transform.localScale = Vector3.one * _glyphSize;
+                glyph.sortingOrder = 100;
+                glyph.enabled = false;
+                _glyphs[i] = glyph;
             }
         }
 
         private void Update()
         {
-            if (!_isSpawned || !HasStateAuthority || _ping == null || !_ping.WasPressedThisFrame())
+            if (!_isSpawned || _ping == null)
+                return;
+
+            if (_wheelOpen)
+            {
+                UpdateWheel();
+                return;
+            }
+
+            if (_holding)
+            {
+                if (!_ping.IsPressed())
+                {
+                    // Released before the wheel opened: a normal ping.
+                    _holding = false;
+                    TrySendPing();
+                }
+                else if (Time.unscaledTime - _pressTime >= BotBarkTable.Current.holdSeconds)
+                {
+                    _holding = false;
+                    OpenWheel();
+                }
+
+                return;
+            }
+
+            if (!_ping.WasPressedThisFrame())
                 return;
 
             // Ignore it while the cursor is free (debug panels, typing) and during the cooldown.
             if (Cursor.lockState != CursorLockMode.Locked || FirstPersonCamera.IsTyping || Time.time < _readyTime)
                 return;
 
+            // With no bot in the match there is no wheel: the ping goes out at once, as always. With bots it waits for the release, so a
+            // press can still become the wheel.
+            // The wheel only opens for a gnome that could give the order (free, match running): otherwise it is a normal ping, so the press never
+            // turns into an order the master would refuse.
+            if (HasBotGnomes() && MatchManager.CanGiveBotOrder(_character))
+            {
+                _holding = true;
+                _pressTime = Time.unscaledTime;
+                return;
+            }
+
             TrySendPing();
+        }
+
+        private bool HasBotGnomes()
+        {
+            var all = PlayerCharacter.All;
+            for (var i = 0; i < all.Count; i++)
+            {
+                var character = all[i];
+                if (character != null && character.IsBot && character.Role == PlayerRole.Gnome && character.Runner == Runner)
+                    return true;
+            }
+
+            return false;
+        }
+
+        // ---- Ping wheel (local human only) ----
+
+        private void OpenWheel()
+        {
+            var hud = BotFeedbackHUD.Instance;
+            if (hud == null)
+                return;
+
+            _wheelOpen = true;
+            _selection = Vector2.zero;
+            // The wheel reads the same look input as the camera: the camera is held still while it is open (its own lock, not SensitivityScale,
+            // which CameraFocus rewrites every frame) and given back after.
+            var camera = FirstPersonCamera.Instance;
+            if (camera != null && _lockedCamera == null)
+            {
+                camera.LockLook();
+                _lockedCamera = camera;
+            }
+
+            hud.Wheel.Show(true);
+        }
+
+        private void UpdateWheel()
+        {
+            var table = BotBarkTable.Current;
+            var hud = BotFeedbackHUD.Instance;
+            var match = MatchManager.Instance;
+            var alive = hud != null && hud.Wheel.IsOpen && Cursor.lockState == CursorLockMode.Locked && !FirstPersonCamera.IsTyping
+                && match != null && match.Phase == MatchPhase.Playing;
+            if (!alive)
+            {
+                CloseWheel(false);
+                return;
+            }
+
+            // Mouse: the travel accumulates. Gamepad: the stick direction is absolute, with a wider dead zone.
+            var deadZone = table.wheelDeadZone;
+            if (_look != null)
+            {
+                var value = _look.ReadValue<Vector2>();
+                if (_look.activeControl != null && _look.activeControl.device is Gamepad)
+                {
+                    _selection = Vector2.ClampMagnitude(value, 1f);
+                    deadZone = table.wheelStickDeadZone;
+                }
+                else
+                {
+                    _selection += value * table.wheelSensitivity;
+                    if (_selection.sqrMagnitude > 1f)
+                        _selection.Normalize();
+                }
+            }
+
+            UpdateAim(table);
+            var option = PingWheelView.OptionAt(_selection, deadZone);
+            hud.Wheel.SetSelection(_selection, option, _aimed, deadZone);
+            if (_ping.IsPressed())
+                return;
+
+            // Released: the option under the dot is the order; inside the dead zone, or with nothing aimed at, it is a cancel.
+            var send = option >= 0 && _aimed;
+            CloseWheel(send);
+            if (send)
+                SendOrder(PingWheelView.KindOf(option));
+        }
+
+        // Where the order would land, with a ghost marker (raised hand at half opacity) while the wheel is open.
+        private void UpdateAim(BotBarkTable table)
+        {
+            var cam = FirstPersonCamera.Instance;
+            var hit = default(RaycastHit);
+            _aimed = cam != null && Physics.Raycast(cam.transform.position, cam.transform.forward, out hit, _range, _mask, QueryTriggerInteraction.Ignore);
+            if (_aimed)
+                _aimPoint = hit.point;
+
+            if (_ghost == null)
+            {
+                _ghost = new GameObject("PingGhost").AddComponent<SpriteRenderer>();
+                _ghost.sprite = PingGlyphs.Get(PingGlyph.RaisedHand);
+                _ghost.sortingOrder = 100;
+            }
+
+            var camTransform = Camera.main != null ? Camera.main.transform : null;
+            _ghost.enabled = _aimed && camTransform != null;
+            if (!_ghost.enabled)
+                return;
+
+            var offset = _aimPoint - camTransform.position;
+            var color = UiTheme.Safe.leafLight;
+            color.a = table.ghostAlpha;
+            _ghost.color = color;
+            var scale = Mathf.Max(offset.magnitude * _screenScale, 0.01f);
+            _ghost.transform.SetPositionAndRotation(_aimPoint + Vector3.up * (_glyphLift * scale), Quaternion.LookRotation(offset, Vector3.up));
+            _ghost.transform.localScale = Vector3.one * (_glyphSize * scale);
+        }
+
+        private void CloseWheel(bool chosen)
+        {
+            if (_lockedCamera != null)
+            {
+                _lockedCamera.UnlockLook();
+                _lockedCamera = null;
+            }
+
+            if (_ghost != null)
+                _ghost.enabled = false;
+
+            var wasOpen = _wheelOpen;
+            _wheelOpen = false;
+            _holding = false;
+            var hud = BotFeedbackHUD.Instance;
+            if (hud != null && hud.Wheel != null)
+                hud.Wheel.Show(false);
+
+            if (wasOpen && !chosen && Telemetry.Enabled)
+                Telemetry.Begin("ping_wheel").Int("chosen", 0).Send();
+        }
+
+        private void OnDisable()
+        {
+            CloseWheel(false);
+        }
+
+        // Aims like a ping, shows the raised-hand marker to every gnome and asks the master to give the order.
+        private void SendOrder(byte kind)
+        {
+            var cam = FirstPersonCamera.Instance;
+            var match = MatchManager.Instance;
+            if (cam == null || match == null)
+                return;
+
+            var eye = cam.transform;
+            if (!Physics.Raycast(eye.position, eye.forward, out var hit, _range, _mask, QueryTriggerInteraction.Ignore))
+                return;
+
+            _readyTime = Time.time + _cooldown;
+            NetworkBehaviour target = hit.collider.GetComponentInParent<Carryable>();
+            if (target == null)
+                target = hit.collider.GetComponentInParent<GnomeCage>();
+
+            if (target == null)
+                target = hit.collider.GetComponentInParent<Petrifiable>();
+
+            _orderPoint = hit.point;
+            _hasOrder = true;
+            _orderMarker = -1;
+            if (Telemetry.Enabled) Telemetry.Begin("ping_wheel").Int("chosen", 1).Int("kind", kind).Float("distance", hit.distance).Send();
+            RPC_Ping(hit.point, KindOrder);
+            match.RequestBotOrder(kind, hit.point, target);
+        }
+
+        // A normal ping on the marker of the last order repeats it: the order is cancelled and the marker goes away.
+        private bool TryCancelOrder(Vector3 point)
+        {
+            var radius = BotBarkTable.Current.cancelRadius;
+            var flat = point - _orderPoint;
+            flat.y = 0f;
+            var match = MatchManager.Instance;
+            if (!_hasOrder || Time.time >= _orderUntil || match == null || flat.sqrMagnitude > radius * radius)
+                return false;
+
+            _hasOrder = false;
+            if (_orderMarker >= 0 && _markers != null && _orderMarker < _markers.Length)
+                _expireTime[_orderMarker] = 0f;
+
+            _readyTime = Time.time + _cooldown;
+            if (Telemetry.Enabled) Telemetry.Begin("ping_order_cancel").Send();
+            match.RequestBotOrder(BotOrderKind.Cancel, point, null);
+            return true;
+        }
+
+        /// <summary>
+        /// A bot answered the last order of this gnome: the marker reads "Pipo: ¡Voy! 6 m" from now on. Ignored when there is no order marker
+        /// alive (the answer came too late or the marker was cancelled). Local human only.
+        /// </summary>
+        public void ReplyToLastOrder(string who, string line)
+        {
+            if (!_hasOrder || _orderMarker < 0 || _markers == null || _orderMarker >= _markers.Length || !_markers[_orderMarker].enabled)
+                return;
+
+            // Replies pile up ("Pipo: ¡Voy! · Tina: ¡Y yo! 6 m"), capped so the marker stays short.
+            var reply = who + ": " + line;
+            var current = _prefix[_orderMarker];
+            if (current == null)
+                _prefix[_orderMarker] = reply + " ";
+            else if (current.Length < 48)
+                _prefix[_orderMarker] = current.Substring(0, current.Length - 1) + " · " + reply + " ";
+            _shownMeters[_orderMarker] = -1;
         }
 
         private void TrySendPing()
@@ -123,6 +426,9 @@ namespace BetterTogether.Player
 
             var eye = cam.transform;
             if (!Physics.Raycast(eye.position, eye.forward, out var hit, _range, _mask, QueryTriggerInteraction.Ignore))
+                return;
+
+            if (TryCancelOrder(hit.point))
                 return;
 
             _readyTime = Time.time + _cooldown;
@@ -143,10 +449,65 @@ namespace BetterTogether.Player
             RPC_Ping(hit.point, kind);
         }
 
+        /// <summary>
+        /// Bot verb (owner of a bot only): ping a world <paramref name="point"/> of the given <paramref name="kind"/>
+        /// (<see cref="KindPlace"/>, <see cref="KindObject"/>, <see cref="KindCamper"/>) with the human's cooldown and the same
+        /// <see cref="RPC_Ping"/>. No camera, no raycast.
+        /// </summary>
+        public bool PingAt(Vector3 point, byte kind)
+        {
+            PlayerCharacter character = null;
+            var bot = _isSpawned && TryGetComponent(out character) && character.IsBotSimulated;
+            var ok = bot && kind <= KindCamper && Time.time >= _readyTime;
+            if (ok)
+            {
+                _readyTime = Time.time + _cooldown;
+                RPC_Ping(point, kind);
+            }
+
+            if (Telemetry.Enabled && bot)
+                Telemetry.Begin("bot_verb", character).Str("verb", "ping").Int("ok", ok ? 1 : 0).Send();
+            return ok;
+        }
+
+        // Limitation (accepted): only the LAST ping is kept and the coordinator polls at 5 Hz; the 1 s cooldown makes a lost ping impossible in practice.
+        // Last ping any peer saw (B2.4): the bot coordinator on the master polls it as the human's signal. Read-only for everyone else.
+        private PlayerCharacter _senderCharacter;
+
+        /// <summary>Increases with every ping this peer receives (any gnome, bots included).</summary>
+        public static int PingSerial { get; private set; }
+        /// <summary>Who sent the last ping received (may be a bot), or null.</summary>
+        public static PlayerCharacter LastPingSender { get; private set; }
+        public static Vector3 LastPingPoint { get; private set; }
+        public static byte LastPingKind { get; private set; }
+        /// <summary>Time.time when the last ping was received.</summary>
+        public static float LastPingTime { get; private set; }
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetStatics()
+        {
+            PingSerial = 0;
+            LastPingSender = null;
+            LastPingKind = 0;
+            LastPingTime = float.NegativeInfinity;
+        }
+
         /// <summary>Stateless presentation event: every peer runs it, but only gnomes show anything.</summary>
         [Rpc(RpcSources.StateAuthority, RpcTargets.All)]
         private void RPC_Ping(Vector3 point, byte kind)
         {
+            if (_isSpawned)
+            {
+                if (_senderCharacter == null)
+                    TryGetComponent(out _senderCharacter);
+
+                LastPingSender = _senderCharacter;
+                LastPingPoint = point;
+                LastPingKind = kind;
+                LastPingTime = Time.time;
+                PingSerial++;
+            }
+
             var local = PlayerCharacter.Local;
             if (!_isSpawned || _markers == null || local == null || local.Role != PlayerRole.Gnome)
                 return;
@@ -154,13 +515,36 @@ namespace BetterTogether.Player
             var index = _next;
             _next = (_next + 1) % _markers.Length;
 
+            // The marker of our last order was reused by another ping: that order can no longer be answered or cancelled from its marker.
+            if (index == _orderMarker && kind != KindOrder)
+            {
+                _hasOrder = false;
+                _orderMarker = -1;
+            }
+
             var marker = _markers[index];
             marker.transform.position = point;
-            marker.color = kind == KindCamper ? _camperColor : kind == KindObject ? _objectColor : _placeColor;
+            var color = kind == KindCamper ? _camperColor : kind == KindObject ? _objectColor : kind == KindOrder ? UiTheme.Safe.leafLight : _placeColor;
+            marker.color = color;
             marker.enabled = true;
             _kinds[index] = kind;
+            _prefix[index] = null;
             _shownMeters[index] = -1; // Forces the text to be written on the next LateUpdate.
             _expireTime[index] = Time.time + _markerDuration;
+
+            var glyph = _glyphs[index];
+            glyph.sprite = PingGlyphs.Get(kind == KindCamper ? PingGlyph.Eye : kind == KindObject ? PingGlyph.Hand : kind == KindOrder ? PingGlyph.RaisedHand : PingGlyph.ArrowDown);
+            glyph.color = color;
+            glyph.enabled = true;
+
+            // The sender keeps the marker of an order alive longer, so a repeated ping on it can cancel the order (see TryCancelOrder).
+            if (kind == KindOrder && HasStateAuthority)
+            {
+                _expireTime[index] = Time.time + BotBarkTable.Current.orderMarkerSeconds;
+                _orderUntil = _expireTime[index];
+                _orderMarker = index;
+                _orderPoint = point;
+            }
 
             if (_pingSfx != null)
                 _pingSfx.PlayAt(point);
@@ -182,6 +566,7 @@ namespace BetterTogether.Player
                 if (camTransform == null || Time.time >= _expireTime[i])
                 {
                     marker.enabled = false;
+                    _glyphs[i].enabled = false;
                     continue;
                 }
 
@@ -198,8 +583,14 @@ namespace BetterTogether.Player
                 if (meters == _shownMeters[i])
                     continue;
 
+                // "6 m", or "Pipo: ¡Voy! 6 m" once a bot answered the order. The builder is reused: no allocation per change.
                 _shownMeters[i] = meters;
-                marker.SetText(_kinds[i] == KindObject ? "● {0} m" : "! {0} m", meters);
+                _text.Clear();
+                if (_prefix[i] != null)
+                    _text.Append(_prefix[i]);
+
+                _text.Append(meters).Append(" m");
+                marker.SetText(_text);
             }
         }
     }

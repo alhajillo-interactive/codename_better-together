@@ -87,6 +87,12 @@ namespace BetterTogether.UI
         [Tooltip("Camera flash tint (warm white).")]
         public Color flash = new Color32(0xFF, 0xF8, 0xE6, 0xFF);
 
+        [Header("Colours v4 (bot feedback, B2.5)")]
+        [Tooltip("Aubergine (#3B2A5C), the darkest ink of the V2 style: outline of the ping markers, speech bubbles and glyphs.")]
+        public Color aubergine = new Color32(0x3B, 0x2A, 0x5C, 0xFF);
+        [Tooltip("Rose (#FF9AA8): negative text over a dark pill (a bot that cannot do what was asked). Readable on night80.")]
+        public Color rose = new Color32(0xFF, 0x9A, 0xA8, 0xFF);
+
         [Header("Fonts")]
         [Tooltip("Titles and buttons. Swap here (e.g. Lilita One) and re-run the tool.")]
         public TMP_FontAsset titleFont;

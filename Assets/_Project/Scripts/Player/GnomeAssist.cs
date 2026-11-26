@@ -41,6 +41,7 @@ namespace BetterTogether.Player
         private GnomeStack _stack;
         private PlayerMovement _movement;
         private GnomeCapture _capture;
+        private PlayerCharacter _character;
         private InputAction _boost;
         private InputAction _throw;
         private InputAction _emote;
@@ -56,6 +57,27 @@ namespace BetterTogether.Player
         /// <summary>Owner only: the gnome a boost would launch right now, or null.</summary>
         public GnomeAssist BoostTarget { get; private set; }
 
+        /// <summary>Owner only: a bot nearby that offers its hands (BotOffer 1) and would boost this gnome when R is pressed, or null.</summary>
+        public GnomeAssist HandsOfferTarget => BoostTarget != null && BoostTarget.OffersHands ? BoostTarget : null;
+
+        /// <summary>This gnome is a bot offering hands to boost a human (replicated BotOffer 1).</summary>
+        public bool OffersHands => _isSpawned && _character != null && _character.BotOffer == 1;
+
+        /// <summary>
+        /// Bot authority only: lets the brain choose the flat direction of a boost a human asked for with R (B3.2 bait and switch). It is
+        /// called after the request was validated, so the launch is always one the human asked for; null keeps the human's own direction.
+        /// </summary>
+        public System.Func<GnomeAssist, Vector3, Vector3> BoostRequestDirection { get; set; }
+
+        /// <summary>Horizontal distance (m) a boost carries the target: its forward speed times the airtime of the boost apex.</summary>
+        public float BoostHorizontalReach => _boostForward * 2f * Mathf.Sqrt(2f * _boostHeight / 9.81f);
+
+        /// <summary>Bot authority: how many boosts it sent because a human asked (the brain watches it to know a request was served).</summary>
+        public int RequestedBoostsServed { get; private set; }
+
+        /// <summary>Bot authority: the human whose request was served last (the brain only counts the human of its job).</summary>
+        public GnomeAssist LastServedRequester { get; private set; }
+
         /// <summary>Owner only: true when T would throw the rider.</summary>
         public bool CanThrow => _isSpawned && _stack.CanThrowRider(out _);
 
@@ -64,13 +86,14 @@ namespace BetterTogether.Player
             _stack = GetComponent<GnomeStack>();
             _movement = GetComponent<PlayerMovement>();
             _capture = GetComponent<GnomeCapture>();
+            _character = GetComponent<PlayerCharacter>();
         }
 
         public override void Spawned()
         {
             _isSpawned = true;
             _all.Add(this);
-            if (HasStateAuthority)
+            if (PlayerCharacter.IsLocalHumanObject(this))
             {
                 Local = this;
                 _boost = InputSystem.actions.FindAction("Player/Boost");
@@ -99,14 +122,24 @@ namespace BetterTogether.Player
 
             // The target's authority ignores boosts inside its cooldown; the helper waits the same time so it neither spams
             // the RPC nor plays a gesture that launches nobody.
-            if (_boost != null && _boost.WasPressedThisFrame() && BoostTarget != null && Time.time >= _nextBoostTime)
+            if (_boost != null && _boost.WasPressedThisFrame() && BoostTarget != null && BoostTarget.OffersHands && Time.time >= _nextBoostTime)
+            {
+                // A bot offering its hands: R asks it; the human is the one launched, so the bot does the boost (RPC_RequestBoost).
+                _nextBoostTime = Time.time + _boostCooldown;
+                BoostTarget.RPC_RequestBoost(Id, ViewForward());
+            }
+            else if (_boost != null && _boost.WasPressedThisFrame() && BoostTarget != null && Time.time >= _nextBoostTime)
             {
                 _nextBoostTime = Time.time + _boostCooldown;
                 BoostTarget.RPC_Boost(Id, ViewForward());
                 _movement.PlayCoopGesture(PlayerMovement.CoopGesture.Boost);
             }
             else if (_throw != null && _throw.WasPressedThisFrame())
-                _stack.ThrowRider(ViewForward());
+            {
+                // No rider to throw: when riding a bot, T asks it for the throw.
+                if (!_stack.ThrowRider(ViewForward()))
+                    _stack.RequestThrowFromMount(ViewForward());
+            }
             else if (_emote != null && _emote.WasPressedThisFrame() && Time.time >= _nextEmoteTime && IsFree())
             {
                 // Taunt the camper: one-shot presentation, the clip lasts about as long as the cooldown.
@@ -176,23 +209,86 @@ namespace BetterTogether.Player
                 Telemetry.Begin("gnome_boosted").Send();
         }
 
+        /// <summary>
+        /// Runs on the bot's authority: a human asks this bot (offering hands) to boost it. Accepts only from the requester's own
+        /// client, for a bot with BotOffer 1, with the mirror predicate (<see cref="CanBoost"/> plus latency tolerance).
+        /// </summary>
+        [Rpc(RpcSources.All, RpcTargets.StateAuthority)]
+        private void RPC_RequestBoost(NetworkBehaviourId requesterId, Vector3 direction, RpcInfo info = default)
+        {
+            if (!IsBotHere || _character.BotOffer != 1 || !Runner.TryFindBehaviour(requesterId, out GnomeAssist requester))
+                return;
+            var owner = requester.Object.StateAuthority;
+            if (info.Source != owner && !(info.Source == PlayerRef.None && Runner.LocalPlayer == owner))
+                return;
+            if (requester._character == null || requester._character.IsBot || !CanBoost(requester, _latencyTolerance))
+                return;
+
+            if (BoostRequestDirection != null)
+                direction = BoostRequestDirection(requester, direction);
+
+            if (TryBoost(requester, direction, _latencyTolerance))
+            {
+                LastServedRequester = requester;
+                RequestedBoostsServed++;
+            }
+        }
+
         private Vector3 ViewForward()
         {
-            var view = FirstPersonCamera.Instance;
+            var view = Local == this ? FirstPersonCamera.Instance : null;
             var forward = Vector3.ProjectOnPlane(view != null ? view.transform.forward : transform.forward, Vector3.up);
             return forward.sqrMagnitude > 0.0001f ? forward.normalized : transform.forward;
         }
 
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
-        /// <summary>Test hook (multi-peer smoke test): boost a specific gnome as if R had been pressed.</summary>
-        public bool TestBoost(GnomeAssist target)
+        // ---- Bot verbs (B2.1): the same predicate, RPC and gesture as the human, without keys or camera. ----
+
+        /// <summary>
+        /// Bot verb (owner of a bot only): boost <paramref name="target"/> along <paramref name="direction"/>. Same mirror predicate
+        /// (<see cref="CanBoost"/>), same cooldown, same <see cref="RPC_Boost"/> and gesture as the human's R.
+        /// </summary>
+        public bool TryBoost(GnomeAssist target, Vector3 direction, float tolerance = 0f)
         {
-            if (!CanBoost(target, 0f))
+            var ok = IsBotHere && target != null && Time.time >= _nextBoostTime && SendBoost(target, direction, tolerance);
+            if (ok)
+                _nextBoostTime = Time.time + _boostCooldown;
+            if (Telemetry.Enabled && IsBotHere)
+                Telemetry.Begin("bot_verb", _character).Str("verb", "boost").Int("ok", ok ? 1 : 0).Send();
+            return ok;
+        }
+
+        /// <summary>Bot verb (owner of a bot only): the taunt gesture, with the human's free-feet predicate and cooldown.</summary>
+        public bool TryTaunt()
+        {
+            var ok = IsBotHere && Time.time >= _nextEmoteTime && IsFree();
+            if (ok)
+            {
+                _nextEmoteTime = Time.time + _emoteCooldown;
+                _movement.PlayCoopGesture(PlayerMovement.CoopGesture.Taunt);
+            }
+
+            if (Telemetry.Enabled && IsBotHere)
+                Telemetry.Begin("bot_verb", _character).Str("verb", "taunt").Int("ok", ok ? 1 : 0).Send();
+            return ok;
+        }
+
+        // A bot owned by this peer: false after a master migration took the authority away (the verb is then refused).
+        private bool IsBotHere => _isSpawned && _character != null && _character.IsBotSimulated;
+
+        private bool SendBoost(GnomeAssist target, Vector3 direction, float tolerance = 0f)
+        {
+            if (!CanBoost(target, tolerance))
                 return false;
-            target.RPC_Boost(Id, transform.forward);
+            var flat = Vector3.ProjectOnPlane(direction, Vector3.up);
+            flat = flat.sqrMagnitude > 0.0001f ? flat.normalized : transform.forward;
+            target.RPC_Boost(Id, flat);
             _movement.PlayCoopGesture(PlayerMovement.CoopGesture.Boost);
             return true;
         }
+
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        /// <summary>Test hook (multi-peer smoke test): boost a specific gnome as if R had been pressed (any player, not only bots).</summary>
+        public bool TestBoost(GnomeAssist target) => SendBoost(target, transform.forward);
 #endif
     }
 }

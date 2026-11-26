@@ -105,7 +105,8 @@ namespace BetterTogether.Player
             if (!HasStateAuthority)
                 return;
 
-            _interact = InputSystem.actions.FindAction("Player/Interact");
+            if (PlayerCharacter.IsLocalHumanObject(this))
+                _interact = InputSystem.actions.FindAction("Player/Interact");
             _stillTime = 0f;
             _cooldownLeft = 0f;
             Disguised = false;

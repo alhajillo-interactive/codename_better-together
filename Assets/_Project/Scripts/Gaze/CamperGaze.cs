@@ -299,15 +299,21 @@ namespace BetterTogether.Gaze
             if (!HasStateAuthority)
                 return;
 
-            Local = this;
+            var localHuman = PlayerCharacter.IsLocalHumanObject(this);
+            if (localHuman)
+                Local = this;
             IsGazeEnabled = _enabledOnSpawn;
             LockFull = false;
             FillPlates(Runner.Tick.Raw);
             NetLastShotTick = Runner.Tick.Raw - NoShotTicks;
             NetMode = _defaultMode;
             IsFocusing = false;
-            _focus = InputSystem.actions.FindAction("Player/Focus");
-            _attack = InputSystem.actions.FindAction("Player/Attack");
+            if (localHuman)
+            {
+                _focus = InputSystem.actions.FindAction("Player/Focus");
+                _attack = InputSystem.actions.FindAction("Player/Attack");
+            }
+
             MatchManager.OnGameStarted += HandleGameStarted;
         }
 

@@ -66,7 +66,7 @@ namespace BetterTogether.Match
         [Networked] private TickTimer PhaseTimer { get; set; }
         [Networked] private TickTimer MatchTimer { get; set; }
 
-        // Gnome scores: one row per player (PlayerRef + points), written only by the state authority. A row per player
+        // Gnome scores: one row per participant, human or bot (ParticipantId + points), written only by the state authority. A row per player
         // instead of an array indexed by PlayerId because ids keep growing when players rejoin. Rows of players who left stay until the next match.
         [Networked, Capacity(MaxScoreRows)] private NetworkArray<ScoreEntry> Scores => default;
 
@@ -82,7 +82,7 @@ namespace BetterTogether.Match
         /// <summary>One scoreboard row, replicated.</summary>
         public struct ScoreEntry : INetworkStruct
         {
-            public PlayerRef Player;
+            public ParticipantId Participant;
             public short Points;
             public byte Fills;
         }
@@ -216,15 +216,15 @@ namespace BetterTogether.Match
         public int FiresExtinguished => FireplaceManager.Instance != null ? FireplaceManager.Instance.Extinguished : 0;
 
         /// <summary>Points of a player, 0 when it has no row.</summary>
-        public int GetScore(PlayerRef player)
+        public int GetScore(ParticipantId player)
         {
-            if (!_isSpawned || player == PlayerRef.None)
+            if (!_isSpawned || !player.IsValid)
                 return 0;
 
             var scores = Scores;
             for (var i = 0; i < scores.Length; i++)
             {
-                if (scores[i].Player == player)
+                if (scores[i].Participant == player)
                     return scores[i].Points;
             }
 
@@ -241,7 +241,7 @@ namespace BetterTogether.Match
             var scores = Scores;
             for (var i = 0; i < scores.Length; i++)
             {
-                if (scores[i].Player != PlayerRef.None)
+                if (scores[i].Participant.IsValid)
                     results.Add(scores[i]);
             }
 
@@ -249,10 +249,16 @@ namespace BetterTogether.Match
         }
 
         /// <summary>Authority only (does nothing elsewhere, no RPC needed): adds <paramref name="points"/> to a player while the match runs.</summary>
-        public void Award(PlayerRef player, int points) => AwardInternal(player, points, "manual");
+        public void Award(ParticipantId player, int points) => AwardInternal(player, points, "manual");
 
-        /// <summary>Authority only: awards the points configured for <paramref name="reason"/> to one player.</summary>
-        public void Award(PlayerRef player, ScoreReason reason)
+        /// <summary>Diagnostics overload: awards to a human player.</summary>
+        public void Award(PlayerRef player, int points) => Award(ParticipantId.FromPlayer(player), points);
+
+        /// <summary>Diagnostics overload: awards the points of <paramref name="reason"/> to a human player.</summary>
+        public void Award(PlayerRef player, ScoreReason reason) => Award(ParticipantId.FromPlayer(player), reason);
+
+        /// <summary>Authority only: awards the points configured for <paramref name="reason"/> to one participant.</summary>
+        public void Award(ParticipantId player, ScoreReason reason)
         {
             if (!_isSpawned || !HasStateAuthority || CurrentPhase != MatchPhase.Playing)
                 return;
@@ -279,10 +285,34 @@ namespace BetterTogether.Match
 
             var points = PointsFor(reason);
             var reasonName = ReasonName(reason);
+            CollectGnomeParticipants(_gnomeScratch);
+            for (var i = 0; i < _gnomeScratch.Count; i++)
+                AwardInternal(_gnomeScratch[i], points, reasonName);
+        }
+
+        // Authority only. Every gnome of the match, humans and bots: humans from the active players (so a human still
+        // being respawned keeps its row) except the camper, bots from their characters in this runner.
+        private readonly List<ParticipantId> _gnomeScratch = new();
+
+        private void CollectGnomeParticipants(List<ParticipantId> into)
+        {
+            into.Clear();
             foreach (var player in Runner.ActivePlayers)
             {
                 if (player != CurrentCamper)
-                    AwardInternal(player, points, reasonName);
+                    into.Add(ParticipantId.FromPlayer(player));
+            }
+
+            var all = PlayerCharacter.All;
+            for (var i = 0; i < all.Count; i++)
+            {
+                var character = all[i];
+                if (character != null && character.Runner == Runner && character.IsBot && character.Role == PlayerRole.Gnome)
+                {
+                    var id = character.Participant;
+                    if (id.IsValid && !into.Contains(id))
+                        into.Add(id);
+                }
             }
         }
 
@@ -315,9 +345,9 @@ namespace BetterTogether.Match
             _ => "burnt_sausage",
         };
 
-        private void AwardInternal(PlayerRef player, int points, string reason, bool isFill = false)
+        private void AwardInternal(ParticipantId player, int points, string reason, bool isFill = false)
         {
-            if (!_isSpawned || !HasStateAuthority || CurrentPhase != MatchPhase.Playing || player == PlayerRef.None || points == 0)
+            if (!_isSpawned || !HasStateAuthority || CurrentPhase != MatchPhase.Playing || !player.IsValid || points == 0)
                 return;
 
             var scores = Scores;
@@ -325,7 +355,7 @@ namespace BetterTogether.Match
             for (var i = 0; i < scores.Length; i++)
             {
                 var row = scores[i];
-                if (row.Player == player)
+                if (row.Participant == player)
                 {
                     if (isFill)
                     {
@@ -341,20 +371,20 @@ namespace BetterTogether.Match
                     return;
                 }
 
-                if (free < 0 && row.Player == PlayerRef.None)
+                if (free < 0 && !row.Participant.IsValid)
                     free = i;
             }
 
             if (free < 0 || (isFill && _maxFillAwards < 1))
                 return;
 
-            scores.Set(free, new ScoreEntry { Player = player, Points = (short)Mathf.Clamp(points, short.MinValue, short.MaxValue), Fills = (byte)(isFill ? 1 : 0) });
+            scores.Set(free, new ScoreEntry { Participant = player, Points = (short)Mathf.Clamp(points, short.MinValue, short.MaxValue), Fills = (byte)(isFill ? 1 : 0) });
             LogScore(player, points, reason);
         }
 
-        private void LogScore(PlayerRef player, int points, string reason)
+        private void LogScore(ParticipantId player, int points, string reason)
         {
-            if (Telemetry.Enabled) Telemetry.Begin("score").Int("scorer", player.PlayerId).Int("points", points).Str("reason", reason).Send();
+            if (Telemetry.Enabled) Telemetry.Begin("score").Int("scorer", player.IsBot ? player.Raw : player.ToPlayer().PlayerId).Int("points", points).Str("reason", reason).Send();
         }
 
         // Authority only: zeroes the scoreboard and stats, then gives every gnome an empty row so the ranking lists them all.
@@ -368,13 +398,9 @@ namespace BetterTogether.Match
             HiddenCount = 0;
             BurnPaid = false;
             var row = 0;
-            foreach (var player in Runner.ActivePlayers)
-            {
-                if (player == CurrentCamper || row >= scores.Length)
-                    continue;
-
-                scores.Set(row++, new ScoreEntry { Player = player });
-            }
+            CollectGnomeParticipants(_gnomeScratch);
+            for (var i = 0; i < _gnomeScratch.Count && row < scores.Length; i++)
+                scores.Set(row++, new ScoreEntry { Participant = _gnomeScratch[i] });
         }
 
         public bool AutoStart => _autoStart;
@@ -393,7 +419,7 @@ namespace BetterTogether.Match
             }
         }
 
-        public int MinPlayers => _allowSoloStart || _botCamper ? 1 : _minPlayers;
+        public int MinPlayers => _allowSoloStart || _botCamper || _fillWithBots ? 1 : _minPlayers;
 
         /// <summary>True when the game plays the camper.</summary>
         public bool HasBotCamper => _botCamper;
@@ -440,6 +466,8 @@ namespace BetterTogether.Match
         {
             if (!HasStateAuthority)
                 return;
+
+            UpdateBots();
 
             switch (CurrentPhase)
             {

@@ -870,7 +870,7 @@ namespace BetterTogether.EditorTools
             AddPoint(points, 6, 1, new Vector3(-4f, 0.9f, -3.2f), "Mantén para meter la bota", null, marker);
         }
 
-        private static void AddPoint(Transform parent, int travesura, int index, Vector3 position, string prompt, string itemTag, Material material)
+        internal static void AddPoint(Transform parent, int travesura, int index, Vector3 position, string prompt, string itemTag, Material material)
         {
             var go = new GameObject($"Punto_{travesura}_{index}") { layer = LayerMask.NameToLayer("NoCollision") };
             go.transform.SetParent(parent, false);
