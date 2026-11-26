@@ -41,8 +41,14 @@ public class StartMatchUI : MonoBehaviour
 
     [Tooltip("Seconds between forced refreshes (catches renamed players, which the signature cannot see).")]
     [Min(0.1f)] [SerializeField] float refreshInterval = 1f;
+    [Tooltip("Vertical gap (UI units) between the ready button and the bot difficulty button cloned above it.")]
+    [Min(0f)] [SerializeField] float difficultyButtonSpacing = 12f;
     [Tooltip("Seconds the copy button shows its confirmation.")]
     [Min(0.1f)] [SerializeField] float copiedSeconds = 1.5f;
+
+    // Bot difficulty selector (B4.2): a clone of the ready button built at runtime (the lobby scene is not edited), shown only with bots.
+    Button _difficultyButton;
+    TMP_Text _difficultyLabel;
 
     const int MaxRows = 16;
     // Rich-text colours come from the theme (cached strings); the rows sit over the dark lobby backdrop.
@@ -63,6 +69,7 @@ public class StartMatchUI : MonoBehaviour
         startButton.onClick.AddListener(StartMatchBTN);
         if (copyButton != null) copyButton.onClick.AddListener(CopyCode);
         if (readyButton != null) readyButton.onClick.AddListener(ToggleReady);
+        BuildDifficultyButton();
         MatchManager.OnGameStarted += OnGameStarted;
         MatchManager.OnLobby += OnLobby;
     }
@@ -128,6 +135,34 @@ public class StartMatchUI : MonoBehaviour
         gameObject.SetActive(true);
     }
 
+    void BuildDifficultyButton()
+    {
+        if (readyButton == null || readyButton.transform.parent == null)
+            return;
+
+        _difficultyButton = Instantiate(readyButton, readyButton.transform.parent);
+        _difficultyButton.name = "BotDifficultyButton";
+        // The parent has no layout group: the clone would sit on top of the ready button and steal its clicks.
+        var ready = (RectTransform)readyButton.transform;
+        ((RectTransform)_difficultyButton.transform).anchoredPosition =
+            ready.anchoredPosition + new Vector2(0f, ready.rect.height + difficultyButtonSpacing);
+        _difficultyButton.onClick.RemoveAllListeners();
+        _difficultyButton.onClick.AddListener(CycleDifficulty);
+        _difficultyLabel = _difficultyButton.GetComponentInChildren<TMP_Text>(true);
+        _difficultyButton.gameObject.SetActive(false);
+    }
+
+    void CycleDifficulty()
+    {
+        var manager = MatchManager.Instance;
+        if (manager == null)
+            return;
+
+        var next = (byte)((manager.BotDifficultyLevel + 1) % 3);
+        // The label follows the replicated value (ComputeSignature), so a refused request never shows a wrong level.
+        manager.SetBotDifficulty(next);
+    }
+
     static bool IsMaster(MatchManager manager) => manager.Runner != null && manager.Runner.IsSharedModeMasterClient;
 
     // Cheap int digest of everything the lobby shows except names: who is here, who is ready, the camper prediction,
@@ -148,6 +183,8 @@ public class StartMatchUI : MonoBehaviour
             hash = hash * 31 + manager.PredictedNextCamper.PlayerId;
             hash = hash * 31 + (IsMaster(manager) ? 1 : 0);
             hash = hash * 31 + manager.PlayerCount;
+            hash = hash * 31 + manager.BotDifficultyLevel;
+            hash = hash * 31 + (manager.FillWithBots ? 1 : 0);
             return hash;
         }
     }
@@ -250,6 +287,13 @@ public class StartMatchUI : MonoBehaviour
         if (startLabel != null) startLabel.text = $"Empezar ({readyCount}/{total} listos)";
 
         if (readyLabel != null) readyLabel.text = localReady ? "Quitar listo [R]" : "Estoy listo [R]";
+
+        if (_difficultyButton != null)
+        {
+            // Everyone sees the replicated level; any player may cycle it while the lobby is open.
+            _difficultyButton.gameObject.SetActive(manager.FillWithBots);
+            if (_difficultyLabel != null) _difficultyLabel.text = "Bots: " + BetterTogether.Bot.BotDifficulty.LevelName(manager.BotDifficultyLevel);
+        }
 
         if (string.IsNullOrEmpty(_roomCode))
         {

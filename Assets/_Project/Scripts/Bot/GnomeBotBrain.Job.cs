@@ -15,22 +15,22 @@ namespace BetterTogether.Bot
     public sealed partial class GnomeBotBrain
     {
         // Balance values.
-        private const float PlaceRadius = 0.1f;       // Final distance to the true spot (the route aims a little off it first).
-        private const float PlaceJitter = 0.12f;      // Human-like placement error of the route target.
-        private const float LandRadius = 0.2f;
-        private const float FaceTolerance = 6f;
-        private const float BarrierSettle = 0.5f;     // Both partners in place and still this long before acting.
-        private const float GlanceMin = 0.4f;         // Look at the partner before boosting.
-        private const float GlanceRandom = 0.4f;
-        private const float VerbRetry = 0.25f;
-        private const float ClimbRetry = 0.3f;
-        private const float MountSettle = 0.5f;       // Let the climb blend finish before hopping off.
-        private const float MountSettleRandom = 0.3f;
-        private const float AirGrace = 0.3f;
-        private const float DescentSeconds = 6f;
-        private const float DwellRandom = 1.5f;
-        private const float MissedLedgeHeight = 0.5f;
-        private const float UseConfirmSeconds = 1.5f; // After holding a mischief point, wait this long for the master before holding it again.
+        private static float PlaceRadius => BotBalance.Current.placeRadius; // Final distance to the true spot (the route aims a little off it first).
+        private static float PlaceJitter => BotBalance.Current.placeJitter; // Human-like placement error of the route target.
+        private static float LandRadius => BotBalance.Current.landRadius;
+        private static float FaceTolerance => BotBalance.Current.faceTolerance;
+        private static float BarrierSettle => BotBalance.Current.barrierSettle; // Both partners in place and still this long before acting.
+        private static float GlanceMin => BotBalance.Current.glanceMin; // Look at the partner before boosting.
+        private static float GlanceRandom => BotBalance.Current.glanceRandom;
+        private static float VerbRetry => BotBalance.Current.verbRetry;
+        private static float ClimbRetry => BotBalance.Current.climbRetry;
+        private static float MountSettle => BotBalance.Current.mountSettle; // Let the climb blend finish before hopping off.
+        private static float MountSettleRandom => BotBalance.Current.mountSettleRandom;
+        private static float AirGrace => BotBalance.Current.airGrace;
+        private static float DescentSeconds => BotBalance.Current.descentSeconds;
+        private static float DwellRandom => BotBalance.Current.dwellRandom;
+        private static float MissedLedgeHeight => BotBalance.Current.missedLedgeHeight;
+        private static float UseConfirmSeconds => BotBalance.Current.useConfirmSeconds; // After holding a mischief point, wait this long for the master before holding it again.
 
         private CoopJob _job;
         private int _jobGeneration;

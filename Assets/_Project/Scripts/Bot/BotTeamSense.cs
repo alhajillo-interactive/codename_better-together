@@ -16,15 +16,15 @@ namespace BetterTogether.Bot
     public sealed class BotTeamSense
     {
         // Balance values.
-        public const float SightRange = 25f;
-        public const float HearRange = 9f;
-        public const float ForgetSeconds = 6f;
+        public static float SightRange => BotBalance.Current.sightRange;
+        public static float HearRange => BotBalance.Current.hearRange;
+        public static float ForgetSeconds => BotBalance.Current.forgetSeconds;
         private const float UpdateInterval = 0.1f;
-        private const float CloseThreatDistance = 6f;
-        private const float FacingThreatDistance = 10f;
-        private const float FacingThreatAngle = 40f;
-        private const float EyeHeight = 0.4f;   // Gnome eye above the feet.
-        private const float ChestHeight = 1.2f; // Camper chest above the feet.
+        private static float CloseThreatDistance => BotBalance.Current.closeThreatDistance;
+        private static float FacingThreatDistance => BotBalance.Current.facingThreatDistance;
+        private static float FacingThreatAngle => BotBalance.Current.facingThreatAngle;
+        private static float EyeHeight => BotBalance.Current.eyeHeight; // Gnome eye above the feet.
+        private static float ChestHeight => BotBalance.Current.chestHeight; // Camper chest above the feet.
         public const float ThreatMax = 1f;
         public const float ThreatHigh = 0.8f;
         public const float ThreatMedium = 0.6f;
@@ -133,6 +133,7 @@ namespace BetterTogether.Bot
                 return;
             }
 
+            var perceptionScale = BotDifficulty.Current.perceptionRangeMultiplier; // Fixed for the whole match (B4.2).
             var chest = camperPosition + Vector3.up * ChestHeight;
             var seen = false;
             var heard = false;
@@ -149,10 +150,10 @@ namespace BetterTogether.Bot
                 var eye = gnome.transform.position + Vector3.up * EyeHeight;
                 var to = chest - eye;
                 var distance = to.magnitude;
-                if (distance <= HearRange)
+                if (distance <= HearRange * perceptionScale)
                     heard = true;
 
-                if (distance <= SightRange && distance > 0.01f && !Physics.Raycast(eye, to / distance, distance, _environmentMask, QueryTriggerInteraction.Ignore))
+                if (distance <= SightRange * perceptionScale && distance > 0.01f && !Physics.Raycast(eye, to / distance, distance, _environmentMask, QueryTriggerInteraction.Ignore))
                     seen = true;
             }
 
@@ -197,10 +198,11 @@ namespace BetterTogether.Bot
 
             var offset = bot.transform.position - _lastPosition;
             var distance = offset.magnitude;
-            if (distance < CloseThreatDistance)
+            var fearScale = BotDifficulty.Current.fearDistanceMultiplier; // Fixed for the whole match (B4.2).
+            if (distance < CloseThreatDistance * fearScale)
                 return ThreatHigh;
 
-            if (distance < FacingThreatDistance && _hasForward)
+            if (distance < FacingThreatDistance * fearScale && _hasForward)
             {
                 var flat = offset;
                 flat.y = 0f;

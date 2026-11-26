@@ -431,6 +431,10 @@ namespace BetterTogether.Match
         {
             _isSpawned = true;
             Instance = this;
+            // The first authority seeds the default; late joiners and new masters keep the replicated value.
+            if (HasStateAuthority && BotDifficultyValue == 0)
+                BotDifficultyValue = (byte)(Mathf.Min(_defaultBotDifficulty, (byte)2) + 1);
+            BetterTogether.Bot.BotDifficulty.SetLevel(ResolveBotDifficulty());
         }
 
         public override void Despawned(NetworkRunner runner, bool hasState)

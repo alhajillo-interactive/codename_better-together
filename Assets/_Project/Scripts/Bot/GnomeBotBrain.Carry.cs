@@ -17,11 +17,11 @@ namespace BetterTogether.Bot
         private const int PhaseApproach = 0;
         private const int PhaseGrab = 1;
         private const int PhaseCarry = 2;
-        private const float CarryRetargetSeconds = 1f;
-        private const float CarryRetargetDistance = 1f;
-        private const float CarryRegrabBack = 1.5f;     // Farther than this (m) from its end the bot walks back before grabbing.
-        private const float CarryGrabConfirm = 1f;      // Seconds before a grab that was accepted is tried again.
-        private const float CarryReleaseRetry = 0.25f;
+        private static float CarryRetargetSeconds => BotBalance.Current.carryRetargetSeconds;
+        private static float CarryRetargetDistance => BotBalance.Current.carryRetargetDistance;
+        private static float CarryRegrabBack => BotBalance.Current.carryRegrabBack; // Farther than this (m) from its end the bot walks back before grabbing.
+        private static float CarryGrabConfirm => BotBalance.Current.carryGrabConfirm; // Seconds before a grab that was accepted is tried again.
+        private static float CarryReleaseRetry => BotBalance.Current.carryReleaseRetry;
 
         private CarryJob _carry;
         private int _carryGen;

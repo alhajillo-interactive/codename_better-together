@@ -52,6 +52,7 @@ namespace BetterTogether.Bot
         private float _freezeUntil;
         private bool _forced;
         private bool _scold;
+        private bool _scoldGestured;
         private int _joker;
         private int _victim;
         private int _third;
@@ -134,7 +135,7 @@ namespace BetterTogether.Bot
                 return;
 
             // One roll per tick, for the bots that look for trouble: the calmer it is, the likelier; Ramón rolls far more than Tina.
-            var perTick = _settings.chancePerSecond * calm * TickSeconds;
+            var perTick = _settings.chancePerSecond * BotDifficulty.Current.mischiefFrequencyMultiplier * calm * TickSeconds;
             for (var seat = 1; seat < _brains.Length; seat++)
             {
                 var brain = _brains[seat];
@@ -576,7 +577,11 @@ namespace BetterTogether.Bot
             var toJoker = Flat(jokerPos - human.position);
             var watched = toJoker.sqrMagnitude < _settings.imitatorWatchDistance * _settings.imitatorWatchDistance && Vector3.Angle(forward, toJoker) < _settings.imitatorTurnAngle;
             if (watched && now >= _freezeUntil)
-                _freezeUntil = now + _settings.imitatorFreezeSeconds;
+            {
+                // Caught: one stiff pose per freeze (the guard above makes this run once until the freeze ends).
+                _freezeUntil = now + Mathf.Max(_settings.imitatorFreezeSeconds, _settings.gestureStillSeconds);
+                _jb.MischiefMovement?.PlayCoopGesture(PlayerMovement.CoopGesture.Stiff);
+            }
 
             // Never in the human's way: too close, or the human walking at it, means a pose (the copy waits behind).
             var previous = _trail[(_trailHead - 2 + 2 * TrailLength) % TrailLength];
@@ -660,9 +665,10 @@ namespace BetterTogether.Bot
             {
                 _step = 4;
                 _beatStart = now;
+                _vb.MischiefMovement?.PlayCoopGesture(PlayerMovement.CoopGesture.Stiff); // Once: landing after the throw.
             }
 
-            if (_step == 4 && now - _beatStart >= _settings.throwStiffSeconds)
+            if (_step == 4 && now - _beatStart >= Mathf.Max(_settings.throwStiffSeconds, _settings.gestureStillSeconds))
                 BeginReaction(now);
         }
 
@@ -977,6 +983,7 @@ namespace BetterTogether.Bot
             _tb = null;
             _third = 0;
             _scold = false;
+            _scoldGestured = false;
             if (_vb == null)
             {
                 End(now, "done");
@@ -1023,6 +1030,7 @@ namespace BetterTogether.Bot
             else
             {
                 _vb.Say(BotBark.Ramon);
+                _vb.MischiefMovement?.PlayCoopGesture(PlayerMovement.CoopGesture.ShakeFist); // Once; RunReaction keeps the victim still first.
                 _gagUntil = now + Mathf.Lerp(_settings.chaseSeconds.x, _settings.chaseSeconds.y, (float)_rng.NextDouble());
                 var away = Flat(_jb.Character.transform.position - _vb.Character.transform.position);
                 _dir = away.sqrMagnitude > 0.01f ? away.normalized : Vector3.forward;
@@ -1038,7 +1046,14 @@ namespace BetterTogether.Bot
             {
                 _tb.MischiefWalk(_p0, false, 1f, 0.6f);
                 if (_tb.MischiefArrived)
+                {
                     _tb.MischiefFace(_jb.Character.transform.position);
+                    if (!_scoldGestured)
+                    {
+                        _scoldGestured = true; // Once per scolding, on arrival (walking would cut the clip).
+                        _tb.MischiefMovement?.PlayCoopGesture(PlayerMovement.CoopGesture.WagFinger);
+                    }
+                }
 
                 _vb.MischiefFace(_jb.Character.transform.position);
                 _jb.MischiefFace(_tb.Character.transform.position);
@@ -1054,7 +1069,10 @@ namespace BetterTogether.Bot
             var flee = jokerAt + _dir * 3f;
             _jb.MischiefTrySample(flee, 3f, out var sampled);
             _jb.MischiefWalk(sampled, false, 0.9f, 0.5f);
-            _vb.MischiefWalk(jokerAt, false, 1f, 1f);
+            if (now - _beatStart < _settings.gestureStillSeconds)
+                _vb.MischiefHold(); // Shaking the fist first, then the chase.
+            else
+                _vb.MischiefWalk(jokerAt, false, 1f, 1f);
             if (now >= _gagUntil || Flat(jokerAt - victimAt).sqrMagnitude < 1.1f * 1.1f)
                 End(now, "chased");
         }
@@ -1080,7 +1098,7 @@ namespace BetterTogether.Bot
             _human = null;
             _forced = false;
             _scold = false;
-            _nextAllowed = now + _settings.cooldownSeconds;
+            _nextAllowed = now + _settings.cooldownSeconds / BotDifficulty.Current.mischiefFrequencyMultiplier;
             _calmSince = now;
         }
 

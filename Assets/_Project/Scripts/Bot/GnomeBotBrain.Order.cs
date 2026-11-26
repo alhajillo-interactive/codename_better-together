@@ -15,7 +15,7 @@ namespace BetterTogether.Bot
     /// </summary>
     public sealed partial class GnomeBotBrain
     {
-        private const float OrderSprintDistance = 6f;
+        private static float OrderSprintDistance => BotBalance.Current.orderSprintDistance;
 
         private byte _orderKind;
         private bool _orderActive;

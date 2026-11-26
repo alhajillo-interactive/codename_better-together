@@ -36,6 +36,38 @@ namespace BetterTogether.Match
         [Tooltip("During a match, a surplus bot only leaves when it is farther than this (m) from every human character.")]
         [Min(0f)] [SerializeField] private float _handoverSafeDistance = 8f;
 
+        [Tooltip("Difficulty bots start the lobby with: 0 Easy, 1 Normal, 2 Hard (B4.2). Anyone can change it in the lobby.")]
+        [Range(0, 2)] [SerializeField] private byte _defaultBotDifficulty = 1;
+
+        /// <summary>Replicated bot difficulty as level + 1 (0 = not set yet, 1 Easy, 2 Normal, 3 Hard). Written only by the state authority; fixed once the match starts.</summary>
+        [Networked, OnChangedRender(nameof(OnBotDifficultyChanged))] private byte BotDifficultyValue { get; set; }
+
+        /// <summary>Bot difficulty shown in the lobby (the replicated one; Normal before spawn).</summary>
+        public byte BotDifficultyLevel => ResolveBotDifficulty();
+
+        // Level 0-2 from the replicated value (level + 1); 0 means the authority has not seeded it yet, so the serialized default applies.
+        private byte ResolveBotDifficulty() => _isSpawned && BotDifficultyValue != 0 ? (byte)(BotDifficultyValue - 1) : (byte)Mathf.Min(_defaultBotDifficulty, (byte)2);
+
+        /// <summary>Asks the authority to change the bot difficulty. Only accepted in the lobby (Waiting) with a value of 0-2.</summary>
+        public void SetBotDifficulty(byte level)
+        {
+            if (!_isSpawned || CurrentPhase != MatchPhase.Waiting || level > 2)
+                return;
+
+            RPC_SetBotDifficulty(level);
+        }
+
+        [Rpc(RpcSources.All, RpcTargets.StateAuthority)]
+        private void RPC_SetBotDifficulty(byte level)
+        {
+            if (CurrentPhase != MatchPhase.Waiting || level > 2)
+                return;
+
+            BotDifficultyValue = (byte)(level + 1);
+        }
+
+        private void OnBotDifficultyChanged() => BotDifficulty.SetLevel(ResolveBotDifficulty());
+
         // Master-local cache of the bots this peer runs, by seat (index 0 unused). Rebuilt from PlayerCharacter.All every tick,
         // so a new master after a migration needs nothing from the old one. Components are cached when a seat's character changes.
         private struct BotSlot

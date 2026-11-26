@@ -28,6 +28,7 @@ namespace BetterTogether.Bot
         Aupo,
         Subete,
         Jajaja,
+        Arre,
     }
 
     /// <summary>What a bark is for, so the option "Charla de bots" can filter it.</summary>
@@ -85,6 +86,7 @@ namespace BetterTogether.Bot
             new Entry { id = BotBark.Aupo, text = "¿Te aúpo?", kind = BotBarkKind.Request },
             new Entry { id = BotBark.Subete, text = "¡Súbete, una vuelta!", kind = BotBarkKind.Request },
             new Entry { id = BotBark.Jajaja, text = "¡Jajaja!", kind = BotBarkKind.Chatter },
+            new Entry { id = BotBark.Arre, text = "¡Arre!", kind = BotBarkKind.Chatter },
         };
 
         [Tooltip("Verb shown when a human looks at a bot, indexed by PlayerCharacter.JobIcon (0 = nothing).")]

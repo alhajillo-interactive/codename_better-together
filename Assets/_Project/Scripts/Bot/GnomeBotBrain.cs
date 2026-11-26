@@ -25,47 +25,47 @@ namespace BetterTogether.Bot
 
         // Balance values.
         private const float DecisionInterval = 0.2f;
-        private const float EscortRepickDistance = 1.5f;
-        private const float RunSpeedOn = 2.8f;
-        private const float RunSpeedOff = 2.2f;
-        private const float CatchUpDistance = 9f;
-        private const float WanderMin = 6f;
-        private const float WanderMax = 15f;
-        private const float CamperAvoid = 8f;
-        private const float PauseMin = 1f;
-        private const float PauseMax = 3f;
-        private const float HesitateChance = 0.01f; // per decision (0.2 s)
-        private const float HesitateSeconds = 0.3f;
+        private static float EscortRepickDistance => BotBalance.Current.escortRepickDistance;
+        private static float RunSpeedOn => BotBalance.Current.runSpeedOn;
+        private static float RunSpeedOff => BotBalance.Current.runSpeedOff;
+        private static float CatchUpDistance => BotBalance.Current.catchUpDistance;
+        private static float WanderMin => BotBalance.Current.wanderMin;
+        private static float WanderMax => BotBalance.Current.wanderMax;
+        private static float CamperAvoid => BotBalance.Current.camperAvoid;
+        private static float PauseMin => BotBalance.Current.pauseMin;
+        private static float PauseMax => BotBalance.Current.pauseMax;
+        private static float HesitateChance => BotBalance.Current.hesitateChance; // per decision (0.2 s)
+        private static float HesitateSeconds => BotBalance.Current.hesitateSeconds;
         private const float ReactionFloor = 0.35f;     // Persona reaction ranges are clamped to 0.35-0.8 s.
         private const float ReactionCeiling = 0.8f;
         private const int AnchorTries = 4;
         private const int WanderTries = 6;
 
         // Interruptions (B1.2).
-        private const float PressDelayMin = 0.35f;     // Seconds after turning to stone before the first press.
-        private const float PressDelayRandom = 0.35f;
-        private const float PressHzMin = 5f;
-        private const float PressHzRandom = 3f;        // 5-8 presses per second.
+        private static float PressDelayMin => BotBalance.Current.pressDelayMin; // Seconds after turning to stone before the first press.
+        private static float PressDelayRandom => BotBalance.Current.pressDelayRandom;
+        private static float PressHzMin => BotBalance.Current.pressHzMin;
+        private static float PressHzRandom => BotBalance.Current.pressHzRandom; // 5-8 presses per second.
         private const float HideReactBase = 0.35f;     // Never react faster than this.
-        private const float HideReactRandom = 0.3f;
-        private const float HideReactPerSeat = 0.075f;
-        private const float HideReactMax = 0.8f;
-        private const float HideMinStay = 1f;          // An interruption is never left sooner than this.
-        private const float HideExitThreat = 0.3f;
-        private const float HideExitSeconds = 1.5f;
+        private static float HideReactRandom => BotBalance.Current.hideReactRandom;
+        private static float HideReactPerSeat => BotBalance.Current.hideReactPerSeat;
+        private static float HideReactMax => BotBalance.Current.hideReactMax;
+        private static float HideMinStay => BotBalance.Current.hideMinStay; // An interruption is never left sooner than this.
+        private static float HideExitThreat => BotBalance.Current.hideExitThreat;
+        private static float HideExitSeconds => BotBalance.Current.hideExitSeconds;
         private const int FleeTries = 8;
-        private const float FleeMinDistance = 5f;
-        private const float FleeMaxDistance = 12f;
-        private const float FleeSafeDistance = 8f;     // The refuge is at least this far from the camper.
-        private const float FleeKeepOut = 3f;          // The way there never passes closer than this to the camper.
-        private const float FleeFrontAngle = 45f;      // Nor does the refuge sit inside this cone in front of him.
-        private const float RescueCamperDistance = 12f;
-        private const float RescueUnknownSeconds = 4f;
-        private const float RescueHumanBlock = 6f;     // A free human this close to the site counts as the one going.
-        private const float RescueTimeout = 25f;
-        private const float RescueCooldown = 8f;
-        private const float RescueStartDistance = 2.6f;
-        private const float RescueConfirmSeconds = 1.5f;
+        private static float FleeMinDistance => BotBalance.Current.fleeMinDistance;
+        private static float FleeMaxDistance => BotBalance.Current.fleeMaxDistance;
+        private static float FleeSafeDistance => BotBalance.Current.fleeSafeDistance; // The refuge is at least this far from the camper.
+        private static float FleeKeepOut => BotBalance.Current.fleeKeepOut; // The way there never passes closer than this to the camper.
+        private static float FleeFrontAngle => BotBalance.Current.fleeFrontAngle; // Nor does the refuge sit inside this cone in front of him.
+        private static float RescueCamperDistance => BotBalance.Current.rescueCamperDistance;
+        private static float RescueUnknownSeconds => BotBalance.Current.rescueUnknownSeconds;
+        private static float RescueHumanBlock => BotBalance.Current.rescueHumanBlock; // A free human this close to the site counts as the one going.
+        private static float RescueTimeout => BotBalance.Current.rescueTimeout;
+        private static float RescueCooldown => BotBalance.Current.rescueCooldown;
+        private static float RescueStartDistance => BotBalance.Current.rescueStartDistance;
+        private static float RescueConfirmSeconds => BotBalance.Current.rescueConfirmSeconds;
 
         private readonly PlayerCharacter _character;
         private readonly PlayerMovement _movement;
@@ -244,6 +244,20 @@ namespace BetterTogether.Bot
             // The joker (B3.2): bait and carousel on a human; the only thing allowed to move a bot with a human on top.
             if (TickPrank(now, dt))
                 return;
+
+            // Standing still for a one-shot gesture (a rejected offer's shrug): moving would cut the clip.
+            // A threat, an order or a teammate in trouble always cut the pause (the shrug may be lost: that is fine).
+            if (now < _prStillUntil && (_orderActive || _lastThreat > 0f || !NoMateInTrouble()))
+                _prStillUntil = 0f;
+
+            if (now < _prStillUntil)
+            {
+                _intent.Crouch = false;
+                _navigator.ZeroIntent();
+                _navigator.Face(_navigator.Yaw, dt);
+                _hasGoal = false;
+                return;
+            }
 
             // A human standing on this bot (any state, also after a job ended or was cancelled): stay put, only turn.
             if (HasHumanRider())
@@ -600,7 +614,8 @@ namespace BetterTogether.Bot
         {
             var range = _persona.reactionRange;
             var delay = Mathf.Lerp(range.x, range.y, (float)_rng.NextDouble());
-            _reactUntil = Mathf.Max(_reactUntil, now + Mathf.Clamp(delay, ReactionFloor, ReactionCeiling));
+            var scale = BotDifficulty.Current.reactionMultiplier;
+            _reactUntil = Mathf.Max(_reactUntil, now + Mathf.Clamp(delay * scale, ReactionFloor, ReactionCeiling * Mathf.Max(1f, scale)));
         }
 
         // ---- Execution (every tick) ----
@@ -611,7 +626,7 @@ namespace BetterTogether.Bot
             if (_state != State.Escort)
                 CancelSocial();
 
-            _intent.Crouch = _state == State.HideStill || SocialCrouch;
+            _intent.Crouch = _state == State.HideStill;
             if (_state == State.Escort && TickSocial(now, dt))
                 return;
 

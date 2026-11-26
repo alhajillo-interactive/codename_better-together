@@ -19,7 +19,7 @@ namespace BetterTogether.Bot
     /// </summary>
     public sealed partial class GnomeBotBrain
     {
-        private enum PrankPhase : byte { None, Approach, Offer, Carousel }
+        private enum PrankPhase : byte { None, Approach, Offer, Carousel, HatWait, HatApproach, HatRide }
 
         private const byte OfferHands = 1;
         private const byte OfferRide = 3;
@@ -36,6 +36,8 @@ namespace BetterTogether.Bot
         private PrankPhase _prPhase;
         private float _prNext = -1f;
         private float _prNextCheck;
+        private float _prStillUntil;
+        private bool _hatGiddyupDone;
         private float _prNextThreat;
         private float _prThreat;
         private float _prDeadline;
@@ -51,6 +53,17 @@ namespace BetterTogether.Bot
         private Vector3 _prCenter;
         private float _prSpin = 1f;
         private System.Func<GnomeAssist, Vector3, Vector3> _prDir;
+
+        // Live hat (B4.1): the one prank done without asking. Master-local plain state, like the rest.
+        private static readonly float[] HatExitYaws = { 90f, -90f, 180f, 0f };
+        private float _hatNext = -1f;
+        private float _hatWaitUntil;
+        private float _hatNextTry;
+        private float _hatMountedAt;
+        private bool _hatRode;
+        private GnomeStack _hatTarget;
+        private PlayerMovement _hatMovement;
+        private PlayerInteractor _hatInteractor;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void ResetPrankStatics()
@@ -96,6 +109,9 @@ namespace BetterTogether.Bot
                 _prNextCheck = now + PrankCheckInterval;
                 TryBeginPrank(now);
                 if (_prPhase == PrankPhase.None)
+                    TryBeginHat(now);
+
+                if (_prPhase == PrankPhase.None)
                     return false;
             }
 
@@ -116,6 +132,12 @@ namespace BetterTogether.Bot
             {
                 EndPrank(now, false, _persona.prankFailCooldown);
                 return false;
+            }
+
+            if (_prPhase >= PrankPhase.HatWait)
+            {
+                TickHat(now, dt, toHuman, distance);
+                return _prPhase != PrankPhase.None;
             }
 
             switch (_prPhase)
@@ -142,7 +164,7 @@ namespace BetterTogether.Bot
             if (_prNext < 0f)
             {
                 var cooldown = _persona.prankCooldownRange;
-                _prNext = now + Mathf.Lerp(cooldown.x, cooldown.y, (float)_rng.NextDouble());
+                _prNext = now + Mathf.Lerp(cooldown.x, cooldown.y, (float)_rng.NextDouble()) / BotDifficulty.Current.mischiefFrequencyMultiplier;
             }
 
             if (now < _prNext || _state != State.Escort || _escorted == null || _socialPhase != SocialPhase.None || _lastThreat >= _persona.prankMaxThreat)
@@ -361,10 +383,13 @@ namespace BetterTogether.Bot
             // Not taken: a human who climbed on the hands anyway is left alone, otherwise the bot shrugs after 4 s (or when he walks off).
             if (mounted || now >= _prUntil || distance > _persona.prankLeaveDistance)
             {
-                if (!mounted && _prKind == OfferHands)
-                    Assist.TryTaunt();
-
+                var shrug = !mounted && _prKind == OfferHands;
                 EndPrank(now, false, 0f);
+                if (shrug)
+                {
+                    _movement.PlayCoopGesture(PlayerMovement.CoopGesture.Shrug); // Once: EndPrank leaves the offer phase for good.
+                    _prStillUntil = now + _persona.gestureStillSeconds;
+                }
             }
         }
 
@@ -451,6 +476,9 @@ namespace BetterTogether.Bot
         private void EndPrank(float now, bool accepted, float shortCooldown)
         {
             var kind = _prKind;
+            if (_prPhase >= PrankPhase.HatWait)
+                EndHat(now);
+
             var wasOffer = _prPhase == PrankPhase.Offer || _prPhase == PrankPhase.Carousel;
             if (_prOfferUp)
                 _character.SetBotOffer(0);
@@ -462,7 +490,7 @@ namespace BetterTogether.Bot
                 Telemetry.Begin("bot_prank", _character).Str("type", kind == OfferRide ? "carousel" : "bait").Int("accepted", accepted ? 1 : 0).Int("switched", _prPranked ? 1 : 0).Send();
 
             var cooldown = _persona.prankCooldownRange;
-            _prNext = now + (wasOffer ? Mathf.Lerp(cooldown.x, cooldown.y, (float)_rng.NextDouble()) : shortCooldown > 0f ? shortCooldown : 5f);
+            _prNext = now + (wasOffer ? Mathf.Lerp(cooldown.x, cooldown.y, (float)_rng.NextDouble()) / BotDifficulty.Current.mischiefFrequencyMultiplier : shortCooldown > 0f ? shortCooldown : 5f);
             _prPhase = PrankPhase.None;
             _prOfferUp = false;
             _prHuman = null;
@@ -471,8 +499,230 @@ namespace BetterTogether.Bot
             _navigator.Stop();
         }
 
+        // ---- Live hat (B4.1, Docs/v2/bots-gnomo.md 8.0): the joker climbs onto a free human's head without asking ----
+
+        // Same conditions as the bait, plus the human's own: on the ground, standing, hands empty, nobody on top and not riding.
+        private void TryBeginHat(float now)
+        {
+            if (_persona.hatChance <= 0f || !MatchManager.AllowsInteraction)
+                return;
+
+            if (_hatNext < 0f)
+            {
+                var cooldown = _persona.hatCooldownRange;
+                _hatNext = now + Mathf.Lerp(cooldown.x, cooldown.y, (float)_rng.NextDouble());
+            }
+
+            if (now < _hatNext || _stack == null || _state != State.Escort || _escorted == null || _socialPhase != SocialPhase.None || _lastThreat >= _persona.prankMaxThreat)
+                return;
+
+            if (_orderActive || _hiding || _rescue != RescueKind.None || _miMode != MischiefMode.None || !IsFreeForJob(now) || !CanAct() || HasHumanRider())
+                return;
+
+            var human = _escorted;
+            if (PrankLastByHuman.TryGetValue(human.GetInstanceID(), out var last) && now - last < _persona.prankPerHumanCooldown)
+                return;
+
+            if (!human.TryGetComponent(out _hatTarget) || !human.TryGetComponent(out _hatMovement))
+                return;
+
+            human.TryGetComponent(out _hatInteractor);
+            if (!IsHumanFreeForHat(false) || (_team != null && _team.HumanInJob()) || !NoMateInTrouble() || !CamperFarAndUnknown(now) || HumanNearActivePoint(human))
+                return;
+
+            if (_rng.NextDouble() >= _persona.hatChance)
+            {
+                _hatNext = now + _persona.hatRetrySeconds;
+                return;
+            }
+
+            _prHuman = human;
+            _prPhase = PrankPhase.HatWait;
+            _hatWaitUntil = now + _persona.hatAnticipationSeconds;
+            _hatRode = false;
+            _prNextCheck = 0f;
+            _hasGoal = false;
+            _navigator.Stop();
+            PrankLastByHuman[human.GetInstanceID()] = now;
+            Say(BotBark.Jeje);
+        }
+
+        // The human stands on his own feet with nothing in his hands. A rider above is allowed only for the one that is the bot itself.
+        private bool IsHumanFreeForHat(bool ownRiderAllowed)
+        {
+            if (_hatTarget == null || _hatMovement == null || _hatTarget.IsRiding || (!ownRiderAllowed && _hatTarget.Rider != null))
+                return false;
+
+            if (_hatMovement.IsAirborne || _hatMovement.IsCrouching || _hatMovement.IsStunned || _hatMovement.IsFrozen || _hatMovement.IsCaptured)
+                return false;
+
+            return _hatInteractor == null || _hatInteractor.Carried == null;
+        }
+
+        private void TickHat(float now, float dt, Vector3 toHuman, float distance)
+        {
+            if (_prPhase == PrankPhase.HatRide)
+            {
+                TickHatRide(now);
+                return;
+            }
+
+            // Anticipation and approach: the human must stay free (an object in his hands, a jump or a crouch cancels it).
+            if (!IsHumanFreeForHat(false) || (_prPhase == PrankPhase.HatApproach && now >= _prDeadline))
+            {
+                EndPrank(now, false, _persona.prankFailCooldown);
+                return;
+            }
+
+            if (_prPhase == PrankPhase.HatWait)
+            {
+                _navigator.ZeroIntent();
+                _navigator.Face(Mathf.Atan2(toHuman.x, toHuman.z) * Mathf.Rad2Deg, dt);
+                if (now >= _hatWaitUntil)
+                {
+                    _prPhase = PrankPhase.HatApproach;
+                    _prDeadline = now + _persona.hatApproachTimeout;
+                    _prNextGoal = 0f;
+                    _hatNextTry = 0f;
+                }
+
+                return;
+            }
+
+            if (now >= _prNextGoal)
+            {
+                _prNextGoal = now + 0.4f;
+                var back = -Flat(_prHuman.transform.forward);
+                back = back.sqrMagnitude > 0.0001f ? back.normalized : -_character.transform.forward;
+                if (_navigator.TrySample(_prHuman.transform.position + back * _persona.hatBehindDistance, 1.2f, out var goal))
+                {
+                    _goal = goal;
+                    _hasGoal = true;
+                }
+            }
+
+            if (distance <= _persona.hatClimbDistance && now >= _hatNextTry)
+            {
+                _hatNextTry = now + _persona.hatClimbRetrySeconds;
+                if (_stack.TryClimbOnto(_hatTarget))
+                {
+                    _prPhase = PrankPhase.HatRide;
+                    _hatRode = true;
+                    _hatMountedAt = now;
+                    _hatGiddyupDone = false;
+                    _prUntil = now + Mathf.Lerp(_persona.hatDurationRange.x, _persona.hatDurationRange.y, (float)_rng.NextDouble());
+                    _prNextCheck = 0f;
+                    _hasGoal = false;
+                    _navigator.Stop();
+                    Say(BotBark.Arre);
+                    return;
+                }
+            }
+
+            if (!_hasGoal)
+            {
+                _navigator.Face(Mathf.Atan2(toHuman.x, toHuman.z) * Mathf.Rad2Deg, dt);
+                return;
+            }
+
+            _navigator.SetDestination(_goal, distance > 4f);
+            var status = _navigator.Tick(now, dt);
+            if (status == BotNavigator.Status.Unreachable || status == BotNavigator.Status.GaveUp)
+                EndPrank(now, false, _persona.prankFailCooldown);
+        }
+
+        // On the head the bot does nothing else. The human decides: anything he does that is not walking ends it within a tick or 0.2 s.
+        private void TickHatRide(float now)
+        {
+            _navigator.ZeroIntent();
+            var mount = _stack != null ? _stack.Mount : null;
+            if (mount == null || mount != _hatTarget)
+            {
+                // Toppled, crouched off or teleported: nothing to dismount from.
+                EndPrank(now, false, _persona.prankFailCooldown);
+                return;
+            }
+
+            if (now >= _prUntil || !IsHumanFreeForHat(true))
+            {
+                EndPrank(now, true, _persona.prankFailCooldown);
+                return;
+            }
+
+            // Once per ride, a beat after mounting so every peer already sees the bot riding (the gesture is dropped otherwise).
+            if (!_hatGiddyupDone && now - _hatMountedAt >= 0.5f)
+            {
+                _hatGiddyupDone = true;
+                _movement.PlayCoopGesture(PlayerMovement.CoopGesture.Giddyup);
+            }
+
+            if (now < _prNextCheck)
+                return;
+
+            _prNextCheck = now + PrankCheckInterval;
+            if ((_team != null && _team.HumanInJob()) || HumanNearActivePoint(_prHuman))
+                EndPrank(now, true, _persona.prankFailCooldown);
+        }
+
+        // Hop off towards a free side of the human (right, left, back, front), then telemetry and the long cooldown.
+        private void EndHat(float now)
+        {
+            if (_stack != null && _stack.IsRiding && _stack.RidersAbove == 0)
+            {
+                var exit = _prHuman != null ? HatExitDirection() : _character.transform.forward;
+                if (exit == Vector3.zero || !_stack.RequestDismount(true, exit))
+                    _stack.RequestDismount(false, Vector3.zero);
+            }
+
+            if (_hatRode && Telemetry.Enabled)
+                Telemetry.Begin("bot_prank", _character).Str("type", "hat").Float("seconds", now - _hatMountedAt).Send();
+
+            var cooldown = _persona.hatCooldownRange;
+            _hatNext = now + (_hatRode ? Mathf.Lerp(cooldown.x, cooldown.y, (float)_rng.NextDouble()) : _persona.hatRetrySeconds);
+            _hatRode = false;
+            _hatTarget = null;
+            _hatMovement = null;
+            _hatInteractor = null;
+        }
+
+        private Vector3 HatExitDirection()
+        {
+            var human = _prHuman.transform;
+            var flip = (_seat & 1) == 0 ? 1f : -1f;
+            for (var i = 0; i < HatExitYaws.Length; i++)
+            {
+                var yaw = HatExitYaws[i] * (i < 2 ? flip : 1f);
+                var dir = Quaternion.Euler(0f, yaw, 0f) * Flat(human.forward).normalized;
+                var point = human.position + dir * 1.4f;
+                if (_navigator.TrySample(point, 0.5f, out var sampled) && Flat(sampled - point).sqrMagnitude < 0.5f * 0.5f &&
+                    !IsCharacterNear(sampled, 0.7f))
+                    return dir;
+            }
+
+            // No free side: EndHat then just steps off without a jump.
+            return Vector3.zero;
+        }
+
+        // True when any other character (human or bot) stands within radius of the point: never land a hop on someone.
+        private bool IsCharacterNear(Vector3 point, float radius)
+        {
+            var all = PlayerCharacter.All;
+            for (var i = 0; i < all.Count; i++)
+            {
+                var other = all[i];
+                if (other == null || other == _character || other.Runner != _character.Runner)
+                    continue;
+
+                if (Flat(other.transform.position - point).sqrMagnitude < radius * radius)
+                    return true;
+            }
+
+            return false;
+        }
+
         private void ResetPrank()
         {
+            _prStillUntil = 0f;
             if (_prPhase != PrankPhase.None)
                 EndPrank(_nowSeen, false, _persona.prankFailCooldown);
         }

@@ -71,6 +71,8 @@ namespace BetterTogether.Bot
         [Min(1f)] public float throwLandingDistance = 3.5f;
         [Tooltip("Throw: no landing with a human closer than this (m) to the spot or to the flight line.")]
         [Min(0.5f)] public float landingHumanClearance = 1.5f;
+        [Tooltip("Seconds a bot stays still for a one-shot gesture (shake fist, stiff, wag finger): any movement cuts the clip.")]
+        [Min(0.2f)] public float gestureStillSeconds = 1.6f;
         [Tooltip("Throw: seconds the victim stands stiff after landing.")]
         [Min(0.2f)] public float throwStiffSeconds = 1f;
         [Tooltip("Look-at-me: how far (m) in front of the human the two bots build their tower.")]

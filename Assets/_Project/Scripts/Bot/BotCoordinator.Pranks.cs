@@ -15,8 +15,8 @@ namespace BetterTogether.Bot
     /// </summary>
     public sealed partial class BotCoordinator
     {
-        private const float PointReservedGrace = 3f;   // A human at a point of the prank for longer than this cancels the bots' job.
-        private const float PointNearest = 2f;          // A spot and "its" TravesuraPoint are never farther apart than this (m).
+        private static float PointReservedGrace => BotBalance.Current.pointReservedGrace; // A human at a point of the prank for longer than this cancels the bots' job.
+        private static float PointNearest => BotBalance.Current.pointNearest; // A spot and "its" TravesuraPoint are never farther apart than this (m).
 
         private static TravesuraPoint[] _pointCache = System.Array.Empty<TravesuraPoint>();
         private static TravesuraLayout _pointCacheOwner;
@@ -152,7 +152,7 @@ namespace BetterTogether.Bot
                 // A new prank (or none): the bots wait a little so the humans get the first chance.
                 _prankActive = active;
                 var min = _pranks.startDelayMin;
-                _prankStartAt = _now + Mathf.Lerp(min, Mathf.Max(min, _pranks.startDelayMax), (float)_rng.NextDouble());
+                _prankStartAt = _now + Mathf.Lerp(min, Mathf.Max(min, _pranks.startDelayMax), (float)_rng.NextDouble()) * BotDifficulty.Current.soloDelayMultiplier;
                 _prankNextTry = 0f;
                 _prankPointsDone = 0;
             }

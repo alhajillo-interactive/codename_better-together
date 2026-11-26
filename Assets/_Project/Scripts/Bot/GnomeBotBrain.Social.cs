@@ -13,10 +13,10 @@ namespace BetterTogether.Bot
     {
         private enum SocialPhase : byte { None, Step, Crouch, Wait }
 
-        private const float HumanMovingSpeed = 1f;      // m/s: slower than this the human has no heading to get out of.
-        private const float BotStillStep = 0.1f;        // m per decision: the bot moved less than this, so it has no goal of its own.
-        private const float SideStepCooldown = 1.5f;
-        private const float AdvanceConeCos = 0.82f;     // About 35 degrees either side of the human's heading.
+        private static float HumanMovingSpeed => BotBalance.Current.humanMovingSpeed; // m/s: slower than this the human has no heading to get out of.
+        private static float BotStillStep => BotBalance.Current.botStillStep; // m per decision: the bot moved less than this, so it has no goal of its own.
+        private static float SideStepCooldown => BotBalance.Current.sideStepCooldown;
+        private static float AdvanceConeCos => BotBalance.Current.advanceConeCos; // About 35 degrees either side of the human's heading.
 
         private static int _gnomeAgentType;
         private static bool _gnomeAgentLooked;
@@ -41,9 +41,6 @@ namespace BetterTogether.Bot
 
         /// <summary>Persona of this bot's seat (read by the debug overlay and by B3.2/B3.3).</summary>
         public BotPersona Persona => _persona;
-
-        // The shy crouch (after the step), added to the crouch of the hide-still state.
-        private bool SocialCrouch => _state == State.Escort && _socialPhase == SocialPhase.Crouch;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void ResetSocialStatics()
@@ -104,10 +101,17 @@ namespace BetterTogether.Bot
             {
                 _greetCooldownUntil = now + _persona.greetCooldown;
                 Say(PickGreetBark());
-                if (_persona.crowdReaction == CrowdReaction.HighFive && Assist != null)
-                    Assist.TryTaunt();
+                var highFive = _persona.crowdReaction == CrowdReaction.HighFive;
+                // Once per greeting (cooldown above); the wait keeps the bot still while the one-shot plays.
+                var gesture = highFive ? PlayerMovement.CoopGesture.HighFive : PlayerMovement.CoopGesture.NodPoint;
+                var wait = highFive ? _persona.greetWaitSeconds : _persona.nodWaitSeconds;
+                if (_persona.crowdReaction != CrowdReaction.Shy)
+                {
+                    _movement.PlayCoopGesture(gesture);
+                    wait = Mathf.Max(wait, _persona.gestureStillSeconds);
+                }
 
-                BeginWait(now, _persona.crowdReaction == CrowdReaction.HighFive ? _persona.greetWaitSeconds : _persona.nodWaitSeconds);
+                BeginWait(now, wait);
                 return;
             }
 
@@ -259,8 +263,9 @@ namespace BetterTogether.Bot
         private void BeginCrouch(float now)
         {
             _navigator.Stop();
-            _socialPhase = SocialPhase.Crouch;
-            _socialUntil = now + _persona.shyCrouchSeconds;
+            _socialPhase = SocialPhase.Crouch; // Phase name kept: the bot now stands still covering its face instead of crouching.
+            _socialUntil = now + Mathf.Max(_persona.shyCrouchSeconds, _persona.gestureStillSeconds);
+            _movement.PlayCoopGesture(PlayerMovement.CoopGesture.CoverFace); // Once: BeginCrouch runs once per shy step.
         }
 
         // Every tick while escorting. True when the social reaction drives the bot this tick (the normal escort does not run).

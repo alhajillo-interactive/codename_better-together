@@ -16,28 +16,28 @@ namespace BetterTogether.Bot
         public enum Status : byte { Idle, Moving, Arrived, Unreachable, GaveUp }
 
         // Balance values (kept together; B4 will turn the personality ones into data).
-        private const float CornerRadius = 0.3f;
-        private const float ArriveRadius = 0.8f;
-        private const float RepathSeconds = 0.4f;
-        private const float RepathDistance = 1f;
-        private const float TurnSpeed = 280f;
-        private const float TurnInPlaceAngle = 60f;
-        private const float StepMinHeight = 0.1f;
-        private const float StepMaxHeight = 0.45f;
-        private const float JumpCooldown = 0.6f;
-        private const float StuckWindow = 2f;
-        private const float StuckProgress = 0.3f;
-        private const float RecoveryProgress = 1f;
-        private const float GiveUpAfterStuck = 2f; // after the 2 s window: 4 s stuck in total
-        private const float SeparationRadius = 0.6f;
-        private const float SeenHalfAngle = 55f;
-        private const float SeenMaxDistance = 40f;
-        private const float TeleportSafeDistance = 8f;
-        private const float TeleportRadius = 3f;
+        private static float CornerRadius => BotBalance.Current.cornerRadius;
+        private static float ArriveRadius => BotBalance.Current.arriveRadius;
+        private static float RepathSeconds => BotBalance.Current.repathSeconds;
+        private static float RepathDistance => BotBalance.Current.repathDistance;
+        private static float TurnSpeed => BotBalance.Current.turnSpeed;
+        private static float TurnInPlaceAngle => BotBalance.Current.turnInPlaceAngle;
+        private static float StepMinHeight => BotBalance.Current.stepMinHeight;
+        private static float StepMaxHeight => BotBalance.Current.stepMaxHeight;
+        private static float JumpCooldown => BotBalance.Current.jumpCooldown;
+        private static float StuckWindow => BotBalance.Current.stuckWindow;
+        private static float StuckProgress => BotBalance.Current.stuckProgress;
+        private static float RecoveryProgress => BotBalance.Current.recoveryProgress;
+        private static float GiveUpAfterStuck => BotBalance.Current.giveUpAfterStuck; // after the 2 s window: 4 s stuck in total
+        private static float SeparationRadius => BotBalance.Current.separationRadius;
+        private static float SeenHalfAngle => BotBalance.Current.seenHalfAngle;
+        private static float SeenMaxDistance => BotBalance.Current.seenMaxDistance;
+        private static float TeleportSafeDistance => BotBalance.Current.teleportSafeDistance;
+        private static float TeleportRadius => BotBalance.Current.teleportRadius;
         private const int TeleportTries = 8;
         private const int MaxCorners = 32;
-        private const float TeleportCooldown = 15f;
-        private const float TeleportMaxRise = 0.45f;
+        private static float TeleportCooldown => BotBalance.Current.teleportCooldown;
+        private static float TeleportMaxRise => BotBalance.Current.teleportMaxRise;
 
         private static bool _agentLooked;
         private static int _agentTypeId;

@@ -21,19 +21,19 @@ namespace BetterTogether.Bot
 
         // Balance values.
         private const float TickInterval = 0.2f;        // 5 Hz.
-        public const float MinStaySeconds = 3f;
-        public const float SwapMargin = 0.15f;
-        private const float StartThreatMax = 0.3f;      // A bot with more threat than this is not offered a job.
+        public static float MinStaySeconds => BotBalance.Current.minStaySeconds;
+        public static float SwapMargin => BotBalance.Current.swapMargin;
+        private static float StartThreatMax => BotBalance.Current.startThreatMax; // A bot with more threat than this is not offered a job.
         private const float CancelThreat = BotTeamSense.ThreatMedium;
-        private const float DistanceScale = 3f;
-        private const float LedgeSeconds = 1f;          // On the ledge island this long means success.
-        private const float LedgeTolerance = 0.2f;
-        private const float LedgeRadius = 1.5f;
-        private const float JobMaxSeconds = 90f;
-        private const float EndedGrace = 12f;           // After the end, brains have this long to get down before being let go.
-        private const float AllDoneGrace = 6f;
-        private const float WatchCheckSeconds = 10f;
-        private const float WatchDwellSeconds = 6f;
+        private static float DistanceScale => BotBalance.Current.distanceScale;
+        private static float LedgeSeconds => BotBalance.Current.ledgeSeconds; // On the ledge island this long means success.
+        private static float LedgeTolerance => BotBalance.Current.ledgeTolerance;
+        private static float LedgeRadius => BotBalance.Current.ledgeRadius;
+        private static float JobMaxSeconds => BotBalance.Current.jobMaxSeconds;
+        private static float EndedGrace => BotBalance.Current.endedGrace; // After the end, brains have this long to get down before being let go.
+        private static float AllDoneGrace => BotBalance.Current.allDoneGrace;
+        private static float WatchCheckSeconds => BotBalance.Current.watchCheckSeconds;
+        private static float WatchDwellSeconds => BotBalance.Current.watchDwellSeconds;
         private const float DebugDwellSeconds = 2.5f;
         private const int MaxBrains = 3;
 
@@ -51,7 +51,7 @@ namespace BetterTogether.Bot
         private int _nextRecipe;
 
         // Contract with humans (B2.3).
-        private const float ReserveMatch = 0.3f;        // A stored reservation matches a position this close.
+        private static float ReserveMatch => BotBalance.Current.reserveMatch; // A stored reservation matches a position this close.
         private const int MaxTracks = 8;
         private const int MaxReservations = 8;
         private BotContractSettings _contract = new();

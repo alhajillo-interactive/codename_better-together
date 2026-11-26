@@ -59,6 +59,8 @@ namespace BetterTogether.Bot
         [Min(0f)] public float greetWaitSeconds = 0.8f;
         [Tooltip("Seconds the bot stands and looks at the human after a Nod or a Shy greeting.")]
         [Min(0f)] public float nodWaitSeconds = 0.6f;
+        [Tooltip("Seconds the bot stands still after a social gesture (high five, nod and point, cover face, shrug...): the one-shot clip is cut by any movement.")]
+        [Min(0f)] public float gestureStillSeconds = 1.6f;
         [Tooltip("Longest time (s) a step may last before the bot gives it up.")]
         [Min(0.5f)] public float stepTimeout = 1.5f;
         [Tooltip("Golden rule: when the human walks straight at the bot closer than this (m), the bot steps aside, walking, across the human's heading.")]
@@ -120,6 +122,26 @@ namespace BetterTogether.Bot
         [Tooltip("Extra metres (air control) added to the boost's horizontal reach when looking for a SafeLanding.")]
         [Min(0f)] public float prankLandingSlack = 0.8f;
 
+        [Header("Live hat (B4.1)")]
+        [Tooltip("Chance (0-1) that the joker climbs onto a free human's head once the cooldown is over and the conditions hold. 0 = never (only Ramon has it).")]
+        [Range(0f, 1f)] public float hatChance;
+        [Tooltip("Shortest and longest cooldown (s) between live hats.")]
+        public Vector2 hatCooldownRange = new Vector2(60f, 120f);
+        [Tooltip("Shortest and longest time (s) the bot stays on the human's head.")]
+        public Vector2 hatDurationRange = new Vector2(6f, 10f);
+        [Tooltip("Seconds of 'jeje' before the bot walks to the human's back.")]
+        [Min(0f)] public float hatAnticipationSeconds = 0.5f;
+        [Tooltip("Seconds before the next roll when the cooldown is over but the dice or the conditions said no.")]
+        [Min(1f)] public float hatRetrySeconds = 15f;
+        [Tooltip("Seconds the bot may take to reach the human and climb before giving up.")]
+        [Min(1f)] public float hatApproachTimeout = 8f;
+        [Tooltip("Distance (m) behind the human the bot walks to before trying to climb.")]
+        [Min(0.3f)] public float hatBehindDistance = 0.9f;
+        [Tooltip("Seconds between climb attempts once close to the human.")]
+        [Min(0.1f)] public float hatClimbRetrySeconds = 0.6f;
+        [Tooltip("Distance (m) from the human's head at which the bot starts trying to climb.")]
+        [Min(0.3f)] public float hatClimbDistance = 1.4f;
+
         private static readonly BotPersona[] Defaults = new BotPersona[KnownSeats];
         private static readonly BotPersona[] Loaded = new BotPersona[KnownSeats];
         private static readonly bool[] Searched = new bool[KnownSeats];
@@ -171,6 +193,7 @@ namespace BetterTogether.Bot
                     p.mischiefWeight = 1f;
                     p.mischiefVictimWeight = 0.15f;
                     p.prankChance = 0.3f;
+                    p.hatChance = 0.5f;
                     break;
                 case 1: // Tina, the strategist: stands at your side.
                     p.displayName = "Tina";

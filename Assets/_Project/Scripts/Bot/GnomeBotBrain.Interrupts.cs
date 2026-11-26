@@ -74,7 +74,7 @@ namespace BetterTogether.Bot
                 if (_threatSince < 0f)
                 {
                     _threatSince = now;
-                    _hideReact = Mathf.Clamp(HideReactBase + (float)_rng.NextDouble() * HideReactRandom + HideReactPerSeat * (_seat - 1), HideReactBase, HideReactMax);
+                    _hideReact = Mathf.Max(BotDifficulty.ReactionFloor, Mathf.Clamp(HideReactBase + (float)_rng.NextDouble() * HideReactRandom + HideReactPerSeat * (_seat - 1), HideReactBase, HideReactMax) * BotDifficulty.Current.reactionMultiplier);
                 }
 
                 // The bot keeps doing what it was doing while it "notices".
@@ -352,7 +352,7 @@ namespace BetterTogether.Bot
         // The camper is far from the site (or unknown for a while) and no other free gnome is nearer to it.
         private bool IsRescueSiteOpen(Vector3 position, float now)
         {
-            if (_team == null || !_team.IsSiteCalm(position, RescueCamperDistance, RescueUnknownSeconds, now))
+            if (_team == null || !_team.IsSiteCalm(position, RescueCamperDistance * BotDifficulty.Current.rescueSafeDistanceMultiplier, RescueUnknownSeconds, now))
                 return false;
 
             var mine = Flat(position - _character.transform.position).sqrMagnitude;
