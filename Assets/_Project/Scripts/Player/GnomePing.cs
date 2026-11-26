@@ -482,6 +482,8 @@ namespace BetterTogether.Player
         public static byte LastPingKind { get; private set; }
         /// <summary>Time.time when the last ping was received.</summary>
         public static float LastPingTime { get; private set; }
+        /// <summary>Raised on every peer for every ping received: sender (may be null), point, kind. Read by the bots' intent reader.</summary>
+        public static event System.Action<PlayerCharacter, Vector3, byte> Received;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void ResetStatics()
@@ -490,6 +492,7 @@ namespace BetterTogether.Player
             LastPingSender = null;
             LastPingKind = 0;
             LastPingTime = float.NegativeInfinity;
+            Received = null;
         }
 
         /// <summary>Stateless presentation event: every peer runs it, but only gnomes show anything.</summary>
@@ -506,6 +509,7 @@ namespace BetterTogether.Player
                 LastPingKind = kind;
                 LastPingTime = Time.time;
                 PingSerial++;
+                Received?.Invoke(_senderCharacter, point, kind);
             }
 
             var local = PlayerCharacter.Local;

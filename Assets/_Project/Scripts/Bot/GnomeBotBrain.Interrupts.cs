@@ -479,9 +479,11 @@ namespace BetterTogether.Bot
 
         // ---- Shared ----
 
-        private void CancelInterrupts()
+        private void CancelInterrupts(bool keepOrder = false)
         {
-            ClearOrder();
+            if (!keepOrder)
+                ClearOrder();
+
             ClearMischiefLocal();
             if (_interactor != null)
                 _interactor.CancelBotHold();

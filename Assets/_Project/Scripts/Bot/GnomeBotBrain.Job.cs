@@ -26,6 +26,7 @@ namespace BetterTogether.Bot
         private static float ClimbRetry => BotBalance.Current.climbRetry;
         private static float MountSettle => BotBalance.Current.mountSettle; // Let the climb blend finish before hopping off.
         private static float MountSettleRandom => BotBalance.Current.mountSettleRandom;
+        private static float PullReachSlack => BotBalance.Current.pullReachSlack;
         private static float AirGrace => BotBalance.Current.airGrace;
         private static float DescentSeconds => BotBalance.Current.descentSeconds;
         private static float DwellRandom => BotBalance.Current.dwellRandom;
@@ -67,6 +68,8 @@ namespace BetterTogether.Bot
         private byte _offerValue;        // What this place offers a human partner: 1 hands to boost from, 2 tower base, 0 nothing.
         private bool _offering;
         private int _servedAtStep;
+        private int _pullsServedAtStep;
+        private bool _pullRetried;
         private GnomePing _ping;
 
         /// <summary>The job this bot is executing (or finishing), or null.</summary>
@@ -81,7 +84,10 @@ namespace BetterTogether.Bot
         /// <summary>The coordinator may hand this bot a job: escorting or wandering, no interruption pending, free hands and feet.</summary>
         public bool IsFreeForJob(float now)
         {
-            if (_job != null || _carry != null || _prPhase != PrankPhase.None || !CanTakeRescue(now))
+            // A bot walking to an order but stranded (B5.1) takes the place of the climber; the order resumes when the job ends.
+            var strandedOrder = _state == State.Order && _orderActive && !_orderArrived && _rescue == RescueKind.None && !_hiding
+                && (_stone == null || !_stone.IsStone) && (_capture == null || !_capture.IsCaptured) && _navigator.TryGetNeededLink(now, out _, out _);
+            if (_job != null || _carry != null || _prPhase != PrankPhase.None || (!strandedOrder && !CanTakeRescue(now)))
                 return false;
 
             if (_movement != null && (_movement.IsStunned || _movement.IsFrozen || _movement.IsAirborne))
@@ -100,7 +106,7 @@ namespace BetterTogether.Bot
             _partner = null;
             _partnerAssist = null;
             _partnerStack = null;
-            CancelInterrupts();
+            CancelInterrupts(slot == 1 && _state == State.Order && _orderActive && _navigator.TryGetNeededLink(now, out _, out _));
             _state = State.Job;
             _hasGoal = false;
             _arrivedPause = false;
@@ -136,7 +142,7 @@ namespace BetterTogether.Bot
             _partnerAssist = null;
             _partnerStack = null;
             _endBegan = false;
-            _state = State.Wander;
+            _state = _orderActive ? State.Order : State.Wander; // An order kept through a stranded job (B5.1) goes on.
             _hasGoal = false;
             _arrivedPause = false;
             _nextDecision = 0f; // decide again at the next tick (the threat interruption gets its say)
@@ -168,7 +174,7 @@ namespace BetterTogether.Bot
                 if (steps[i].verb == CoopVerb.Climb)
                     return 0;
 
-                if (steps[i].verb == CoopVerb.Boost)
+                if (steps[i].verb == CoopVerb.Boost || steps[i].verb == CoopVerb.PullUp)
                     offer = 1;
                 else if (offer == 0 && (steps[i].verb == CoopVerb.Hold || steps[i].verb == CoopVerb.Throw))
                     offer = 2;
@@ -185,6 +191,7 @@ namespace BetterTogether.Bot
 
             _offering = true;
             _servedAtStep = Assist.RequestedBoostsServed; // A request accepted while waiting at the rendezvous counts.
+            _pullsServedAtStep = Assist.RequestedPullsServed;
             job.OfferStart = now;
             _character.SetBotOffer(_offerValue);
             Say(BotBark.Vienes);
@@ -320,12 +327,18 @@ namespace BetterTogether.Bot
                     if (_job == null || _job.HumanSlot < 0)
                         _servedAtStep = Assist.RequestedBoostsServed;
                     break;
+                case CoopVerb.PullUp:
+                    _glanceSeconds = GlanceMin + (float)_rng.NextDouble() * GlanceRandom;
+                    if (_job == null || _job.HumanSlot < 0)
+                        _pullsServedAtStep = Assist.RequestedPullsServed;
+                    break;
                 case CoopVerb.DismountJump:
                     _settleSeconds = MountSettle + (float)_rng.NextDouble() * MountSettleRandom;
                     break;
                 case CoopVerb.Hold:
                 case CoopVerb.Throw:
                     _sawRider = false;
+                    _pullRetried = false;
                     break;
                 case CoopVerb.UsePoint:
                     ResolvePoints(_job.Recipe, _stepSpot, now);
@@ -344,6 +357,7 @@ namespace BetterTogether.Bot
                 case CoopVerb.Face: return FaceToward(_stepSpot.transform.position, dt);
                 case CoopVerb.WaitPartner: return StepWait(now, dt, job);
                 case CoopVerb.Boost: return StepBoost(now, dt, job);
+                case CoopVerb.PullUp: return StepPullUp(now, dt, job);
                 case CoopVerb.Hold: return StepHold(now, dt, job);
                 case CoopVerb.Climb: return StepClimb(now, dt);
                 case CoopVerb.DismountJump: return StepDismount(now, dt, job);
@@ -540,16 +554,86 @@ namespace BetterTogether.Bot
             return true;
         }
 
+        private static bool HasVerb(CoopRecipe recipe, CoopVerb verb)
+        {
+            var steps = recipe.Steps;
+            for (var i = 0; i < steps.Length; i++)
+            {
+                if (steps[i].verb == verb)
+                    return true;
+            }
+
+            return false;
+        }
+
+        // Slot A on the ledge: glance at the partner below, face it, then pull it up (the verb checks the same predicate as the R key of a
+        // human). A human below is only pulled when it asks with R (RPC_RequestPullUp); BoostSentAt is set to the time of the yank so the
+        // partner's Hold step stands still until it flies.
+        private bool StepPullUp(float now, float dt, CoopJob job)
+        {
+            if (_partner == null || _partnerAssist == null)
+                return false;
+
+            var yank = GnomeAnimationTimings.PullUpYank;
+            if (job.HumanSlot == 1 - _jobSlot)
+            {
+                FaceToward(_partner.transform.position, dt);
+                if (Assist.RequestedPullsServed <= _pullsServedAtStep || Assist.LastServedRequester != _partnerAssist)
+                    return false;
+
+                job.BoostSentAt = now + yank;
+                ClearOffer();
+                return true;
+            }
+
+            var looking = FaceToward(_partner.transform.position, dt);
+            if (_phase == 0)
+            {
+                if (looking && now - _phaseStart >= _glanceSeconds)
+                    _phase = 1;
+
+                return false;
+            }
+
+            if (!looking || now < _nextTry)
+                return false;
+
+            _nextTry = now + VerbRetry;
+            if (!Assist.TryPullUp(_partnerAssist, PullReachSlack))
+                return false;
+
+            job.BoostSentAt = now + yank;
+            return true;
+        }
+
         // Stand still facing the spot. Boosted: push towards it in the air and finish when landed. Carrying: finish when the rider left.
         private bool StepHold(float now, float dt, CoopJob job)
         {
             var spot = _stepSpot.transform.position;
             if (job.BoostSentAt >= 0f)
             {
+                // Pulled up: the launch comes at the yank of the gesture (BoostSentAt is in the future), so stand still until then.
+                if (now < job.BoostSentAt)
+                {
+                    FaceToward(spot, dt);
+                    return false;
+                }
+
                 if (now - job.BoostSentAt < AirGrace || _movement.IsAirborne)
                 {
                     _navigator.Nudge(spot, PlaceRadius, dt, true);
                     return false;
+                }
+
+                // Pulled but still below the ledge: the helper tries once more.
+                if (!_pullRetried && _partnerAssist != null && spot.y - _character.transform.position.y > 0.3f && HasVerb(job.Recipe, CoopVerb.PullUp))
+                {
+                    _pullRetried = true;
+                    if (_partnerAssist.TryPullUp(Assist, PullReachSlack))
+                    {
+                        job.BoostSentAt = now + GnomeAnimationTimings.PullUpYank;
+                        return false;
+                    }
                 }
 
                 return true;

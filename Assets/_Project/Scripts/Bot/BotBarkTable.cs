@@ -29,6 +29,13 @@ namespace BetterTogether.Bot
         Subete,
         Jajaja,
         Arre,
+        Vamos,
+        Viene,
+        PorAqui,
+        Pues,
+        Juntos,
+        Venga,
+        Bueno,
     }
 
     /// <summary>What a bark is for, so the option "Charla de bots" can filter it.</summary>
@@ -40,6 +47,8 @@ namespace BetterTogether.Bot
         Request,
         /// <summary>Comment with no consequence. Hidden by the option "Poca".</summary>
         Chatter,
+        /// <summary>A warning with no consequence on its own ("¡Viene!"). Shown even with the option "Poca".</summary>
+        Alert,
     }
 
     /// <summary>
@@ -87,6 +96,13 @@ namespace BetterTogether.Bot
             new Entry { id = BotBark.Subete, text = "¡Súbete, una vuelta!", kind = BotBarkKind.Request },
             new Entry { id = BotBark.Jajaja, text = "¡Jajaja!", kind = BotBarkKind.Chatter },
             new Entry { id = BotBark.Arre, text = "¡Arre!", kind = BotBarkKind.Chatter },
+            new Entry { id = BotBark.Vamos, text = "¿Vamos?", kind = BotBarkKind.Request },
+            new Entry { id = BotBark.Viene, text = "¡Viene!", kind = BotBarkKind.Alert },
+            new Entry { id = BotBark.PorAqui, text = "Por aquí", kind = BotBarkKind.Chatter },
+            new Entry { id = BotBark.Pues, text = "¡Pues vamos nosotros!", kind = BotBarkKind.Chatter },
+            new Entry { id = BotBark.Juntos, text = "¡Juntos!", kind = BotBarkKind.Chatter },
+            new Entry { id = BotBark.Venga, text = "Venga, que se cena…", kind = BotBarkKind.Chatter },
+            new Entry { id = BotBark.Bueno, text = "Bueno…", kind = BotBarkKind.Chatter },
         };
 
         [Tooltip("Verb shown when a human looks at a bot, indexed by PlayerCharacter.JobIcon (0 = nothing).")]

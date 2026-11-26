@@ -24,13 +24,82 @@ namespace BetterTogether.Bot
         private CoopRecipe[] _prankRecipes = System.Array.Empty<CoopRecipe>();
         private BotPrankSettings _pranks = new();
         private int _prankActive = -1;
-        private float _prankStartAt;
         private float _prankNextTry;
         private int _prankPointsDone;
         private CoopJob _prankJob;
         private int _prankJobGeneration;
         private bool _prankJobHuman;
         private int _prankJobIndex;
+        private BotDirector _director;
+
+        /// <summary>The team director (B5.4): decides when and how the bots play the pranks. Created on first use.</summary>
+        public BotDirector Director => _director ??= new BotDirector(this, _brains, _rng.Next());
+
+        /// <summary>
+        /// Debug keys F8/F9/F10 go before whatever the bots are doing (B5.6): every job, carry, gag and director role is cancelled cleanly
+        /// and the orders are dropped, so the bots are free for the key's own start. Editor and development builds only.
+        /// </summary>
+        public void DebugPreempt()
+        {
+            if (_runner == null)
+                return;
+
+            CancelAll(_runner, "debug");
+            for (var seat = 1; seat < _brains.Length; seat++)
+            {
+                var brain = _brains[seat];
+                if (brain != null && brain.HasOrder)
+                    brain.CancelOrder(0);
+            }
+        }
+
+        internal void ResetDirector() => _director?.Reset();
+
+        // Read access of the director to the coordinator's state.
+        internal float Now => _now;
+
+        internal BotTeamSense DirectorTeam => _team;
+
+        /// <summary>The prank job the coordinator started and that is still running, or null.</summary>
+        internal CoopJob RunningPrankJob => _prankJob != null && _prankJob.Generation == _prankJobGeneration && _prankJob.Status == CoopJob.JobStatus.Running ? _prankJob : null;
+
+        /// <summary>Cancels the running prank job (the director's plan changed); the usual job upkeep winds it down and frees the bots.</summary>
+        internal void CancelPrankJob(string reason)
+        {
+            var job = RunningPrankJob;
+            if (job != null)
+                job.Cancel(reason, _now);
+        }
+
+        /// <summary>The nearest still-needed point of the active prank to <paramref name="from"/>; false when there is none.</summary>
+        internal bool TryActivePrankPoint(Vector3 from, out Vector3 position, out int travesura)
+        {
+            position = default;
+            travesura = -1;
+            var match = MatchManager.Instance;
+            if (match == null || !match.TravesurasRunning || match.ActiveTravesura < 0 || !RefreshPointCache())
+                return false;
+
+            var active = match.ActiveTravesura;
+            var best = float.MaxValue;
+            for (var i = 0; i < _pointCache.Length; i++)
+            {
+                var point = _pointCache[i];
+                if (point == null || point.Travesura != active || !match.IsPointNeeded(active, point.Point))
+                    continue;
+
+                var offset = point.Position - from;
+                offset.y = 0f;
+                if (offset.sqrMagnitude < best)
+                {
+                    best = offset.sqrMagnitude;
+                    position = point.Position;
+                    travesura = active;
+                }
+            }
+
+            return travesura >= 0;
+        }
 
         /// <summary>Balance values of the pranks played by the bots. Never null.</summary>
         public BotPrankSettings Pranks
@@ -78,6 +147,7 @@ namespace BetterTogether.Bot
             _prankActive = -1;
             _prankJob = null;
             _prankPointsDone = 0;
+            _director?.Reset();
         }
 
         /// <summary>
@@ -140,6 +210,7 @@ namespace BetterTogether.Bot
         {
             var match = MatchManager.Instance;
             WatchPrankJob(match);
+            Director.Tick();
             if (match == null || !match.TravesurasRunning || _prankRecipes.Length == 0)
             {
                 _prankActive = -1;
@@ -149,10 +220,8 @@ namespace BetterTogether.Bot
             var active = match.ActiveTravesura;
             if (active != _prankActive)
             {
-                // A new prank (or none): the bots wait a little so the humans get the first chance.
+                // A new prank (or none): the director decides when the bots play it (B5.4), no timer of its own.
                 _prankActive = active;
-                var min = _pranks.startDelayMin;
-                _prankStartAt = _now + Mathf.Lerp(min, Mathf.Max(min, _pranks.startDelayMax), (float)_rng.NextDouble()) * BotDifficulty.Current.soloDelayMultiplier;
                 _prankNextTry = 0f;
                 _prankPointsDone = 0;
             }
@@ -163,7 +232,7 @@ namespace BetterTogether.Bot
             var done = CountPointsDone(match, active);
             _prankPointsDone = done;
             WatchPointReservation(match);
-            if (!_pranks.enabled || _prankJob != null || _now < _prankStartAt || _now < _prankNextTry || ActiveJobs > 0)
+            if (!_pranks.enabled || _prankJob != null || _now < _prankNextTry || ActiveJobs > 0 || !Director.AllowsPrankStart(out var botsOnly))
                 return;
 
             var recipe = FindPrankRecipe(active);
@@ -177,8 +246,19 @@ namespace BetterTogether.Bot
             if (done > 0 && first.IsValid && !first.IsBot && AnotherFreeHuman(first.Raw))
                 return;
 
-            if (!TryStartBest(recipe, _pranks.dwellSeconds))
+            // Initiative: two bots, the human is not offered the place (the offer is suppressed for this call only).
+            var savedOffer = _nextOfferTime;
+            if (botsOnly)
+                _nextOfferTime = _now + 1f;
+
+            var started = TryStartBest(recipe, _pranks.dwellSeconds);
+            if (botsOnly)
+                _nextOfferTime = savedOffer;
+
+            if (!started)
                 return;
+
+            Director.OnPrankStarted(botsOnly);
 
             for (var i = 0; i < MaxJobs; i++)
             {

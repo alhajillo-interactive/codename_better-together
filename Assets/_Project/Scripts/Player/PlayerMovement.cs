@@ -200,6 +200,9 @@ namespace BetterTogether.Player
         private float _thrownPoseUntil;
         private const float ThrownPoseMinimum = 0.35f;
 
+        /// <summary>Raised on every peer at the start of a cooperative gesture RPC (the master's bot intent reader listens). Presentation unaffected.</summary>
+        public static event System.Action<PlayerMovement, CoopGesture> GestureSeen;
+
         /// <summary>
         /// One-shot gestures of the gnome (V2): played on every client, no state. Append only (the byte goes over the wire).
         /// Giddyup only plays while riding another gnome (GnomeStack.IsRiding). PullUp (the gnome on the ledge) and PulledUp (the
@@ -210,6 +213,9 @@ namespace BetterTogether.Player
         [Networked] private float AnimationMovement { get; set; }
         [Networked] private NetworkBool AnimationJump { get; set; }
         [Networked] private NetworkBool AnimationDancing { get; set; }
+
+        /// <summary>Replicated: this gnome is dancing (read-only, for the bots' intent reader).</summary>
+        public bool IsDancing => _isSpawned && AnimationDancing;
         // Written only by the owner in FixedUpdateNetwork; everyone reads it through IsCrouching.
         [Networked] private NetworkBool Crouching { get; set; }
 
@@ -1020,6 +1026,7 @@ namespace BetterTogether.Player
         [Rpc(RpcSources.StateAuthority, RpcTargets.All)]
         private void RPC_PlayCoopGesture(CoopGesture gesture)
         {
+            GestureSeen?.Invoke(this, gesture);
             if (!CanAnimate || !HasGestureParameter(gesture))
                 return;
             // The giddy-up belongs on top of a tower; a stale trigger would fire on the next climb.

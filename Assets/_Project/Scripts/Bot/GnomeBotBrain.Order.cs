@@ -222,6 +222,8 @@ namespace BetterTogether.Bot
             var status = _navigator.Tick(now, dt);
             if (status == BotNavigator.Status.Arrived || (toPoint.sqrMagnitude <= _orderSettings.arriveRadius * _orderSettings.arriveRadius && status != BotNavigator.Status.Unreachable))
                 OnOrderArrived(now);
+            else if (status == BotNavigator.Status.Unreachable && _navigator.TryGetNeededLink(now, out _, out _))
+                _navigator.ZeroIntent(); // The way needs a second gnome (B5.1): wait for the coordinator; the order timeout still applies.
             else if (status == BotNavigator.Status.Unreachable || status == BotNavigator.Status.GaveUp)
                 EndOrder("unreachable", true);
         }

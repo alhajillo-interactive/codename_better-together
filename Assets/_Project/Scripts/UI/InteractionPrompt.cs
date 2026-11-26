@@ -48,6 +48,8 @@ namespace BetterTogether.UI
         private bool _lastStunned;
         private bool _lastRiding;
         private GnomeAssist _lastOffer;
+        private GnomeAssist _lastPull;
+        private GnomeAssist _lastPullRequest;
         private bool _lastCanRequestThrow;
         private bool _lastKickReady;
         private bool _lastConfirmed;
@@ -123,6 +125,8 @@ namespace BetterTogether.UI
             var riding = stack != null && stack.IsRiding;
             var aimed = stack != null ? stack.Aimed : null;
             var offer = GnomeAssist.Local != null ? GnomeAssist.Local.HandsOfferTarget : null;
+            var pull = GnomeAssist.Local != null ? GnomeAssist.Local.PullTarget : null;
+            var pullRequest = GnomeAssist.Local != null ? GnomeAssist.Local.PullRequestTarget : null;
             var canRequestThrow = stack != null && stack.CanRequestThrow;
             var kickReady = CamperKick.Local is { HasTargetInRange: true, IsReady: true };
             var confirmed = local.Carried != null;
@@ -134,6 +138,8 @@ namespace BetterTogether.UI
                           || stunned != _lastStunned
                           || riding != _lastRiding
                           || offer != _lastOffer
+                          || pull != _lastPull
+                          || pullRequest != _lastPullRequest
                           || canRequestThrow != _lastCanRequestThrow
                           || aimed != _lastAimed
                           || kickReady != _lastKickReady
@@ -144,6 +150,8 @@ namespace BetterTogether.UI
             _lastStunned = stunned;
             _lastRiding = riding;
             _lastOffer = offer;
+            _lastPull = pull;
+            _lastPullRequest = pullRequest;
             _lastCanRequestThrow = canRequestThrow;
             _lastAimed = aimed;
             _lastKickReady = kickReady;
@@ -191,6 +199,16 @@ namespace BetterTogether.UI
             else if (carried == null && GnomeStack.Local != null && GnomeStack.Local.IsRiding && Petrifiable.Local is not { IsStone: true })
             {
                 text = GnomeStack.Local.CanRequestThrow ? "[Espacio] Bajarte\n[T] Pedir lanzamiento" : "[Espacio] Bajarte";
+            }
+            else if (local.Focused == null && carried == null && GnomeAssist.Local != null && GnomeAssist.Local.PullTarget != null)
+            {
+                // Standing on a ledge above a gnome that is within reach: R pulls it up (same predicate its authority checks).
+                text = $"[R] Subir a {GnomeAssist.Local.PullTarget.GetComponent<PlayerCharacter>().DisplayName}";
+            }
+            else if (local.Focused == null && carried == null && GnomeAssist.Local != null && GnomeAssist.Local.PullRequestTarget != null)
+            {
+                // A bot on the ledge above offers its hands: R asks it to pull us up.
+                text = $"[R] Que {GnomeAssist.Local.PullRequestTarget.GetComponent<PlayerCharacter>().DisplayName} te suba";
             }
             else if (local.Focused == null && carried == null && GnomeAssist.Local != null && GnomeAssist.Local.HandsOfferTarget != null)
             {

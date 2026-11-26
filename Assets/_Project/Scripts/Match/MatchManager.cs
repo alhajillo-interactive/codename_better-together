@@ -440,6 +440,9 @@ namespace BetterTogether.Match
         public override void Despawned(NetworkRunner runner, bool hasState)
         {
             _isSpawned = false;
+            _botIntent?.Dispose();
+            // The director listens to static events (GnomePing.Received): unsubscribe before this manager goes.
+            _botCoordinator?.ResetDirector();
             if (Instance == this)
             {
                 Instance = null;
@@ -469,8 +472,12 @@ namespace BetterTogether.Match
         public override void FixedUpdateNetwork()
         {
             if (!HasStateAuthority)
+            {
+                DropBotAuthorityState();
                 return;
+            }
 
+            _botAuthorityDropped = false;
             UpdateBots();
 
             switch (CurrentPhase)

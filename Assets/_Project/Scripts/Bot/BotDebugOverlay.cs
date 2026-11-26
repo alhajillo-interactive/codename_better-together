@@ -109,7 +109,26 @@ namespace BetterTogether.Bot
         {
             _text.Clear();
             _footer.Clear();
-            _text.Append("Bots (F7) | F8: lanzar receta cooperativa | F9: carga entre dos bots\n");
+            _text.Append("Bots (F7) | F8: lanzar receta cooperativa | F9: carga entre dos bots | F10: broma entre bots (las tres cancelan lo que hagan)\n");
+            var director = _match.BotCoordinator != null ? _match.BotCoordinator.Director : null;
+            if (director != null)
+            {
+                _text.Append("Director | modo ").Append(director.Mode).Append(" | estrategia ").Append(director.Strategy)
+                    .Append(" | motivo ").Append(director.Why).Append('\n');
+            }
+
+            var intent = _match.BotIntent;
+            for (var i = 0; intent != null && i < intent.Count; i++)
+            {
+                var reading = intent.GetAt(i);
+                if (reading.human == null)
+                    continue;
+
+                _text.Append("Humano ").Append(reading.human.DisplayName).Append(" | intención ").Append(reading.state)
+                    .Append(" | confianza ").Append(reading.confidence.ToString("0.00"))
+                    .Append(director != null && director.Focus == reading.human ? " | seguido" : string.Empty).Append('\n');
+            }
+
             var any = false;
             for (var seat = 1; seat <= _match.BotSeatCount; seat++)
             {
@@ -122,6 +141,10 @@ namespace BetterTogether.Bot
                 _text.Append(brain.Character.DisplayName).Append(" #").Append(seat)
                     .Append(" | ").Append(brain.StateLabel)
                     .Append(" | amenaza ").Append(brain.LastThreat.ToString("0.00"));
+
+                var role = director != null ? director.RoleOf(seat) : string.Empty;
+                if (director != null)
+                    _text.Append(" | modo ").Append(director.Mode).Append(" | estrategia ").Append(director.Strategy).Append(" | papel ").Append(role.Length > 0 ? role : "-");
 
                 if (brain.TryGetDestination(out var destination))
                 {

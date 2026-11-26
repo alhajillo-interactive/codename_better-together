@@ -116,6 +116,7 @@ namespace BetterTogether.Match
         private BotTeamSense _botTeamSense;
         // Team coordinator of the cooperative jobs (B2.2): master only, rebuilt empty by a new master (a job is never migrated).
         private BotCoordinator _botCoordinator;
+        private BotIntentReader _botIntent;
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
         private BotDebugOverlay _botOverlay;
 #endif
@@ -129,9 +130,12 @@ namespace BetterTogether.Match
         /// <summary>Coordinator of the cooperative jobs run by this peer, or null (not the master yet). For the debug overlay.</summary>
         public BotCoordinator BotCoordinator => _botCoordinator;
 
+        /// <summary>Intent reader of the human gnomes (B5.3), or null (not the master yet). For the director and the debug overlay.</summary>
+        public BotIntentReader BotIntent => _botIntent;
+
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
         /// <summary>Debug key (F9, master only): two bots carry the nearest loose heavy item to a point in front of the local player (B2.4).</summary>
-        public bool DebugStartCarryPair() => _isSpawned && HasStateAuthority && CurrentPhase == MatchPhase.Playing && _botCoordinator != null && _botCoordinator.StartDebugCarryPair(PlayerCharacter.Local);
+        public bool DebugStartCarryPair() => _isSpawned && HasStateAuthority && CurrentPhase == MatchPhase.Playing && _botCoordinator != null && DebugPreempt() && _botCoordinator.StartDebugCarryPair(PlayerCharacter.Local);
 
         /// <summary>
         /// Why the F8/F9 debug keys cannot start anything right now (player-facing Spanish, shown on screen), or null when they may try.
@@ -153,10 +157,17 @@ namespace BetterTogether.Match
         }
 
         /// <summary>Debug key (F8, master only): starts the next cooperative recipe with the two free bots that suit it best.</summary>
-        public bool DebugStartCoopJob() => _isSpawned && HasStateAuthority && CurrentPhase == MatchPhase.Playing && _botCoordinator != null && _botCoordinator.StartDebugJob();
+        public bool DebugStartCoopJob() => _isSpawned && HasStateAuthority && CurrentPhase == MatchPhase.Playing && _botCoordinator != null && DebugPreempt() && _botCoordinator.StartDebugJob();
 
         /// <summary>Debug key (F10, master only): forces the next gag between bots.</summary>
-        public bool DebugStartMischief() => _isSpawned && HasStateAuthority && CurrentPhase == MatchPhase.Playing && _botCoordinator != null && _botCoordinator.StartDebugMischief();
+        public bool DebugStartMischief() => _isSpawned && HasStateAuthority && CurrentPhase == MatchPhase.Playing && _botCoordinator != null && DebugPreempt() && _botCoordinator.StartDebugMischief();
+
+        // B5.6: the debug keys go before any job or mode of the bots (always true, so it chains in the conditions above).
+        private bool DebugPreempt()
+        {
+            _botCoordinator.DebugPreempt();
+            return true;
+        }
 #endif
 
         // Next time each sender may give an order, indexed by participant (orders are rate limited per person, not globally).
@@ -251,6 +262,19 @@ namespace BetterTogether.Match
 
         /// <summary>Highest bot seat, for loops over <see cref="GetBotBrain"/>.</summary>
         public int BotSeatCount => MaxBotSeats;
+
+        private bool _botAuthorityDropped;
+
+        // Lost the state authority (the master left or changed): the intent reader and the director forget everything, once.
+        private void DropBotAuthorityState()
+        {
+            if (_botAuthorityDropped)
+                return;
+
+            _botAuthorityDropped = true;
+            _botIntent?.Reset();
+            _botCoordinator?.ResetDirector();
+        }
 
         // Authority only, once per tick (called from FixedUpdateNetwork).
         private void UpdateBots()
@@ -375,6 +399,13 @@ namespace BetterTogether.Match
             _botCoordinator.MischiefSettings = _botMischief;
             _botCoordinator.Pranks = _botPranks;
             _botCoordinator.SetRecipes(_botRecipes);
+            // Intent of the human gnomes (B5.3), read at 5 Hz while Playing.
+            _botIntent ??= new BotIntentReader();
+            if (phase == MatchPhase.Playing)
+                _botIntent.Tick(Runner, this, _botTeamSense, _botBrains);
+            else
+                _botIntent.Reset();
+
             if (phase == MatchPhase.Playing)
                 _botCoordinator.Tick(Runner, _botTeamSense);
             else

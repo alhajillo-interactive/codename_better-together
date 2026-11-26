@@ -63,6 +63,13 @@ namespace BetterTogether.Bot
         private float _repathLock;
         private bool _wantsSprint;
         private bool _hasPath;
+        private HeightLink _needed;
+        private int _neededIndex;
+        private bool _hasNeeded;
+        private bool _pathFailed;
+        private readonly Collider[] _landingHits = new Collider[4];
+        private readonly int _playersMask;
+        private float _neededAt;
         private float _yaw;
         private bool _yawInitialised;
         private float _nextJump;
@@ -87,6 +94,7 @@ namespace BetterTogether.Bot
             _rng = rng;
             _body = character.transform;
             _environmentMask = LayerMask.GetMask("Environment");
+            _playersMask = LayerMask.GetMask("Player", "Gnome");
             FindAgent();
         }
 
@@ -175,6 +183,7 @@ namespace BetterTogether.Bot
         /// <summary>Clears the destination and zeroes the intent (the bot stands still).</summary>
         public void Stop()
         {
+            _pathFailed = false;
             _hasDestination = false;
             _hasPath = false;
             _cornerCount = 0;
@@ -270,10 +279,18 @@ namespace BetterTogether.Bot
                 return Status.Moving;
             }
 
+            // A route that failed is asked again only at the next repath time (or when the goal moved), not every tick.
+            if (_pathFailed && now < _nextRepath && (_destination - _pathDestination).sqrMagnitude <= RepathDistance * RepathDistance)
+            {
+                ZeroIntent();
+                return Status.Unreachable;
+            }
+
             if (now >= _repathLock && (!_hasPath || now >= _nextRepath || (_destination - _pathDestination).sqrMagnitude > RepathDistance * RepathDistance))
             {
                 _nextRepath = now + RepathSeconds;
-                if (!Repath(position, _destination))
+                _pathFailed = !Repath(position, _destination);
+                if (_pathFailed)
                 {
                     ZeroIntent();
                     return Status.Unreachable;
@@ -329,13 +346,97 @@ namespace BetterTogether.Bot
                 return false;
             }
 
-            // On a raised island with no way down (no drop links in the NavMesh): the partial route ends at the edge, and the true
-            // destination is appended so the bot walks off it.
-            if (_path.status == NavMeshPathStatus.PathPartial && start.position.y > end.position.y + 0.3f && _cornerCount < MaxCorners)
-                _corners[_cornerCount++] = to;
+            if (_path.status == NavMeshPathStatus.PathComplete)
+            {
+                _hasNeeded = false;
+                return true;
+            }
 
-            return true;
+            return RepathAcrossIslands(start.position, end.position);
         }
+
+        // The goal is on another island (B5.1). The height graph decides first: a drop or a jump is walked by the bot alone (origin, then
+        // destination; a drop waits at the edge while another gnome stands on the landing); a link that needs a second gnome is remembered
+        // (TryGetNeededLink) for the coordinator and the route fails. Only without a graph route does a bot that is higher than its goal
+        // walk blindly off the edge nearest the goal (the end of the partial route). Otherwise the bot keeps the partial route.
+        private bool RepathAcrossIslands(Vector3 start, Vector3 end)
+        {
+            var graph = BotHeightGraph.Current;
+            if (graph != null && graph.TryRoute(start, end, Filter, out var index))
+            {
+                var link = graph.Links[index];
+                if (link.NeedsPartner)
+                {
+                    _needed = link;
+                    _neededIndex = index;
+                    _hasNeeded = true;
+                    _neededAt = _lastNow;
+                    _hasPath = false;
+                    return false;
+                }
+
+                if (NavMesh.CalculatePath(start, link.origin, Filter, _path) && _path.status == NavMeshPathStatus.PathComplete)
+                {
+                    _cornerCount = _path.GetCornersNonAlloc(_corners);
+                    _cornerIndex = 0;
+                    if (_cornerCount > 0)
+                    {
+                        if (link.kind != HeightLinkKind.Drop || !LandingOccupied(link.destination))
+                            PushCorner(link.destination);
+
+                        return true;
+                    }
+                }
+            }
+
+            if (_cornerCount > 0 && start.y > end.y + BotBalance.Current.dropMinHeight)
+                PushCorner(end);
+
+            return _cornerCount > 0;
+        }
+
+        // Adds a corner at the end of the route (replacing the last one when the buffer is full).
+        private void PushCorner(Vector3 point)
+        {
+            if (_cornerCount < MaxCorners)
+                _corners[_cornerCount++] = point;
+            else
+                _corners[MaxCorners - 1] = point;
+        }
+
+        // Another gnome or the camper standing where a drop would land.
+        private bool LandingOccupied(Vector3 landing)
+        {
+            var count = Physics.OverlapSphereNonAlloc(landing + Vector3.up * 0.2f, BotBalance.Current.dropLandingRadius, _landingHits, _playersMask, QueryTriggerInteraction.Ignore);
+            for (var i = 0; i < count; i++)
+            {
+                var other = _landingHits[i];
+                if (other != null && !other.transform.IsChildOf(_body))
+                    return true;
+            }
+
+            return false;
+        }
+
+        /// <summary>
+        /// The last link the bot could not cross alone (B5.1), when it was asked recently: the coordinator then looks for a partner.
+        /// <paramref name="now"/> is the simulation time.
+        /// </summary>
+        public bool TryGetNeededLink(float now, out HeightLink link, out int index)
+        {
+            link = _needed;
+            index = _neededIndex;
+            return _hasNeeded && now - _neededAt <= BotBalance.Current.linkNeedSeconds;
+        }
+
+        /// <summary>Forgets the link the bot needed help with.</summary>
+        public void ClearNeededLink() => _hasNeeded = false;
+
+        /// <summary>Agent type of the Gnomo NavMesh (valid when <see cref="AgentFound"/>).</summary>
+        internal static int AgentTypeId => _agentTypeId;
+
+        /// <summary>False until the Gnomo agent has been found.</summary>
+        internal static bool AgentFound => _agentFound;
 
         private void Straight(Vector3 to)
         {

@@ -121,6 +121,75 @@ namespace BetterTogether.Bot
         [Tooltip("Gnome eye above the feet.")] public float eyeHeight = 0.4f;
         [Tooltip("Camper chest above the feet.")] public float chestHeight = 1.2f;
 
+        [Header("BotIntentReader")]
+        [Tooltip("Seconds between reads of the intent of each human (5 Hz).")] public float intentTickInterval = 0.2f;
+        [Tooltip("A human this close (m) to an active prank point for dwellSeconds counts as going for it.")] public float intentDwellRadius = 4f;
+        [Tooltip("Seconds a human must stay near an active point to count as on a mission.")] public float intentDwellSeconds = 2f;
+        [Tooltip("Seconds a new state must hold before it is entered (hysteresis).")] public float intentEnterSeconds = 2f;
+        [Tooltip("Seconds a state must stop holding before it is left (hysteresis).")] public float intentExitSeconds = 5f;
+        [Tooltip("A known camper this close (m) to the human reads as Fleeing.")] public float intentCamperDistance = 8f;
+        [Tooltip("A ping within this distance (m) of an active point reads as a mission.")] public float intentPingRadius = 5f;
+        [Tooltip("Seconds a ping or a used point stays as evidence of a mission.")] public float intentMissionEvidenceSeconds = 6f;
+        [Tooltip("Seconds a taunt or a dance stays as evidence of clowning around.")] public float intentClowningEvidenceSeconds = 6f;
+        [Tooltip("Seconds standing within intentIdleMove (m) before the human reads as Idle.")] public float intentIdleSeconds = 6f;
+        [Tooltip("Distance (m) the human may drift and still count as standing.")] public float intentIdleMove = 1f;
+        [Tooltip("AskTeam: the human counts as saying yes when this close (m) to the place, or after getting this much closer.")] public float askYesDistance = 3f;
+        [Tooltip("AskTeam: seconds the human has to answer before it counts as a no.")] public float askWaitSeconds = 8f;
+        [Tooltip("AskTeam: seconds without asking again after a no.")] public float askNoCooldown = 45f;
+        [Tooltip("AskTeam: seconds without asking again after a yes.")] public float askYesCooldown = 10f;
+
+        [Header("Height graph (B5.1)")]
+        [Tooltip("Route cost of a drop.")] public float linkCostDrop = 1f;
+        [Tooltip("Route cost of a one-gnome jump.")] public float linkCostJump = 3f;
+        [Tooltip("Route cost of a boost (two gnomes).")] public float linkCostBoost = 12f;
+        [Tooltip("Route cost of a tower of two.")] public float linkCostTower = 15f;
+        [Tooltip("Route cost of a pull-up (B5.2).")] public float linkCostPullUp = 15f;
+        [Tooltip("A bot higher than its goal by more than this walks off the nearest edge.")] public float dropMinHeight = 0.05f;
+        [Tooltip("Seconds a link a bot needs help with stays valid after the bot asked.")] public float linkNeedSeconds = 3f;
+        [Tooltip("Seconds before the same stranded bot asks for help again.")] public float linkCooldown = 6f;
+        [Tooltip("A helper farther than this (m) from the link is not asked.")] public float linkHelperMaxDistance = 15f;
+        [Tooltip("Seconds before a stranded bot with no free helper asks again.")] public float linkNoHelperRetry = 1.5f;
+        [Tooltip("Margin (m) added to an island's bounds when finding which island a point is on.")] public float islandBoundsMargin = 0.3f;
+        [Tooltip("Radius (m) of the landing check before a bot drops down.")] public float dropLandingRadius = 0.3f;
+        [Tooltip("Generic route: the flyer stands this far back from the link origin.")] public float linkFlyerBack = 0.15f;
+        [Tooltip("Generic route: the helper stands this far behind the flyer.")] public float linkBaseToFlyer = 0.65f;
+        [Tooltip("Generic route: the tower base stands this far back from the link origin.")] public float linkTowerBase = 0.2f;
+        [Tooltip("Generic route: the tower climber waits this far behind the base.")] public float linkClimbBehind = 0.65f;
+        [Tooltip("Generic route: the tower base steps this far aside once its rider is up.")] public float linkClearOffset = 1f;
+        [Tooltip("Generic route (pull-up): the pulled gnome lands this far past the helper. Keep equal to GnomeAssist _pullInset.")] public float linkPullInset = 0.5f;
+        [Tooltip("Pull-up: extra reach (m) a bot accepts between itself and the gnome below, for the jitter of its waiting places.")] public float pullReachSlack = 0.3f;
+
+        [Header("Team director (B5.4)")]
+        [Tooltip("Seconds from the start of the match during which the bots stand in a circle around the human (minimum of the roll).")] public float directorCircleMin = 20f;
+        [Tooltip("Same, maximum of the roll.")] public float directorCircleMax = 25f;
+        [Tooltip("Seconds into the match when Tina pings the first prank.")] public float directorFirstPingAt = 10f;
+        [Tooltip("Radius (m) of the circle around the human.")] public float directorCircleRadius = 2.4f;
+        [Tooltip("Late initiative: seconds without a human mission (and since the last initiative) before the bots take it.")] public float directorInitiativeSeconds = 90f;
+        [Tooltip("Late initiative: proposals the human must have ignored.")] public int directorInitiativeIgnored = 2;
+        [Tooltip("Late initiative: progress (done / needed) must trail the fraction of elapsed time by more than this.")] public float directorBehindMargin = 0.1f;
+        [Tooltip("Late initiative: seconds the armed initiative waits for free bots before giving up.")] public float directorInitiativeArmSeconds = 10f;
+        [Tooltip("Seconds the human reads as free before Tina proposes a mission.")] public float directorAskDelay = 8f;
+        [Tooltip("Accompany: the bots only start the prank when the human is this close (m) to its point; before that Tina guides.")] public float directorJoinDistance = 6f;
+        [Tooltip("Guide: Tina walks this far (m) ahead of the human towards the point.")] public float directorGuideAhead = 5f;
+        [Tooltip("Guide: seconds between two 'Por aquí' pings of Tina.")] public float directorGuidePingSeconds = 20f;
+        [Tooltip("Watch: the lookout stands this far (m) from the prank point.")] public float directorWatchDistance = 5f;
+        [Tooltip("Watch and bait: a known camper this close (m) to the prank point or the human counts as near.")] public float directorCamperNear = 14f;
+        [Tooltip("Watch: seconds between two warnings '¡Viene!'.")] public float directorWatchBarkSeconds = 12f;
+        [Tooltip("Regroup: when every bot is farther than this (m) from the human for regroupSeconds, Tina pings the human's place.")] public float directorRegroupDistance = 14f;
+        [Tooltip("Regroup: seconds the bots must be far.")] public float directorRegroupSeconds = 6f;
+        [Tooltip("Regroup: seconds between two regroup pings.")] public float directorRegroupCooldown = 25f;
+        [Tooltip("Director-owned bots give up their role above this threat (0-1).")] public float directorMaxThreat = 0.4f;
+        [Tooltip("Seconds a yes to Tina's question keeps the team accompanying the human.")] public float directorAskYesSeconds = 12f;
+        [Tooltip("Mimic: bots within this distance (m) and in line of sight join the human's taunt or dance.")] public float mimicRange = 12f;
+        [Tooltip("Mimic: minimum delay (s) before a bot joins.")] public float mimicDelayMin = 0.3f;
+        [Tooltip("Mimic: maximum delay (s) before a bot joins.")] public float mimicDelayMax = 0.8f;
+        [Tooltip("Mimic: seconds between two rounds of bots joining.")] public float mimicRoundCooldown = 20f;
+        [Tooltip("Mimic: seconds a bot dances when it joins a dance.")] public float mimicDanceSeconds = 4f;
+        [Tooltip("Mimic: seconds before Pipo laughs again at a failed jump.")] public float mimicLaughCooldown = 10f;
+        [Tooltip("Tina's arc: seconds she holds out before pulling towards the mission.")] public float tinaHoldSeconds = 15f;
+        [Tooltip("Tina's arc: further seconds of clowning before she gives up and joins.")] public float tinaGiveUpSeconds = 20f;
+        [Tooltip("Seconds between two tries to give an order (bait, rescue).")] public float directorOrderRetry = 3f;
+
         private static BotBalance _current;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]

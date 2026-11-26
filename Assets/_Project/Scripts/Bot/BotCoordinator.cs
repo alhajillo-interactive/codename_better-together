@@ -143,6 +143,7 @@ namespace BetterTogether.Bot
             UpdateCarry();
             UpdatePranks();
             UpdateMischief();
+            UpdateStranded();
 
             if (WatchWeight > 0f && _now >= _nextWatch)
             {
@@ -170,6 +171,8 @@ namespace BetterTogether.Bot
                 ReleaseBrains(job);
                 job.Recycle();
             }
+
+            BotLinkRecipes.Clear();
         }
 
         // ---- Starting jobs ----

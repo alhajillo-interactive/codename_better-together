@@ -27,6 +27,8 @@ namespace BetterTogether.Bot
         UsePoint,
         /// <summary>Stand still facing the spot until the partner has done its part (boost landed, or the rider left).</summary>
         Hold,
+        /// <summary>Slot A, standing on the ledge, pulls the partner below up onto it (TryPullUp).</summary>
+        PullUp,
     }
 
     /// <summary>

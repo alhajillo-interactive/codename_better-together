@@ -33,8 +33,25 @@ namespace BetterTogether.Player
         [SerializeField, Min(0f)] private float _boostForward = 1.2f;
         [Tooltip("Seconds before the same gnome can be boosted again (checked by its authority).")]
         [SerializeField, Min(0f)] private float _boostCooldown = 0.8f;
+        [Header("Pull up")]
+        [Tooltip("Horizontal distance (m) between the gnome on the ledge and the one below for a pull-up.")]
+        [SerializeField, Min(0.1f)] private float _pullReach = 1f;
+        [Tooltip("Smallest drop (m) between the two gnomes for a pull-up (lower than this a jump does it).")]
+        [SerializeField, Min(0f)] private float _pullMinHeight = 0.4f;
+        [Tooltip("Largest drop (m) between the two gnomes for a pull-up. Design: 0.85 m.")]
+        [SerializeField, Min(0f)] private float _pullMaxHeight = 0.85f;
+        [Tooltip("How far (m) above the ledge the pulled gnome flies, so it clears the one pulling.")]
+        [SerializeField, Min(0f)] private float _pullClearance = 0.55f;
+        [Tooltip("How far (m) past the puller the pulled gnome lands, on the ledge.")]
+        [SerializeField, Min(0.3f)] private float _pullInset = 0.5f;
+        [Tooltip("Seconds before the same gnome can pull up again (about the length of the PullUp gesture).")]
+        [SerializeField, Min(0f)] private float _pullCooldown = 1.2f;
         [Tooltip("Seconds between two taunts (B) of this gnome; about the length of the taunt animation.")]
         [SerializeField, Min(0f)] private float _emoteCooldown = 2f;
+
+        private const float HeadHeight = 0.4f;
+        private static int _environmentMask;
+        private static int EnvironmentMask => _environmentMask != 0 ? _environmentMask : (_environmentMask = LayerMask.GetMask("Environment"));
 
         private static readonly List<GnomeAssist> _all = new();
 
@@ -48,6 +65,11 @@ namespace BetterTogether.Player
         private bool _isSpawned;
         private float _nextBoostTime;
         private float _nextEmoteTime;
+        private float _nextPullTime;
+        // Authority-local only (never replicated): the pull this gnome is waiting to be launched by, and when its yank happens.
+        private GnomeAssist _pullHelper;
+        private float _pullAt;
+        private float _lastPulledTime = -100f;
         // Authority-local only (never replicated): last time this gnome was launched by a boost.
         private float _lastBoostedTime = -100f;
 
@@ -59,6 +81,15 @@ namespace BetterTogether.Player
 
         /// <summary>Owner only: a bot nearby that offers its hands (BotOffer 1) and would boost this gnome when R is pressed, or null.</summary>
         public GnomeAssist HandsOfferTarget => BoostTarget != null && BoostTarget.OffersHands ? BoostTarget : null;
+
+        /// <summary>Owner only: the gnome below that R would pull up onto this ledge right now, or null.</summary>
+        public GnomeAssist PullTarget { get; private set; }
+
+        /// <summary>Owner only: a bot above that offers its hands (BotOffer 1) and would pull this gnome up when R is pressed, or null.</summary>
+        public GnomeAssist PullRequestTarget { get; private set; }
+
+        /// <summary>Bot authority: how many pulls it sent because a human asked (the brain watches it to know a request was served).</summary>
+        public int RequestedPullsServed { get; private set; }
 
         /// <summary>This gnome is a bot offering hands to boost a human (replicated BotOffer 1).</summary>
         public bool OffersHands => _isSpawned && _character != null && _character.BotOffer == 1;
@@ -107,6 +138,9 @@ namespace BetterTogether.Player
             _isSpawned = false;
             _all.Remove(this);
             BoostTarget = null;
+            PullTarget = null;
+            PullRequestTarget = null;
+            _pullHelper = null;
             if (Local == this)
                 Local = null;
         }
@@ -117,12 +151,25 @@ namespace BetterTogether.Player
                 return;
 
             BoostTarget = FindBoostTarget();
+            FindPullTargets();
             if (Cursor.lockState != CursorLockMode.Locked || FirstPersonCamera.IsTyping)
                 return;
 
             // The target's authority ignores boosts inside its cooldown; the helper waits the same time so it neither spams
             // the RPC nor plays a gesture that launches nobody.
-            if (_boost != null && _boost.WasPressedThisFrame() && BoostTarget != null && BoostTarget.OffersHands && Time.time >= _nextBoostTime)
+            if (_boost != null && _boost.WasPressedThisFrame() && PullTarget != null)
+            {
+                // Looking down from a ledge at a gnome below: R pulls it up (it wins over a boost); inside the cooldown it does nothing.
+                if (Time.time >= _nextPullTime)
+                    SendPullUp(PullTarget, 0f);
+            }
+            else if (_boost != null && _boost.WasPressedThisFrame() && PullRequestTarget != null && Time.time >= _nextBoostTime)
+            {
+                // A bot on the ledge offers its hands: R asks it to pull us up (the human always presses the key).
+                _nextBoostTime = Time.time + _boostCooldown;
+                PullRequestTarget.RPC_RequestPullUp(Id);
+            }
+            else if (_boost != null && _boost.WasPressedThisFrame() && BoostTarget != null && BoostTarget.OffersHands && Time.time >= _nextBoostTime)
             {
                 // A bot offering its hands: R asks it; the human is the one launched, so the bot does the boost (RPC_RequestBoost).
                 _nextBoostTime = Time.time + _boostCooldown;
@@ -176,7 +223,62 @@ namespace BetterTogether.Player
         public bool CanBoost(GnomeAssist target, float tolerance)
         {
             return target != null && target != this && _isSpawned && target._isSpawned && MatchManager.AllowsInteraction &&
-                IsFree() && target.IsFree() && FlatDistance(target) <= _boostReach + tolerance;
+                IsFree() && target.IsFree() && FlatDistance(target) <= _boostReach + tolerance
+                && Mathf.Abs(transform.position.y - target.transform.position.y) < _pullMinHeight; // A gnome on a ledge pulls instead.
+        }
+
+        // Owner only: the gnome below that looks reachable from this ledge (in front of the view), and the bot above that would pull us.
+        private void FindPullTargets()
+        {
+            PullTarget = null;
+            PullRequestTarget = null;
+            if (!IsFree())
+                return;
+
+            var forward = ViewForward();
+            var bestDistance = float.MaxValue;
+            foreach (var other in _all)
+            {
+                if (other.Runner != Runner || other == this)
+                    continue;
+
+                if (CanPullUp(other, 0f))
+                {
+                    var offset = other.transform.position - transform.position;
+                    offset.y = 0f;
+                    var distance = offset.magnitude;
+                    if (distance < bestDistance && (distance < 0.2f || Vector3.Dot(offset / distance, forward) >= 0.3f))
+                    {
+                        bestDistance = distance;
+                        PullTarget = other;
+                    }
+                }
+                else if (other.OffersHands && other.CanPullUp(this, 0f))
+                {
+                    PullRequestTarget = other;
+                }
+            }
+        }
+
+        /// <summary>
+        /// Mirror predicate: can this gnome, standing on a ledge, pull <paramref name="target"/> up? The target must be below by
+        /// <see cref="_pullMinHeight"/> to <see cref="_pullMaxHeight"/> and within <see cref="_pullReach"/> horizontally; both stand free.
+        /// The helper calls it with no tolerance to show the prompt; the target's authority adds latency tolerance.
+        /// </summary>
+        public bool CanPullUp(GnomeAssist target, float tolerance)
+        {
+            if (target == null || target == this || !_isSpawned || !target._isSpawned || !MatchManager.AllowsInteraction
+                || !IsFree() || !target.IsFree() || FlatDistance(target) > _pullReach + tolerance)
+                return false;
+
+            var drop = transform.position.y - target.transform.position.y;
+            var slack = tolerance > 0f ? 0.1f : 0f;
+            if (drop < _pullMinHeight - slack || drop > _pullMaxHeight + slack)
+                return false;
+
+            // Nothing solid between the two heads (a wall or a corner would make the pull go through it).
+            var head = Vector3.up * HeadHeight;
+            return !Physics.Linecast(transform.position + head, target.transform.position + head, EnvironmentMask, QueryTriggerInteraction.Ignore);
         }
 
         private bool IsFree() =>
@@ -234,6 +336,100 @@ namespace BetterTogether.Player
             }
         }
 
+        // Helper side: asks the target's authority to pull it up and plays the effort gesture in the same tick as the target's one.
+        private bool SendPullUp(GnomeAssist target, float tolerance)
+        {
+            if (!CanPullUp(target, tolerance) || Time.time < _nextPullTime)
+                return false;
+
+            _nextPullTime = Time.time + _pullCooldown;
+            target.RPC_PullUp(Id);
+            _movement.PlayCoopGesture(PlayerMovement.CoopGesture.PullUp);
+            return true;
+        }
+
+        /// <summary>
+        /// Runs on the target's authority: the helper above pulls this gnome up. Validated with the helper's own predicate plus latency
+        /// tolerance, only from the helper's client. The launch comes at the yank of the gesture (<see cref="GnomeAnimationTimings.PullUpYank"/>).
+        /// </summary>
+        [Rpc(RpcSources.All, RpcTargets.StateAuthority)]
+        private void RPC_PullUp(NetworkBehaviourId helperId, RpcInfo info = default)
+        {
+            if (!_isSpawned || !Runner.TryFindBehaviour(helperId, out GnomeAssist helper) || !helper.CanPullUp(this, _latencyTolerance))
+                return;
+            if (info.Source != helper.Object.StateAuthority && !(info.Source == PlayerRef.None && Runner.LocalPlayer == helper.Object.StateAuthority))
+                return;
+            if (Time.time - _lastPulledTime < _pullCooldown || _pullHelper != null)
+                return;
+
+            _pullHelper = helper;
+            _pullAt = Time.time + GnomeAnimationTimings.PullUpYank;
+            _movement.PlayCoopGesture(PlayerMovement.CoopGesture.PulledUp);
+        }
+
+        /// <summary>
+        /// Runs on the bot's authority: a human below asks this bot (offering hands) to pull it up. Same checks as <see cref="RPC_RequestBoost"/>,
+        /// with the mirror predicate <see cref="CanPullUp"/>.
+        /// </summary>
+        [Rpc(RpcSources.All, RpcTargets.StateAuthority)]
+        private void RPC_RequestPullUp(NetworkBehaviourId requesterId, RpcInfo info = default)
+        {
+            if (!IsBotHere || _character.BotOffer != 1 || !Runner.TryFindBehaviour(requesterId, out GnomeAssist requester))
+                return;
+            var owner = requester.Object.StateAuthority;
+            if (info.Source != owner && !(info.Source == PlayerRef.None && Runner.LocalPlayer == owner))
+                return;
+            if (requester._character == null || requester._character.IsBot)
+                return;
+
+            if (SendPullUp(requester, _latencyTolerance))
+            {
+                LastServedRequester = requester;
+                RequestedPullsServed++;
+            }
+        }
+
+        // Authority of the pulled gnome: at the yank, fly onto the ledge over the helper (short arc, no teleport). The launch is aimed
+        // from the helper's current place, so a target that moved meanwhile still lands on the ledge; if the predicate no longer holds
+        // (someone jumped, rode or was knocked away) the pull is dropped. Late joiner / migration: nothing is replicated, nothing to restore.
+        public override void FixedUpdateNetwork()
+        {
+            if (_pullHelper == null || !HasStateAuthority || Time.time < _pullAt)
+                return;
+
+            var helper = _pullHelper;
+            _pullHelper = null;
+            if (helper == null || !helper._isSpawned || !helper.CanPullUp(this, _latencyTolerance))
+                return;
+
+            var toHelper = helper.transform.position - transform.position;
+            toHelper.y = 0f;
+            var distance = toHelper.magnitude;
+            toHelper = distance > 0.01f ? toHelper / distance : helper.transform.forward;
+            var drop = Mathf.Max(0f, helper.transform.position.y - transform.position.y);
+            var vertical = _movement.LaunchSpeedForApex(drop + _pullClearance);
+            var gravity = Mathf.Max(0.01f, _movement.Gravity);
+            var flight = (vertical + Mathf.Sqrt(Mathf.Max(0f, vertical * vertical - 2f * gravity * drop))) / gravity;
+            // The landing must have ground at the helper height; otherwise land on the helper spot, or drop the pull.
+            var inset = _pullInset;
+            if (!HasLedgeAt(helper.transform.position + toHelper * inset, helper.transform.position.y))
+            {
+                if (!HasLedgeAt(helper.transform.position, helper.transform.position.y))
+                    return;
+
+                inset = 0f;
+            }
+
+            _lastPulledTime = Time.time;
+            _movement.ApplyKnockback(toHelper * _movement.KnockbackSpeedForDistance(distance + inset, flight) + Vector3.up * vertical, 0f);
+            if (Telemetry.Enabled)
+                Telemetry.Begin("gnome_pulled").Send();
+        }
+
+        private static bool HasLedgeAt(Vector3 point, float ledgeY) =>
+            Physics.Raycast(point + Vector3.up * 0.5f, Vector3.down, out var hit, 0.7f, EnvironmentMask, QueryTriggerInteraction.Ignore)
+            && Mathf.Abs(hit.point.y - ledgeY) <= 0.1f;
+
         private Vector3 ViewForward()
         {
             var view = Local == this ? FirstPersonCamera.Instance : null;
@@ -254,6 +450,18 @@ namespace BetterTogether.Player
                 _nextBoostTime = Time.time + _boostCooldown;
             if (Telemetry.Enabled && IsBotHere)
                 Telemetry.Begin("bot_verb", _character).Str("verb", "boost").Int("ok", ok ? 1 : 0).Send();
+            return ok;
+        }
+
+        /// <summary>
+        /// Bot verb (owner of a bot only): pull <paramref name="target"/>, standing below this ledge, up onto it. Same mirror predicate
+        /// (<see cref="CanPullUp"/>), cooldown, RPC and gesture as the human's R.
+        /// </summary>
+        public bool TryPullUp(GnomeAssist target, float tolerance = 0f)
+        {
+            var ok = IsBotHere && target != null && SendPullUp(target, tolerance);
+            if (Telemetry.Enabled && IsBotHere)
+                Telemetry.Begin("bot_verb", _character).Str("verb", "pullup").Int("ok", ok ? 1 : 0).Send();
             return ok;
         }
 

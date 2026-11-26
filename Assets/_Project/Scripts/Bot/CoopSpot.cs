@@ -7,7 +7,7 @@ namespace BetterTogether.Bot
     public enum CoopSpotKind : byte { Approach, Base, Flyer, Landing, Point, CarryEnd, SafeLanding }
 
     /// <summary>How the gnomes get from the floor to the ledge a spot belongs to.</summary>
-    public enum CoopLink : byte { Jump, Boost, Tower2, Tower3, Throw, Pad }
+    public enum CoopLink : byte { Jump, Boost, Tower2, Tower3, Throw, Pad, PullUp }
 
     /// <summary>
     /// A hand-placed marker of the level used by <see cref="CoopRecipe"/> (B2.2): where a bot stands, takes off or lands for a cooperative
@@ -36,6 +36,15 @@ namespace BetterTogether.Bot
         public CoopSpotKind Kind => _kind;
         public CoopLink Link => _link;
         public float LedgeHeight => _ledgeHeight;
+
+        /// <summary>Runtime spots (B5.1): sets the fields. Call on a GameObject that is still inactive, before it is enabled.</summary>
+        public void Configure(string id, CoopSpotKind kind, CoopLink link, float ledgeHeight)
+        {
+            _id = id;
+            _kind = kind;
+            _link = link;
+            _ledgeHeight = ledgeHeight;
+        }
 
         /// <summary>The enabled spot with this id, or null. No allocation.</summary>
         public static CoopSpot Find(string id)
