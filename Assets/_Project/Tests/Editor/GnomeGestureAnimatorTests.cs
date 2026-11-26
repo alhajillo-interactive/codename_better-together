@@ -41,6 +41,8 @@ namespace BetterTogether.Tests
         [TestCase("Stiff", "Tieso")]
         [TestCase("WagFinger", "RenirDedo")]
         [TestCase("Shrug", "EncogerHombros")]
+        [TestCase("PullUp", "TirarArriba")]
+        [TestCase("PulledUp", "Aupado")]
         public void Gesture_EntersAndReturnsToLocomotion(string trigger, string state)
         {
             Assert.IsTrue(InState("Locomotion"), "Does not start in Locomotion.");
@@ -60,6 +62,16 @@ namespace BetterTogether.Tests
             Assert.IsTrue(InState("EncogerHombros"));
             _animator.SetFloat("Movement", 0.3f);
             Assert.IsTrue(WaitFor("Locomotion", 0.3f), "Moving did not cancel the gesture.");
+        }
+
+        [Test]
+        public void PulledUp_IsNotCutShortByMoving()
+        {
+            _animator.SetTrigger("PulledUp");
+            Advance(0.15f);
+            _animator.SetFloat("Movement", 0.3f);
+            Advance(0.5f);
+            Assert.IsTrue(InState("Aupado"), "Being moved by the pull cut the gesture short.");
         }
 
         [Test]

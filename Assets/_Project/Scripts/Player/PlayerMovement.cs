@@ -188,7 +188,8 @@ namespace BetterTogether.Player
         {
             Animator.StringToHash("HighFive"), Animator.StringToHash("NodPoint"), Animator.StringToHash("CoverFace"),
             Animator.StringToHash("ShakeFist"), Animator.StringToHash("Stiff"), Animator.StringToHash("WagFinger"),
-            Animator.StringToHash("Shrug"), Animator.StringToHash("Giddyup"),
+            Animator.StringToHash("Shrug"), Animator.StringToHash("Giddyup"), Animator.StringToHash("PullUp"),
+            Animator.StringToHash("PulledUp"),
         };
         private const CoopGesture FirstSocialGesture = CoopGesture.HighFive;
         private uint _socialGestureMask; // bit i set when the animator has SocialGestureParameters[i]
@@ -201,9 +202,10 @@ namespace BetterTogether.Player
 
         /// <summary>
         /// One-shot gestures of the gnome (V2): played on every client, no state. Append only (the byte goes over the wire).
-        /// Giddyup only plays while riding another gnome (GnomeStack.IsRiding).
+        /// Giddyup only plays while riding another gnome (GnomeStack.IsRiding). PullUp (the gnome on the ledge) and PulledUp (the
+        /// one below) share their yank moment (GnomeAnimationTimings.PullUpYank) and are not cut short by moving.
         /// </summary>
-        public enum CoopGesture : byte { Boost, Throw, Thrown, Taunt, HighFive, NodPoint, CoverFace, ShakeFist, Stiff, WagFinger, Shrug, Giddyup }
+        public enum CoopGesture : byte { Boost, Throw, Thrown, Taunt, HighFive, NodPoint, CoverFace, ShakeFist, Stiff, WagFinger, Shrug, Giddyup, PullUp, PulledUp }
 
         [Networked] private float AnimationMovement { get; set; }
         [Networked] private NetworkBool AnimationJump { get; set; }

@@ -51,5 +51,8 @@ namespace BetterTogether.Player
         public const float WagFingerStart = 0.36f;
         public const float ShrugPop = 0.2f;
         public const float GiddyupYell = 0.26f;
+
+        // Pull up from a ledge: the yank, shared by the puller (PullUp) and the one pulled (PulledUp) so they land together.
+        public const float PullUpYank = 0.68f;
     }
 }

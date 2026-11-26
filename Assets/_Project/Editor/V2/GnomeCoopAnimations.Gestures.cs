@@ -23,7 +23,12 @@ namespace BetterTogether.EditorTools.V2
             ("WagFinger", "RenirDedo", "Gnomo_RenirDedo"),
             ("Shrug", "EncogerHombros", "Gnomo_EncogerHombros"),
             ("Giddyup", "Arre", "Gnomo_Arre"),
+            ("PullUp", "TirarArriba", "Gnomo_TirarArriba"),
+            ("PulledUp", "Aupado", "Gnomo_Aupado"),
         };
+
+        // The body is moved by the game while these play (the pull), so moving must not cut them short.
+        private static readonly HashSet<string> Uncancellable = new() { "PullUp", "PulledUp" };
 
         private const string GiddyupTrigger = "Giddyup";
 
@@ -37,6 +42,8 @@ namespace BetterTogether.EditorTools.V2
             clips["RenirDedo"] = Save(rig, "Gnomo_RenirDedo", WagFingerKeys(), false);
             clips["EncogerHombros"] = Save(rig, "Gnomo_EncogerHombros", ShrugKeys(), false);
             clips["Arre"] = Save(rig, "Gnomo_Arre", GiddyupKeys(), false);
+            clips["TirarArriba"] = Save(rig, "Gnomo_TirarArriba", PullUpKeys(), false);
+            clips["Aupado"] = Save(rig, "Gnomo_Aupado", PulledUpKeys(), false);
         }
 
         // Hand on the hip, elbow out: the "well then" arm that frames the other one.
@@ -277,6 +284,65 @@ namespace BetterTogether.EditorTools.V2
             return keys.ToArray();
         }
 
+        // Pull up from a ledge (the gnome above): kneels at the edge reaching down, hauls back trembling on the grid with the
+        // head swollen, then yanks in one snap (on PullUpYank, the same moment as PulledUp) and nearly falls on its back.
+        private static Key[] PullUpKeys()
+        {
+            var reach = new Pose { Drop = 0.6f * _leg, Pitch = 50f, Head = 10f, Squash = 0.25f, ArmStretch = 0.4f }
+                .Arms(new Vector3(0.2f, -0.7f, 0.7f), new Vector3(0.1f, -0.9f, 0.4f));
+            Pose Strain(float sign)
+            {
+                var pose = new Pose
+                {
+                    Drop = 0.55f * _leg, Pitch = 20f, Body = -12f, Head = -20f, HeadGrow = 0.22f, Squash = 0.2f, ArmStretch = 0.3f,
+                    Roll = 4f * sign, HeadRoll = -6f * sign,
+                }.Arms(new Vector3(0.2f, -0.4f, 0.9f), new Vector3(0.1f, -0.2f, 1f));
+                pose.LeftToe = pose.RightToe = -20f;
+                return pose;
+            }
+
+            var keys = new List<Key> { new(0f, default), new(0.14f, reach, 0.08f) };
+            for (var i = 0; i < 5; i++)
+                keys.Add(new Key(0.28f + i * T.Grid, Strain(i % 2 == 0 ? 1f : -1f), 0f, Ease.Step));
+            var yank = new Pose { Drop = 0.1f * _leg, Body = -24f, Pitch = -15f, Head = -25f, Squash = -0.22f, ArmStretch = 0.25f, HeadGrow = 0.1f }
+                .Arms(new Vector3(0.35f, 0.6f, 0.5f), new Vector3(0.25f, 0.9f, 0.2f));
+            keys.Add(new Key(T.PullUpYank, yank, 0.12f, Ease.Hit));
+            keys.Add(new Key(0.95f, new Pose { Squash = 0.12f, Drop = 0.25f * _leg, Head = 12f }));
+            keys.Add(new Key(1.1f, default));
+            return keys.ToArray();
+        }
+
+        // Pulled up (the gnome below): stretches up on the toes with the arms reaching, dangles kicking on the grid, shoots up
+        // as a long rubber stretch on PullUpYank and tucks onto the ledge.
+        private static Key[] PulledUpKeys()
+        {
+            var reach = new Pose { Drop = -0.3f * _leg, Squash = -0.25f, ArmStretch = 0.5f, Head = -30f }
+                .Arms(new Vector3(0.15f, 1f, 0.2f), new Vector3(0.1f, 1f, 0.15f));
+            reach.LeftToe = reach.RightToe = 40f;
+            Pose Dangle(float sign)
+            {
+                var pose = new Pose { Squash = -0.3f, ArmStretch = 0.55f, Head = -25f, HeadGrow = 0.15f, Roll = 3f * sign }
+                    .Arms(new Vector3(0.12f, 1f, 0.15f), new Vector3(0.08f, 1f, 0.1f));
+                pose.LeftThigh = new Vector3(0.1f, -0.8f, 0.5f * sign);
+                pose.RightThigh = new Vector3(0.1f, -0.8f, -0.5f * sign);
+                pose.LeftShin = new Vector3(0f, -1f, -0.4f * sign);
+                pose.RightShin = new Vector3(0f, -1f, 0.4f * sign);
+                return pose;
+            }
+
+            var keys = new List<Key> { new(0f, default), new(0.12f, reach, 0.06f, Ease.Snap) };
+            for (var i = 0; i < 7; i++)
+                keys.Add(new Key(0.24f + i * T.Grid, Dangle(i % 2 == 0 ? 1f : -1f), 0f, Ease.Step));
+            var shoot = new Pose { Squash = -0.45f, ArmStretch = 0.6f, LegStretch = 0.25f, Head = -20f, HeadGrow = 0.2f }
+                .Arms(new Vector3(0.1f, 1f, 0.1f), new Vector3(0.05f, 1f, 0.05f))
+                .Legs(new Vector3(0.05f, -1f, -0.2f), new Vector3(0f, -1f, -0.3f));
+            keys.Add(new Key(T.PullUpYank, shoot, 0.06f, Ease.Hit));
+            var tuck = new Pose { Squash = 0.3f, Drop = 0.5f * _leg, Head = 15f }.Arms(new Vector3(0.45f, 0.3f, 0.6f), new Vector3(0.3f, 0.5f, 0.6f));
+            keys.Add(new Key(0.88f, tuck, 0.06f, Ease.Snap));
+            keys.Add(new Key(1.1f, default));
+            return keys.ToArray();
+        }
+
         // ---------------- Graph ----------------
 
         /// <summary>
@@ -304,6 +370,8 @@ namespace BetterTogether.EditorTools.V2
 
                 AnyTo(machine, state, trigger, trigger == "Stiff" ? 0.02f : 0.06f);
                 Exit(state, locomotion, 0.95f);
+                if (Uncancellable.Contains(trigger))
+                    continue;
                 When(state, locomotion, "Movement", AnimatorConditionMode.Greater, 0.05f, 0.1f);
                 To(state, locomotion, "IsJump", true, 0.05f);
             }
