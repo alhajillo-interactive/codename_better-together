@@ -15,6 +15,22 @@ namespace BetterTogether.EditorTools.V2
     {
         private const int MaxVerticesPerMesh = 250000;
         private const float ChunkMetres = 20f;
+        // Thinning of the merged decoration (the forest was ~9 M triangles in view): everything up to ThinStart m outside the
+        // play area stays; from there the share kept falls linearly to ThinKeepFar at ThinEnd m and beyond.
+        private const float ThinStart = 5f;
+        private const float ThinEnd = 18f;
+        private const float ThinKeepFar = 0.4f;
+
+        // Stable per position (same result every build), so both scenes built from the same seeds thin the same plants.
+        private static bool Thinned(Vector2 flat)
+        {
+            var edge = EdgeDistance(flat);
+            if (edge <= ThinStart)
+                return false;
+            var keep = Mathf.Lerp(1f, ThinKeepFar, Mathf.InverseLerp(ThinStart, ThinEnd, edge));
+            var hash = Mathf.Abs(Mathf.Sin(flat.x * 12.9898f + flat.y * 78.233f) * 43758.5453f) % 1f;
+            return hash > keep;
+        }
 
         /// <summary>Merges static decoration under <paramref name="roots"/>, keeping plants closer than <paramref name="keepEdge"/> m to the play area.</summary>
         private static void MergeStatic(Transform parent, string prefix, float keepEdge, params Transform[] roots)
@@ -32,6 +48,14 @@ namespace BetterTogether.EditorTools.V2
                     var flat = new Vector2(item.position.x, item.position.z);
                     if (EdgeDistance(flat) < keepEdge || !Mergeable(item))
                         continue;
+
+                    // Deep in the forest, behind the first rows and in the fog, density does not read: thin it out.
+                    // Never the ground pieces (paths, patches): a missing one would be a hole, not a sparser forest.
+                    if (root.name != "Suelo" && Thinned(flat))
+                    {
+                        doomed.Add(item.gameObject);
+                        continue;
+                    }
 
                     foreach (var filter in item.GetComponentsInChildren<MeshFilter>(true))
                     {

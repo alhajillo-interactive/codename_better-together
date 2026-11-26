@@ -32,7 +32,9 @@ Material:
     - _EdgeWidth: 0
     - _GillCount: 48
     - _GlowBackOnly: 1
-    - _GlowPulse: 1.6
+    - _GlowBreath: 0.1
+    - _GlowPulse: 0.3
+    - _GlowRim: 0.5
     - _GlowStart: 0.78
     - _GradientPower: 1.5
     - _GustStrength: 0
@@ -50,7 +52,7 @@ Material:
     m_Colors:
     - _EdgeColor: {r: 1.1027795, g: 0.8661799, b: 0.25628603, a: 1}
     - _GillColor: {r: 0, g: 0, b: 0, a: 0}
-    - _GlowColor: {r: 1.5, g: 0.3, b: 1, a: 1}
+    - _GlowColor: {r: 1.6, g: 0.15, b: 1.2, a: 1}
     - _InnerColor: {r: 0.15277801, g: 0.060635123, b: 0.34597003, a: 1}
     - _MidribColor: {r: 1, g: 1, b: 1, a: 0}
     - _RootColor: {r: 0.33134472, g: 0.13164338, b: 0.6832907, a: 1}

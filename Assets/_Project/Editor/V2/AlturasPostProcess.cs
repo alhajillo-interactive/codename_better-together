@@ -19,6 +19,10 @@ namespace BetterTogether.EditorTools.V2
         private const string InkFeatureName = "GnoMore Ink And Paper";
         private const string InkMaterialPath = "Assets/_Project/Materials/V2/M2_TintaPapel.mat";
         private const string ProfileFolder = "Assets/_Project/Settings/V2";
+        // Above the match scene's NightVolume (10), which AlturasRed copies from CampClaro: for the components the grade
+        // sets, the heights look wins; the night still darkens through what it alone overrides.
+        private const float GradePriority = 20f;
+        private const float FarClip = 100f;
 
         private static void PostProcess(Transform dressed)
         {
@@ -38,23 +42,29 @@ namespace BetterTogether.EditorTools.V2
                 adjust.contrast.Override(12f);
                 adjust.saturation.Override(10f);
                 adjust.colorFilter.Override(new Color(0.93f, 0.88f, 1f));
-                // Darker violet dusk so the points of light carry the frame.
-                adjust.postExposure.Override(-0.45f);
+                // Dark violet dusk so the points of light carry the frame (the glows are HDR, so they survive it).
+                adjust.postExposure.Override(-0.75f);
                 var smh = p.Add<ShadowsMidtonesHighlights>(true);
                 smh.shadows.Override(new Vector4(0.86f, 0.8f, 1.08f, -0.1f));
                 smh.midtones.Override(new Vector4(1f, 1f, 1f, 0f));
                 var bloom = p.Add<Bloom>(true);
-                bloom.threshold.Override(0.85f);
-                bloom.intensity.Override(0.55f);
-                bloom.scatter.Override(0.6f);
+                // A light touch: only the brightest HDR spots (fire, fireflies) bloom. Each glowing plant carries its own halo
+                // (GnoMore/GlowHalo), so the whole screen does not smear.
+                bloom.threshold.Override(1.2f);
+                bloom.intensity.Override(0.6f);
+                bloom.scatter.Override(0.7f);
+                // Anti-flicker: bicubic upsampling and a clamp, so small moving HDR specks (fireflies, thin neon edges)
+                // do not pop in and out of the quarter-resolution bloom from one frame to the next.
+                bloom.highQualityFiltering.Override(true);
+                bloom.clamp.Override(4f);
                 bloom.downscale.Override(BloomDownscaleMode.Quarter);
                 bloom.maxIterations.Override(4);
-                bloom.tint.Override(new Color(1f, 0.9f, 0.85f));
+                bloom.tint.Override(new Color(0.9f, 0.95f, 1f));
                 var vignette = p.Add<Vignette>(true);
                 vignette.color.Override(new Color(0.23f, 0.16f, 0.36f));
-                vignette.intensity.Override(0.18f);
+                vignette.intensity.Override(0.26f);
                 vignette.smoothness.Override(0.5f);
-            }), true, 10f);
+            }), true, GradePriority);
 
             // Miniature lens: weight driven by PostProcessLook (0 for the camper).
             var lens = Volume(root, "LenteGnomo", Profile("PP_LenteGnomo", p =>
@@ -65,7 +75,7 @@ namespace BetterTogether.EditorTools.V2
                 dof.gaussianEnd.Override(22f);
                 dof.gaussianMaxRadius.Override(1.2f);
                 dof.highQualitySampling.Override(false);
-            }), true, 11f);
+            }), true, GradePriority + 1f);
             lens.weight = 0f;
 
             // Zones: the camp glows warm, the carnivore corner breathes magenta.
@@ -86,7 +96,11 @@ namespace BetterTogether.EditorTools.V2
             look.Configure(lens);
 
             foreach (var camera in Object.FindObjectsByType<Camera>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+            {
                 camera.GetUniversalAdditionalCameraData().renderPostProcessing = true;
+                // The fog is opaque at 75 m: nothing beyond it is worth drawing (it was 400 m).
+                camera.farClipPlane = Mathf.Min(camera.farClipPlane, FarClip);
+            }
         }
 
         private static void EnsureInkFeature()
@@ -163,7 +177,7 @@ namespace BetterTogether.EditorTools.V2
 
         private static void LocalVolume(Transform parent, string name, Vector3 centre, Vector3 size, VolumeProfile profile)
         {
-            var volume = Volume(parent, name, profile, false, 12f);
+            var volume = Volume(parent, name, profile, false, GradePriority + 2f);
             volume.blendDistance = 3f;
             volume.transform.position = centre;
             var box = volume.gameObject.AddComponent<BoxCollider>();

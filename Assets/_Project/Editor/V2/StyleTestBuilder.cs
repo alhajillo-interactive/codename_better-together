@@ -134,9 +134,9 @@ namespace BetterTogether.EditorTools.V2
             _trapSkin.SetColor("_SpotColor", new Color(0.62f, 0.06f, 0.24f, 0.75f));
             _trapSkin.SetFloat("_SpotDensity", 9f);
             _trapSkin.SetFloat("_SpotSize", 0.14f);
-            Glow(_trapSkin, new Color(1.7f, 0.25f, 0.85f), 0.35f, true, 2.2f);
+            Glow(_trapSkin, new Color(1.8f, 0.12f, 0.9f), 0.35f, true, 0.3f, breath: 0.1f, rim: 0.6f);
             _trapLip = Plant("TrampaLabio", "#B0154F", "#FF3D6E", "#FF3D6E", 0f, "#FFFFFF", 0f, wind: 0f);
-            Glow(_pitcher, new Color(1.5f, 0.3f, 1.0f), 0.78f, true, 1.6f);
+            Glow(_pitcher, new Color(1.6f, 0.15f, 1.2f), 0.78f, true, 0.3f, breath: 0.1f, rim: 0.5f);
             _pitcherLidMat.SetColor("_SpotColor", new Color(0.45f, 0.08f, 0.4f, 0.8f));
             _pitcherLidMat.SetFloat("_SpotDensity", 8f);
             _pitcherLidMat.SetFloat("_SpotSize", 0.18f);
@@ -150,12 +150,13 @@ namespace BetterTogether.EditorTools.V2
             _anemoneDew.SetFloat("_TouchStrength", 1.2f);
             _anemoneDew.SetFloat("_GustStrength", 0.3f);
             _anemoneDew.SetFloat("_Translucency", 0f);
-            Glow(_anemoneDew, new Color(2.4f, 0.75f, 1.7f), -1f, false, 2.6f);
+            Glow(_anemoneDew, new Color(2.4f, 0.25f, 1.8f), -1f, false, 0.3f, breath: 0.08f);
 
             _lanternCap = Plant("FarolilloSombrero", "#3B3FB8", "#7CF5FF", "#7CF5FF", 0f, "#FFFFFF", 0f, wind: 0f, power: 1.4f);
             _lanternCap.SetColor("_InnerColor", Hex("#2A2F8F"));
             _lanternCap.SetFloat("_InnerMix", 1f);
-            Glow(_lanternCap, new Color(0.3f, 1.6f, 1.8f), 0.55f, false, 1.8f);
+            // Neon lanterns: steady saturated cyan with a white-hot tube along the silhouette (the halo is GnoMore/GlowHalo).
+            Glow(_lanternCap, new Color(0.08f, 1.6f, 2.0f), 0.55f, false, 0.3f, breath: 0.08f, rim: 0.9f);
             _lanternStem = Plant("FarolilloPie", "#BFB2F0", "#F2FBFF", "#F2FBFF", 0f, "#FFFFFF", 0f, wind: 0f);
 
             _parasolCap = Plant("ParasolSombrero", "#7A4FE0", "#F2D6FF", "#F2D6FF", 0f, "#FFFFFF", 0f, wind: 0f);
@@ -188,12 +189,16 @@ namespace BetterTogether.EditorTools.V2
             _twistStem = Plant("RetorcidoPie", "#FFD9A8", "#FFF6E0", "#FFF6E0", 0f, "#FFFFFF", 0f, wind: 0f);
         }
 
-        internal static void Glow(Material material, Color colour, float start, bool backOnly, float pulse)
+        /// <param name="breath">How deep the glow breathes (0 steady, 1 fades out fully).</param>
+        /// <param name="rim">Fresnel halo around the silhouette, times the glow colour.</param>
+        internal static void Glow(Material material, Color colour, float start, bool backOnly, float pulse, float breath = 0.3f, float rim = 0f)
         {
             material.SetColor("_GlowColor", colour);
             material.SetFloat("_GlowStart", start);
             material.SetFloat("_GlowBackOnly", backOnly ? 1f : 0f);
             material.SetFloat("_GlowPulse", pulse);
+            material.SetFloat("_GlowBreath", breath);
+            material.SetFloat("_GlowRim", rim);
         }
 
         internal static Material Plant(string name, string root, string tip, string edge, float edgeWidth, string midrib, float midribStrength,
@@ -235,6 +240,8 @@ namespace BetterTogether.EditorTools.V2
             material.SetFloat("_GlowStart", 0.7f);
             material.SetFloat("_GlowBackOnly", 0f);
             material.SetFloat("_GlowPulse", 1.5f);
+            material.SetFloat("_GlowBreath", 0.3f);
+            material.SetFloat("_GlowRim", 0f);
             material.enableInstancing = true;
             EditorUtility.SetDirty(material);
             return material;
@@ -819,7 +826,7 @@ namespace BetterTogether.EditorTools.V2
                 var capSize = 0.8f + height * 0.35f;
                 Spawn(lantern.transform, "Sombrero", _lanternCapMesh, _lanternCap, new Vector3(0.06f * 0f, height - 0.05f, 0f), Quaternion.Euler(((float)random.NextDouble() - 0.5f) * 20f, 0f, 0f), capSize, local: true);
                 var motes = Particles(lantern.transform, "Motas", new Vector3(0f, height, 0f), "#7CF5FF", "#C8B4FF", new Vector2(0.03f, 0.07f), new Vector2(0.3f, 0.9f),
-                    new Vector2(1.2f, 2.4f), -0.08f, 0.6f, ParticleSystemShapeType.Sphere, 0.25f, 0f, Vector3.one, 0.5f, 30, up: false, additive: true);
+                    new Vector2(1.2f, 2.4f), -0.08f, 0.6f, ParticleSystemShapeType.Sphere, 0.25f, 0f, Vector3.one, 0.5f, 30, up: false, additive: true, glow: 3f);
                 Alive(lantern, 4f, 0.35f, 0.04f).ConfigureReaction(0.6f, 0.22f, 14f, motes, 10);
             }
         }
@@ -908,10 +915,27 @@ namespace BetterTogether.EditorTools.V2
 
         internal static Material _particleSoft, _particleAdd;
 
+        // Particle colours are 8-bit, so an HDR glow (bright enough to bloom) comes from the material's base colour instead.
+        private static Material GlowParticleMaterial(float glow)
+        {
+            var path = $"Assets/_Project/Materials/V2/M2_ParticulaBrillo{Mathf.RoundToInt(glow * 10f)}.mat";
+            var material = AssetDatabase.LoadAssetAtPath<Material>(path);
+            if (material == null)
+            {
+                material = new Material(_particleAdd);
+                AssetDatabase.CreateAsset(material, path);
+            }
+
+            material.CopyPropertiesFromMaterial(_particleAdd);
+            material.SetColor("_BaseColor", new Color(glow, glow, glow, 1f));
+            EditorUtility.SetDirty(material);
+            return material;
+        }
+
         /// <summary>Soft-dot particle system. Rate 0 = burst only (LivingPlant.Kick emits); up = cone/hemisphere pointing up.</summary>
         internal static ParticleSystem Particles(Transform parent, string name, Vector3 localPosition, string colourA, string colourB, Vector2 size,
             Vector2 speed, Vector2 life, float gravity, float rate, ParticleSystemShapeType shape, float radius, float angle, Vector3 box,
-            float noise, int max, bool up = true, bool additive = false)
+            float noise, int max, bool up = true, bool additive = false, float glow = 1f)
         {
             if (_particleSoft == null)
                 _particleSoft = AssetDatabase.LoadAssetAtPath<Material>("Assets/_Project/Materials/Feel/FeelSoft.mat");
@@ -967,7 +991,7 @@ namespace BetterTogether.EditorTools.V2
                 noiseModule.scrollSpeed = 0.25f;
             }
 
-            go.GetComponent<ParticleSystemRenderer>().sharedMaterial = additive ? _particleAdd : _particleSoft;
+            go.GetComponent<ParticleSystemRenderer>().sharedMaterial = additive ? (glow > 1f ? GlowParticleMaterial(glow) : _particleAdd) : _particleSoft;
             return system;
         }
 

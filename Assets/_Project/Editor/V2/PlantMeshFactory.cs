@@ -487,11 +487,9 @@ namespace BetterTogether.EditorTools.V2
             var random = new System.Random(seed);
             var stalks = new MeshBuilder();
             var dew = new MeshBuilder();
-            var probe = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-            var sphere = probe.GetComponent<MeshFilter>().sharedMesh;
-            var sphereVertices = sphere.vertices;
-            var sphereUvs = sphere.uv;
-            var sphereTriangles = sphere.triangles;
+            // Low-poly drop (40 triangles instead of the built-in sphere's 768): a few centimetres across, it reads the same,
+            // and 34 drops per anemone made each one ~26 000 triangles.
+            LowSphere(8, 4, out var sphereVertices, out var sphereTriangles);
             for (var n = 0; n < count; n++)
             {
                 var yaw = n * 137.5f * Mathf.Deg2Rad + R(random) * 0.3f;
@@ -523,9 +521,46 @@ namespace BetterTogether.EditorTools.V2
                     dew.Triangles.Add(t + offset);
             }
 
-            Object.DestroyImmediate(probe);
             drops = Save(dew.ToMesh(name + "_Rocio"));
             return Save(stalks.ToMesh(name));
+        }
+
+        /// <summary>UV sphere of radius 0.5 (like the built-in one) with few faces: poles plus <paramref name="rings"/> - 1 rings.</summary>
+        private static void LowSphere(int segments, int rings, out Vector3[] vertices, out int[] triangles)
+        {
+            var verts = new List<Vector3> { Vector3.up * 0.5f };
+            for (var r = 1; r < rings; r++)
+            {
+                var polar = Mathf.PI * r / rings;
+                for (var s = 0; s < segments; s++)
+                {
+                    var azimuth = 2f * Mathf.PI * s / segments;
+                    verts.Add(new Vector3(Mathf.Sin(polar) * Mathf.Cos(azimuth), Mathf.Cos(polar), Mathf.Sin(polar) * Mathf.Sin(azimuth)) * 0.5f);
+                }
+            }
+
+            verts.Add(Vector3.down * 0.5f);
+            var bottom = verts.Count - 1;
+            var tris = new List<int>();
+            for (var s = 0; s < segments; s++)
+            {
+                var next = (s + 1) % segments;
+                tris.AddRange(new[] { 0, 1 + next, 1 + s });
+                for (var r = 0; r < rings - 2; r++)
+                {
+                    var a = 1 + r * segments + s;
+                    var b = 1 + r * segments + next;
+                    var c = a + segments;
+                    var d = b + segments;
+                    tris.AddRange(new[] { a, b, c, b, d, c });
+                }
+
+                var last = 1 + (rings - 2) * segments;
+                tris.AddRange(new[] { bottom, last + s, last + next });
+            }
+
+            vertices = verts.ToArray();
+            triangles = tris.ToArray();
         }
 
         /// <summary>Spine of a fiddlehead: a leaning stem that curls into a shrinking spiral at the top.</summary>

@@ -32,7 +32,9 @@ Material:
     - _EdgeWidth: 0.12
     - _GillCount: 48
     - _GlowBackOnly: 0
+    - _GlowBreath: 0.3
     - _GlowPulse: 1.5
+    - _GlowRim: 0
     - _GlowStart: 0.7
     - _GradientPower: 1
     - _GustStrength: 0

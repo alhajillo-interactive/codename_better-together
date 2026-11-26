@@ -37,6 +37,8 @@ Shader "GnoMore/StylizedPlant"
         _GlowStart ("Glow Starts at uv.y", Range(-1, 1)) = 0.7
         _GlowBackOnly ("Glow Only on Back Face", Range(0, 1)) = 0
         _GlowPulse ("Glow Pulse Speed", Float) = 1.5
+        _GlowBreath ("Glow Breath (0 steady, 1 fades out fully)", Range(0, 1)) = 0.3
+        _GlowRim ("Glow Rim (fresnel halo, times the glow colour)", Range(0, 3)) = 0
     }
 
     SubShader
@@ -79,6 +81,8 @@ Shader "GnoMore/StylizedPlant"
             half _GlowStart;
             half _GlowBackOnly;
             float _GlowPulse;
+            half _GlowBreath;
+            half _GlowRim;
         CBUFFER_END
 
 
@@ -277,11 +281,24 @@ Shader "GnoMore/StylizedPlant"
 
                 colour *= lerp(half3(1, 1, 1), light.color, 0.35h);
 
-                // Magic glow: unlit, breathing on the plant's own phase; strong enough to bloom.
+                // Neon glow: unlit, steady (a slow, shallow breath), saturated colour with a white-hot core.
                 half glowMask = smoothstep(_GlowStart, min(_GlowStart + 0.3h, 1.0h), along) * (front ? 1.0h - _GlowBackOnly : 1.0h);
-                half pulse = 0.7h + 0.3h * sin(_Time.y * _GlowPulse + input.color.a * 6.2831);
-                colour += _GlowColor.rgb * glowMask * pulse;
+                half pulse = 1.0h - _GlowBreath * (0.5h + 0.5h * sin(_Time.y * _GlowPulse + input.color.a * 6.2831));
+                // Neon tube along the silhouette: a crisp line of constant screen width (antialiased with fwidth), so it
+                // never shimmers into sub-pixel sparks the bloom would flicker on, as the old pow(fresnel) did.
+                half grazing = 1.0h - saturate(abs(dot(view, normal)));
+                half grazingWidth = max(fwidth(grazing) * 1.5h, 0.001h);
+                half tube = smoothstep(0.72h - grazingWidth, 0.72h + grazingWidth, grazing) * step(0.001h, _GlowRim);
+                half3 neon = _GlowColor.rgb;
+                half3 whiteHot = lerp(neon, max(neon.r, max(neon.g, neon.b)).xxx, 0.35h);
+                // The tube stays under the bloom threshold (1.2): a line one or two pixels wide that bloomed would crawl and
+                // flicker as big plants sway; the halo, not the bloom, makes it glow.
+                half3 glow = neon * glowMask * pulse
+                    + whiteHot * smoothstep(0.7h, 1.0h, glowMask) * 0.35h * pulse
+                    + min(whiteHot * tube * _GlowRim, 1.0h);
                 colour = MixFog(colour, input.fogFactor);
+                // Added after the fog, only partly faded by it: magic lights pierce the haze.
+                colour += glow * lerp(0.35h, 1.0h, ComputeFogIntensity(input.fogFactor));
                 return half4(colour, 1);
             }
             ENDHLSL
