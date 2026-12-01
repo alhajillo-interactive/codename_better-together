@@ -69,12 +69,14 @@ namespace BetterTogether.EditorTools.V2
         private static Transform BuildGeometry(bool network = false)
         {
             var root = new GameObject("Alturas").transform;
-            Floor(root);
+            Floor(root, BurrowLayout.Builds(network));
             Camp(root);
             West(root);
             South(root);
             East(root);
             Pranks(root);
+            if (BurrowLayout.Builds(network))
+                BurrowLayout.BuildColliders(root);
             AlturasDressing.Dress(root, network);
             return root;
         }
@@ -93,32 +95,39 @@ namespace BetterTogether.EditorTools.V2
         /// cooperative moves (GnomeAssist). Idempotent: the copy is remade every time.
         /// </summary>
         [MenuItem("GnoMore/V2/Construir Alturas en red")]
-        public static void BuildNetwork()
+        public static void BuildNetwork() => BuildNetworkScene(NetworkScenePath, null);
+
+        /// <summary>
+        /// Shared body of the network scenes: AlturasRed (<paramref name="tutorial"/> null) and AlturasTutorial (the tutorial builder
+        /// passes the hook that places its gnome spawns and the burrow marker). Saves the scene; does not change the gameplay scene of
+        /// MainMenu for the tutorial (its builder does, after the bots' graph).
+        /// </summary>
+        internal static bool BuildNetworkScene(string scenePath, System.Action<Transform> tutorial)
         {
             // The scene file is deleted and recopied before it is opened: in Play Mode the open fails and AlturasRed is lost.
             if (EditorApplication.isPlayingOrWillChangePlaymode)
             {
                 Debug.LogError($"{LogPrefix} Leave Play Mode first.");
-                return;
+                return false;
             }
 
             if (SceneManager.GetActiveScene().isDirty)
             {
                 Debug.LogError($"{LogPrefix} Save or discard the open scene first.");
-                return;
+                return false;
             }
 
             EnsureGnomeAssist();
             EnsureCamperToucher();
             LoadMaterials();
-            AssetDatabase.DeleteAsset(NetworkScenePath);
-            if (!AssetDatabase.CopyAsset(MatchSourcePath, NetworkScenePath))
+            AssetDatabase.DeleteAsset(scenePath);
+            if (!AssetDatabase.CopyAsset(MatchSourcePath, scenePath))
             {
                 Debug.LogError($"{LogPrefix} Could not copy {MatchSourcePath}.");
-                return;
+                return false;
             }
 
-            var scene = EditorSceneManager.OpenScene(NetworkScenePath, OpenSceneMode.Single);
+            var scene = EditorSceneManager.OpenScene(scenePath, OpenSceneMode.Single);
             foreach (var go in scene.GetRootGameObjects())
             {
                 if (go.name == "Claro" || go.GetComponentInChildren<Terrain>(true) != null)
@@ -153,10 +162,32 @@ namespace BetterTogether.EditorTools.V2
                 PlaceSpawn($"SpawnPoint{i + 1}", new Vector3(-3f + i * 0.9f, 0.2f, -7.5f));
             }
 
+            tutorial?.Invoke(root);
             GnomeNavMeshBaker.Bake();
             EditorSceneManager.SaveScene(scene);
-            Debug.Log($"{LogPrefix} {NetworkScenePath} built. Remaining roots: {string.Join(", ", System.Array.ConvertAll(scene.GetRootGameObjects(), g => g.name))}");
-            AbrazoLevelBuilder.SetGameplayScene(NetworkScenePath);
+            Debug.Log($"{LogPrefix} {scenePath} built. Remaining roots: {string.Join(", ", System.Array.ConvertAll(scene.GetRootGameObjects(), g => g.name))}");
+            if (tutorial == null)
+                AbrazoLevelBuilder.SetGameplayScene(scenePath);
+
+            return true;
+        }
+
+        /// <summary>GnoMore/V2/Usar AlturasRed como nivel de juego: MainMenu loads the match scene again (after trying the tutorial).</summary>
+        [MenuItem("GnoMore/V2/Usar AlturasRed como nivel de juego")]
+        public static void UseNetworkScene() => AbrazoLevelBuilder.SetGameplayScene(NetworkScenePath);
+
+        /// <summary>Same as <see cref="PlaceSpawn"/>, for the tutorial builder.</summary>
+        internal static void PlaceSpawnPoint(string name, Vector3 position, Vector3 lookAt)
+        {
+            foreach (var t in Object.FindObjectsByType<Transform>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+            {
+                if (t.name != name)
+                    continue;
+                t.position = position;
+                var look = lookAt - position;
+                look.y = 0f;
+                t.rotation = Quaternion.LookRotation(look.sqrMagnitude > 1e-4f ? look.normalized : Vector3.forward);
+            }
         }
 
         // The copied day cycle (SkyLighting) rewrites the ambient and the sun every frame with the camp's colours, which washed
@@ -252,7 +283,7 @@ namespace BetterTogether.EditorTools.V2
 
         // ---------- Areas ----------
 
-        private static void Floor(Transform root)
+        private static void Floor(Transform root, bool burrow)
         {
             var floor = GameObject.CreatePrimitive(PrimitiveType.Plane);
             floor.name = "Suelo";
@@ -264,9 +295,20 @@ namespace BetterTogether.EditorTools.V2
             const float t = 2f;
             const float h = 4f;
             Box(root, "Borde", new Vector3(0f, h / 2f, Depth / 2f + t / 2f), new Vector3(Width + 2 * t, h, t), _border);
-            Box(root, "Borde", new Vector3(0f, h / 2f, -Depth / 2f - t / 2f), new Vector3(Width + 2 * t, h, t), _border);
+            // South border: with the mushroom house it starts east of the cap's overhang (the garden fence closes the corner).
+            var southWest = burrow ? BurrowLayout.SouthBorderStartX : -Width / 2f - t;
+            Box(root, "Borde", new Vector3((southWest + Width / 2f + t) / 2f, h / 2f, -Depth / 2f - t / 2f), new Vector3(Width / 2f + t - southWest, h, t), _border);
             Box(root, "Borde", new Vector3(Width / 2f + t / 2f, h / 2f, 0f), new Vector3(t, h, Depth), _border);
-            Box(root, "Borde", new Vector3(-Width / 2f - t / 2f, h / 2f, 0f), new Vector3(t, h, Depth), _border);
+            if (burrow)
+            {
+                // The gnomes' mushroom house sits on the west edge: the border starts north of it and its garden fence closes the gap.
+                var south = BurrowLayout.BorderStartZ;
+                Box(root, "Borde", new Vector3(-Width / 2f - t / 2f, h / 2f, (south + Depth / 2f) / 2f), new Vector3(t, h, Depth / 2f - south), _border);
+            }
+            else
+            {
+                Box(root, "Borde", new Vector3(-Width / 2f - t / 2f, h / 2f, 0f), new Vector3(t, h, Depth), _border);
+            }
         }
 
         private static void Camp(Transform root)
@@ -397,7 +439,8 @@ namespace BetterTogether.EditorTools.V2
         {
             var player = new GameObject("Jugador");
             player.transform.SetParent(root);
-            player.transform.position = new Vector3(-10.5f, 0.05f, -8.5f);
+            // The gnomes start inside their mushroom house (BurrowLayout), beside the rug.
+            player.transform.position = BurrowLayout.At(1.6f, 20f, 0.05f);
             player.AddComponent<CharacterController>();
             player.AddComponent<PlantToucher>();
             var gnome = StyleTestBuilder.ModelConverted(player.transform, "gnomo1", "Prefabs/Gnome", player.transform.position, 0.5f, 0f);

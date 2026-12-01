@@ -31,40 +31,7 @@ namespace BetterTogether.EditorTools.V2
             root.SetParent(dressed);
 
             // Global grade, above any volume the copied match scene brings (night, day cycle) for the components it sets.
-            Volume(root, "Global", Profile("PP_Alturas", p =>
-            {
-                var split = p.Add<SplitToning>(true);
-                // Cool blue-violet air with warm sunlight: the shadows go to periwinkle, the lights stay peach.
-                split.shadows.Override(new Color(0.38f, 0.32f, 0.72f));
-                split.highlights.Override(new Color(1f, 0.78f, 0.58f));
-                split.balance.Override(-14f);
-                var adjust = p.Add<ColorAdjustments>(true);
-                adjust.contrast.Override(12f);
-                adjust.saturation.Override(10f);
-                adjust.colorFilter.Override(new Color(0.93f, 0.88f, 1f));
-                // Dark violet dusk so the points of light carry the frame (the glows are HDR, so they survive it).
-                adjust.postExposure.Override(-0.75f);
-                var smh = p.Add<ShadowsMidtonesHighlights>(true);
-                smh.shadows.Override(new Vector4(0.86f, 0.8f, 1.08f, -0.1f));
-                smh.midtones.Override(new Vector4(1f, 1f, 1f, 0f));
-                var bloom = p.Add<Bloom>(true);
-                // A light touch: only the brightest HDR spots (fire, fireflies) bloom. Each glowing plant carries its own halo
-                // (GnoMore/GlowHalo), so the whole screen does not smear.
-                bloom.threshold.Override(1.2f);
-                bloom.intensity.Override(0.6f);
-                bloom.scatter.Override(0.7f);
-                // Anti-flicker: bicubic upsampling and a clamp, so small moving HDR specks (fireflies, thin neon edges)
-                // do not pop in and out of the quarter-resolution bloom from one frame to the next.
-                bloom.highQualityFiltering.Override(true);
-                bloom.clamp.Override(4f);
-                bloom.downscale.Override(BloomDownscaleMode.Quarter);
-                bloom.maxIterations.Override(4);
-                bloom.tint.Override(new Color(0.9f, 0.95f, 1f));
-                var vignette = p.Add<Vignette>(true);
-                vignette.color.Override(new Color(0.23f, 0.16f, 0.36f));
-                vignette.intensity.Override(0.26f);
-                vignette.smoothness.Override(0.5f);
-            }), true, GradePriority);
+            Volume(root, "Global", Profile("PP_Alturas", p => FillAlturasGrade(p, -0.75f)), true, GradePriority);
 
             // Miniature lens: weight driven by PostProcessLook (0 for the camper).
             var lens = Volume(root, "LenteGnomo", Profile("PP_LenteGnomo", p =>
@@ -101,6 +68,45 @@ namespace BetterTogether.EditorTools.V2
                 // The fog is opaque at 75 m: nothing beyond it is worth drawing (it was 400 m).
                 camera.farClipPlane = Mathf.Min(camera.farClipPlane, FarClip);
             }
+        }
+
+        /// <summary>
+        /// The Alturas grade (split toning, color adjustments, SMH, anti-flicker bloom, aubergine vignette). Single source: the
+        /// trailer inherits it as its common layer and only tweaks exposure and color filter per act.
+        /// </summary>
+        internal static void FillAlturasGrade(VolumeProfile p, float postExposure)
+        {
+            var split = p.Add<SplitToning>(true);
+            // Cool blue-violet air with warm sunlight: the shadows go to periwinkle, the lights stay peach.
+            split.shadows.Override(new Color(0.38f, 0.32f, 0.72f));
+            split.highlights.Override(new Color(1f, 0.78f, 0.58f));
+            split.balance.Override(-14f);
+            var adjust = p.Add<ColorAdjustments>(true);
+            adjust.contrast.Override(12f);
+            adjust.saturation.Override(10f);
+            adjust.colorFilter.Override(new Color(0.93f, 0.88f, 1f));
+            // Dark violet dusk so the points of light carry the frame (the glows are HDR, so they survive it).
+            adjust.postExposure.Override(postExposure);
+            var smh = p.Add<ShadowsMidtonesHighlights>(true);
+            smh.shadows.Override(new Vector4(0.86f, 0.8f, 1.08f, -0.1f));
+            smh.midtones.Override(new Vector4(1f, 1f, 1f, 0f));
+            var bloom = p.Add<Bloom>(true);
+            // A light touch: only the brightest HDR spots (fire, fireflies) bloom. Each glowing plant carries its own halo
+            // (GnoMore/GlowHalo), so the whole screen does not smear.
+            bloom.threshold.Override(1.2f);
+            bloom.intensity.Override(0.6f);
+            bloom.scatter.Override(0.7f);
+            // Anti-flicker: bicubic upsampling and a clamp, so small moving HDR specks (fireflies, thin neon edges)
+            // do not pop in and out of the quarter-resolution bloom from one frame to the next.
+            bloom.highQualityFiltering.Override(true);
+            bloom.clamp.Override(4f);
+            bloom.downscale.Override(BloomDownscaleMode.Quarter);
+            bloom.maxIterations.Override(4);
+            bloom.tint.Override(new Color(0.9f, 0.95f, 1f));
+            var vignette = p.Add<Vignette>(true);
+            vignette.color.Override(new Color(0.23f, 0.16f, 0.36f));
+            vignette.intensity.Override(0.26f);
+            vignette.smoothness.Override(0.5f);
         }
 
         private static void EnsureInkFeature()
@@ -175,7 +181,7 @@ namespace BetterTogether.EditorTools.V2
             return volume;
         }
 
-        private static void LocalVolume(Transform parent, string name, Vector3 centre, Vector3 size, VolumeProfile profile)
+        private static Volume LocalVolume(Transform parent, string name, Vector3 centre, Vector3 size, VolumeProfile profile)
         {
             var volume = Volume(parent, name, profile, false, GradePriority + 2f);
             volume.blendDistance = 3f;
@@ -184,6 +190,7 @@ namespace BetterTogether.EditorTools.V2
             box.size = size;
             box.isTrigger = true;
             volume.gameObject.layer = 2; // Ignore Raycast: never in the way of gameplay queries.
+            return volume;
         }
     }
 }

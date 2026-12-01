@@ -482,6 +482,18 @@ namespace BetterTogether.Player
             AnimationDancing = false;
         }
 
+        /// <summary>
+        /// Replaces the horizontal part of the knockback and keeps the vertical speed (the second half of a pull-up: up first, then over
+        /// the edge). State authority only.
+        /// </summary>
+        public void PushHorizontal(Vector3 velocity)
+        {
+            if (!HasStateAuthority)
+                return;
+
+            _knockback = new Vector3(velocity.x, 0f, velocity.z);
+        }
+
         /// <summary>Raised on the owner at the end of <see cref="Teleport"/>, so systems tied to the old position (e.g. riding another gnome) can let go.</summary>
         public event System.Action Teleported;
 
@@ -636,7 +648,7 @@ namespace BetterTogether.Player
             var stunned = IsStunned || IsFrozen;
             var intent = ReadIntent();
             // A person types in chat; a bot never does.
-            var locked = !MatchManager.AllowsMovement || (FirstPersonCamera.IsTyping && _character != null && _character.IsLocalHuman);
+            var locked = !MatchManager.AllowsMovement || MatchManager.HoldsMovement(_character) || (FirstPersonCamera.IsTyping && _character != null && _character.IsLocalHuman);
             _stunTimer = Mathf.Max(0f, _stunTimer - dt);
 
             // A bot's jump request starts the same buffer a person's key press does (the person's is buffered in Update).

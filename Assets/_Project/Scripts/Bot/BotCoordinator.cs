@@ -144,6 +144,7 @@ namespace BetterTogether.Bot
             UpdatePranks();
             UpdateMischief();
             UpdateStranded();
+            UpdateTower3();
 
             if (WatchWeight > 0f && _now >= _nextWatch)
             {
@@ -160,6 +161,7 @@ namespace BetterTogether.Bot
             CancelAllCarry(reason);
             ResetPranks();
             Mischief.Reset(_now);
+            ResetTower3();
             for (var i = 0; i < MaxJobs; i++)
             {
                 var job = _jobs[i];
@@ -273,7 +275,7 @@ namespace BetterTogether.Bot
             return 1f / (1f + offset.magnitude / DistanceScale) * (1f - threat);
         }
 
-        private bool Launch(CoopRecipe recipe, GnomeBotBrain brainA, GnomeBotBrain brainB, float dwell)
+        private bool Launch(CoopRecipe recipe, GnomeBotBrain brainA, GnomeBotBrain brainB, float dwell, int linkIndex = -1)
         {
             CoopJob job = null;
             for (var i = 0; i < MaxJobs; i++)
@@ -289,6 +291,7 @@ namespace BetterTogether.Bot
                 return false;
 
             job.Begin(recipe, brainA.Character, brainB.Character, _now, dwell);
+            job.LinkIndex = linkIndex;
             job.UpSlot = upSlot;
             job.LandingPosition = landing;
             job.LedgeY = ledgeY;
@@ -415,7 +418,7 @@ namespace BetterTogether.Bot
             if (reason == null && _now - job.StartTime > JobMaxSeconds)
                 reason = "job_timeout";
 
-            if (reason == null && job.HumanSlot < 0 && RecipeReservedByHuman(job.Recipe))
+            if (reason == null && job.HumanSlot < 0 && !job.ForHuman && RecipeReservedByHuman(job.Recipe))
                 reason = "reserved_by_human"; // A human stands at (or just left) one of our spots: never steal their finish.
 
             if (reason != null)
@@ -993,6 +996,8 @@ namespace BetterTogether.Bot
             job.Reported = true;
             if (job.Status == CoopJob.JobStatus.Succeeded)
                 CelebrateDone();
+
+            OnLinkJobEnded(job);
 
             if (!Telemetry.Enabled)
                 return;

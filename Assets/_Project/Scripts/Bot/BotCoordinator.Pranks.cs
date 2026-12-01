@@ -53,7 +53,11 @@ namespace BetterTogether.Bot
             }
         }
 
-        internal void ResetDirector() => _director?.Reset();
+        internal void ResetDirector()
+        {
+            _director?.Reset();
+            ResetTower3();
+        }
 
         // Read access of the director to the coordinator's state.
         internal float Now => _now;

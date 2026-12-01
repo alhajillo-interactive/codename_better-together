@@ -67,6 +67,16 @@ namespace BetterTogether.Bot
         private int _neededIndex;
         private bool _hasNeeded;
         private bool _pathFailed;
+        // B6: the graph link of the last cross-island route, and the pad being used (no steering during its flight).
+        private int _routeLink = -1;
+        private float[] _linkBlockedUntil;
+        private float[] _padWindowStart;
+        private byte[] _padAttempts;
+        private int _padActive = -1;
+        private Vector3 _padOrigin;
+        private Vector3 _padDestination;
+        private bool _padFlew;
+        private float _padLastRoute = -999f;
         private readonly Collider[] _landingHits = new Collider[4];
         private readonly int _playersMask;
         private float _neededAt;
@@ -183,6 +193,8 @@ namespace BetterTogether.Bot
         /// <summary>Clears the destination and zeroes the intent (the bot stands still).</summary>
         public void Stop()
         {
+            _padActive = -1;
+            _padFlew = false;
             _pathFailed = false;
             _hasDestination = false;
             _hasPath = false;
@@ -279,6 +291,31 @@ namespace BetterTogether.Bot
                 return Status.Moving;
             }
 
+            // B6: launched by a pad. In the air it steers with the normal air control (see below); on landing the route is planned again.
+            if (_padActive >= 0)
+            {
+                var airborne = _movement != null && _movement.IsAirborne;
+                if (airborne && position.y > _padOrigin.y + BotBalance.Current.padFlightHeight)
+                    _padFlew = true;
+
+                if (_padFlew && airborne)
+                {
+                    // Steers with the normal air control of PlayerMovement (what a human does with the stick) towards where the editor
+                    // tool saw the flight land; no speed of its own.
+                    Nudge(_padDestination, BotBalance.Current.padSteerStopRadius, dt, true);
+                    return Status.Moving;
+                }
+
+                if (_padFlew)
+                {
+                    _padActive = -1;
+                    _padFlew = false;
+                    _padLastRoute = -999f;
+                    _hasPath = false;
+                    _nextRepath = 0f;
+                }
+            }
+
             // A route that failed is asked again only at the next repath time (or when the goal moved), not every tick.
             if (_pathFailed && now < _nextRepath && (_destination - _pathDestination).sqrMagnitude <= RepathDistance * RepathDistance)
             {
@@ -349,6 +386,10 @@ namespace BetterTogether.Bot
             if (_path.status == NavMeshPathStatus.PathComplete)
             {
                 _hasNeeded = false;
+                _routeLink = -1;
+                if (!_padFlew)
+                    _padActive = -1;
+
                 return true;
             }
 
@@ -362,9 +403,21 @@ namespace BetterTogether.Bot
         private bool RepathAcrossIslands(Vector3 start, Vector3 end)
         {
             var graph = BotHeightGraph.Current;
-            if (graph != null && graph.TryRoute(start, end, Filter, out var index))
+            _routeLink = -1;
+            if (graph != null && graph.TryRoute(start, end, Filter, out var index, false, BlockedLinks(graph), _lastNow))
             {
                 var link = graph.Links[index];
+                _routeLink = index;
+                if (link.kind == HeightLinkKind.Pad)
+                {
+                    if (TryPadRoute(index, link, start))
+                        return true;
+
+                    _hasPath = false;
+                    _nextRepath = 0f;
+                    return false;
+                }
+
                 if (link.NeedsPartner)
                 {
                     _needed = link;
@@ -393,6 +446,78 @@ namespace BetterTogether.Bot
                 PushCorner(end);
 
             return _cornerCount > 0;
+        }
+
+        // Per-link "ignored until" times (failed pads); allocated once per graph.
+        private float[] BlockedLinks(BotHeightGraph graph)
+        {
+            var count = graph.Links.Length;
+            if (_linkBlockedUntil == null || _linkBlockedUntil.Length != count)
+            {
+                _linkBlockedUntil = new float[count];
+                _padWindowStart = new float[count];
+                _padAttempts = new byte[count];
+            }
+
+            return _linkBlockedUntil;
+        }
+
+        // B6: a pad link. The bot walks to the edge of the pad and jumps onto it (the next corner is the pad centre; the normal step jump
+        // does it, a pad is at most 0.45 m high); PlayerMovement launches it. At most padMaxAttempts approaches per padAttemptWindow; after
+        // that the link is ignored for padBlockSeconds (the route search skips it) and the bot plans without it.
+        private bool TryPadRoute(int index, in HeightLink link, Vector3 start)
+        {
+            var b = BotBalance.Current;
+            BlockedLinks(BotHeightGraph.Current);
+            var fresh = _padActive != index || _lastNow - _padLastRoute > b.padFreshSeconds;
+            if (fresh)
+            {
+                if (_lastNow - _padWindowStart[index] > b.padAttemptWindow)
+                {
+                    _padWindowStart[index] = _lastNow;
+                    _padAttempts[index] = 0;
+                }
+
+                if (_padAttempts[index] >= b.padMaxAttempts)
+                {
+                    _linkBlockedUntil[index] = _lastNow + b.padBlockSeconds;
+                    _padActive = -1;
+                    return false;
+                }
+
+                _padAttempts[index]++;
+                _padFlew = false;
+            }
+
+            if (!NavMesh.SamplePosition(link.origin, out var edge, b.padSampleRadius, Filter) || !NavMesh.CalculatePath(start, edge.position, Filter, _path)
+                || _path.status != NavMeshPathStatus.PathComplete)
+                return false;
+
+            _cornerCount = _path.GetCornersNonAlloc(_corners);
+            _cornerIndex = 0;
+            if (_cornerCount == 0)
+                return false;
+
+            PushCorner(link.origin);
+            _padActive = index;
+            _padOrigin = link.origin;
+            _padDestination = link.destination;
+            _padLastRoute = _lastNow;
+            return true;
+        }
+
+        /// <summary>The graph link the last cross-island route follows or needs (B6, for the debug view), or false.</summary>
+        public bool TryGetRouteLink(out HeightLink link)
+        {
+            var graph = BotHeightGraph.Current;
+            if (graph != null && _routeLink >= 0 && _routeLink < graph.Links.Length && (_hasPath || _hasNeeded))
+            {
+                link = graph.Links[_routeLink];
+                return true;
+            }
+
+            link = default;
+            return false;
         }
 
         // Adds a corner at the end of the route (replacing the last one when the buffer is full).

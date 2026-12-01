@@ -18,6 +18,12 @@ namespace BetterTogether.Bot
         Tower2,
         /// <summary>Pulled up by a gnome standing above (up to 0.85 m).</summary>
         PullUp,
+        /// <summary>B6: two gnomes; the one below throws the one it carries up to a ledge of 2 m or more.</summary>
+        Throw,
+        /// <summary>B6: one gnome steps on a LaunchPad and is launched to another island.</summary>
+        Pad,
+        /// <summary>B6: tower of three with a human on top (two bots are the base and the middle). Never used by a route of the bots alone.</summary>
+        Tower3Human,
     }
 
     /// <summary>A walkable island of the Gnomo NavMesh, as found by the editor tool.</summary>
@@ -39,9 +45,17 @@ namespace BetterTogether.Bot
         [Tooltip("Where the gnome ends up (on the destination island).")] public Vector3 destination;
         [Tooltip("Height climbed (up-links) or fallen (drops), in metres.")] public float height;
         public HeightLinkKind kind;
+        [Tooltip("Pad links: index of the LaunchPad in the scene, ordered by hierarchy path. Older assets load 0 here, so 0 only counts when kind is Pad; -1 otherwise.")]
+        public int padIndex;
 
         /// <summary>True when the link needs a second gnome.</summary>
-        public bool NeedsPartner => kind == HeightLinkKind.Boost || kind == HeightLinkKind.Tower2 || kind == HeightLinkKind.PullUp;
+        public bool NeedsPartner => kind == HeightLinkKind.Boost || kind == HeightLinkKind.Tower2 || kind == HeightLinkKind.PullUp || kind == HeightLinkKind.Throw;
+
+        /// <summary>True when the link needs a human on top (B6): bots alone never route over it.</summary>
+        public bool NeedsHuman => kind == HeightLinkKind.Tower3Human;
+
+        /// <summary>Scene LaunchPad of a Pad link, or -1 (an asset saved before B6 has padIndex 0 on every link).</summary>
+        public int PadIndex => kind == HeightLinkKind.Pad ? padIndex : -1;
     }
 
     /// <summary>
@@ -86,7 +100,10 @@ namespace BetterTogether.Bot
                 if (scene.handle != _loadedForScene)
                 {
                     _loadedForScene = scene.handle;
-                    var graph = Resources.Load<BotHeightGraph>("BotHeightGraph");
+                    // A scene with a graph of its own (AlturasTutorial) first; AlturasRed keeps the historical name.
+                    var graph = Resources.Load<BotHeightGraph>(ResourceNameFor(scene.name));
+                    if (graph == null)
+                        graph = Resources.Load<BotHeightGraph>("BotHeightGraph");
                     _current = graph != null && graph._sceneName == scene.name ? graph : null;
                 }
 
@@ -95,6 +112,9 @@ namespace BetterTogether.Bot
         }
 
         public string SceneName => _sceneName;
+
+        /// <summary>Resources name of the graph of a scene that has its own (every scene but AlturasRed).</summary>
+        public static string ResourceNameFor(string sceneName) => "BotHeightGraph_" + sceneName;
 
         /// <summary>Editor tool: fills the graph.</summary>
         public void Configure(HeightIsland[] islands, HeightLink[] links, string sceneName)
@@ -150,6 +170,9 @@ namespace BetterTogether.Bot
                 case HeightLinkKind.Jump: return b.linkCostJump;
                 case HeightLinkKind.Boost: return b.linkCostBoost;
                 case HeightLinkKind.Tower2: return b.linkCostTower;
+                case HeightLinkKind.Pad: return b.linkCostJump + b.linkCostPadExtra;
+                case HeightLinkKind.Throw: return b.linkCostBoost + b.linkCostThrowExtra;
+                case HeightLinkKind.Tower3Human: return b.linkCostTower + b.linkCostTower3Extra;
                 default: return b.linkCostPullUp;
             }
         }
@@ -179,7 +202,9 @@ namespace BetterTogether.Bot
         /// Cheapest chain of links from the island of <paramref name="from"/> to the island of <paramref name="to"/> (both NavMesh points).
         /// Returns the first link of the chain. False when they share an island, or no chain exists.
         /// </summary>
-        public bool TryRoute(Vector3 from, Vector3 to, NavMeshQueryFilter filter, out int firstLink)
+        /// <param name="allowHuman">B6: also search Tower3Human links (only the contract with a human asks for it).</param>
+        /// <param name="blockedUntil">B6: optional per-link time (same clock as <paramref name="now"/>) until which a link is skipped (failed pads).</param>
+        public bool TryRoute(Vector3 from, Vector3 to, NavMeshQueryFilter filter, out int firstLink, bool allowHuman = false, float[] blockedUntil = null, float now = 0f)
         {
             firstLink = -1;
             var count = _islands.Length;
@@ -231,7 +256,8 @@ namespace BetterTogether.Bot
                 for (var l = 0; l < _links.Length; l++)
                 {
                     var link = _links[l];
-                    if (link.fromIsland != node || _done[link.toIsland] || (!PullUpEnabled && link.kind == HeightLinkKind.PullUp))
+                    if (link.fromIsland != node || _done[link.toIsland] || (!PullUpEnabled && link.kind == HeightLinkKind.PullUp)
+                        || (link.NeedsHuman && !allowHuman) || (blockedUntil != null && l < blockedUntil.Length && blockedUntil[l] > now))
                         continue;
 
                     var cost = _cost[node] + Vector3.Distance(_arrive[node], link.origin) + LinkCost(link.kind);

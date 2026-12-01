@@ -107,7 +107,7 @@ namespace BetterTogether.Bot
                     continue;
 
                 var recipe = BotLinkRecipes.Get(index, link);
-                if (recipe != null && Launch(recipe, helper, stranded, WatchDwellSeconds))
+                if (recipe != null && Launch(recipe, helper, stranded, WatchDwellSeconds, index))
                     stranded.Navigator.ClearNeededLink();
             }
         }

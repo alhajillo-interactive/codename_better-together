@@ -19,9 +19,14 @@ namespace BetterTogether.Diagnostics
             ("carnivoras", new Vector3(0f, 1.0f, -3f), new Vector3(6f, 1f, 0f)),
             ("altura gnomo", new Vector3(-8f, 0.35f, -6f), new Vector3(0f, 0.6f, 0f)),
             ("cenital", new Vector3(0f, 26f, -14f), new Vector3(0f, 0f, 0.5f)),
+            // Inside the gnomes' burrow (Alturas only; centre -16, 0, -5.2): the stump bay from the room, and across the room at a
+            // gnome's height toward the bench and the hearth.
+            ("madriguera pared", new Vector3(-17.07f, 1.25f, -6.10f), new Vector3(-19.45f, 1.2f, -8.09f)),
+            ("madriguera gnomo", new Vector3(-14.27f, 0.35f, -4.2f), new Vector3(-19.9f, 1.0f, -2.95f)),
         };
 
         private string _output;
+        private string _hide;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         private static void Boot()
@@ -33,7 +38,12 @@ namespace BetterTogether.Diagnostics
                     continue;
                 var go = new GameObject("SceneBenchmark");
                 DontDestroyOnLoad(go);
-                go.AddComponent<SceneBenchmark>()._output = args[i + 1];
+                var benchmark = go.AddComponent<SceneBenchmark>();
+                benchmark._output = args[i + 1];
+                // Optional: -gnomoreHide <object name> switches that object off, to measure what it costs.
+                for (var j = 0; j < args.Length - 1; j++)
+                    if (args[j] == "-gnomoreHide")
+                        benchmark._hide = args[j + 1];
                 return;
             }
         }
@@ -50,6 +60,14 @@ namespace BetterTogether.Diagnostics
                     behaviour.enabled = false;
 
             var report = new StringBuilder();
+            if (!string.IsNullOrEmpty(_hide))
+            {
+                var hidden = GameObject.Find(_hide);
+                if (hidden != null)
+                    hidden.SetActive(false);
+                report.AppendLine($"sin {_hide}: {(hidden != null ? "oculto" : "no encontrado")}");
+            }
+
             report.AppendLine($"{SystemInfo.graphicsDeviceName} | {SystemInfo.processorType} | {Screen.width}x{Screen.height} | {SystemInfo.graphicsDeviceType}");
             var timings = new FrameTiming[1];
             foreach (var (name, position, target) in Views)

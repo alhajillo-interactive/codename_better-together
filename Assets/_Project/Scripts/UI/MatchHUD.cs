@@ -240,6 +240,7 @@ namespace BetterTogether.UI
             UpdateClock(match, phase, playing);
             UpdateObjectives(playing);
             DetectPhase(match, phase);
+            DetectTutorial(match, playing);
             DetectNight(match, playing);
             DetectFire(playing);
             DetectSausage(playing);
@@ -557,11 +558,13 @@ namespace BetterTogether.UI
 
         #region Announcements
 
+        private bool _lastTutorialHeld;
+
         private void DetectPhase(MatchManager match, MatchPhase phase)
         {
             if (phase != _lastPhase)
             {
-                if (_lastPhase == MatchPhase.Countdown && phase == MatchPhase.Playing)
+                if (_lastPhase == MatchPhase.Countdown && phase == MatchPhase.Playing && (match == null || !match.TutorialHeld))
                     Announce("¡A jugar!", Theme.leafDark, true);
 
                 _lastPhase = phase;
@@ -577,6 +580,23 @@ namespace BetterTogether.UI
 
             _lastCountdown = remaining;
             Announce(remaining.ToString(), Theme.ember, true, 0.7f);
+        }
+
+        // Tutorial of the mushroom house (MatchManager.Tutorial): the clock waits until every gnome is out. Read from the replicated
+        // hold on every peer; a late joiner gets the message of the state it finds.
+        private void DetectTutorial(MatchManager match, bool playing)
+        {
+            var held = playing && match != null && match.TutorialHeld;
+            if (held == _lastTutorialHeld)
+                return;
+
+            _lastTutorialHeld = held;
+            var local = PlayerCharacter.Local;
+            var camper = local != null && local.Role == PlayerRole.Camper;
+            if (held)
+                Announce(camper ? "Los duendes están saliendo de su madriguera…" : "¡Salid de la madriguera! El reloj espera", Theme.roleGnome, true, 4f);
+            else if (playing)
+                Announce("¡Todos fuera! ¡A jugar!", Theme.leafDark, true);
         }
 
         private void DetectNight(MatchManager match, bool playing)

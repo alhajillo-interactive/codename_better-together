@@ -36,6 +36,14 @@ namespace BetterTogether.Bot
         Juntos,
         Venga,
         Bueno,
+        OsVigilo,
+        TorreDeTres,
+        // Tutorial of the mushroom house (BotDirector.Tutorial).
+        MiraSalto,
+        AsiSeSube,
+        PorArriba,
+        TiraDeMi,
+        Fuera,
     }
 
     /// <summary>What a bark is for, so the option "Charla de bots" can filter it.</summary>
@@ -103,6 +111,13 @@ namespace BetterTogether.Bot
             new Entry { id = BotBark.Juntos, text = "¡Juntos!", kind = BotBarkKind.Chatter },
             new Entry { id = BotBark.Venga, text = "Venga, que se cena…", kind = BotBarkKind.Chatter },
             new Entry { id = BotBark.Bueno, text = "Bueno…", kind = BotBarkKind.Chatter },
+            new Entry { id = BotBark.OsVigilo, text = "¡Os vigilo!", kind = BotBarkKind.Chatter },
+            new Entry { id = BotBark.TorreDeTres, text = "¡Torre de tres! Sube", kind = BotBarkKind.Request },
+            new Entry { id = BotBark.MiraSalto, text = "¡Mira cómo salto!", kind = BotBarkKind.Chatter },
+            new Entry { id = BotBark.AsiSeSube, text = "¡Mirad, así se sube!", kind = BotBarkKind.Chatter },
+            new Entry { id = BotBark.PorArriba, text = "¡Se sale por arriba!", kind = BotBarkKind.Chatter },
+            new Entry { id = BotBark.TiraDeMi, text = "¡Tira de mí desde arriba!", kind = BotBarkKind.Request },
+            new Entry { id = BotBark.Fuera, text = "¡Fuera todos!", kind = BotBarkKind.Chatter },
         };
 
         [Tooltip("Verb shown when a human looks at a bot, indexed by PlayerCharacter.JobIcon (0 = nothing).")]

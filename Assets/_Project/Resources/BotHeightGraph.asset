@@ -17,37 +17,37 @@ MonoBehaviour:
     bounds:
       m_Center: {x: 0, y: 0.029999971, z: 0}
       m_Extent: {x: 49.800003, y: 0, z: 49.800003}
-    area: 9227.39
-  - anchor: {x: 5.28, y: 0.029999971, z: 8.56}
+    area: 9226.522
+  - anchor: {x: 5.26, y: 0.029999971, z: 8.700001}
     bounds:
       m_Center: {x: 0, y: 0.029999971, z: 0}
       m_Extent: {x: 11.76, y: 0, z: 9.780001}
-    area: 402.6977
+    area: 398.70895
   - anchor: {x: -8.599999, y: 4.0200005, z: -11.240001}
     bounds:
       m_Center: {x: 0, y: 4.0200005, z: 0}
       m_Extent: {x: 13.8, y: 0, z: 11.76}
     area: 152.27275
-  - anchor: {x: 9.2, y: 0.029999971, z: 11.240001}
+  - anchor: {x: -4.6, y: 0.029999971, z: 10.720001}
     bounds:
       m_Center: {x: 0, y: 0.029999971, z: 10.9800005}
       m_Extent: {x: 13.8, y: 0, z: 0.77999973}
-    area: 42.803986
-  - anchor: {x: 9.2, y: 0.029999971, z: -10.720001}
+    area: 43.055984
+  - anchor: {x: 9.2, y: 0.029999971, z: -11.240001}
     bounds:
       m_Center: {x: 0, y: 0.029999971, z: -10.9800005}
       m_Extent: {x: 13.800001, y: 0, z: 0.77999973}
-    area: 42.402588
+    area: 41.596188
   - anchor: {x: 13.259999, y: 0.029999971, z: -3.2600002}
     bounds:
       m_Center: {x: 12.99, y: 0.029999971, z: 0}
       m_Extent: {x: 0.80999994, y: 0, z: 9.780001}
     area: 31.6872
-  - anchor: {x: -12.96, y: 0.029999971, z: 8.06}
+  - anchor: {x: -13.02, y: 0.029999971, z: 7.980001}
     bounds:
       m_Center: {x: -12.99, y: 0.029999971, z: 0}
       m_Extent: {x: 0.80999947, y: 0, z: 9.780001}
-    area: 27.914396
+    area: 29.453402
   - anchor: {x: 1.6, y: 2.6100001, z: 5.32}
     bounds:
       m_Center: {x: 0.00000023841858, y: 2.6100001, z: 5.01}
@@ -68,6 +68,11 @@ MonoBehaviour:
       m_Center: {x: 0, y: 2.0400002, z: 3}
       m_Extent: {x: 1.8000002, y: 0, z: 0.65999985}
     area: 4.752
+  - anchor: {x: 3.1200001, y: 1.1100001, z: 5.1800003}
+    bounds:
+      m_Center: {x: 3.4800003, y: 1.1100001, z: 4.9800005}
+      m_Extent: {x: 0.6600001, y: 0, z: 1.1400003}
+    area: 2.4120004
   - anchor: {x: -7.56, y: 0.029999971, z: 3.3800004}
     bounds:
       m_Center: {x: -7.5, y: 0.029999971, z: 3.4800005}
@@ -81,11 +86,6 @@ MonoBehaviour:
   - anchor: {x: 3.1200001, y: 0.029999971, z: 5.26}
     bounds:
       m_Center: {x: 3.2700002, y: 0.029999971, z: 5.01}
-      m_Extent: {x: 0.45000005, y: 0, z: 0.75}
-    area: 1.3500001
-  - anchor: {x: 3.1200001, y: 1.1100001, z: 5.26}
-    bounds:
-      m_Center: {x: 3.2700002, y: 1.1100001, z: 5.01}
       m_Extent: {x: 0.45000005, y: 0, z: 0.75}
     area: 1.3500001
   - anchor: {x: 8.1, y: 2.3400002, z: 1.0200001}
@@ -161,758 +161,1052 @@ MonoBehaviour:
   _links:
   - fromIsland: 2
     toIsland: 0
-    origin: {x: 13.8, y: 4.0200005, z: 0}
-    destination: {x: 14.22, y: 0.029999971, z: 0}
-    height: 3.9900005
-    kind: 0
-  - fromIsland: 2
-    toIsland: 0
     origin: {x: 0, y: 4.0200005, z: 11.76}
     destination: {x: 0, y: 0.029999971, z: 12.18}
     height: 3.9900005
     kind: 0
+    padIndex: -1
   - fromIsland: 2
     toIsland: 0
     origin: {x: 0, y: 4.0200005, z: -11.76}
     destination: {x: 0, y: 0.029999971, z: -12.18}
     height: 3.9900005
     kind: 0
+    padIndex: -1
+  - fromIsland: 2
+    toIsland: 0
+    origin: {x: 13.8, y: 4.0200005, z: 0}
+    destination: {x: 14.22, y: 0.029999971, z: 0}
+    height: 3.9900005
+    kind: 0
+    padIndex: -1
   - fromIsland: 3
     toIsland: 0
     origin: {x: 0, y: 0.029999971, z: 11.76}
     destination: {x: 0, y: 0.029999971, z: 12.18}
     height: 0
     kind: 0
+    padIndex: -1
   - fromIsland: 3
     toIsland: 0
     origin: {x: 1.725, y: 0.029999971, z: 11.76}
     destination: {x: 1.7315791, y: 0.029999971, z: 12.18}
     height: 0
     kind: 0
+    padIndex: -1
   - fromIsland: 3
     toIsland: 0
     origin: {x: -1.725, y: 0.029999971, z: 11.76}
     destination: {x: -1.7315791, y: 0.029999971, z: 12.18}
     height: 0
     kind: 0
+    padIndex: -1
   - fromIsland: 4
     toIsland: 0
     origin: {x: 0, y: 0.029999971, z: -11.76}
     destination: {x: 0, y: 0.029999971, z: -12.18}
     height: 0
     kind: 0
+    padIndex: -1
   - fromIsland: 4
     toIsland: 0
-    origin: {x: -13.8, y: 0.029999971, z: -10.830001}
-    destination: {x: -14.22, y: 0.029999971, z: -10.829388}
+    origin: {x: -13.8, y: 0.029999971, z: -11.320001}
+    destination: {x: -14.22, y: 0.029999971, z: -11.321633}
     height: 0
     kind: 0
+    padIndex: -1
   - fromIsland: 4
     toIsland: 0
     origin: {x: 1.725, y: 0.029999971, z: -11.76}
     destination: {x: 1.7315791, y: 0.029999971, z: -12.18}
     height: 0
     kind: 0
+    padIndex: -1
   - fromIsland: 5
     toIsland: 0
     origin: {x: 13.8, y: 0.029999971, z: 0}
     destination: {x: 14.22, y: 0.029999971, z: 0}
     height: 0
     kind: 0
+    padIndex: -1
   - fromIsland: 5
     toIsland: 0
     origin: {x: 13.8, y: 0.029999971, z: -1.7115}
     destination: {x: 14.22, y: 0.029999971, z: -1.7228571}
     height: 0
     kind: 0
+    padIndex: -1
   - fromIsland: 5
     toIsland: 0
     origin: {x: 13.8, y: 0.029999971, z: 1.7115003}
     destination: {x: 14.22, y: 0.029999971, z: 1.7228572}
     height: 0
     kind: 0
+    padIndex: -1
   - fromIsland: 6
     toIsland: 0
-    origin: {x: -13.8, y: 0.029999971, z: 0}
-    destination: {x: -14.22, y: 0.029999971, z: 0}
+    origin: {x: -13.8, y: 0.029999971, z: -2.46}
+    destination: {x: -14.22, y: 0.029999971, z: -2.4612246}
     height: 0
     kind: 0
+    padIndex: -1
   - fromIsland: 6
     toIsland: 0
-    origin: {x: -13.8, y: 0.029999971, z: -4.92}
-    destination: {x: -14.22, y: 0.029999971, z: -4.922449}
+    origin: {x: -13.8, y: 0.029999971, z: 2.1200001}
+    destination: {x: -14.22, y: 0.029999971, z: 2.1154287}
     height: 0
     kind: 0
+    padIndex: -1
   - fromIsland: 6
     toIsland: 0
-    origin: {x: -13.8, y: 0.029999971, z: 4.1800003}
-    destination: {x: -14.22, y: 0.029999971, z: 4.184082}
+    origin: {x: -13.8, y: 0.029999971, z: -5.1800003}
+    destination: {x: -14.22, y: 0.029999971, z: -5.1685715}
     height: 0
     kind: 0
-  - fromIsland: 2
-    toIsland: 1
-    origin: {x: -12.18, y: 4.0200005, z: 0}
-    destination: {x: -11.76, y: 0.029999971, z: 0}
-    height: 3.9900005
-    kind: 0
-  - fromIsland: 2
-    toIsland: 1
-    origin: {x: 0, y: 4.0200005, z: -10.200001}
-    destination: {x: 0, y: 0.029999971, z: -9.780001}
-    height: 3.9900005
-    kind: 0
+    padIndex: -1
   - fromIsland: 2
     toIsland: 1
     origin: {x: 12.18, y: 4.0200005, z: 0}
     destination: {x: 11.76, y: 0.029999971, z: 0}
     height: 3.9900005
     kind: 0
+    padIndex: -1
+  - fromIsland: 2
+    toIsland: 1
+    origin: {x: -12.18, y: 4.0200005, z: 0}
+    destination: {x: -11.76, y: 0.029999971, z: 0}
+    height: 3.9900005
+    kind: 0
+    padIndex: -1
+  - fromIsland: 2
+    toIsland: 1
+    origin: {x: 0, y: 4.0200005, z: 10.200001}
+    destination: {x: 0, y: 0.029999971, z: 9.780001}
+    height: 3.9900005
+    kind: 0
+    padIndex: -1
   - fromIsland: 3
     toIsland: 1
     origin: {x: 0, y: 0.029999971, z: 10.200001}
     destination: {x: 0, y: 0.029999971, z: 9.780001}
     height: 0
     kind: 0
+    padIndex: -1
   - fromIsland: 3
     toIsland: 1
     origin: {x: 1.725, y: 0.029999971, z: 10.200001}
     destination: {x: 1.715, y: 0.029999971, z: 9.780001}
     height: 0
     kind: 0
+    padIndex: -1
   - fromIsland: 3
     toIsland: 1
     origin: {x: -1.725, y: 0.029999971, z: 10.200001}
     destination: {x: -1.7149998, y: 0.029999971, z: 9.780001}
     height: 0
     kind: 0
+    padIndex: -1
+  - fromIsland: 4
+    toIsland: 1
+    origin: {x: -6.9, y: 0.029999971, z: -10.200001}
+    destination: {x: -6.9000006, y: 0.029999971, z: -9.780001}
+    height: 0
+    kind: 0
+    padIndex: -1
   - fromIsland: 4
     toIsland: 1
     origin: {x: 0, y: 0.029999971, z: -10.200001}
     destination: {x: 0, y: 0.029999971, z: -9.780001}
     height: 0
     kind: 0
+    padIndex: -1
   - fromIsland: 4
     toIsland: 1
-    origin: {x: -1.725, y: 0.029999971, z: -10.200001}
-    destination: {x: -1.7266666, y: 0.029999971, z: -9.780001}
+    origin: {x: 9.117857, y: 0.029999971, z: -10.200001}
+    destination: {x: 9.12, y: 0.029999971, z: -9.780001}
     height: 0
     kind: 0
-  - fromIsland: 4
-    toIsland: 1
-    origin: {x: -3.45, y: 0.029999971, z: -10.200001}
-    destination: {x: -3.4533331, y: 0.029999971, z: -9.780001}
-    height: 0
-    kind: 0
-  - fromIsland: 5
-    toIsland: 1
-    origin: {x: 12.18, y: 0.029999971, z: 9.780001}
-    destination: {x: 11.76, y: 0.029999971, z: 9.780001}
-    height: 0
-    kind: 0
+    padIndex: -1
   - fromIsland: 5
     toIsland: 1
     origin: {x: 12.18, y: 0.029999971, z: -9.780001}
     destination: {x: 11.76, y: 0.029999971, z: -9.780001}
     height: 0
     kind: 0
+    padIndex: -1
   - fromIsland: 5
     toIsland: 1
     origin: {x: 12.18, y: 0.029999971, z: 0}
     destination: {x: 11.76, y: 0.029999971, z: 0}
     height: 0
     kind: 0
-  - fromIsland: 6
+    padIndex: -1
+  - fromIsland: 5
     toIsland: 1
-    origin: {x: -12.18, y: 0.029999971, z: 9.780001}
-    destination: {x: -11.76, y: 0.029999971, z: 9.780001}
+    origin: {x: 12.18, y: 0.029999971, z: 9.780001}
+    destination: {x: 11.76, y: 0.029999971, z: 9.780001}
     height: 0
     kind: 0
+    padIndex: -1
   - fromIsland: 6
     toIsland: 1
-    origin: {x: -12.18, y: 0.029999971, z: 0}
-    destination: {x: -11.76, y: 0.029999971, z: 0}
+    origin: {x: -12.18, y: 0.029999971, z: 3.9800003}
+    destination: {x: -11.76, y: 0.029999971, z: 3.9800003}
     height: 0
     kind: 0
+    padIndex: -1
   - fromIsland: 6
     toIsland: 1
-    origin: {x: -12.18, y: 0.029999971, z: -9.18}
-    destination: {x: -11.76, y: 0.029999971, z: -9.18}
+    origin: {x: -12.18, y: 0.029999971, z: -5.4000006}
+    destination: {x: -11.76, y: 0.029999971, z: -5.4000006}
     height: 0
     kind: 0
+    padIndex: -1
+  - fromIsland: 6
+    toIsland: 1
+    origin: {x: -12.18, y: 0.029999971, z: -9.780001}
+    destination: {x: -11.76, y: 0.029999971, z: -9.780001}
+    height: 0
+    kind: 0
+    padIndex: -1
   - fromIsland: 7
     toIsland: 1
     origin: {x: 0, y: 2.6100001, z: 5.94}
     destination: {x: 0, y: 0.029999971, z: 6.36}
     height: 2.5800002
     kind: 0
+    padIndex: -1
   - fromIsland: 8
     toIsland: 1
     origin: {x: -8.52, y: 3.09, z: 5.46}
     destination: {x: -8.22, y: 0.029999971, z: 4.7400002}
     height: 3.06
     kind: 0
+    padIndex: -1
   - fromIsland: 9
     toIsland: 1
     origin: {x: 0, y: 0.36, z: 5.82}
     destination: {x: 0, y: 0.029999971, z: 6.36}
     height: 0.33000004
     kind: 0
+    padIndex: -1
   - fromIsland: 9
     toIsland: 1
-    origin: {x: 0, y: 0.36, z: 4.2000003}
-    destination: {x: 0, y: 0.029999971, z: 3.66}
+    origin: {x: -0.23999998, y: 0.36, z: 4.2000003}
+    destination: {x: -0.23999977, y: 0.029999971, z: 3.66}
     height: 0.33000004
     kind: 0
+    padIndex: -1
   - fromIsland: 1
     toIsland: 9
-    origin: {x: 0, y: 0.029999971, z: 3.66}
-    destination: {x: 0, y: 0.36, z: 4.2000003}
+    origin: {x: -0.23999977, y: 0.029999971, z: 3.66}
+    destination: {x: -0.23999998, y: 0.36, z: 4.2000003}
     height: 0.33000004
     kind: 1
+    padIndex: -1
   - fromIsland: 9
     toIsland: 1
     origin: {x: 1.6800001, y: 0.36, z: 5.82}
-    destination: {x: 1.7181818, y: 0.029999971, z: 6.36}
+    destination: {x: 1.5866666, y: 0.029999971, z: 6.36}
     height: 0.33000004
     kind: 0
+    padIndex: -1
   - fromIsland: 11
     toIsland: 1
-    origin: {x: -6.84, y: 0.029999971, z: 2.94}
-    destination: {x: -6.4800005, y: 0.029999971, z: 2.6100001}
-    height: 0
+    origin: {x: 4.1400003, y: 1.1100001, z: 5.01}
+    destination: {x: 4.5600004, y: 0.029999971, z: 5.01}
+    height: 1.0800002
     kind: 0
+    padIndex: -1
+  - fromIsland: 1
+    toIsland: 11
+    origin: {x: 4.5600004, y: 0.029999971, z: 5.01}
+    destination: {x: 4.1400003, y: 1.1100001, z: 5.01}
+    height: 1.0800002
+    kind: 2
+    padIndex: -1
   - fromIsland: 11
     toIsland: 1
-    origin: {x: -8.040001, y: 0.029999971, z: 2.8200002}
-    destination: {x: -8.325001, y: 0.029999971, z: 2.415}
-    height: 0
+    origin: {x: 2.8200002, y: 1.1100001, z: 3.8400002}
+    destination: {x: 2.8575, y: 0.029999971, z: 3.42}
+    height: 1.0800002
     kind: 0
+    padIndex: -1
+  - fromIsland: 1
+    toIsland: 11
+    origin: {x: 2.8575, y: 0.029999971, z: 3.42}
+    destination: {x: 2.8200002, y: 1.1100001, z: 3.8400002}
+    height: 1.0800002
+    kind: 2
+    padIndex: -1
   - fromIsland: 11
+    toIsland: 1
+    origin: {x: 2.8200002, y: 1.1100001, z: 6.1200004}
+    destination: {x: 2.8575, y: 0.029999971, z: 6.5400004}
+    height: 1.0800002
+    kind: 0
+    padIndex: -1
+  - fromIsland: 1
+    toIsland: 11
+    origin: {x: 2.8575, y: 0.029999971, z: 6.5400004}
+    destination: {x: 2.8200002, y: 1.1100001, z: 6.1200004}
+    height: 1.0800002
+    kind: 2
+    padIndex: -1
+  - fromIsland: 12
     toIsland: 1
     origin: {x: -8.16, y: 0.029999971, z: 4.08}
     destination: {x: -8.540001, y: 0.029999971, z: 4.42}
     height: 0
     kind: 0
+    padIndex: -1
   - fromIsland: 12
     toIsland: 1
+    origin: {x: -6.9000006, y: 0.029999971, z: 4.1400003}
+    destination: {x: -6.4600005, y: 0.029999971, z: 4.42}
+    height: 0
+    kind: 0
+    padIndex: -1
+  - fromIsland: 12
+    toIsland: 1
+    origin: {x: -6.84, y: 0.029999971, z: 2.94}
+    destination: {x: -6.4600005, y: 0.029999971, z: 2.5600002}
+    height: 0
+    kind: 0
+    padIndex: -1
+  - fromIsland: 13
+    toIsland: 1
     origin: {x: -3.6599998, y: 0.51, z: -6.3}
-    destination: {x: -4.02, y: 0.029999971, z: -6.3900003}
+    destination: {x: -3.9800005, y: 0.029999971, z: -6.48}
     height: 0.48000002
     kind: 0
+    padIndex: -1
   - fromIsland: 1
-    toIsland: 12
-    origin: {x: -4.02, y: 0.029999971, z: -6.3900003}
+    toIsland: 13
+    origin: {x: -3.9800005, y: 0.029999971, z: -6.48}
     destination: {x: -3.6599998, y: 0.51, z: -6.3}
     height: 0.48000002
     kind: 3
+    padIndex: -1
   - fromIsland: 1
-    toIsland: 12
-    origin: {x: -4.02, y: 0.029999971, z: -6.3900003}
+    toIsland: 13
+    origin: {x: -3.9800005, y: 0.029999971, z: -6.48}
     destination: {x: -3.6599998, y: 0.51, z: -6.3}
     height: 0.48000002
     kind: 4
-  - fromIsland: 12
+    padIndex: -1
+  - fromIsland: 13
     toIsland: 1
     origin: {x: -2.3400002, y: 0.51, z: -5.7}
     destination: {x: -2.085, y: 0.029999971, z: -5.415}
     height: 0.48000002
     kind: 0
+    padIndex: -1
   - fromIsland: 1
-    toIsland: 12
+    toIsland: 13
     origin: {x: -2.085, y: 0.029999971, z: -5.415}
     destination: {x: -2.3400002, y: 0.51, z: -5.7}
     height: 0.48000002
     kind: 3
+    padIndex: -1
   - fromIsland: 1
-    toIsland: 12
+    toIsland: 13
     origin: {x: -2.085, y: 0.029999971, z: -5.415}
     destination: {x: -2.3400002, y: 0.51, z: -5.7}
     height: 0.48000002
     kind: 4
-  - fromIsland: 12
+    padIndex: -1
+  - fromIsland: 13
     toIsland: 1
     origin: {x: -2.6999998, y: 0.51, z: -6.66}
-    destination: {x: -2.67, y: 0.029999971, z: -7.0800004}
+    destination: {x: -2.46, y: 0.029999971, z: -7.0200005}
     height: 0.48000002
     kind: 0
+    padIndex: -1
   - fromIsland: 1
-    toIsland: 12
-    origin: {x: -2.67, y: 0.029999971, z: -7.0800004}
+    toIsland: 13
+    origin: {x: -2.46, y: 0.029999971, z: -7.0200005}
     destination: {x: -2.6999998, y: 0.51, z: -6.66}
     height: 0.48000002
     kind: 3
+    padIndex: -1
   - fromIsland: 1
-    toIsland: 12
-    origin: {x: -2.67, y: 0.029999971, z: -7.0800004}
+    toIsland: 13
+    origin: {x: -2.46, y: 0.029999971, z: -7.0200005}
     destination: {x: -2.6999998, y: 0.51, z: -6.66}
     height: 0.48000002
     kind: 4
-  - fromIsland: 13
-    toIsland: 1
-    origin: {x: 3.7200003, y: 0.029999971, z: 5.76}
-    destination: {x: 3.66, y: 0.029999971, z: 6.1400003}
-    height: 0
-    kind: 0
-  - fromIsland: 13
-    toIsland: 1
-    origin: {x: 3.7200003, y: 0.029999971, z: 4.76}
-    destination: {x: 4.1200004, y: 0.029999971, z: 4.6800003}
-    height: 0
-    kind: 0
-  - fromIsland: 13
-    toIsland: 1
-    origin: {x: 2.8200002, y: 0.029999971, z: 4.26}
-    destination: {x: 2.8200002, y: 0.029999971, z: 3.8400002}
-    height: 0
-    kind: 0
-  - fromIsland: 14
-    toIsland: 1
-    origin: {x: 3.7200003, y: 1.1100001, z: 5.76}
-    destination: {x: 3.66, y: 0.029999971, z: 6.1400003}
-    height: 1.0800002
-    kind: 0
-  - fromIsland: 1
-    toIsland: 14
-    origin: {x: 3.66, y: 0.029999971, z: 6.1400003}
-    destination: {x: 3.7200003, y: 1.1100001, z: 5.76}
-    height: 1.0800002
-    kind: 2
-  - fromIsland: 14
-    toIsland: 1
-    origin: {x: 3.7200003, y: 1.1100001, z: 4.76}
-    destination: {x: 4.1200004, y: 0.029999971, z: 4.6800003}
-    height: 1.0800002
-    kind: 0
-  - fromIsland: 1
-    toIsland: 14
-    origin: {x: 4.1200004, y: 0.029999971, z: 4.6800003}
-    destination: {x: 3.7200003, y: 1.1100001, z: 4.76}
-    height: 1.0800002
-    kind: 2
-  - fromIsland: 14
-    toIsland: 1
-    origin: {x: 2.8200002, y: 1.1100001, z: 4.26}
-    destination: {x: 2.8200002, y: 0.029999971, z: 3.8400002}
-    height: 1.0800002
-    kind: 0
-  - fromIsland: 1
-    toIsland: 14
-    origin: {x: 2.8200002, y: 0.029999971, z: 3.8400002}
-    destination: {x: 2.8200002, y: 1.1100001, z: 4.26}
-    height: 1.0800002
-    kind: 2
+    padIndex: -1
   - fromIsland: 17
     toIsland: 1
     origin: {x: -6.42, y: 0.42000008, z: -3.4800005}
     destination: {x: -6.5800004, y: 0.029999971, z: -3.8000002}
     height: 0.3900001
     kind: 0
+    padIndex: -1
   - fromIsland: 1
     toIsland: 17
     origin: {x: -6.5800004, y: 0.029999971, z: -3.8000002}
     destination: {x: -6.42, y: 0.42000008, z: -3.4800005}
     height: 0.3900001
     kind: 1
+    padIndex: -1
   - fromIsland: 17
     toIsland: 1
     origin: {x: -5.4000006, y: 0.42000008, z: -2.88}
     destination: {x: -5.0400004, y: 0.029999971, z: -2.85}
     height: 0.3900001
     kind: 0
+    padIndex: -1
   - fromIsland: 1
     toIsland: 17
     origin: {x: -5.0400004, y: 0.029999971, z: -2.85}
     destination: {x: -5.4000006, y: 0.42000008, z: -2.88}
     height: 0.3900001
     kind: 1
+    padIndex: -1
   - fromIsland: 17
     toIsland: 1
     origin: {x: -6.4800005, y: 0.42000008, z: -2.58}
-    destination: {x: -6.6000004, y: 0.029999971, z: -2.2200003}
+    destination: {x: -6.6600003, y: 0.029999971, z: -2.2200003}
     height: 0.3900001
     kind: 0
+    padIndex: -1
   - fromIsland: 1
     toIsland: 17
-    origin: {x: -6.6000004, y: 0.029999971, z: -2.2200003}
+    origin: {x: -6.6600003, y: 0.029999971, z: -2.2200003}
     destination: {x: -6.4800005, y: 0.42000008, z: -2.58}
     height: 0.3900001
     kind: 1
+    padIndex: -1
   - fromIsland: 19
     toIsland: 1
     origin: {x: 1.6200001, y: 0.51, z: -6.9000006}
     destination: {x: 1.4600002, y: 0.029999971, z: -7.2200003}
     height: 0.48000002
     kind: 0
+    padIndex: -1
   - fromIsland: 1
     toIsland: 19
     origin: {x: 1.4600002, y: 0.029999971, z: -7.2200003}
     destination: {x: 1.6200001, y: 0.51, z: -6.9000006}
     height: 0.48000002
     kind: 3
+    padIndex: -1
   - fromIsland: 1
     toIsland: 19
     origin: {x: 1.4600002, y: 0.029999971, z: -7.2200003}
     destination: {x: 1.6200001, y: 0.51, z: -6.9000006}
     height: 0.48000002
     kind: 4
+    padIndex: -1
   - fromIsland: 19
     toIsland: 1
     origin: {x: 1.74, y: 0.51, z: -6.0600004}
     destination: {x: 1.6, y: 0.029999971, z: -5.72}
     height: 0.48000002
     kind: 0
+    padIndex: -1
   - fromIsland: 1
     toIsland: 19
     origin: {x: 1.6, y: 0.029999971, z: -5.72}
     destination: {x: 1.74, y: 0.51, z: -6.0600004}
     height: 0.48000002
     kind: 3
+    padIndex: -1
   - fromIsland: 1
     toIsland: 19
     origin: {x: 1.6, y: 0.029999971, z: -5.72}
     destination: {x: 1.74, y: 0.51, z: -6.0600004}
     height: 0.48000002
     kind: 4
+    padIndex: -1
   - fromIsland: 19
     toIsland: 1
     origin: {x: 2.46, y: 0.51, z: -6.7200003}
     destination: {x: 2.94, y: 0.029999971, z: -6.6000004}
     height: 0.48000002
     kind: 0
+    padIndex: -1
   - fromIsland: 1
     toIsland: 19
     origin: {x: 2.94, y: 0.029999971, z: -6.6000004}
     destination: {x: 2.46, y: 0.51, z: -6.7200003}
     height: 0.48000002
     kind: 3
+    padIndex: -1
   - fromIsland: 1
     toIsland: 19
     origin: {x: 2.94, y: 0.029999971, z: -6.6000004}
     destination: {x: 2.46, y: 0.51, z: -6.7200003}
     height: 0.48000002
     kind: 4
+    padIndex: -1
   - fromIsland: 20
     toIsland: 1
     origin: {x: 3.5400002, y: 0.21000004, z: -4.8}
     destination: {x: 3.22, y: 0.029999971, z: -5.0000005}
     height: 0.18000007
     kind: 0
+    padIndex: -1
   - fromIsland: 1
     toIsland: 20
     origin: {x: 3.22, y: 0.029999971, z: -5.0000005}
     destination: {x: 3.5400002, y: 0.21000004, z: -4.8}
     height: 0.18000007
     kind: 1
+    padIndex: -1
   - fromIsland: 20
     toIsland: 1
     origin: {x: 5.46, y: 0.51, z: -4.2}
     destination: {x: 5.84, y: 0.029999971, z: -4.0400004}
     height: 0.48000002
     kind: 0
+    padIndex: -1
   - fromIsland: 1
     toIsland: 20
     origin: {x: 5.84, y: 0.029999971, z: -4.0400004}
     destination: {x: 5.46, y: 0.51, z: -4.2}
     height: 0.48000002
     kind: 3
+    padIndex: -1
   - fromIsland: 1
     toIsland: 20
     origin: {x: 5.84, y: 0.029999971, z: -4.0400004}
     destination: {x: 5.46, y: 0.51, z: -4.2}
     height: 0.48000002
     kind: 4
+    padIndex: -1
   - fromIsland: 21
     toIsland: 1
     origin: {x: 8.64, y: 1.02, z: 6.5400004}
-    destination: {x: 8.610001, y: 0.029999971, z: 6.1200004}
+    destination: {x: 8.31, y: 0.029999971, z: 6.3300004}
     height: 0.99
     kind: 0
+    padIndex: -1
   - fromIsland: 1
     toIsland: 21
-    origin: {x: 8.610001, y: 0.029999971, z: 6.1200004}
+    origin: {x: 8.31, y: 0.029999971, z: 6.3300004}
     destination: {x: 8.64, y: 1.02, z: 6.5400004}
     height: 0.99
     kind: 2
+    padIndex: -1
   - fromIsland: 21
     toIsland: 1
     origin: {x: 9.42, y: 1.02, z: 7.0200005}
     destination: {x: 9.84, y: 0.029999971, z: 6.9900002}
     height: 0.99
     kind: 0
+    padIndex: -1
   - fromIsland: 1
     toIsland: 21
     origin: {x: 9.84, y: 0.029999971, z: 6.9900002}
     destination: {x: 9.42, y: 1.02, z: 7.0200005}
     height: 0.99
     kind: 2
-  - fromIsland: 21
-    toIsland: 1
-    origin: {x: 8.58, y: 1.02, z: 7.32}
-    destination: {x: 8.415, y: 0.029999971, z: 7.7700005}
-    height: 0.99
-    kind: 0
-  - fromIsland: 1
-    toIsland: 21
-    origin: {x: 8.415, y: 0.029999971, z: 7.7700005}
-    destination: {x: 8.58, y: 1.02, z: 7.32}
-    height: 0.99
-    kind: 2
+    padIndex: -1
   - fromIsland: 22
     toIsland: 1
     origin: {x: 9.42, y: 0.029999971, z: 6.96}
     destination: {x: 9.84, y: 0.029999971, z: 6.9900002}
     height: 0
     kind: 0
+    padIndex: -1
   - fromIsland: 22
     toIsland: 1
     origin: {x: 8.58, y: 0.029999971, z: 7.0800004}
-    destination: {x: 8.148001, y: 0.029999971, z: 7.1400003}
+    destination: {x: 8.172, y: 0.029999971, z: 6.9720006}
     height: 0
     kind: 0
+    padIndex: -1
   - fromIsland: 23
     toIsland: 1
     origin: {x: -6.42, y: 1.23, z: 7.32}
     destination: {x: -6.1600003, y: 0.029999971, z: 7.06}
     height: 1.2
     kind: 0
+    padIndex: -1
   - fromIsland: 24
     toIsland: 1
     origin: {x: 10.26, y: 1.23, z: 2.22}
     destination: {x: 10.54, y: 0.029999971, z: 2.46}
     height: 1.2
     kind: 0
+    padIndex: -1
   - fromIsland: 1
     toIsland: 24
     origin: {x: 10.54, y: 0.029999971, z: 2.46}
     destination: {x: 10.26, y: 1.23, z: 2.22}
     height: 1.2
     kind: 2
+    padIndex: -1
   - fromIsland: 25
     toIsland: 1
     origin: {x: 10.26, y: 0.029999971, z: 2.16}
     destination: {x: 10.54, y: 0.029999971, z: 2.46}
     height: 0
     kind: 0
+    padIndex: -1
   - fromIsland: 1
     toIsland: 26
     origin: {x: -0.65999985, y: 0.029999971, z: 1.9200001}
     destination: {x: -0.6000004, y: 0.75, z: 1.9200001}
     height: 0.72
     kind: 3
+    padIndex: -1
   - fromIsland: 1
     toIsland: 26
     origin: {x: -0.65999985, y: 0.029999971, z: 1.9200001}
     destination: {x: -0.6000004, y: 0.75, z: 1.9200001}
     height: 0.72
     kind: 4
+    padIndex: -1
   - fromIsland: 26
     toIsland: 1
     origin: {x: -1.3800001, y: 0.75, z: 1.6200001}
     destination: {x: -2.13, y: 0.029999971, z: 1.3500001}
     height: 0.72
     kind: 0
+    padIndex: -1
   - fromIsland: 1
     toIsland: 26
     origin: {x: -2.13, y: 0.029999971, z: 1.3500001}
     destination: {x: -1.3800001, y: 0.75, z: 1.6200001}
     height: 0.72
     kind: 3
+    padIndex: -1
   - fromIsland: 1
     toIsland: 26
     origin: {x: -2.13, y: 0.029999971, z: 1.3500001}
     destination: {x: -1.3800001, y: 0.75, z: 1.6200001}
     height: 0.72
     kind: 4
+    padIndex: -1
   - fromIsland: 27
     toIsland: 1
     origin: {x: -6.3, y: 0.029999971, z: 7.6200004}
     destination: {x: -5.9, y: 0.029999971, z: 7.5800004}
     height: 0
     kind: 0
+    padIndex: -1
   - fromIsland: 28
     toIsland: 1
     origin: {x: -6.96, y: 1.05, z: 3.1200001}
-    destination: {x: -6.4800005, y: 0.029999971, z: 2.6100001}
+    destination: {x: -6.2400002, y: 0.029999971, z: 2.94}
     height: 1.02
     kind: 0
+    padIndex: -1
   - fromIsland: 1
     toIsland: 28
-    origin: {x: -6.4800005, y: 0.029999971, z: 2.6100001}
+    origin: {x: -6.2400002, y: 0.029999971, z: 2.94}
     destination: {x: -6.96, y: 1.05, z: 3.1200001}
     height: 1.02
     kind: 2
+    padIndex: -1
   - fromIsland: 28
     toIsland: 1
     origin: {x: -7.6800003, y: 1.05, z: 2.88}
-    destination: {x: -7.9350004, y: 0.029999971, z: 2.2050002}
+    destination: {x: -7.94, y: 0.029999971, z: 2.18}
     height: 1.02
     kind: 0
+    padIndex: -1
   - fromIsland: 1
     toIsland: 28
-    origin: {x: -7.9350004, y: 0.029999971, z: 2.2050002}
+    origin: {x: -7.94, y: 0.029999971, z: 2.18}
     destination: {x: -7.6800003, y: 1.05, z: 2.88}
     height: 1.02
     kind: 2
+    padIndex: -1
   - fromIsland: 28
     toIsland: 1
     origin: {x: -7.200001, y: 1.05, z: 4.08}
     destination: {x: -6.9800005, y: 0.029999971, z: 4.8}
     height: 1.02
     kind: 0
+    padIndex: -1
   - fromIsland: 1
     toIsland: 28
     origin: {x: -6.9800005, y: 0.029999971, z: 4.8}
     destination: {x: -7.200001, y: 1.05, z: 4.08}
     height: 1.02
     kind: 2
+    padIndex: -1
   - fromIsland: 7
     toIsland: 10
     origin: {x: 0, y: 2.6100001, z: 4.08}
     destination: {x: 0, y: 2.0400002, z: 3.66}
     height: 0.56999993
     kind: 0
+    padIndex: -1
   - fromIsland: 10
     toIsland: 7
     origin: {x: 0, y: 2.0400002, z: 3.66}
     destination: {x: 0, y: 2.6100001, z: 4.08}
     height: 0.56999993
     kind: 3
+    padIndex: -1
   - fromIsland: 10
     toIsland: 7
     origin: {x: 0, y: 2.0400002, z: 3.66}
     destination: {x: 0, y: 2.6100001, z: 4.08}
     height: 0.56999993
     kind: 4
+    padIndex: -1
   - fromIsland: 7
     toIsland: 10
     origin: {x: -1.6799997, y: 2.6100001, z: 4.08}
     destination: {x: -1.5750002, y: 2.0400002, z: 3.66}
     height: 0.56999993
     kind: 0
+    padIndex: -1
   - fromIsland: 10
     toIsland: 7
     origin: {x: -1.5750002, y: 2.0400002, z: 3.66}
     destination: {x: -1.6799997, y: 2.6100001, z: 4.08}
     height: 0.56999993
     kind: 3
+    padIndex: -1
   - fromIsland: 10
     toIsland: 7
     origin: {x: -1.5750002, y: 2.0400002, z: 3.66}
     destination: {x: -1.6799997, y: 2.6100001, z: 4.08}
     height: 0.56999993
     kind: 4
+    padIndex: -1
   - fromIsland: 7
     toIsland: 10
     origin: {x: 1.6800001, y: 2.6100001, z: 4.08}
     destination: {x: 1.575, y: 2.0400002, z: 3.66}
     height: 0.56999993
     kind: 0
+    padIndex: -1
   - fromIsland: 10
     toIsland: 7
     origin: {x: 1.575, y: 2.0400002, z: 3.66}
     destination: {x: 1.6800001, y: 2.6100001, z: 4.08}
     height: 0.56999993
     kind: 3
+    padIndex: -1
   - fromIsland: 10
     toIsland: 7
     origin: {x: 1.575, y: 2.0400002, z: 3.66}
     destination: {x: 1.6800001, y: 2.6100001, z: 4.08}
     height: 0.56999993
     kind: 4
+    padIndex: -1
   - fromIsland: 7
-    toIsland: 14
-    origin: {x: 2.4, y: 2.6100001, z: 5.01}
-    destination: {x: 2.8200002, y: 1.1100001, z: 5.01}
+    toIsland: 11
+    origin: {x: 2.4, y: 2.6100001, z: 4.08}
+    destination: {x: 2.8200002, y: 1.1100001, z: 4.0680003}
     height: 1.5
     kind: 0
+    padIndex: -1
+  - fromIsland: 7
+    toIsland: 11
+    origin: {x: 2.4, y: 2.6100001, z: 5.7075}
+    destination: {x: 2.8200002, y: 1.1100001, z: 5.6640005}
+    height: 1.5
+    kind: 0
+    padIndex: -1
   - fromIsland: 8
     toIsland: 23
     origin: {x: -7.4400005, y: 3.09, z: 7.32}
     destination: {x: -6.9000006, y: 1.23, z: 7.5000005}
     height: 1.8599999
     kind: 0
-  - fromIsland: 13
+    padIndex: -1
+  - fromIsland: 9
+    toIsland: 11
+    origin: {x: 2.16, y: 0.36, z: 5.82}
+    destination: {x: 2.8200002, y: 1.1100001, z: 5.892}
+    height: 0.7500001
+    kind: 3
+    padIndex: -1
+  - fromIsland: 9
+    toIsland: 11
+    origin: {x: 2.16, y: 0.36, z: 5.82}
+    destination: {x: 2.8200002, y: 1.1100001, z: 5.892}
+    height: 0.7500001
+    kind: 4
+    padIndex: -1
+  - fromIsland: 9
+    toIsland: 11
+    origin: {x: 2.16, y: 0.36, z: 4.2000003}
+    destination: {x: 2.8200002, y: 1.1100001, z: 4.296}
+    height: 0.7500001
+    kind: 4
+    padIndex: -1
+  - fromIsland: 14
     toIsland: 9
     origin: {x: 2.8200002, y: 0.029999971, z: 5.76}
     destination: {x: 2.16, y: 0.36, z: 5.82}
     height: 0.33000004
     kind: 1
-  - fromIsland: 13
+    padIndex: -1
+  - fromIsland: 14
     toIsland: 9
     origin: {x: 2.8200002, y: 0.029999971, z: 4.26}
     destination: {x: 2.16, y: 0.36, z: 4.2000003}
     height: 0.33000004
     kind: 1
-  - fromIsland: 9
-    toIsland: 14
-    origin: {x: 2.16, y: 0.36, z: 5.82}
-    destination: {x: 2.8200002, y: 1.1100001, z: 5.76}
-    height: 0.7500001
-    kind: 3
-  - fromIsland: 9
-    toIsland: 14
-    origin: {x: 2.16, y: 0.36, z: 5.82}
-    destination: {x: 2.8200002, y: 1.1100001, z: 5.76}
-    height: 0.7500001
-    kind: 4
-  - fromIsland: 9
-    toIsland: 14
-    origin: {x: 2.16, y: 0.36, z: 4.2000003}
-    destination: {x: 2.8200002, y: 1.1100001, z: 4.26}
-    height: 0.7500001
-    kind: 3
-  - fromIsland: 9
-    toIsland: 14
-    origin: {x: 2.16, y: 0.36, z: 4.2000003}
-    destination: {x: 2.8200002, y: 1.1100001, z: 4.26}
-    height: 0.7500001
-    kind: 4
+    padIndex: -1
   - fromIsland: 10
     toIsland: 26
     origin: {x: -1.3500001, y: 2.0400002, z: 2.3400002}
     destination: {x: -1.3800001, y: 0.75, z: 1.9200001}
     height: 1.2900002
     kind: 0
+    padIndex: -1
   - fromIsland: 10
     toIsland: 26
     origin: {x: 0.22500001, y: 2.0400002, z: 2.3400002}
     destination: {x: -0.6000004, y: 0.75, z: 1.9200001}
     height: 1.2900002
     kind: 0
+    padIndex: -1
+  - fromIsland: 26
+    toIsland: 10
+    origin: {x: -0.6000004, y: 0.75, z: 1.9200001}
+    destination: {x: 0.22500001, y: 2.0400002, z: 2.3400002}
+    height: 1.2900002
+    kind: 7
+    padIndex: -1
+  - fromIsland: 11
+    toIsland: 14
+    origin: {x: 3.7200003, y: 1.1100001, z: 5.76}
+    destination: {x: 3.7200003, y: 0.029999971, z: 5.76}
+    height: 1.0800002
+    kind: 0
+    padIndex: -1
   - fromIsland: 28
-    toIsland: 11
+    toIsland: 12
     origin: {x: -7.3200006, y: 1.05, z: 2.88}
     destination: {x: -7.2400002, y: 0.029999971, z: 2.74}
     height: 1.02
     kind: 0
+    padIndex: -1
   - fromIsland: 28
-    toIsland: 11
+    toIsland: 12
     origin: {x: -7.8, y: 1.05, z: 4.08}
     destination: {x: -7.95, y: 0.029999971, z: 4.2}
     height: 1.02
     kind: 0
-  - fromIsland: 14
-    toIsland: 13
-    origin: {x: 2.8200002, y: 1.1100001, z: 4.26}
-    destination: {x: 2.8200002, y: 0.029999971, z: 4.26}
-    height: 1.0800002
-    kind: 0
-  - fromIsland: 14
-    toIsland: 13
-    origin: {x: 2.8200002, y: 1.1100001, z: 5.76}
-    destination: {x: 2.8200002, y: 0.029999971, z: 5.76}
-    height: 1.0800002
-    kind: 0
+    padIndex: -1
   - fromIsland: 21
     toIsland: 22
     origin: {x: 9.360001, y: 1.02, z: 7.4400005}
     destination: {x: 9.360001, y: 0.029999971, z: 7.4400005}
     height: 0.99
     kind: 0
+    padIndex: -1
   - fromIsland: 24
     toIsland: 25
     origin: {x: 9.990001, y: 1.23, z: 1.74}
     destination: {x: 9.99, y: 0.029999971, z: 1.74}
     height: 1.2
     kind: 0
+    padIndex: -1
+  - fromIsland: 1
+    toIsland: 7
+    origin: {x: 1.4141724, y: 0.029999971, z: 9.085891}
+    destination: {x: 1.63521, y: 2.6100001, z: 5.592878}
+    height: 2.5800002
+    kind: 5
+    padIndex: -1
+  - fromIsland: 1
+    toIsland: 10
+    origin: {x: -5.1121464, y: 0.029999971, z: 0.058211327}
+    destination: {x: -1.0481164, y: 2.0400002, z: 2.517105}
+    height: 2.0100002
+    kind: 5
+    padIndex: -1
+  - fromIsland: 1
+    toIsland: 11
+    origin: {x: 8.780687, y: 0.029999971, z: 4.6926403}
+    destination: {x: 3.7947624, y: 1.1100001, z: 5.0675397}
+    height: 1.0800002
+    kind: 5
+    padIndex: -1
+  - fromIsland: 1
+    toIsland: 15
+    origin: {x: 9.847292, y: 0.029999971, z: 6.1607046}
+    destination: {x: 8.1, y: 2.3400002, z: 1.21}
+    height: 2.3100002
+    kind: 5
+    padIndex: -1
+  - fromIsland: 1
+    toIsland: 21
+    origin: {x: 4.009174, y: 0.029999971, z: 3.236423}
+    destination: {x: 8.88, y: 1.02, z: 6.7400002}
+    height: 0.99
+    kind: 5
+    padIndex: -1
+  - fromIsland: 1
+    toIsland: 23
+    origin: {x: -2.618281, y: 0.029999971, z: 2.9590626}
+    destination: {x: -6.5400004, y: 1.23, z: 7.5}
+    height: 1.2
+    kind: 5
+    padIndex: -1
+  - fromIsland: 1
+    toIsland: 28
+    origin: {x: -2.3595848, y: 0.029999971, z: 0.6407368}
+    destination: {x: -7.0913177, y: 1.1435212, z: 3.4444313}
+    height: 1.1135212
+    kind: 5
+    padIndex: -1
+  - fromIsland: 3
+    toIsland: 7
+    origin: {x: 1.727767, y: 0.029999971, z: 10.341976}
+    destination: {x: 1.63521, y: 2.6100001, z: 5.592878}
+    height: 2.5800002
+    kind: 5
+    padIndex: -1
+  - fromIsland: 3
+    toIsland: 11
+    origin: {x: 3.7198286, y: 0.029999971, z: 10.821436}
+    destination: {x: 3.5316877, y: 1.1100001, z: 5.8249774}
+    height: 1.0800002
+    kind: 5
+    padIndex: -1
+  - fromIsland: 4
+    toIsland: 18
+    origin: {x: 6.898146, y: 0.029999971, z: -11.190214}
+    destination: {x: 6.907508, y: 2.3400002, z: -6.1902227}
+    height: 2.3100002
+    kind: 5
+    padIndex: -1
+  - fromIsland: 5
+    toIsland: 15
+    origin: {x: 13.230497, y: 0.029999971, z: 0.9690009}
+    destination: {x: 8.230681, y: 2.3400002, z: 1.0118325}
+    height: 2.3100002
+    kind: 5
+    padIndex: -1
+  - fromIsland: 5
+    toIsland: 16
+    origin: {x: 13.0428915, y: 0.029999971, z: -2.8982}
+    destination: {x: 9.296115, y: 2.3400002, z: -3.053649}
+    height: 2.3100002
+    kind: 5
+    padIndex: -1
+  - fromIsland: 6
+    toIsland: 28
+    origin: {x: -13.222972, y: 0.029999971, z: 4.2370286}
+    destination: {x: -7.459665, y: 1.1020839, z: 3.9983194}
+    height: 1.072084
+    kind: 5
+    padIndex: -1
+  - fromIsland: 7
+    toIsland: 2
+    origin: {x: -1.4225426, y: 2.6100001, z: 4.7005463}
+    destination: {x: -1.5, y: 4.0200005, z: 10.200001}
+    height: 1.4100003
+    kind: 5
+    padIndex: -1
+  - fromIsland: 8
+    toIsland: 2
+    origin: {x: -8.261427, y: 3.09, z: 7.7910175}
+    destination: {x: -12.18, y: 4.0200005, z: 6.9880342}
+    height: 0.93000054
+    kind: 5
+    padIndex: -1
+  - fromIsland: 9
+    toIsland: 7
+    origin: {x: -1.4233024, y: 0.36, z: 5.82}
+    destination: {x: 0.32635453, y: 2.6100001, z: 5.8135376}
+    height: 2.25
+    kind: 5
+    padIndex: -1
+  - fromIsland: 11
+    toIsland: 7
+    origin: {x: 2.8805337, y: 1.1100001, z: 4.037611}
+    destination: {x: 2.2102556, y: 2.6100001, z: 4.3741035}
+    height: 1.5
+    kind: 5
+    padIndex: -1
+  - fromIsland: 11
+    toIsland: 10
+    origin: {x: 3.1795063, y: 1.1100001, z: 3.9201033}
+    destination: {x: 1.4713933, y: 2.0400002, z: 3.539511}
+    height: 0.93000007
+    kind: 5
+    padIndex: -1
+  - fromIsland: 12
+    toIsland: 7
+    origin: {x: -6.66, y: 0.029999971, z: 3.66}
+    destination: {x: -2.0656946, y: 2.6100001, z: 4.1836348}
+    height: 2.5800002
+    kind: 5
+    padIndex: -1
+  - fromIsland: 14
+    toIsland: 7
+    origin: {x: 3.0595925, y: 0.029999971, z: 4.9694037}
+    destination: {x: 2.0736456, y: 2.6100001, z: 5.1364627}
+    height: 2.5800002
+    kind: 5
+    padIndex: -1
+  - fromIsland: 14
+    toIsland: 10
+    origin: {x: 2.8200002, y: 0.029999971, z: 4.26}
+    destination: {x: -0.61618924, y: 2.0400002, z: 2.6850238}
+    height: 2.0100002
+    kind: 5
+    padIndex: -1
+  - fromIsland: 15
+    toIsland: 2
+    origin: {x: 8.031563, y: 2.3400002, z: 1.0105221}
+    destination: {x: 12.18, y: 4.0200005, z: -0.7331707}
+    height: 1.6800003
+    kind: 5
+    padIndex: -1
+  - fromIsland: 16
+    toIsland: 2
+    origin: {x: 8.992003, y: 2.3400002, z: -3.1988807}
+    destination: {x: 12.18, y: 4.0200005, z: -4.6434145}
+    height: 1.6800003
+    kind: 5
+    padIndex: -1
+  - fromIsland: 18
+    toIsland: 2
+    origin: {x: 6.7200003, y: 2.3400002, z: -6.54}
+    destination: {x: 4.9009824, y: 4.0200005, z: -10.226209}
+    height: 1.6800003
+    kind: 5
+    padIndex: -1
+  - fromIsland: 19
+    toIsland: 18
+    origin: {x: 2.2311811, y: 0.51, z: -6.2489376}
+    destination: {x: 6.727752, y: 2.3400002, z: -6.0733004}
+    height: 1.8300002
+    kind: 5
+    padIndex: -1
+  - fromIsland: 20
+    toIsland: 16
+    origin: {x: 4.217185, y: 0.3182773, z: -4.591898}
+    destination: {x: 8.747298, y: 2.3400002, z: -3.163412}
+    height: 2.0217228
+    kind: 5
+    padIndex: -1
+  - fromIsland: 28
+    toIsland: 8
+    origin: {x: -7.631856, y: 1.1633116, z: 3.7772095}
+    destination: {x: -8.724191, y: 3.09, z: 5.7442646}
+    height: 1.9266883
+    kind: 5
+    padIndex: -1
+  - fromIsland: 24
+    toIsland: 15
+    origin: {x: 10, y: 1.2, z: 1.9999999}
+    destination: {x: 8.577999, y: 2.32, z: 1.2665502}
+    height: 1.1199999
+    kind: 6
+    padIndex: 0
+  - fromIsland: 23
+    toIsland: 8
+    origin: {x: -6.6, y: 1.2, z: 7.6}
+    destination: {x: -8.732946, y: 3.055, z: 7.106871}
+    height: 1.855
+    kind: 6
+    padIndex: 5
   _sceneName: AlturasRed

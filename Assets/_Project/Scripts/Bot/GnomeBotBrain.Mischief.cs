@@ -151,6 +151,8 @@ namespace BetterTogether.Bot
             }
         }
 
+        private const float PreciseStop = 0.4f; // A MischiefWalk with a smaller stop radius than this is finished with Nudge.
+
         // Every tick while the mischief has the bot.
         private void TickMischief(float now, float dt)
         {
@@ -179,7 +181,12 @@ namespace BetterTogether.Bot
                     _navigator.TrySample(_miPoint, 2.5f, out var sampled);
                     _navigator.SetDestination(sampled, _miRun);
                     var status = _navigator.Tick(now, dt);
-                    if (status == BotNavigator.Status.Arrived)
+                    if (status == BotNavigator.Status.Arrived && _miStop < PreciseStop)
+                    {
+                        // The navigator stops within its arrive radius (0.8 m): a precise walk (a station, the foot of a pull) closes in.
+                        _miArrived = _navigator.Nudge(_miPoint, _miStop, dt, false);
+                    }
+                    else if (status == BotNavigator.Status.Arrived)
                         _miArrived = true;
                     else if (status == BotNavigator.Status.Unreachable || status == BotNavigator.Status.GaveUp)
                         _miFailed = true;

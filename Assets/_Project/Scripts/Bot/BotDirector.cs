@@ -11,7 +11,7 @@ namespace BetterTogether.Bot
     public enum DirectorMode : byte { Start, Accompany, GoWithFlow, Initiative, Defense }
 
     /// <summary>The plan inside a mode (section 17 C of the design). Circle is the start; the rest are the strategies for one human and two bots.</summary>
-    public enum DirectorStrategy : byte { None, Circle, WithYou, BaitAndHands, Rescue, Regroup, LateInitiative, Propose }
+    public enum DirectorStrategy : byte { None, Circle, WithYou, BaitAndHands, Rescue, Regroup, LateInitiative, Propose, Tutorial }
 
     /// <summary>
     /// Team director (B5.4, section 17 C): the master decides at 1 Hz what the bots do as a team, from the human's intent
@@ -33,7 +33,7 @@ namespace BetterTogether.Bot
         private const int SeatTina = 2;
         private const int SeatPipo = 3;
 
-        private enum Task : byte { None, Circle, Guide, Watch, Mimic }
+        private enum Task : byte { None, Circle, Guide, Watch, Mimic, Show, Follow }
 
         private struct Slot
         {
@@ -48,6 +48,7 @@ namespace BetterTogether.Bot
             public float nextBark;
             public byte action;
             public byte phase;
+            public int linkPlusOne; // Follow (tutorial): the height link the bot is stuck at, plus one (0 = none).
         }
 
         private static BotBalance B => BotBalance.Current;
@@ -109,7 +110,7 @@ namespace BetterTogether.Bot
         /// <summary>The human the team follows, or null.</summary>
         public PlayerCharacter Focus => _focus;
 
-        /// <summary>Role of the bot in seat <paramref name="seat"/> right now ("Circulo", "Guia", "Vigia", "Cebo", "Rescate"), or an empty text.</summary>
+        /// <summary>Role of the bot in seat <paramref name="seat"/> right now ("Circulo", "Guia", "Vigia", "Cebo", "Rescate", "Lookout"), or an empty text.</summary>
         public string RoleOf(int seat)
         {
             if (seat == _baitSeat && seat > 0)
@@ -117,6 +118,10 @@ namespace BetterTogether.Bot
 
             if (seat == _rescueSeat && seat > 0)
                 return "Rescate";
+
+            // B6: the bot left below after a throw or a tower of three keeps watch (the coordinator runs it; the director only names it).
+            if (seat > 0 && seat == _c.LookoutSeat)
+                return "Lookout";
 
             if (seat < 1 || seat >= _slots.Length)
                 return string.Empty;
@@ -127,6 +132,8 @@ namespace BetterTogether.Bot
                 case Task.Guide: return "Guia";
                 case Task.Watch: return "Vigia";
                 case Task.Mimic: return "Imita";
+                case Task.Show: return "Ensena";
+                case Task.Follow: return "Sube";
                 default: return string.Empty;
             }
         }
@@ -309,7 +316,11 @@ namespace BetterTogether.Bot
                 return;
             }
 
-            // 3. The start of the match: the circle, the first ping and the early cut.
+            // 3. The tutorial of the mushroom house (BotDirector.Tutorial): while the clock waits for the gnomes, the bots show the moves.
+            if (TryTutorial(match, focus, now))
+                return;
+
+            // 4. The start of the match: the circle, the first ping and the early cut.
             if (elapsed < _circleEnd && !_circleCut)
             {
                 if (CircleCut(reading, state))
@@ -332,7 +343,7 @@ namespace BetterTogether.Bot
                 }
             }
 
-            // 4. A job the bots started on their own is interruptible by the human's mission.
+            // 5. A job the bots started on their own is interruptible by the human's mission.
             if (job != null && _jobOrigin == DirectorMode.Initiative)
             {
                 if (state == HumanIntent.Mission)
@@ -350,7 +361,7 @@ namespace BetterTogether.Bot
                 }
             }
 
-            // 5. A mission (or a yes to Tina's question): accompany the human.
+            // 6. A mission (or a yes to Tina's question): accompany the human.
             var askedYes = intent.LastAsk == AskResult.Yes && timeNow - intent.LastAskTime < B.directorAskYesSeconds;
             if (state == HumanIntent.Mission || askedYes)
             {
@@ -363,7 +374,7 @@ namespace BetterTogether.Bot
                 return;
             }
 
-            // 6. Anything else: go with the flow. The bots escort by themselves; Tina proposes, regroups or takes the initiative.
+            // 7. Anything else: go with the flow. The bots escort by themselves; Tina proposes, regroups or takes the initiative.
             _joinOk = false;
             if (job != null && _jobOrigin == DirectorMode.Accompany && !job.HumanAssumed)
                 _c.CancelPrankJob("intent_changed");
@@ -739,6 +750,12 @@ namespace BetterTogether.Bot
                     break;
                 case Task.Mimic:
                     UpkeepMimic(seat, brain, ref slot, human, now);
+                    break;
+                case Task.Show:
+                    UpkeepShow(seat, brain, ref slot, human, now);
+                    break;
+                case Task.Follow:
+                    UpkeepFollow(seat, brain, ref slot, human, now);
                     break;
             }
         }

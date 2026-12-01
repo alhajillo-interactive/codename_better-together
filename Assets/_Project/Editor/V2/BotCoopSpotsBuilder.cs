@@ -30,7 +30,7 @@ namespace BetterTogether.EditorTools.V2
         internal const float GrillWidth = 0.7f;
 
         // Distances (m) that place the gnomes. The boost carries about 1.5 m forward (apex 1.3 m, 1.2 m/s plus the air control).
-        private const float FlyerToEdge = 0.35f;     // The flyer stands this far before the hood edge.
+        private const float FlyerToEdge = 0.35f;     // The flyer stands this far before the nose (the hood's front edge).
         private const float BaseToFlyer = 0.65f;     // The helper stands behind it (boost reach is 1.1 m, the design asks for 1 m or less).
         private const float LandingInside = 0.6f;    // The landing is this far inside the edge.
         private const float GrillBaseToEdge = 0.4f;  // The base of the tower stands this far before the grill edge.
@@ -69,16 +69,18 @@ namespace BetterTogether.EditorTools.V2
         {
             var hood = HeightsBlockoutBuilder.CabHood;
             var grill = HeightsBlockoutBuilder.Grill;
-            var hoodEdgeZ = CabZ - CabDepth / 2f;               // South face of the cab, towards the fire.
-            var flyerZ = hoodEdgeZ - FlyerToEdge;
+            // The capo route boosts over the motorhome's nose (bumper and bull bar, flush with the hood), along -X: the sides of
+            // the cab are taken by the big off-road front wheels and their flares. The van sits at x 0 (AlturasDressing).
+            var noseX = CaravanCartoonBuilder.NoseFrontX;
+            var flyerX = noseX + FlyerToEdge;
             var grillEdgeX = GrillX + GrillWidth / 2f;          // East face of the grill.
             var grillBaseX = grillEdgeX + GrillBaseToEdge;
 
             var spots = new System.Collections.Generic.List<SpotDef>
             {
-                new SpotDef("capo.base", new Vector3(CabX, 0f, flyerZ - BaseToFlyer), 0f, CoopSpotKind.Base, CoopLink.Boost, hood),
-                new SpotDef("capo.flyer", new Vector3(CabX, 0f, flyerZ), 0f, CoopSpotKind.Flyer, CoopLink.Boost, hood),
-                new SpotDef("capo.landing", new Vector3(CabX, hood, hoodEdgeZ + LandingInside), 0f, CoopSpotKind.Landing, CoopLink.Boost, hood),
+                new SpotDef("capo.base", new Vector3(flyerX + BaseToFlyer, 0f, CabZ), -90f, CoopSpotKind.Base, CoopLink.Boost, hood),
+                new SpotDef("capo.flyer", new Vector3(flyerX, 0f, CabZ), -90f, CoopSpotKind.Flyer, CoopLink.Boost, hood),
+                new SpotDef("capo.landing", new Vector3(noseX - LandingInside, hood, CabZ), -90f, CoopSpotKind.Landing, CoopLink.Boost, hood),
                 new SpotDef("parrilla.base", new Vector3(grillBaseX, 0f, GrillZ), -90f, CoopSpotKind.Base, CoopLink.Tower2, grill),
                 new SpotDef("parrilla.climb", new Vector3(grillBaseX + ClimbBehindBase, 0f, GrillZ), -90f, CoopSpotKind.Flyer, CoopLink.Tower2, grill),
                 new SpotDef("parrilla.clear", new Vector3(grillBaseX, 0f, GrillZ - ClearOffset), -90f, CoopSpotKind.Approach, CoopLink.Tower2, 0f),

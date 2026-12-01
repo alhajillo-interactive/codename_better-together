@@ -36,7 +36,7 @@ namespace BetterTogether.EditorTools.V2
             var rise = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(2.5f, 9f, edge));
             var hills = Mathf.PerlinNoise(p.x * 0.07f + 3f, p.y * 0.07f + 11f) * 2.6f + Mathf.PerlinNoise(p.x * 0.23f, p.y * 0.23f) * 0.6f;
             var far = Mathf.Max(0f, edge - 14f) * 0.12f;
-            return rise * (hills + far);
+            return rise * (hills + far) * BurrowLayout.Flatten(p);
         }
 
         private static Vector3 OnGround(Vector3 p) => new(p.x, GroundHeight(new Vector2(p.x, p.z)), p.z);
@@ -53,7 +53,7 @@ namespace BetterTogether.EditorTools.V2
             {
                 var w = new Vector2(-half + x * step, -half + z * step);
                 // Tiny bumps everywhere outside the measured play floor, so bare ground never reads as a sheet.
-                var micro = EdgeDistance(w) > 0.5f ? (Mathf.PerlinNoise(w.x * 0.9f, w.y * 0.9f) - 0.5f) * 0.12f : 0f;
+                var micro = EdgeDistance(w) > 0.5f ? (Mathf.PerlinNoise(w.x * 0.9f, w.y * 0.9f) - 0.5f) * 0.12f * BurrowLayout.Flatten(w) : 0f;
                 b.Add(new Vector3(w.x, GroundHeight(w) + micro, w.y), new Vector2(x / (float)TerrainCells, z / (float)TerrainCells), Color.white);
             }
 

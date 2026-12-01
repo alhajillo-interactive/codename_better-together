@@ -68,6 +68,13 @@ namespace BetterTogether.Player
         private float _nextPullTime;
         // Authority-local only (never replicated): the pull this gnome is waiting to be launched by, and when its yank happens.
         private GnomeAssist _pullHelper;
+        // Authority-local only: a pull goes straight up first; once the feet clear the ledge it moves over the edge towards this point.
+        private bool _pullOver;
+        private bool _pullBrake;
+        private Vector3 _pullLanding;
+        private Vector3 _pullStart;
+        private float _pullLedgeY;
+        private float _pullOverUntil;
         private float _pullAt;
         private float _lastPulledTime = -100f;
         // Authority-local only (never replicated): last time this gnome was launched by a boost.
@@ -272,13 +279,24 @@ namespace BetterTogether.Player
                 return false;
 
             var drop = transform.position.y - target.transform.position.y;
-            var slack = tolerance > 0f ? 0.1f : 0f;
-            if (drop < _pullMinHeight - slack || drop > _pullMaxHeight + slack)
+            // A small margin on the prompt too: a gnome on a 0.85 m ledge stands 0.8500x above one on the floor.
+            var slack = tolerance > 0f ? 0.1f : 0.02f;
+            // At the hatch of the mushroom house (PullReachZone) the gnomes outside reach further down, through a known clear hole.
+            var maxDrop = PullReachZone.MaxHeightAt(transform.position, _pullMaxHeight, out var inZone);
+            if (drop < _pullMinHeight - slack || drop > maxDrop + slack)
                 return false;
 
-            // Nothing solid between the two heads (a wall or a corner would make the pull go through it).
+            if (inZone)
+                return true;
+
+            // Nothing solid along the arm: out over the edge at head height, then down to the other head (a wall or a corner would make
+            // the pull go through it). A straight line between the heads cut the ledge itself when the puller stood back from its edge.
             var head = Vector3.up * HeadHeight;
-            return !Physics.Linecast(transform.position + head, target.transform.position + head, EnvironmentMask, QueryTriggerInteraction.Ignore);
+            var from = transform.position + head;
+            var to = target.transform.position + head;
+            var over = new Vector3(to.x, from.y, to.z);
+            return !Physics.Linecast(from, over, EnvironmentMask, QueryTriggerInteraction.Ignore)
+                && !Physics.Linecast(over, to, EnvironmentMask, QueryTriggerInteraction.Ignore);
         }
 
         private bool IsFree() =>
@@ -394,6 +412,11 @@ namespace BetterTogether.Player
         // (someone jumped, rode or was knocked away) the pull is dropped. Late joiner / migration: nothing is replicated, nothing to restore.
         public override void FixedUpdateNetwork()
         {
+            if (_pullOver && HasStateAuthority)
+                UpdatePullOver();
+            else if (_pullBrake && HasStateAuthority)
+                UpdatePullBrake();
+
             if (_pullHelper == null || !HasStateAuthority || Time.time < _pullAt)
                 return;
 
@@ -411,19 +434,87 @@ namespace BetterTogether.Player
             var gravity = Mathf.Max(0.01f, _movement.Gravity);
             var flight = (vertical + Mathf.Sqrt(Mathf.Max(0f, vertical * vertical - 2f * gravity * drop))) / gravity;
             // The landing must have ground at the helper height; otherwise land on the helper spot, or drop the pull.
-            var inset = _pullInset;
-            if (!HasLedgeAt(helper.transform.position + toHelper * inset, helper.transform.position.y))
-            {
-                if (!HasLedgeAt(helper.transform.position, helper.transform.position.y))
-                    return;
-
-                inset = 0f;
-            }
+            // The landing needs ledge all around it (a spot on the lip lets the gnome slide off): past the helper, a bit closer, or
+            // beside the helper on either side; otherwise the helper's own spot.
+            var ledgeY = helper.transform.position.y;
+            var side = Vector3.Cross(Vector3.up, toHelper);
+            var landing = helper.transform.position;
+            if (SolidLanding(helper.transform.position + toHelper * _pullInset, ledgeY))
+                landing = helper.transform.position + toHelper * _pullInset;
+            else if (SolidLanding(helper.transform.position + toHelper * (_pullInset * 0.5f), ledgeY))
+                landing = helper.transform.position + toHelper * (_pullInset * 0.5f);
+            else if (SolidLanding(helper.transform.position + side * _pullInset, ledgeY))
+                landing = helper.transform.position + side * _pullInset;
+            else if (SolidLanding(helper.transform.position - side * _pullInset, ledgeY))
+                landing = helper.transform.position - side * _pullInset;
+            else if (!HasLedgeAt(helper.transform.position, ledgeY))
+                return;
 
             _lastPulledTime = Time.time;
-            _movement.ApplyKnockback(toHelper * _movement.KnockbackSpeedForDistance(distance + inset, flight) + Vector3.up * vertical, 0f);
+            // Straight up first, like being hauled by the arms: a diagonal arc hit the lip of a ledge (or the overhang above it) on
+            // the way up. The move over the edge comes when the feet clear the ledge (UpdatePullOver).
+            _movement.ApplyKnockback(Vector3.up * vertical, 0f);
+            _pullOver = true;
+            _pullLanding = landing;
+            _pullLedgeY = helper.transform.position.y;
+            _pullOverUntil = Time.time + flight + 0.5f;
             if (Telemetry.Enabled)
                 Telemetry.Begin("gnome_pulled").Send();
+        }
+
+        // Authority, every tick of a pull: once the feet are above the ledge, the push over the edge, sized to land on the ledge spot
+        // in the time left before the gnome falls back to the ledge height.
+        private void UpdatePullOver()
+        {
+            if (Time.time > _pullOverUntil)
+            {
+                _pullOver = false;
+                return;
+            }
+
+            if (transform.position.y < _pullLedgeY + 0.05f)
+                return;
+
+            _pullOver = false;
+            _pullBrake = true;
+            _pullStart = transform.position;
+            _pullStart.y = _pullLanding.y;
+            var toLanding = _pullLanding - transform.position;
+            toLanding.y = 0f;
+            var gravity = Mathf.Max(0.01f, _movement.Gravity);
+            var rise = Mathf.Max(0f, _pullClearance - (transform.position.y - _pullLedgeY));
+            var timeLeft = 2f * Mathf.Sqrt(2f * Mathf.Max(rise, 0.05f) / gravity);
+            var distance = toLanding.magnitude;
+            if (distance > 0.01f)
+                _movement.PushHorizontal(toLanding / distance * _movement.KnockbackSpeedForDistance(distance, timeLeft));
+        }
+
+        // Authority: the pulled gnome stops where it lands on the ledge instead of sliding on with the push.
+        private void UpdatePullBrake()
+        {
+            if (Time.time > _pullOverUntil)
+            {
+                _pullBrake = false;
+                return;
+            }
+
+            // Over the landing spot (or past it) the push stops, in the air too, so the gnome drops onto the spot instead of flying on.
+            var toLanding = _pullLanding - transform.position;
+            toLanding.y = 0f;
+            var over = toLanding.sqrMagnitude < 0.15f * 0.15f || Vector3.Dot(toLanding, _pullLanding - _pullStart) < 0f;
+            if (!over && (_movement.IsAirborne || transform.position.y > _pullLedgeY + 0.1f))
+                return;
+
+            _pullBrake = false;
+            _movement.PushHorizontal(Vector3.zero);
+        }
+
+        // Ledge under the point and under four points around it (about a gnome's width).
+        private static bool SolidLanding(Vector3 point, float ledgeY)
+        {
+            const float r = 0.2f;
+            return HasLedgeAt(point, ledgeY) && HasLedgeAt(point + new Vector3(r, 0f, 0f), ledgeY) && HasLedgeAt(point - new Vector3(r, 0f, 0f), ledgeY)
+                && HasLedgeAt(point + new Vector3(0f, 0f, r), ledgeY) && HasLedgeAt(point - new Vector3(0f, 0f, r), ledgeY);
         }
 
         private static bool HasLedgeAt(Vector3 point, float ledgeY) =>

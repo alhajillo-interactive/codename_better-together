@@ -40,6 +40,10 @@ namespace BetterTogether.Bot
         public int BrainsInside;
         /// <summary>The coordinator already sent the telemetry row of this job.</summary>
         public bool Reported;
+        /// <summary>B6: the tower of three of a human (two bots hold it for the human on top). A human near its spots is expected, not a reservation.</summary>
+        public bool ForHuman;
+        /// <summary>B6: graph link number of the job started by a link (stranded bot, tower of three), or -1.</summary>
+        public int LinkIndex = -1;
 
         // ---- Contract with a human (B2.3): one place may belong to a human gnome, who is never moved without their key ----
 
@@ -89,6 +93,8 @@ namespace BetterTogether.Bot
             AllDoneSince = -1f;
             BrainsInside = 0;
             Reported = false;
+            ForHuman = false;
+            LinkIndex = -1;
             HumanSlot = -1;
             HumanAssumed = false;
             AssumedSince = -1f;

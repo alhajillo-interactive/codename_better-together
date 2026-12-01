@@ -162,6 +162,7 @@ namespace BetterTogether.Bot
                     .Append(" | atasco ").Append(navigator.StuckPhase).Append(" (").Append(navigator.StuckEvents).Append(')')
                     .Append(" | tp ").Append(navigator.Teleports)
                     .Append(" | hold ").Append(brain.IsHolding ? brain.HoldProgress.ToString("0.00") : "-")
+                    .Append(" | enlace ").Append(navigator.TryGetRouteLink(out var routeLink) ? routeLink.kind.ToString() : "-")
                     .Append('\n');
 
                 _footer.Append(brain.Character.DisplayName).Append(' ').Append(brain.CpuAverageMs.ToString("0.000")).Append(" ms   ");
@@ -226,6 +227,15 @@ namespace BetterTogether.Bot
                     Gizmos.DrawLine(previous, corner);
                     Gizmos.DrawSphere(corner, 0.06f);
                     previous = corner;
+                }
+
+                if (navigator.TryGetRouteLink(out var link))
+                {
+                    // B6: Throw orange, Pad green, Tower3Human violet; the other kinds keep the colour of the bot.
+                    Gizmos.color = link.kind == HeightLinkKind.Throw ? new Color(1f, 0.55f, 0.1f) : link.kind == HeightLinkKind.Pad ? new Color(0.2f, 0.9f, 0.3f)
+                        : link.kind == HeightLinkKind.Tower3Human ? new Color(0.65f, 0.3f, 0.95f) : color;
+                    Gizmos.DrawLine(link.origin + Vector3.up * 0.1f, link.destination + Vector3.up * 0.1f);
+                    Gizmos.DrawWireSphere(link.origin + Vector3.up * 0.1f, 0.2f);
                 }
 
                 if (brain.TryGetDestination(out var destination))

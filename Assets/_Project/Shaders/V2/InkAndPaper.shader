@@ -43,6 +43,8 @@ Shader "GnoMore/InkAndPaper"
             half _PaperStrength;
             float _PaperScale;
             float _GnoInkStrength;
+            // Scene-wide line thickness multiplier (0 or unset = 1): the trailer draws bolder lines than the game.
+            float _GnoInkThickness;
 
             float Eye(float2 uv) { return LinearEyeDepth(SampleSceneDepth(uv), _ZBufferParams); }
 
@@ -63,7 +65,7 @@ Shader "GnoMore/InkAndPaper"
 
                 // Second derivative of linear depth (Laplacian): zero on any plane, however slanted, so only real silhouettes and
                 // creases ink. Relative to distance so near and far edges weigh alike; the near side of a step draws the line.
-                float2 texel = _Thickness * (_ScreenParams.y / 1080.0) / _ScreenParams.xy;
+                float2 texel = _Thickness * (_GnoInkThickness > 0.0 ? _GnoInkThickness : 1.0) * (_ScreenParams.y / 1080.0) / _ScreenParams.xy;
                 float centre = Eye(uv);
                 float l = Eye(uv - float2(texel.x, 0));
                 float r = Eye(uv + float2(texel.x, 0));

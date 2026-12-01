@@ -45,7 +45,8 @@ Diseño: [`Docs/v2/bots-gnomo.md`](../../v2/bots-gnomo.md), aprobado por Bryan e
 | [B5.4](B5-companeros-que-entienden.md#b54--director-de-equipo) | Director de equipo: inicio en corro, modos, estrategias, iniciativa tardía | Sonnet | Opus | B5.3 | aprobada (falta V2); sustituye el arranque automático de las travesuras |
 | [B5.5](B5-companeros-que-entienden.md#b55--imitar-y-reaccionar) | Imitar y reaccionar (burlas, bailes, arco de Tina) | Sonnet | Sonnet | B5.3 | aprobada (falta V2) |
 | [B5.6](B5-companeros-que-entienden.md#b56--depuración-y-visibilidad) | F8–F10 se adelantan siempre; F7 muestra intención y estrategia | Sonnet | Sonnet | B5.4 | aprobada (falta V2) |
-| B6.x | Más travesuras y alturas (torre de 3, lanzar, balancín, jarra), director de ritmo contra 3 bots, menú «Jugar con bots» | — | — | B5 | por detallar |
+| [B6](B6-alturas-altas.md) | Alturas altas: lanzar, plataformas y torre de 3 con el humano arriba | Sonnet | Opus | B5 | aprobada (falta V2): Opus vuelta 3. Grafo regenerado en AlturasRed: 157 enlaces (Throw 28, Pad 2, Tower3Human 1 mesa→toldo). Bejines (0,8 m) sin destino a propósito; el balancín apunta al parasol, que no tiene NavMesh (fuera de alcance). EditMode 23/23; PlayMode sin ejecutar (la CLI devolvió 0 tests) |
+| B7.x | Más travesuras, campista contra 3 bots con director de ritmo, menú «Jugar con bots» (fuera de alcance por decisión de Bryan, 2026-11-26) | — | — | B6 | aparcada |
 
 Las tarjetas «por detallar» se escriben al cerrar B0, con lo aprendido.
 

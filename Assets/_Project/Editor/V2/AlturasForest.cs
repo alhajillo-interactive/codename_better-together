@@ -1,7 +1,7 @@
 // V2 editor tool: natural distribution for the dressed heights level. Replaces grid rings with how a forest actually grows:
 // - Poisson-disc sampling (no rows, no clumping by accident), one pass per layer: understory, shrubs, canopy, distant forest.
 // - A ragged forest edge: the distance to the clearing is bent by noise, so the wall of trees advances and recedes.
-// - Biomes by direction (fern forest north, mushroom grove west, carnivore swamp east, open pine edge south) blended by noise,
+// - Biomes by direction (fern forest north, mushroom grove west, carnivore swamp east, fir groves south) blended by noise,
 //   and species chosen by a low-frequency noise so neighbours share a species: plants come in patches, not in a mix.
 // - A gradient across the edge (ecotone): low ferns and flowers in front, shrubs and small trees, then tall canopy behind.
 // - Odd-numbered groups anchored to props in the clearing, worn dirt paths along the routes, and grass that is short where people
@@ -16,7 +16,7 @@ namespace BetterTogether.EditorTools.V2
 {
     internal static partial class AlturasDressing
     {
-        private enum Biome { FernForest, MushroomGrove, CarnivoreSwamp, PineEdge }
+        private enum Biome { FernForest, MushroomGrove, CarnivoreSwamp, FirGroves }
 
         // Gameplay spots that decoration must leave clear (x, z, radius).
         private static readonly Vector3[] KeepClear =
@@ -25,6 +25,8 @@ namespace BetterTogether.EditorTools.V2
             new(9f, 7f, 1.7f), new(-9f, 7f, 1.4f), new(-6.6f, 7.6f, 1.0f), new(10f, 2f, 1.0f), new(8f, 1f, 1.2f),
             new(9f, -3f, 1.2f), new(7f, -6f, 1.2f), new(-3f, -6f, 1.3f), new(2f, -6.5f, 1.1f), new(-6f, -3f, 1.2f),
             new(4.5f, -4.5f, 1.8f), new(-1.3f, -1.2f, 2.4f), new(-4.4f, 6.4f, 1.6f), new(1.6f, 7.4f, 1.4f),
+            // The gnomes' mushroom house and its garden (AlturasBurrow).
+            new(BurrowLayout.Centre.x, BurrowLayout.Centre.z, BurrowLayout.FlatRadius),
         };
 
         // Worn paths, as the players will walk them: entrance -> fire -> carnivores, fire -> tent, fire -> caravan back.
@@ -77,7 +79,7 @@ namespace BetterTogether.EditorTools.V2
             // Grass: short in the trodden middle, tall and dense at the forest foot, none on paths and gameplay floors.
             bool Clear(Vector2 p)
             {
-                if (PathDistance(p) < 0.5f || p.magnitude < 3.3f)
+                if (PathDistance(p) < 0.5f || p.magnitude < 3.3f || BurrowLayout.Distance(p) < BurrowLayout.OuterRadius + 0.1f)
                     return false;
                 if (Mathf.Abs(p.x) < 3.4f && p.y > 3.6f && p.y < 6.4f)
                     return false;
@@ -118,11 +120,14 @@ namespace BetterTogether.EditorTools.V2
             _rng = new System.Random(31);
             _placed.Clear();
 
-            // Hero landmarks first: one ancient tree fern and one huge parasol that frame the clearing from the north-west and east.
+            // Hero landmarks first: one ancient tree fern and one huge parasol that frame the clearing from the north-west and east,
             S.TreeFern(forest, _trunkMesh, S._treeFernSpine[^1], _crown, S._fernSunset, OnGround(new Vector3(-15.5f, 0f, 12.5f)), 11f);
             Mark(new Vector3(-15.5f, 0f, 12.5f), 3f);
             S.Parasol(forest, OnGround(new Vector3(16.5f, 0f, 9.5f)), 7.5f);
             Mark(new Vector3(16.5f, 0f, 9.5f), 3f);
+            // ...and an old gnome-hat fir that announces the south groves behind the entrance.
+            Fir(forest, OnGround(new Vector3(4.5f, 0f, -15.5f)), 13f);
+            Mark(new Vector3(4.5f, 0f, -15.5f), 3f);
 
             // Canopy first so the smaller layers fill around the trunks, as they would.
             Layer(forest, 3.1f, 3.2f, 12f, Canopy, 0.34f);
@@ -173,8 +178,8 @@ namespace BetterTogether.EditorTools.V2
                         return; // extra glades: the north forest breathes
                     if (n > 0.72f)
                         LightParasol(parent, p, height * 0.7f);
-                    else if (n > 0.62f)
-                        Pine(parent, p, height * 1.2f);
+                    else if (n > 0.66f && depth > 0.4f)
+                        Fir(parent, p, height * 1.15f); // a few firs where the fern forest meets the south groves
                     else
                         ForestTree(parent, CrownColour(p), p, height);
                     break;
@@ -191,7 +196,14 @@ namespace BetterTogether.EditorTools.V2
                         ForestTree(parent, S._fernGold, p, height * 0.9f);
                     break;
                 default:
-                    Pine(parent, p, height * 1.1f);
+                    // Fir groves: clumps of three to five with meadows between them, the tallest in the middle of each clump.
+                    var grove = Noise(p, 0.16f);
+                    if (grove < 0.36f)
+                        return;
+                    if (grove < 0.48f || R() < 0.22f)
+                        LightFern(parent, p, 2.2f + R(), S._fernTeal); // meadows between groves, and gaps inside them
+                    else
+                        Fir(parent, p, height * Mathf.Lerp(0.85f, 1.3f, Mathf.InverseLerp(0.48f, 0.8f, grove)));
                     break;
             }
         }
@@ -220,8 +232,9 @@ namespace BetterTogether.EditorTools.V2
                         LightFern(parent, p, size, S._fernGold);
                     break;
                 default:
-                    if (R() < 0.4f)
-                        Pine(parent, p, size * 2.2f);
+                    // Young firs at the foot of the groves (only where a grove stands), ferns elsewhere.
+                    if (Noise(p, 0.16f) > 0.45f && R() < 0.35f)
+                        Fir(parent, p, size * 1.4f);
                     else
                         LightFern(parent, p, size, Patch(p, S._fernTeal, S._fernSunset, S._fernTeal));
                     break;
@@ -258,11 +271,13 @@ namespace BetterTogether.EditorTools.V2
 
         private static void Distant(Transform parent, Vector3 p, Biome biome, float depth)
         {
-            // Far away the forest reads as masses: tall pines and fern silhouettes, fog does the rest.
-            if (biome == Biome.FernForest || biome == Biome.CarnivoreSwamp)
-                ForestTree(parent, CrownColour(p), p, 8f + R() * 6f);
+            // Far away the forest reads as masses: fern silhouettes and tall firs, fog does the rest. Firs rise above the ferns
+            // here and there in every biome (a varied skyline), and make most of the far south.
+            var firs = biome == Biome.FirGroves ? 0.75f : biome == Biome.MushroomGrove ? 0.3f : 0.15f;
+            if (Noise(p + new Vector3(7f, 0f, 3f), 0.13f) < firs)
+                Fir(parent, p, 10f + R() * 7f);
             else
-                Pine(parent, p, 9f + R() * 7f);
+                ForestTree(parent, CrownColour(p), p, 8f + R() * 6f);
         }
 
         // Fallen logs and rocks on the forest floor, a few, half sunk.
@@ -311,9 +326,10 @@ namespace BetterTogether.EditorTools.V2
 
             // The mushroom grove spills into the west of the clearing.
             S.LanternCluster(garden, new Vector3(-10.4f, 0f, 4.8f), 5, 11);
-            S.Mushroom(garden, new Vector3(-10.9f, 0f, -5.8f), 1.4f);
-            LightMushroom(garden, new Vector3(-10.2f, 0f, -6.4f), 0.6f);
-            LightMushroom(garden, new Vector3(-9.8f, 0f, -5.5f), 0.4f);
+            // Framing the mushroom house, clear of its cap and of the grass where whoever slides off it lands.
+            S.Mushroom(garden, new Vector3(-9.9f, 0f, -3.4f), 1.4f);
+            LightMushroom(garden, new Vector3(-9.2f, 0f, -4.4f), 0.6f);
+            LightMushroom(garden, new Vector3(-8.9f, 0f, -3.6f), 0.4f);
             S.Twisted(garden, new Vector3(-11f, 0f, 1.1f), 1.4f, 200f);
 
             // Flower drifts in the open meadow (south), following the noise like real patches.
@@ -437,9 +453,6 @@ namespace BetterTogether.EditorTools.V2
             }
         }
 
-        private static void Pine(Transform parent, Vector3 p, float height) =>
-            S.Model(parent, R() < 0.5f ? "NewAssets/SM_Pine_01" : "NewAssets/SM_Pine_02", p, height, R() * 360f, S._teal);
-
         // ---------------- fields ----------------
 
         // Signed distance outside the clearing (negative inside), bent by two octaves of noise so the edge is ragged.
@@ -459,7 +472,7 @@ namespace BetterTogether.EditorTools.V2
             angle = Mathf.Repeat(angle, 360f);
             if (angle >= 55f && angle < 135f) return Biome.FernForest;
             if (angle >= 135f && angle < 225f) return Biome.MushroomGrove;
-            if (angle >= 225f && angle < 300f) return Biome.PineEdge;
+            if (angle >= 225f && angle < 300f) return Biome.FirGroves;
             return Biome.CarnivoreSwamp;
         }
 
@@ -494,7 +507,8 @@ namespace BetterTogether.EditorTools.V2
             foreach (var spot in KeepClear)
                 if (Vector2.Distance(p, new Vector2(spot.x, spot.y)) < spot.z)
                     return true;
-            return PathDistance(p) < 0.9f;
+            // The intro's road and landing meadow stay open (BetterTogether.Cinematics.CamperIntroPath).
+            return PathDistance(p) < 0.9f || BetterTogether.Cinematics.CamperIntroPath.Open(p);
         }
 
         private static bool Crowded(Vector3 p, float spacing)

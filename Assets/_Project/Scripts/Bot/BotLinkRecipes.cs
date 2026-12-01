@@ -7,9 +7,9 @@ namespace BetterTogether.Bot
     /// <summary>The places a two-gnome <see cref="HeightLink"/> uses, derived from the link (shared by the runtime route and the editor validation).</summary>
     public struct LinkPlaces
     {
-        /// <summary>Boost: where the helper stands. Tower2: where the base of the tower stands.</summary>
+        /// <summary>Boost: where the helper stands. Tower2 and Tower3Human: where the base of the tower stands. Throw: where the thrower stands (the link origin).</summary>
         public Vector3 helper;
-        /// <summary>Boost: where the boosted gnome stands. Tower2: where the climber waits.</summary>
+        /// <summary>Boost: where the boosted gnome stands. Tower2, Throw and Tower3Human: where the climber waits.</summary>
         public Vector3 flyer;
         /// <summary>Tower2: where the base steps aside to once its rider is up.</summary>
         public Vector3 clear;
@@ -63,7 +63,8 @@ namespace BetterTogether.Bot
         public static bool TryPlaces(in HeightLink link, NavMeshQueryFilter filter, out LinkPlaces places)
         {
             places = default;
-            if (link.kind != HeightLinkKind.Boost && link.kind != HeightLinkKind.Tower2 && link.kind != HeightLinkKind.PullUp)
+            if (link.kind != HeightLinkKind.Boost && link.kind != HeightLinkKind.Tower2 && link.kind != HeightLinkKind.PullUp
+                && link.kind != HeightLinkKind.Throw && link.kind != HeightLinkKind.Tower3Human)
                 return false;
 
             var dir = link.destination - link.origin;
@@ -82,8 +83,22 @@ namespace BetterTogether.Bot
                 // past the helper (GnomeAssist's pull-up arc).
                 places.helper = link.destination;
                 places.flyer = link.origin;
-                places.landing = link.destination + dir * b.linkPullInset;
-                return OnMesh(places.helper, filter) && OnMesh(places.flyer, filter) && OnMesh(places.landing, filter);
+                if (!OnMesh(places.helper, filter) || !OnMesh(places.flyer, filter))
+                    return false;
+
+                // Past the helper (GnomeAssist's preferred landing), half as far, or beside it; on a narrow ledge, the helper's spot.
+                var across = Vector3.Cross(Vector3.up, dir);
+                places.landing = link.destination;
+                foreach (var offset in new[] { dir * b.linkPullInset, dir * (b.linkPullInset * 0.5f), across * b.linkPullInset, -across * b.linkPullInset })
+                {
+                    if (OnMesh(link.destination + offset, filter))
+                    {
+                        places.landing = link.destination + offset;
+                        break;
+                    }
+                }
+
+                return true;
             }
 
             if (link.kind == HeightLinkKind.Boost)
@@ -93,8 +108,23 @@ namespace BetterTogether.Bot
                 return OnMesh(places.flyer, filter) && OnMesh(places.helper, filter);
             }
 
+            if (link.kind == HeightLinkKind.Throw)
+            {
+                // The editor tool found the origin from the real range of the throw: the thrower stands exactly on it, the rider behind it.
+                places.helper = link.origin;
+                places.flyer = places.helper - dir * b.linkThrowRiderBehind;
+                places.clear = places.helper;
+                return OnMesh(places.helper, filter) && OnMesh(places.flyer, filter);
+            }
+
             places.helper = link.origin - dir * b.linkTowerBase;
             places.flyer = places.helper - dir * b.linkClimbBehind;
+            if (link.kind == HeightLinkKind.Tower3Human)
+            {
+                places.clear = places.helper;
+                return OnMesh(places.helper, filter) && OnMesh(places.flyer, filter);
+            }
+
             var side = Vector3.Cross(Vector3.up, dir);
             places.clear = places.helper + side * b.linkClearOffset;
             if (!OnMesh(places.clear, filter))
@@ -103,7 +133,16 @@ namespace BetterTogether.Bot
             return OnMesh(places.helper, filter) && OnMesh(places.flyer, filter) && OnMesh(places.clear, filter);
         }
 
-        private static bool OnMesh(Vector3 point, NavMeshQueryFilter filter) => NavMesh.SamplePosition(point, out _, 0.1f, filter);
+        // Within 0.1 m horizontally; vertically a step of the floor (a rug's edge, 0.11 m) is allowed: the places keep the origin's height.
+        private static bool OnMesh(Vector3 point, NavMeshQueryFilter filter)
+        {
+            if (!NavMesh.SamplePosition(point, out var hit, 0.25f, filter))
+                return false;
+
+            var dx = hit.position.x - point.x;
+            var dz = hit.position.z - point.z;
+            return dx * dx + dz * dz <= 0.1f * 0.1f && Mathf.Abs(hit.position.y - point.y) <= 0.2f;
+        }
 
         /// <summary>The route of <paramref name="link"/> (graph link number <paramref name="index"/>), or null when it cannot be built.</summary>
         public static CoopRecipe Get(int index, in HeightLink link)
@@ -137,7 +176,8 @@ namespace BetterTogether.Bot
             var boost = link.kind == HeightLinkKind.Boost;
             var pull = link.kind == HeightLinkKind.PullUp;
             var ledge = link.destination.y;
-            var linkKind = boost ? CoopLink.Boost : pull ? CoopLink.PullUp : CoopLink.Tower2;
+            var linkKind = boost ? CoopLink.Boost : pull ? CoopLink.PullUp : link.kind == HeightLinkKind.Throw ? CoopLink.Throw
+                : link.kind == HeightLinkKind.Tower3Human ? CoopLink.Tower3 : CoopLink.Tower2;
             if (_root == null)
             {
                 _root = new GameObject("BotLinkSpots") { hideFlags = HideFlags.HideAndDontSave };
@@ -191,6 +231,50 @@ namespace BetterTogether.Bot
                     S(CoopSlot.A, CoopVerb.Boost, Id(index, "landing"), 12f),
                     S(CoopSlot.B, CoopVerb.Hold, Id(index, "landing"), 14f),
                     S(CoopSlot.B, CoopVerb.GoTo, Id(index, "landing"), 8f),
+                });
+            }
+
+            if (link.kind == HeightLinkKind.Throw)
+            {
+                // A (the thrower) stays on the lower island; B climbs onto A, is thrown to the ledge and steers onto it.
+                MakeSpot(index, "base", p.helper, p.yaw, CoopSpotKind.Base, linkKind, ledge);
+                MakeSpot(index, "flyer", p.flyer, p.yaw, CoopSpotKind.Flyer, linkKind, ledge);
+                MakeSpot(index, "landing", p.landing, p.yaw, CoopSpotKind.Landing, linkKind, ledge);
+                return Recipe(index, new[]
+                {
+                    S(CoopSlot.A, CoopVerb.GoTo, Id(index, "base"), 30f),
+                    S(CoopSlot.B, CoopVerb.GoTo, Id(index, "flyer"), 30f),
+                    S(CoopSlot.A, CoopVerb.Face, Id(index, "landing"), 5f),
+                    S(CoopSlot.B, CoopVerb.Face, Id(index, "base"), 5f),
+                    S(CoopSlot.A, CoopVerb.WaitPartner, "", 40f),
+                    S(CoopSlot.B, CoopVerb.WaitPartner, "", 40f),
+                    S(CoopSlot.B, CoopVerb.Climb, Id(index, "base"), 8f),
+                    S(CoopSlot.A, CoopVerb.Throw, Id(index, "landing"), 14f),
+                    S(CoopSlot.B, CoopVerb.Hold, Id(index, "landing"), 14f),
+                    S(CoopSlot.B, CoopVerb.GoTo, Id(index, "landing"), 8f),
+                });
+            }
+
+            if (link.kind == HeightLinkKind.Tower3Human)
+            {
+                // A (base) and B (middle) build the tower and hold it; a human climbs onto B (the normal climb prompt) and hops off to the
+                // ledge. The Hold of B ends when the human has left; the Hold of A when B has stepped off.
+                MakeSpot(index, "base", p.helper, p.yaw, CoopSpotKind.Base, linkKind, ledge);
+                MakeSpot(index, "flyer", p.flyer, p.yaw, CoopSpotKind.Flyer, linkKind, ledge);
+                MakeSpot(index, "landing", p.landing, p.yaw, CoopSpotKind.Landing, linkKind, ledge);
+                return Recipe(index, new[]
+                {
+                    S(CoopSlot.A, CoopVerb.GoTo, Id(index, "base"), 30f),
+                    S(CoopSlot.B, CoopVerb.GoTo, Id(index, "flyer"), 30f),
+                    S(CoopSlot.A, CoopVerb.Face, Id(index, "landing"), 5f),
+                    S(CoopSlot.B, CoopVerb.Face, Id(index, "base"), 5f),
+                    S(CoopSlot.A, CoopVerb.WaitPartner, "", 40f),
+                    S(CoopSlot.B, CoopVerb.WaitPartner, "", 40f),
+                    S(CoopSlot.B, CoopVerb.Climb, Id(index, "base"), 8f),
+                    S(CoopSlot.A, CoopVerb.Hold, Id(index, "landing"), 60f),
+                    S(CoopSlot.B, CoopVerb.Hold, Id(index, "landing"), 60f),
+                    // Only reached when the human climbed and left: B steps off towards the ledge. A cancelled job keeps the plain step off.
+                    S(CoopSlot.B, CoopVerb.DismountJump, Id(index, "landing"), 6f),
                 });
             }
 

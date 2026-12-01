@@ -3,7 +3,7 @@
 // - Tree fern: straight, curved (S), leaning and short-stocky trunks; full, sparse-spiky, weeping and tiered (two crowns) heads.
 // - Twin fern: one trunk that forks into two heads.
 // - Bottle palm: a swollen, bulbous trunk with a small tight crown.
-// - Candy pine: stacked frond rings (a stylised conifer) in lilac and teal.
+// - Gnome-hat fir: the stylised conifer (AlturasFirs).
 // - Lollipop tree: a slim trunk with a round, dotted canopy ball.
 // Trunks come in three barks (purple, teal, coral). All are visuals only and sway; none has colliders.
 using System.Collections.Generic;
@@ -29,8 +29,8 @@ namespace BetterTogether.EditorTools.V2
 
         // Deep in the forest the fog hides detail: those trees use the low-poly crowns.
         private static List<Mesh> CrownsFor(Vector3 p) => EdgeDistance(new Vector2(p.x, p.z)) > 7f ? _crownsLow : _crowns;
-        private static Mesh _weeping, _sparse, _ring, _ball, _bottle, _bottleCrown;
-        private static Material _barkPurple, _barkTeal, _barkCoral, _lollipop, _candyLilac, _candyTeal;
+        private static Mesh _weeping, _sparse, _ball, _bottle, _bottleCrown;
+        private static Material _barkPurple, _barkTeal, _barkCoral, _lollipop;
 
         private static void PrepareTrees()
         {
@@ -54,7 +54,6 @@ namespace BetterTogether.EditorTools.V2
             _crownsLow.Add(PlantMeshFactory.Rosette("CopaLejos_Plana", 67, 11, 2.8f, 0.4f, 0.25f, 12f, -30f, 8));
             _weeping = PlantMeshFactory.Rosette("Copa_Llorona", 71, 18, 2.6f, 0.26f, 0.2f, 40f, -85f);
             _sparse = PlantMeshFactory.Rosette("Copa_Pequena", 73, 10, 1.2f, 0.28f, 0.2f, 35f, -40f);
-            _ring = PlantMeshFactory.Rosette("Copa_Anillo", 79, 12, 1.6f, 0.3f, 0.2f, 5f, -45f);
             _bottleCrown = PlantMeshFactory.Rosette("Copa_Botella", 83, 11, 1.5f, 0.32f, 0.2f, 60f, -20f);
 
             // Bottle palm trunk: a lathe that swells low and narrows to a neck.
@@ -82,8 +81,7 @@ namespace BetterTogether.EditorTools.V2
             _barkCoral = Bark("CortezaCoral", "#8A3A4A", "#FF9A7A", new Color(0.35f, 0.1f, 0.2f, 0.9f));
 
             _lollipop = Mat("ArbolPiruleta", "#FF6FB0", "#FFE45C", new Color(1f, 1f, 0.95f, 0.85f));
-            _candyLilac = Mat("PinoCaramelo", "#6A4FC0", "#D8B4FF", new Color(0f, 0f, 0f, 0f));
-            _candyTeal = Mat("PinoMenta", "#1F7A70", "#9BF0D8", new Color(0f, 0f, 0f, 0f));
+            PrepareFirs();
         }
 
         // ---------------- species ----------------
@@ -96,7 +94,7 @@ namespace BetterTogether.EditorTools.V2
             if (pick < 0.2f) TwinFern(parent, crown, p, height);
             else if (pick < 0.32f) BottlePalm(parent, crown, p, height * 0.7f);
             else if (pick < 0.68f) TreeFernVariant(parent, crown, p, height);
-            else if (pick < 0.82f) CandyPine(parent, p, height);
+            else if (pick < 0.82f) Fir(parent, p, height * 0.9f);
             else Lollipop(parent, p, height * 0.75f);
         }
 
@@ -161,21 +159,6 @@ namespace BetterTogether.EditorTools.V2
             var plant = S.Spawn(parent, "PalmaBotella", _bottle, Bark(p), p, Quaternion.Euler(R() * 6f - 3f, R() * 360f, 0f), height / 3.6f);
             S.Spawn(plant.transform, "Copa", _bottleCrown, crown, new Vector3(0f, 3f, 0f), Quaternion.Euler(0f, R() * 360f, 0f), 1f, local: true);
             Sway(plant);
-        }
-
-        private static void CandyPine(Transform parent, Vector3 p, float height)
-        {
-            var material = Noise(p, 0.2f) > 0.5f ? _candyLilac : _candyTeal;
-            var root = S.Spawn(parent, "PinoCaramelo", _trunks[0].Mesh, _barkCoral, p, Quaternion.Euler(0f, R() * 360f, 0f), height / 4.3f);
-            var tiers = 4 + _rng.Next(2);
-            for (var i = 0; i < tiers; i++)
-            {
-                var t = (i + 1f) / (tiers + 1f);
-                var y = Mathf.Lerp(1.2f, 3.7f, t);
-                S.Spawn(root.transform, "Piso", _ring, material, new Vector3(0f, y, 0f), Quaternion.Euler(0f, i * 37f, 0f), Mathf.Lerp(1.4f, 0.45f, t), local: true);
-            }
-
-            Sway(root);
         }
 
         private static void Lollipop(Transform parent, Vector3 p, float height)

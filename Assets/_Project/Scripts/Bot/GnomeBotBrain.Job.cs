@@ -57,6 +57,7 @@ namespace BetterTogether.Bot
         private TravesuraPoint _partnerPoint;  // The point the partner's UsePoint step uses (null if it has none).
         private float _barrierMetAt;
         private bool _sawRider;
+        private float _throwLostAt = -1f; // B6: simulation time the rider of a Throw job left the seat (it was thrown).
         private float _mountedAt;
         private float _lastAirTime = -10f;
         private bool _endBegan;
@@ -338,6 +339,7 @@ namespace BetterTogether.Bot
                 case CoopVerb.Hold:
                 case CoopVerb.Throw:
                     _sawRider = false;
+                    _throwLostAt = -1f;
                     _pullRetried = false;
                     break;
                 case CoopVerb.UsePoint:
@@ -610,6 +612,12 @@ namespace BetterTogether.Bot
         private bool StepHold(float now, float dt, CoopJob job)
         {
             var spot = _stepSpot.transform.position;
+            if (job.ForHuman)
+                return StepHoldTower3(now, dt, job, spot);
+
+            if (_jobSlot == 1 && HasVerb(job.Recipe, CoopVerb.Throw))
+                return StepThrown(now, dt, spot);
+
             if (job.BoostSentAt >= 0f)
             {
                 // Pulled up: the launch comes at the yank of the gesture (BoostSentAt is in the future), so stand still until then.
@@ -621,7 +629,16 @@ namespace BetterTogether.Bot
 
                 if (now - job.BoostSentAt < AirGrace || _movement.IsAirborne)
                 {
-                    _navigator.Nudge(spot, PlaceRadius, dt, true);
+                    // A pull goes straight up and over the edge on its own (GnomeAssist): steering in before the feet clear the ledge
+                    // put the head under its lip. Only once above it does the bot steer onto the spot.
+                    if (HasVerb(job.Recipe, CoopVerb.PullUp) && _character.transform.position.y < spot.y + 0.05f)
+                    {
+                        _navigator.ZeroIntent();
+                        return false;
+                    }
+
+                    // Above the ledge the pull carries the bot onto its spot: only a gentle correction, no forward push.
+                    _navigator.Nudge(spot, PlaceRadius, dt, !HasVerb(job.Recipe, CoopVerb.PullUp));
                     return false;
                 }
 
@@ -644,6 +661,55 @@ namespace BetterTogether.Bot
                 _sawRider = true;
 
             FaceToward(spot, dt);
+            return _sawRider && rider == null;
+        }
+
+        // B6, Throw job, slot B (the rider): stand still on the seat; once thrown steer in the air towards the ledge; done when it has landed.
+        private bool StepThrown(float now, float dt, Vector3 spot)
+        {
+            if (_stack != null && _stack.IsRiding)
+            {
+                _sawRider = true;
+                FaceToward(spot, dt);
+                return false;
+            }
+
+            if (!_sawRider)
+            {
+                FaceToward(spot, dt);
+                return false;
+            }
+
+            if (_throwLostAt < 0f)
+                _throwLostAt = now;
+
+            if (_movement.IsAirborne || now - _throwLostAt < AirGrace)
+            {
+                _navigator.Nudge(spot, PlaceRadius, dt, true);
+                return false;
+            }
+
+            return true;
+        }
+
+        // B6, tower of three with a human on top. Slot A (base) and slot B (middle) hold the tower: B until the human has climbed on it and
+        // left again (or tower3HoldSeconds pass without a climb: the job is cancelled and the tower comes down), A until B is done.
+        private bool StepHoldTower3(float now, float dt, CoopJob job, Vector3 spot)
+        {
+            FaceToward(spot, dt);
+            if (_jobSlot == 0)
+                return job.SlotDone[1];
+
+            var rider = _stack != null ? _stack.Rider : null;
+            if (rider != null)
+                _sawRider = true;
+
+            if (!_sawRider && now - _stepStart > BotBalance.Current.tower3HoldSeconds)
+            {
+                job.Cancel("no_climb", now);
+                return false;
+            }
+
             return _sawRider && rider == null;
         }
 
@@ -739,6 +805,11 @@ namespace BetterTogether.Bot
                 _endStart = now;
                 var position = _character.transform.position;
                 _endElevated = Flat(position - job.LandingPosition).sqrMagnitude < 12f && Mathf.Abs(position.y - job.LedgeY) < 0.35f;
+                // A job made from a height link (stranded bot, tower of three) ends where it is: no dwell and no walk off the ledge
+                // (the descent started a loop of launches); the gnome goes back to its normal behaviour.
+                if (job.LinkIndex >= 0)
+                    _endElevated = false;
+
                 _dwellUntil = now + (job.Status == CoopJob.JobStatus.Succeeded && _endElevated ? job.DwellSeconds + (float)_rng.NextDouble() * DwellRandom : 0f);
                 _nextTry = 0f;
             }

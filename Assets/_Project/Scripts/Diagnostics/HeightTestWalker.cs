@@ -8,7 +8,8 @@ namespace BetterTogether.Diagnostics
     /// <summary>
     /// Look-dev only (Scenes/V2/Alturas): one person tests the height blockout as a gnome or the camper, with real jumps and keys
     /// that fake the cooperative moves (tower, boost, throw) at their design heights. Not networked, not used in matches.
-    /// WASD move, Shift run, Space jump, 1 tower-of-2 jump, 2 tower-of-3 jump, F boost, G thrown, Tab gnome/camper, RMB or Q/E camera.
+    /// WASD move, Shift run, Space jump, 1 tower-of-2 jump, 2 tower-of-3 jump, F boost, G thrown, Tab gnome/camper; camera: RMB drag
+    /// orbits freely (yaw and pitch), wheel zooms, Q/E turn.
     /// Reactions (gnome): K kicked (dizzy 2.5 s), X stone on/off, L laugh; skid, dash, fidget and landing weight come by themselves.
     /// Gesture preview (gnome): H boost a partner, J throw the rider, B taunt, T stand on a tower, Y carry someone (T/Y toggle).
     /// </summary>
@@ -45,6 +46,41 @@ namespace BetterTogether.Diagnostics
         [Tooltip("Throw: horizontal distance (m).")]
         [SerializeField] private float _throwDistance = 4f;
 
+        [Header("Camera")]
+        [Tooltip("Mouse orbit speed while holding the right button (degrees per pixel).")]
+        [SerializeField] private float _mouseSensitivity = 0.2f;
+        [Tooltip("Pitch when the scene starts (degrees above the horizon; 24 matches the old fixed view).")]
+        [SerializeField] private float _startPitch = 24f;
+        [Tooltip("Lowest pitch (degrees): negative looks up at the character from below its head.")]
+        [SerializeField] private float _minPitch = -20f;
+        [Tooltip("Highest pitch (degrees): near 90 is a top-down view.")]
+        [SerializeField] private float _maxPitch = 80f;
+        [Tooltip("Mouse wheel zoom step (fraction of the role's camera distance per notch).")]
+        [SerializeField] private float _zoomStep = 0.1f;
+        [Tooltip("Closest zoom (fraction of the role's camera distance).")]
+        [SerializeField] private float _minZoom = 0.35f;
+        [Tooltip("Farthest zoom (fraction of the role's camera distance).")]
+        [SerializeField] private float _maxZoom = 3f;
+        [Tooltip("Lowest the camera may get above the ground under it (m).")]
+        [SerializeField] private float _groundClearance = 0.15f;
+        [Tooltip("A wall between the character and the camera never pulls it closer than this fraction of the wanted distance; " +
+                 "past that the camera goes through (backfaces are culled, so the wall vanishes instead of filling the screen).")]
+        [Range(0f, 1f)] [SerializeField] private float _minPullIn = 0.65f;
+        [Tooltip("Solid props whose largest size is below this (m) never pull the camera in (stones, mushrooms, decoration).")]
+        [SerializeField] private float _ignoreSmallerThan = 0.8f;
+        [Tooltip("How fast the camera distance follows when pulled in by a wall (1/s); lower is softer.")]
+        [SerializeField] private float _pullInSpeed = 4f;
+        [Tooltip("How fast the camera distance recovers when the wall is gone (1/s).")]
+        [SerializeField] private float _pullOutSpeed = 2f;
+        [Tooltip("Low framing starts below this pitch (degrees) and is full at the lowest pitch.")]
+        [SerializeField] private float _lowFramingFrom = 10f;
+        [Tooltip("At the lowest pitch the camera looks this many character heights above the focus, so the character sits low in the frame.")]
+        [SerializeField] private float _lowLookUp = 1f;
+        [Tooltip("At the lowest pitch the camera distance is multiplied by this.")]
+        [Range(0.3f, 1f)] [SerializeField] private float _lowDistance = 0.9f;
+        [Tooltip("At the lowest pitch the field of view opens by this many degrees.")]
+        [SerializeField] private float _lowFovBoost = 10f;
+
         private static readonly int MovementId = Animator.StringToHash("Movement");
         private static readonly int JumpId = Animator.StringToHash("IsJump");
         private static readonly int VerticalSpeedId = Animator.StringToHash("VerticalSpeed");
@@ -74,6 +110,10 @@ namespace BetterTogether.Diagnostics
         private Vector3 _airVelocity;
         private Vector3 _velocity;
         private float _orbit;
+        private float _pitch;
+        private float _zoom = 1f;
+        private float _cameraDistance = -1f;
+        private float _baseFov;
         private float _bestHeight;
         private bool _towerTop;
         private bool _towerBase;
@@ -110,6 +150,9 @@ namespace BetterTogether.Diagnostics
                 _camperAnimator = _camper.Body.GetComponentInChildren<Animator>(true);
             _lastY = transform.position.y;
             _camera = Camera.main;
+            if (_camera != null)
+                _baseFov = _camera.fieldOfView;
+            _pitch = _startPitch;
             ApplyProfile();
         }
 
@@ -195,8 +238,20 @@ namespace BetterTogether.Diagnostics
                 }
             }
 
-            if (mouse != null && mouse.rightButton.isPressed)
-                _orbit += mouse.delta.ReadValue().x * 0.2f;
+            if (mouse != null)
+            {
+                if (mouse.rightButton.isPressed)
+                {
+                    var look = mouse.delta.ReadValue() * _mouseSensitivity;
+                    _orbit += look.x;
+                    _pitch = Mathf.Clamp(_pitch - look.y, _minPitch, _maxPitch);
+                }
+
+                // One wheel notch reads 120 on Windows and 1 elsewhere: only the sign counts.
+                var wheel = mouse.scroll.ReadValue().y;
+                if (wheel != 0f)
+                    _zoom = Mathf.Clamp(_zoom * (1f - Mathf.Sign(wheel) * _zoomStep), _minZoom, _maxZoom);
+            }
 
             var yaw = Quaternion.Euler(0f, _orbit, 0f);
             var wish = input.sqrMagnitude > 0f ? yaw * new Vector3(input.x, 0f, input.y).normalized * (run ? p.Run : p.Walk) : Vector3.zero;
@@ -275,10 +330,29 @@ namespace BetterTogether.Diagnostics
             if (_camera == null)
                 return;
 
+            Frame(_pitch, _orbit, _zoom, false, true, out var wanted, out var lookAt, out var fovBoost);
+            var camera = _camera.transform;
+            camera.position = Vector3.Lerp(camera.position, wanted, 1f - Mathf.Exp(-8f * Time.deltaTime));
+            camera.rotation = Quaternion.LookRotation(lookAt - camera.position);
+            _camera.fieldOfView = _baseFov + fovBoost;
+        }
+
+        /// <summary>
+        /// Where the camera wants to be for this orbit: position, the point it looks at and the extra field of view. Low angles
+        /// (pitch below <see cref="_lowFramingFrom"/>) come closer, look higher and open the lens, so looking up shows what is
+        /// above the character instead of its back filling the screen.
+        /// </summary>
+        private void Frame(float pitch, float yaw, float zoom, bool snap, bool lowFraming, out Vector3 wanted, out Vector3 lookAt, out float fovBoost)
+        {
             var p = Current;
             var focus = transform.position + Vector3.up * (p.Height * 0.8f);
-            var yaw = Quaternion.Euler(0f, _orbit, 0f);
-            var wanted = focus - yaw * Vector3.forward * p.CameraDistance + Vector3.up * p.CameraDistance * 0.45f;
+            var low = lowFraming ? Mathf.InverseLerp(_lowFramingFrom, _minPitch, pitch) : 0f;
+            low = low * low * (3f - 2f * low); // smoothstep: no visible kink when crossing into the low range
+            lookAt = focus + Vector3.up * (p.Height * _lowLookUp * low);
+            fovBoost = _lowFovBoost * low;
+            // Free orbit: yaw and pitch around the focus. The 1.1 keeps the old framing (back d, up 0.45 d) at zoom 1.
+            var orbit = Quaternion.Euler(pitch, yaw, 0f);
+            wanted = focus - orbit * Vector3.forward * (p.CameraDistance * 1.1f * zoom * Mathf.Lerp(1f, _lowDistance, low));
             var toCamera = wanted - focus;
             // Pull in only for solid scenery: vegetation (anything with LivingPlant) is ignored, the camera looks through it.
             var count = Physics.SphereCastNonAlloc(focus, 0.2f, toCamera.normalized, _cameraHits, toCamera.magnitude, ~0, QueryTriggerInteraction.Ignore);
@@ -288,22 +362,58 @@ namespace BetterTogether.Diagnostics
                 var other = _cameraHits[i].collider;
                 if (other == _controller || other.GetComponentInParent<LivingPlant>() != null)
                     continue;
+                var size = other.bounds.size;
+                if (Mathf.Max(size.x, Mathf.Max(size.y, size.z)) < _ignoreSmallerThan)
+                    continue;
                 nearest = Mathf.Min(nearest, _cameraHits[i].distance);
             }
 
-            if (nearest < toCamera.magnitude)
-                wanted = focus + toCamera.normalized * Mathf.Max(nearest - 0.1f, 0.4f);
-            var camera = _camera.transform;
-            camera.position = Vector3.Lerp(camera.position, wanted, 1f - Mathf.Exp(-8f * Time.deltaTime));
-            camera.rotation = Quaternion.LookRotation(focus - camera.position);
+            // Pull in for solid scenery, but never closer than a fraction of the wanted distance, and smoothly: in a tight burrow
+            // the camera passes through the wall rather than jamming against the character's head.
+            var full = toCamera.magnitude;
+            var target = Mathf.Clamp(nearest - 0.1f, Mathf.Max(full * _minPullIn, 0.4f), full);
+            if (_cameraDistance < 0f || snap)
+                _cameraDistance = target;
+            var speed = target < _cameraDistance ? _pullInSpeed : _pullOutSpeed;
+            _cameraDistance = Mathf.Lerp(_cameraDistance, target, 1f - Mathf.Exp(-speed * Time.deltaTime));
+            var direction = toCamera.normalized;
+            wanted = focus + direction * _cameraDistance;
+            // Never below the ground: when looking up from low, keep a small clearance over the surface under the camera.
+            var probe = wanted + Vector3.up * 50f;
+            count = Physics.RaycastNonAlloc(probe, Vector3.down, _cameraHits, 50f + _groundClearance, ~0, QueryTriggerInteraction.Ignore);
+            var floor = float.NegativeInfinity;
+            for (var i = 0; i < count; i++)
+            {
+                var other = _cameraHits[i].collider;
+                if (other == _controller || _cameraHits[i].point.y > focus.y || other.GetComponentInParent<LivingPlant>() != null)
+                    continue;
+                floor = Mathf.Max(floor, _cameraHits[i].point.y);
+            }
+
+            // Never below the ground. Sliding in along the orbit line instead was tried: for a 0.4 m gnome it ends under its
+            // chin and the body fills the screen, so the camera is lifted and the raised look-at does the low framing.
+            wanted.y = Mathf.Max(wanted.y, floor + _groundClearance);
         }
+
+#if UNITY_EDITOR
+        /// <summary>Editor only: puts <paramref name="camera"/> where the play camera would settle, for still captures.</summary>
+        public void PreviewFrame(Camera camera, float pitch, float yaw, bool lowFraming)
+        {
+            _controller = GetComponent<CharacterController>();
+            if (_baseFov <= 0f)
+                _baseFov = camera.fieldOfView;
+            Frame(pitch, yaw, 1f, true, lowFraming, out var wanted, out var lookAt, out var fovBoost);
+            camera.transform.SetPositionAndRotation(wanted, Quaternion.LookRotation(lookAt - wanted));
+            camera.fieldOfView = _baseFov + fovBoost;
+        }
+#endif
 
         private void OnGUI()
         {
             GUI.Label(new Rect(16, 12, 900, 22), $"{(_isCamper ? "CAMPISTA" : "GNOMO")}  ·  pies a {transform.position.y:0.00} m  ·  máximo del salto {_bestHeight:0.00} m");
             GUI.Label(new Rect(16, 32, 1100, 22), _isCamper
-                ? "WASD · Shift correr · Espacio saltar (1 m) · Tab cambiar a gnomo · clic derecho o Q/E cámara"
-                : "WASD · Shift · Espacio (0,45 m) · 1 torre de 2 (0,85) · 2 torre de 3 (1,25) · F aupar (1,2) · G lanzado (2,5) · Tab campista · clic derecho o Q/E");
+                ? "WASD · Shift correr · Espacio saltar (1 m) · Tab cambiar a gnomo · cámara: clic derecho y arrastrar, rueda zoom, Q/E girar"
+                : "WASD · Shift · Espacio (0,45 m) · 1 torre de 2 (0,85) · 2 torre de 3 (1,25) · F aupar (1,2) · G lanzado (2,5) · Tab campista · clic derecho + rueda: cámara");
             if (!_isCamper)
                 GUI.Label(new Rect(16, 52, 1100, 22), $"Gestos: H aupar a otro · J lanzar al de arriba · B burla · T de pie en la torre ({(_towerTop ? "sí" : "no")}) · Y cargando a alguien ({(_towerLoad == 0 ? "no" : _towerLoad == 1 ? "uno" : "dos")})");
             if (!_isCamper)

@@ -49,6 +49,18 @@ Reglas obligatorias (se auditan en cada cambio):
 - **V1 Auditoría estática** (la hace el auditor con la checklist de `Docs/plan/README.md`): autoridad, `_isSpawned`, sin escrituras networked en `Update`, sin asignaciones por frame, late joiner / migración / salida de jugador, capas y máscaras correctas, nada «flotando» (posiciones derivadas de un `Transform` de referencia, no de números mágicos).
 - **V2 Prueba en editor** (una persona, con Multiplayer Play Mode, 1 editor + 3 jugadores virtuales): pasos y resultado esperado escritos en la tarjeta. Incluye siempre: colisiones (nada atraviesa ni flota), animaciones (parámetros del Animator coherentes con el estado replicado), interacciones (prompt coincide con lo que la autoridad acepta), rendimiento (FPS y bytes/s con `PerfProbe`).
 
-## Flujo con agentes
+## Tráiler (intro del campista)
 
-Orquestador (diseño, tarjetas, integración) → **Worker** (modelo barato, implementa una tarjeta en una rama/worktree y entrega el reporte) → **Auditor** (Opus en cambios de red/autoridad/física, Sonnet en el resto; revisa contra la tarjeta y la checklist, devuelve hallazgos ordenados por severidad) → Worker corrige → Auditor aprueba → Orquestador integra y una persona hace V2. Máximo 3 iteraciones; tarjetas de pulido (`game feel`) exigen al menos 2 iteraciones con playtest. El formato de reporte y el presupuesto de tokens están en `Docs/plan/README.md`.
+Cualquier trabajo sobre la intro (`IntroSceneBuilder*.cs`, escena `IntroCampista`) sigue **obligatoriamente** `Docs/v2/trailer/ficha-de-plano.md`:
+- se trabaja plano a plano, con su ficha y el porqué de cada decisión;
+- cada respuesta termina preguntando a Bryan qué cambiar;
+- con su aprobación se optimiza, se congela el plano y se pasa al siguiente;
+- nada de workers en paralelo ni de modelos con aspecto de borrador.
+- todo lo que haya que **modelar** lo hace el agente `modelador-estilo` (boceto, aprobación, modelado, evaluación de estilo e implementación), con `Docs/v2/trailer/biblia-visual.md` como contexto.
+
+## Forma de trabajar (prioridad: pocos tokens)
+
+- **Escenario (Alturas, madriguera): el contexto único es `Docs/v2/escenario/CONTEXTO.md`.** Manda sobre cualquier otro documento.
+- **Una sesión por tarea.** Al pasar de unos 300k tokens, se cierra y se abre otra desde el documento de contexto. Sin sesiones de relevo.
+- **Bucle corto:** implementar → una hoja de capturas → Bryan revisa → ajustar → commit cuando Bryan lo pida.
+- **Revisión:** como mucho **un** revisor por iteración (Opus solo si el cambio toca red, autoridad o física; Sonnet en el resto). Los agentes especializados (animación, modelado) solo cuando Bryan los pida, salvo la regla del tráiler de arriba.

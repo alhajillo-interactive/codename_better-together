@@ -51,7 +51,10 @@ namespace BetterTogether.EditorTools.V2
             SmallPlantsWithoutShadows(dressed);
             Guidance(dressed);
             Lighting(dressed);
+            if (BurrowLayout.Builds(_network))
+                Burrow(dressed);
             PostProcess(dressed);
+            Intro(dressed);
         }
 
         // ---------------- setup ----------------
@@ -72,7 +75,7 @@ namespace BetterTogether.EditorTools.V2
 
         // Big plants within reach are solid: a capsule around the stem (the root mesh), so nobody walks through a parasol,
         // a mushroom or a tree fern. Caps and crowns stay soft. Colliders also keep these plants out of the merged decoration.
-        private static readonly string[] Stems = { "Parasol", "Seta", "Retorcido", "HelechoArboreo", "PalmaBotella", "PinoCaramelo", "ArbolPiruleta" };
+        private static readonly string[] Stems = { "Parasol", "Seta", "Retorcido", "HelechoArboreo", "PalmaBotella", "AbetoGorro", "ArbolPiruleta" };
 
         private static void SolidStems(Transform dressed)
         {
@@ -132,6 +135,7 @@ namespace BetterTogether.EditorTools.V2
         {
             "Borde", "TroncoAsiento", "Hielera", "Tienda", "TroncoHelecho", "CopaHelecho", "JarraGeiser", "PieParasolGigante",
             "ParasolGigante", "Bejin", "BejinEsporas", "TalloTrampa", "CabezaTrampa", "Fogata", "PiedraBalancin", "Balancin", "Parrilla", "Jaula",
+            "Caravana", "Bajos", "Toldo", "PosteToldo", "Cabina", "Antena", "Mesa", "PataMesa", "Asiento", "Respaldo", "Pata",
         };
 
         private static void HideBlockout()
@@ -155,48 +159,19 @@ namespace BetterTogether.EditorTools.V2
             var camp = new GameObject("Campamento").transform;
             camp.SetParent(parent);
 
-            // Caravan details on top of the design box: stripe, windows, door, rounded roof edge, wheels, awning fringe, cab glass.
-            Detail(camp, "Franja", new Vector3(0f, 1.25f, 3.84f), new Vector3(5.22f, 0.22f, 0.02f), S._coral);
-            Detail(camp, "Ventana", new Vector3(-1.4f, 1.75f, 3.84f), new Vector3(1.1f, 0.6f, 0.02f), S._lilac);
-            Detail(camp, "Ventana", new Vector3(1.6f, 1.75f, 3.84f), new Vector3(0.7f, 0.6f, 0.02f), S._lilac);
-            Detail(camp, "Puerta", new Vector3(0.3f, 1.35f, 3.84f), new Vector3(0.7f, 1.7f, 0.02f), S._mint);
-            Detail(camp, "Techo", new Vector3(0f, 2.63f, 5f), new Vector3(5.0f, 0.06f, 2.1f), S._mint);
-            foreach (var x in new[] { -1.4f, 1.2f })
-            foreach (var z in new[] { 3.85f, 6.15f })
-            {
-                var wheel = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-                wheel.name = "Rueda";
-                Object.DestroyImmediate(wheel.GetComponent<Collider>());
-                wheel.transform.SetParent(camp);
-                wheel.transform.SetPositionAndRotation(new Vector3(x, 0.32f, z), Quaternion.Euler(90f, 0f, 0f));
-                wheel.transform.localScale = new Vector3(0.64f, 0.06f, 0.64f);
-                wheel.GetComponent<Renderer>().sharedMaterial = S._aubergine;
-            }
+            // The camper's city motorhome (CaravanCartoonBuilder): the final model over the design boxes, whose colliders stay as measured.
+            var van = (GameObject)PrefabUtility.InstantiatePrefab(CaravanCartoonBuilder.LoadOrBuild(), camp.gameObject.scene);
+            van.transform.SetParent(camp);
+            van.transform.SetPositionAndRotation(new Vector3(0f, 0f, 5f), Quaternion.identity);
 
-            for (var i = 0; i < 10; i++)
-            {
-                var flap = Detail(camp, "Fleco", new Vector3(-1.8f + i * 0.4f, 1.9f, 2.15f), new Vector3(0.36f, 0.16f, 0.02f), i % 2 == 0 ? S._coral : S._vanilla);
-                flap.transform.rotation = Quaternion.Euler(0f, 0f, 45f);
-                flap.transform.localScale = new Vector3(0.2f, 0.2f, 0.02f);
-            }
-
-            // Kettle barbecue on the grill's design box (top at 0.85 m): legs, bowl, lid hinge and a lemon grate.
-            var grill = Find("Parrilla");
-            if (grill != null)
-            {
-                var g = grill.position;
-                foreach (var (dx, dz) in new[] { (-0.25f, -0.15f), (0.25f, -0.15f), (0f, 0.2f) })
-                    Detail(camp, "PataParrilla", new Vector3(g.x + dx, 0.3f, g.z + dz), new Vector3(0.04f, 0.6f, 0.04f), S._aubergine);
-                var bowl = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-                bowl.name = "Cuenco";
-                Object.DestroyImmediate(bowl.GetComponent<Collider>());
-                bowl.transform.SetParent(camp);
-                bowl.transform.position = new Vector3(g.x, 0.72f, g.z);
-                bowl.transform.localScale = new Vector3(0.72f, 0.28f, 0.52f);
-                bowl.GetComponent<Renderer>().sharedMaterial = S._coral;
-                for (var i = 0; i < 5; i++)
-                    Detail(camp, "Rejilla", new Vector3(g.x - 0.24f + i * 0.12f, 0.855f, g.z), new Vector3(0.02f, 0.01f, 0.48f), S._lemon);
-            }
+            // The camper's city camping kit (CampKitBuilder) over the kitchen's design boxes: gas grill (grate at 0.85 m), folding
+            // table (0.72 m), director's chairs (seat 0.42 m) and the tech dome tent (1.2 m). The design colliders stay as measured.
+            var kit = CampKitBuilder.LoadOrBuild();
+            Prop(camp, kit.grill, Find("Parrilla"));
+            Prop(camp, kit.table, Find("Mesa"));
+            Prop(camp, kit.tent, Find("Tienda"));
+            for (var i = 0; Find("Silla", i) != null; i++)
+                Prop(camp, kit.chair, Find("Silla", i));
 
             // Cage of bars on the cage's design box (standalone scene; the match has its own GnomeCage).
             var cage = Find("Jaula");
@@ -221,11 +196,8 @@ namespace BetterTogether.EditorTools.V2
                 Detail(camp, "BaseJaula", new Vector3(c.x, 0.03f, c.z), new Vector3(1.3f, 0.06f, 1.3f), S._coral);
             }
 
-            Detail(camp, "Parabrisas", new Vector3(3.9f, 0.95f, 5f), new Vector3(0.02f, 0.5f, 1.5f), S._lilac);
-
             // Real props where the design has a box.
             Model(camp, "NewAssets/SM_Cooler", Ground("Hielera"), 0.42f, 90f, S._mint);
-            Model(camp, "NewAssets/SM_Tent", new Vector3(-7.5f, 0f, 3.5f), 1.25f, 160f, S._coral);
             Model(camp, "KenneySurvivalKit/tree-log", new Vector3(-2.2f, 0f, -0.6f), 0.42f, 90f, S._lilac);
             Model(camp, "KenneySurvivalKit/tree-log", new Vector3(1.6f, 0f, -1.6f), 0.42f, 0f, S._lilac);
             // In the match the real Fireplace prefab is the fire.
@@ -234,7 +206,9 @@ namespace BetterTogether.EditorTools.V2
             Model(camp, "NewAssets/SM_FirewoodPile", new Vector3(-3.1f, 0f, 3.6f), 0.5f, 30f, S._vanilla);
             Model(camp, "NewAssets/SM_Lantern", new Vector3(2.3f, 0f, 2.3f), 0.35f, 0f, S._lemon);
             Model(camp, "KenneySurvivalKit/barrel", new Vector3(4.4f, 0f, 3.6f), 0.8f, 0f, S._coral);
-            Model(camp, "NewAssets/SM_Signpost", new Vector3(-10.2f, 0f, -7.6f), 1.4f, 40f, S._vanilla);
+            // The bare plank signpost stood in the gnomes' front yard once the mushroom house was built there: kept only without it.
+            if (!BurrowLayout.Builds(_network))
+                Model(camp, "NewAssets/SM_Signpost", new Vector3(-9.4f, 0f, -9.3f), 1.4f, 40f, S._vanilla);
             Model(camp, "NewAssets/SM_Backpack", new Vector3(-6.4f, 0f, 2.7f), 0.5f, 200f, S._mint);
         }
 
@@ -352,6 +326,16 @@ namespace BetterTogether.EditorTools.V2
                 if (t.name == name && seen++ == index)
                     return t;
             return null;
+        }
+
+        /// <summary>A kit prefab standing on the ground under a design object, with the design object's yaw.</summary>
+        private static void Prop(Transform parent, GameObject prefab, Transform design)
+        {
+            if (design == null)
+                return;
+            var go = (GameObject)PrefabUtility.InstantiatePrefab(prefab, parent.gameObject.scene);
+            go.transform.SetParent(parent);
+            go.transform.SetPositionAndRotation(new Vector3(design.position.x, 0f, design.position.z), Quaternion.Euler(0f, design.eulerAngles.y, 0f));
         }
 
         private static Vector3 Ground(string name)

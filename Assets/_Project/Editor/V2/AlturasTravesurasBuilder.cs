@@ -36,10 +36,10 @@ namespace BetterTogether.EditorTools.V2
         private const string CueDir = "Assets/_Project/Audio/SFX/";
         private const string MarkerMaterial = "Assets/_Project/Materials/V2/M2_Limon.mat";
 
-        private const float PedalBesideCab = 0.4f;     // The pedal point is this far from the east face of the cab (m).
-        private const float PedalAlongCab = 0.55f;     // ...and this far from the south face (along the cab).
+        private const float PedalBesideCab = 0.4f;     // The pedal point is this far in front of the nose (m).
+        private const float PedalAlongCab = 0.55f;     // ...and this far past the cab's south face, towards the fire.
         private const float PedalHeight = 0.1f;        // Ground level: the 0.5 m aim collider of the point reaches the gnome.
-        private const float WheelInsideHood = 0.55f;   // The steering wheel is this far inside the edge from the capo landing.
+        private const float WheelInsideHood = 0.55f;   // The steering wheel is this far further in (towards the windshield) than the capo landing.
         private const float WatchFromBase = 1.5f;      // "Vigilar" stands this far from the base of the grill tower.
         private const float WatchHeight = 0.1f;
 
@@ -74,7 +74,7 @@ namespace BetterTogether.EditorTools.V2
         public static void Place()
         {
             var scene = SceneManager.GetActiveScene();
-            if (!scene.IsValid() || !scene.isLoaded || scene.name != SceneName)
+            if (!scene.IsValid() || !scene.isLoaded || scene.name != SceneName && scene.name != AlturasTutorialBuilder.SceneName)
             {
                 Debug.LogError($"{LogPrefix} Open {SceneName} (Scenes/V2/{SceneName}.unity) as the active scene first.");
                 return;
@@ -99,17 +99,18 @@ namespace BetterTogether.EditorTools.V2
             var hood = HeightsBlockoutBuilder.CabHood;
             var grill = HeightsBlockoutBuilder.Grill;
             var hoodEdgeZ = BotCoopSpotsBuilder.CabZ - BotCoopSpotsBuilder.CabDepth / 2f;
-            var cabEastX = BotCoopSpotsBuilder.CabX + BotCoopSpotsBuilder.CabWidth / 2f;
+            var noseX = CaravanCartoonBuilder.NoseFrontX;
             var away = grillBase.position - grillLanding.position;
             away.y = 0f;
             away = away.sqrMagnitude > 0.0001f ? away.normalized : Vector3.right;
 
             var points = new[]
             {
-                // Bocinazo: wheel on the hood (a ledge: the capo route boosts a gnome there), pedal on the ground beside the cab.
-                new PointDef(0, 0, new Vector3(capoLanding.position.x, hood, capoLanding.position.z + WheelInsideHood), 0f,
+                // Bocinazo: wheel on the hood (a ledge: the capo route boosts a gnome over the nose), pedal on the ground at the
+                // nose's fire-side corner, clear of the route and of the big front wheel.
+                new PointDef(0, 0, new Vector3(capoLanding.position.x - WheelInsideHood, hood, capoLanding.position.z), 0f,
                     "bocina.volante", CoopLink.Boost, hood, "Mantén para tocar la bocina"),
-                new PointDef(0, 1, new Vector3(cabEastX + PedalBesideCab, PedalHeight, hoodEdgeZ + PedalAlongCab), -90f,
+                new PointDef(0, 1, new Vector3(noseX + PedalBesideCab, PedalHeight, hoodEdgeZ - PedalAlongCab), -90f,
                     "bocina.pedal", CoopLink.Boost, 0f, "Mantén para pisar el pedal"),
                 // Salchicha: on top of the grill (the tower of 2 route puts a gnome there), and "vigilar" on the ground beside the tower base.
                 new PointDef(1, 0, new Vector3(grillLanding.position.x, grill, grillLanding.position.z), -90f,

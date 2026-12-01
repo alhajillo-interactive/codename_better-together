@@ -17,6 +17,14 @@ namespace BetterTogether.EditorTools.V2
         private const string AssetDir = "Assets/_Project/Resources";
         private const string AssetPath = AssetDir + "/BotHeightGraph.asset";
 
+        // One graph per scene: AlturasRed keeps the historical name, any other scene (AlturasTutorial) gets its own asset, which
+        // BotHeightGraph.Current loads by scene name.
+        private static string AssetPathFor(string sceneName) =>
+            sceneName == "AlturasRed" ? AssetPath : AssetDir + "/" + BotHeightGraph.ResourceNameFor(sceneName) + ".asset";
+
+        // Pull-up zones of the open scene (the hatch of the mushroom house), read once per Generate.
+        private static BetterTogether.Player.PullReachZone[] _zones = System.Array.Empty<BetterTogether.Player.PullReachZone>();
+
         private const float WeldSize = 0.05f;          // Same weld as GnomeNavMeshBaker.
         private const float MaxGap = 1f;               // Edges closer than this (horizontal) are linked.
         private const float SamplePitch = 0.25f;       // Spacing of the sample points along island edges.
@@ -26,6 +34,18 @@ namespace BetterTogether.EditorTools.V2
         private const float Tower2Max = 0.85f;
         private const float BoostMax = 1.2f;
         private const float WalkAcross = 0.05f;        // Smaller height difference: plain walk over a seam.
+        private const float ThrowMinHeight = 0.85f;    // B6: a thrown rider climbs from this ...
+        private const float ThrowMaxHeight = 2.6f;     // ... to this much.
+        private const float ThrowMaxGap = 4.5f;        // B6: horizontal distance between the edges of the two islands of a throw.
+        private const float ThrowOriginStep = 0.25f;   // B6: spacing of the origins tried along the line of the throw.
+        private const float ThrowOriginMin = 0.75f;
+        private const float ThrowOriginMax = 6f;
+        private const int ThrowOriginsPerPair = 3;     // B6: destinations tried along the edge of the ledge.
+        private const float ThrowInward = 0.35f;       // B6: the throw aims this far inside the ledge edge.
+        private const float Tower3Min = 0.85f;         // B6: tower of three with a human.
+        private const float Tower3Max = 1.45f;
+        private const float PadMinRise = 0.3f;         // B6: a pad that does not lift the gnome this much is useless.
+        private const float FlightDelta = 1f / 60f;    // Assumes 60 ticks/s (Fusion Shared, Tick Rate "Default"): the runner tick rate is not known in the editor. Keep equal to Runner.DeltaTime.
 
         private const float SupportTolerance = 0.02f;  // The gnome must end this close to the ground.
         private const float MaxSimSeconds = 3f;
@@ -62,6 +82,7 @@ namespace BetterTogether.EditorTools.V2
                 return;
 
             _filter = new NavMeshQueryFilter { agentTypeID = agentId, areaMask = NavMesh.AllAreas };
+            _zones = Object.FindObjectsByType<BetterTogether.Player.PullReachZone>(FindObjectsInactive.Exclude, FindObjectsSortMode.None);
             var islands = ExtractIslands(agentId);
             if (islands.Count == 0)
             {
@@ -114,7 +135,7 @@ namespace BetterTogether.EditorTools.V2
                         {
                             if (Validate(link, out var why))
                             {
-                                links.Add(link);
+                                links.Add(WithoutPad(link));
                                 accepted++;
                                 log.Append("  OK   ").Append(Describe(link)).Append('\n');
                             }
@@ -124,26 +145,75 @@ namespace BetterTogether.EditorTools.V2
                                 log.Append("  DROP ").Append(Describe(link)).Append(" -> ").Append(why).Append('\n');
                             }
                         }
+
+                        // B6: where neither a boost nor a tower of two works, a tower of three with a human on top may.
+                        if (Tower3For(i, j, c.A, c.B, out var tower3) && !HasLink(links, tower3.fromIsland, tower3.toIsland, HeightLinkKind.Boost, HeightLinkKind.Tower2))
+                        {
+                            if (Validate(tower3, out var why3))
+                            {
+                                links.Add(WithoutPad(tower3));
+                                accepted++;
+                                log.Append("  OK   ").Append(Describe(tower3)).Append('\n');
+                            }
+                            else
+                            {
+                                rejected++;
+                                log.Append("  DROP ").Append(Describe(tower3)).Append(" -> ").Append(why3).Append('\n');
+                            }
+                        }
                     }
                 }
             }
+
+            // B6: throws between islands up to 2.6 m apart in height, and launch pads.
+            for (var low = 0; low < islands.Count; low++)
+            {
+                for (var high = 0; high < islands.Count; high++)
+                {
+                    if (low == high || islands[high].Bounds.max.y < islands[low].Bounds.min.y + ThrowMinHeight)
+                        continue;
+
+                    if (TryThrowLink(low, high, islands[low], islands[high], out var thrown, out var thrownWhy))
+                    {
+                        links.Add(WithoutPad(thrown));
+                        accepted++;
+                        log.Append("  OK   ").Append(Describe(thrown)).Append('\n');
+                    }
+                    else if (thrownWhy != null)
+                    {
+                        rejected++;
+                        log.Append("  DROP throw ").Append(low).Append("->").Append(high).Append(" -> ").Append(thrownWhy).Append('\n');
+                    }
+                }
+            }
+
+            AddPadLinks(islands, links, ref accepted, ref rejected, log);
 
             var islandData = new HeightIsland[islands.Count];
             for (var i = 0; i < islands.Count; i++)
                 islandData[i] = new HeightIsland { anchor = islands[i].Anchor, bounds = islands[i].Bounds, area = islands[i].Area };
 
             Directory.CreateDirectory(AssetDir);
-            var graph = AssetDatabase.LoadAssetAtPath<BotHeightGraph>(AssetPath);
+            var assetPath = AssetPathFor(UnityEngine.SceneManagement.SceneManager.GetActiveScene().name);
+            var graph = AssetDatabase.LoadAssetAtPath<BotHeightGraph>(assetPath);
             if (graph == null)
             {
                 graph = ScriptableObject.CreateInstance<BotHeightGraph>();
-                AssetDatabase.CreateAsset(graph, AssetPath);
+                AssetDatabase.CreateAsset(graph, assetPath);
             }
 
             graph.Configure(islandData, links.ToArray(), UnityEngine.SceneManagement.SceneManager.GetActiveScene().name);
             EditorUtility.SetDirty(graph);
             AssetDatabase.SaveAssets();
-            Debug.Log($"{LogPrefix} {islands.Count} islands, {accepted} links accepted, {rejected} rejected. Written to {AssetPath}.\n{log}");
+            var perKind = new int[System.Enum.GetValues(typeof(HeightLinkKind)).Length];
+            foreach (var l in links)
+                perKind[(int)l.kind]++;
+
+            var kinds = new System.Text.StringBuilder();
+            for (var k = 0; k < perKind.Length; k++)
+                kinds.Append(k > 0 ? ", " : string.Empty).Append((HeightLinkKind)k).Append(' ').Append(perKind[k]);
+
+            Debug.Log($"{LogPrefix} {islands.Count} islands, {accepted} links accepted ({kinds}), {rejected} rejected. Written to {assetPath}.\n{log}");
             ReportUnreachable(islandData, links);
         }
 
@@ -186,7 +256,7 @@ namespace BetterTogether.EditorTools.V2
                 var at = stack.Pop();
                 foreach (var l in links)
                 {
-                    if (l.fromIsland == at && !seen[l.toIsland] && l.kind != HeightLinkKind.PullUp)
+                    if (l.fromIsland == at && !seen[l.toIsland] && l.kind != HeightLinkKind.PullUp && !l.NeedsHuman)
                     {
                         seen[l.toIsland] = true;
                         stack.Push(l.toIsland);
@@ -415,8 +485,43 @@ namespace BetterTogether.EditorTools.V2
             var high = aLow ? pointB : pointA;
             var height = high.y - low.y;
 
+            // An edge right under an overhang (the bracket of the mushroom house under the pillar's cap) gives a pair with no horizontal
+            // offset: nobody can climb up through the cap nor walk off it straight down. The low end moves out from under the ledge.
+            var dropTo = low;
+            if (height > JumpMax && FlatDistance(low, high) < OverhangOffset)
+            {
+                // Out from under the high island; for the climb, also towards the middle of the low one (a narrow step keeps the
+                // helper and the climber on it).
+                var highCentre = _islands[highIsland].bounds.center;
+                var outward = Flat(high - highCentre);
+                var inward = Flat(_islands[lowIsland].bounds.center - high);
+                var climbDirection = outward + inward;
+                if (climbDirection.sqrMagnitude < 0.25f || !TryOutFromUnder(high, climbDirection, low.y, out var climbFrom)
+                    || FlatDistance(climbFrom, highCentre) <= FlatDistance(high, highCentre))
+                {
+                    if (!TryOutFromUnder(high, outward, low.y, out climbFrom) || FlatDistance(climbFrom, highCentre) <= FlatDistance(high, highCentre))
+                    {
+                        // Against a wall or a stalk: the first of eight directions around the edge that leads away from the ledge.
+                        climbFrom = low;
+                        for (var k = 0; k < 8; k++)
+                        {
+                            var around = Quaternion.Euler(0f, k * 45f, 0f) * Vector3.forward;
+                            if (TryOutFromUnder(high, around, low.y, out var aside) && FlatDistance(aside, highCentre) > FlatDistance(high, highCentre) + 0.3f)
+                            {
+                                climbFrom = aside;
+                                break;
+                            }
+                        }
+                    }
+                }
+
+                low = climbFrom;
+                if (TryOutFromUnder(high, outward, dropTo.y, out var landing))
+                    dropTo = landing;
+            }
+
             // Down: always possible in principle (no fall damage).
-            yield return new HeightLink { fromIsland = highIsland, toIsland = lowIsland, origin = high, destination = low, height = height, kind = HeightLinkKind.Drop };
+            yield return new HeightLink { fromIsland = highIsland, toIsland = lowIsland, origin = high, destination = dropTo, height = height, kind = HeightLinkKind.Drop };
 
             if (height <= WalkAcross)
             {
@@ -437,7 +542,470 @@ namespace BetterTogether.EditorTools.V2
             {
                 yield return new HeightLink { fromIsland = lowIsland, toIsland = highIsland, origin = low, destination = high, height = height, kind = HeightLinkKind.Boost };
             }
+
+            // A pull-up zone (the pillar and the hatch of the mushroom house): the gnomes up there haul up the last one, beyond 0.85 m.
+            if (height > Tower2Max && PullZoneReaches(high, height))
+                yield return new HeightLink { fromIsland = lowIsland, toIsland = highIsland, origin = low, destination = high, height = height, kind = HeightLinkKind.PullUp };
         }
+
+        private const float OverhangOffset = 0.25f; // A pair of edge points closer than this (flat) stands one under the other.
+        private const float Tower3UnderOpening = 0.45f; // A tower of three under an opening: its link origin this far from the middle (base and climber fit, the top one goes through).
+        private const float OverhangStep = 0.95f;   // The low end moves this far out from under the high one: a boosted bot (walk 2 m/s + 1.2 m/s push, apex 1.3 m) then rises above a cap rim before it gets there.
+
+        private static float FlatDistance(Vector3 a, Vector3 b) => new Vector2(a.x - b.x, a.z - b.z).magnitude;
+
+        private static Vector3 Flat(Vector3 v)
+        {
+            v.y = 0f;
+            return v.sqrMagnitude > 0.0001f ? v.normalized : Vector3.zero;
+        }
+
+        // The point OverhangStep from the high end along a flat direction, on the NavMesh at the low height; false when there is none.
+        private static bool TryOutFromUnder(Vector3 high, Vector3 direction, float lowY, out Vector3 point)
+        {
+            point = default;
+            direction.y = 0f;
+            if (direction.sqrMagnitude < 0.0001f)
+                return false;
+
+            var candidate = high + direction.normalized * OverhangStep;
+            candidate.y = lowY;
+            if (!NavMesh.SamplePosition(candidate, out var hit, 0.1f, _filter) || Mathf.Abs(hit.position.y - lowY) > 0.1f)
+                return false;
+
+            point = hit.position;
+            return true;
+        }
+
+        // Same test as GnomeStack.HasHeadroom at climb time: a gnome-sized capsule from the rider's feet up, plus 0.1 m, is free.
+        private static bool TowerHeadroom(Vector3 feet)
+        {
+            var radius = _body.Radius * 0.9f;
+            return !Physics.CheckCapsule(feet + Vector3.up * (radius + 0.05f), feet + Vector3.up * (_body.Top + _body.Radius + 0.1f - radius), radius,
+                _body.Mask, QueryTriggerInteraction.Ignore);
+        }
+
+        private static bool PullZoneReaches(Vector3 top, float height)
+        {
+            foreach (var zone in _zones)
+            {
+                if (zone != null && zone.Contains(top) && height <= zone.MaxHeight)
+                    return true;
+            }
+
+            return false;
+        }
+
+        private static HeightLink WithoutPad(HeightLink link)
+        {
+            if (link.kind != HeightLinkKind.Pad)
+                link.padIndex = -1;
+
+            return link;
+        }
+
+        private static bool HasLink(List<HeightLink> links, int from, int to, HeightLinkKind a, HeightLinkKind b)
+        {
+            foreach (var l in links)
+            {
+                if (l.fromIsland == from && l.toIsland == to && (l.kind == a || l.kind == b))
+                    return true;
+            }
+
+            return false;
+        }
+
+        // B6: the tower of three with a human between the same pair of edge points (up only, 0.85 to 1.25 m).
+        private static bool Tower3For(int islandA, int islandB, Vector3 pointA, Vector3 pointB, out HeightLink link)
+        {
+            var aLow = pointA.y <= pointB.y;
+            var low = aLow ? pointA : pointB;
+            var high = aLow ? pointB : pointA;
+            var height = high.y - low.y;
+            link = default;
+            if (height < Tower3Min || height > Tower3Max)
+                return false;
+
+            // Under an overhang with an opening (the hatch over the pillar): the tower stands under the middle of the opening, so the
+            // human on top comes up through it instead of into the rim.
+            var lowIsland = aLow ? islandA : islandB;
+            var highIsland = aLow ? islandB : islandA;
+            if (FlatDistance(low, high) < OverhangOffset)
+            {
+                var opening = _islands[highIsland].bounds.center;
+                var toEdge = Flat(high - opening);
+                var under = new Vector3(opening.x, low.y, opening.z) + toEdge * Tower3UnderOpening;
+                if (NavMesh.SamplePosition(under, out var hit, 0.1f, _filter) && Mathf.Abs(hit.position.y - low.y) <= 0.1f)
+                    low = hit.position;
+            }
+
+            link = new HeightLink
+            {
+                fromIsland = lowIsland, toIsland = highIsland, origin = low, destination = high, height = height,
+                kind = HeightLinkKind.Tower3Human, padIndex = -1,
+            };
+            return true;
+        }
+
+        // ---- B6: throws ----
+
+        // Candidate pairs (A = point on the lower island edge, B = point on the higher one) up to ThrowMaxGap apart (flat) whose height
+        // difference is in the range of a throw, closest first. Edge points far from the other island are skipped before pairing.
+        private static void FindThrowCandidates(Island low, Island high, List<Candidate> output)
+        {
+            output.Clear();
+            var nearHigh = high.Bounds;
+            nearHigh.Expand(new Vector3(2f * ThrowMaxGap, 100000f, 2f * ThrowMaxGap));
+            var nearLow = low.Bounds;
+            nearLow.Expand(new Vector3(2f * ThrowMaxGap, 100000f, 2f * ThrowMaxGap));
+            var limit = ThrowMaxGap * ThrowMaxGap;
+            foreach (var pa in low.Edge)
+            {
+                if (!nearHigh.Contains(pa))
+                    continue;
+
+                foreach (var pb in high.Edge)
+                {
+                    var dy = pb.y - pa.y;
+                    if (dy < ThrowMinHeight || dy > ThrowMaxHeight || !nearLow.Contains(pb))
+                        continue;
+
+                    var dx = pa.x - pb.x;
+                    var dz = pa.z - pb.z;
+                    var d = dx * dx + dz * dz;
+                    if (d <= limit)
+                        output.Add(new Candidate { Distance = d, A = pa, B = pb });
+                }
+            }
+
+            output.Sort((x, y) => x.Distance.CompareTo(y.Distance));
+        }
+
+        private static readonly List<Candidate> _throwCandidates = new();
+
+        // The throw from island low to island high: for up to ThrowOriginsPerPair places along the ledge edge, the origins at 0.75-6 m on the
+        // line from the lower island are simulated with the real throw (GnomeStack _throwHeight/_throwDistance); the link that lands closest to the
+        // centre of the ledge, supported, wins. why stays null when the pair has no candidate at all (nothing to report).
+        private static bool TryThrowLink(int low, int high, Island lowIsland, Island highIsland, out HeightLink best, out string why)
+        {
+            best = default;
+            why = null;
+            FindThrowCandidates(lowIsland, highIsland, _throwCandidates);
+            if (_throwCandidates.Count == 0)
+                return false;
+
+            var chosen = new List<Vector3>();
+            var bestScore = float.MaxValue;
+            var found = false;
+            var lastWhy = "no origin on the lower island reaches the ledge";
+            foreach (var c in _throwCandidates)
+            {
+                if (chosen.Count >= ThrowOriginsPerPair)
+                    break;
+
+                var tooClose = false;
+                foreach (var p in chosen)
+                {
+                    if ((p - c.B).sqrMagnitude < MinSeparation * MinSeparation)
+                    {
+                        tooClose = true;
+                        break;
+                    }
+                }
+
+                if (tooClose)
+                    continue;
+
+                chosen.Add(c.B);
+                var dest = c.B;
+                var inward = Vector3.MoveTowards(c.B, new Vector3(highIsland.Anchor.x, c.B.y, highIsland.Anchor.z), ThrowInward);
+                if (NavMesh.SamplePosition(inward, out var inwardHit, 0.2f, _filter) && OnIsland(inwardHit.position, high))
+                    dest = inwardHit.position;
+
+                var dir = dest - c.A;
+                dir.y = 0f;
+                if (dir.sqrMagnitude < 0.0001f)
+                {
+                    dir = highIsland.Anchor - lowIsland.Anchor;
+                    dir.y = 0f;
+                }
+
+                if (dir.sqrMagnitude < 0.0001f)
+                    continue;
+
+                dir.Normalize();
+                for (var d = ThrowOriginMin; d <= ThrowOriginMax; d += ThrowOriginStep)
+                {
+                    var guess = dest - dir * d;
+                    guess.y = c.A.y;
+                    if (!NavMesh.SamplePosition(guess, out var hit, 0.3f, _filter))
+                        continue;
+
+                    var off = hit.position - guess;
+                    off.y = 0f;
+                    if (off.sqrMagnitude > 0.15f * 0.15f || Mathf.Abs(hit.position.y - c.A.y) > 0.5f || !OnIsland(hit.position, low))
+                        continue;
+
+                    var link = new HeightLink
+                    {
+                        fromIsland = low, toIsland = high, origin = hit.position, destination = dest, height = dest.y - hit.position.y,
+                        kind = HeightLinkKind.Throw, padIndex = -1,
+                    };
+                    if (!Simulate(link, out var simWhy, out var landing))
+                    {
+                        lastWhy = simWhy;
+                        continue;
+                    }
+
+                    var score = new Vector2(landing.x - highIsland.Anchor.x, landing.z - highIsland.Anchor.z).magnitude;
+                    if (score < bestScore)
+                    {
+                        bestScore = score;
+                        best = link;
+                        found = true;
+                    }
+                }
+            }
+
+            if (!found)
+                why = lastWhy;
+
+            return found;
+        }
+
+        // ---- B6: launch pads ----
+
+        // The bot steers in the air with the normal air control of PlayerMovement (as a human with the stick), so for each pad the highest
+        // island the flight can reach is searched: for every higher island, a few goals (its anchor and points of its edge pulled inward) are
+        // flown with steering; the flight that lands supported on the highest island wins (ties: closest to the island centre).
+        private static void AddPadLinks(List<Island> islands, List<HeightLink> links, ref int accepted, ref int rejected, System.Text.StringBuilder log)
+        {
+            var pads = SortedPads();
+            for (var index = 0; index < pads.Length; index++)
+            {
+                var pad = pads[index];
+                var top = PadTop(pad);
+                var from = IslandNear(top, 0.3f);
+                if (from < 0)
+                    from = IslandNear(top, 1.5f);
+
+                if (from < 0)
+                {
+                    rejected++;
+                    log.Append("  DROP pad ").Append(index).Append(' ').Append(pad.name).Append(" -> no island of the Gnomo NavMesh within 1.5 m of the pad\n");
+                    continue;
+                }
+
+                var feet = Settle(top + Vector3.up * 0.03f);
+                var launch = pad.Push;
+                var knockDir = new Vector3(launch.x, 0f, launch.z);
+                var knock = knockDir.magnitude;
+                knockDir = knock > 0.0001f ? knockDir / knock : Vector3.zero;
+                var vy = LaunchSpeedForApex(pad.Height) + launch.y; // as PlayerMovement: Push + up * LaunchSpeedForApex(Height).
+                var found = false;
+                var bestLanding = default(Vector3);
+                var bestIsland = -1;
+                var bestScore = float.MinValue;
+                for (var k = 0; k < islands.Count; k++)
+                {
+                    if (k == from || islands[k].Bounds.max.y < top.y + PadMinRise)
+                        continue;
+
+                    foreach (var goal in PadGoals(islands[k]))
+                    {
+                        if (!FlySteered(feet, vy, knockDir, knock, goal, out var landing, out _) || IslandNear(landing, 0.3f) != k || landing.y - top.y < PadMinRise)
+                            continue;
+
+                        var score = landing.y * 100f - new Vector2(landing.x - islands[k].Anchor.x, landing.z - islands[k].Anchor.z).magnitude;
+                        if (score > bestScore)
+                        {
+                            bestScore = score;
+                            bestLanding = landing;
+                            bestIsland = k;
+                            found = true;
+                        }
+                    }
+                }
+
+                if (!found)
+                {
+                    rejected++;
+                    log.Append("  DROP pad ").Append(index).Append(' ').Append(pad.name).Append(" -> leads to no higher island (steering in the air)\n");
+                    Debug.LogWarning($"{LogPrefix} Launch pad {index} \"{pad.name}\" leads to no higher island.");
+                    continue;
+                }
+
+                // Fly again steering at the chosen landing point: what the bot does, what RevalidatePad repeats.
+                if (!FlySteered(feet, vy, knockDir, knock, bestLanding, out var final, out _) || IslandNear(final, 0.3f) != bestIsland)
+                {
+                    rejected++;
+                    log.Append("  DROP pad ").Append(index).Append(' ').Append(pad.name).Append(" -> the flight towards its landing point does not land on the island\n");
+                    continue;
+                }
+
+                bestLanding = final;
+                var link = new HeightLink
+                {
+                    fromIsland = from, toIsland = bestIsland, origin = top, destination = bestLanding, height = bestLanding.y - top.y, kind = HeightLinkKind.Pad, padIndex = index,
+                };
+                links.Add(link);
+                accepted++;
+                log.Append("  OK   ").Append(Describe(link)).Append(" pad ").Append(index).Append(' ').Append(pad.name).Append('\n');
+            }
+        }
+
+        // Goals of the steering of a pad flight on an island: its anchor and up to 8 points of its edge pulled 0.35 m inward.
+        private static IEnumerable<Vector3> PadGoals(Island island)
+        {
+            yield return island.Anchor;
+            var count = island.Edge.Count;
+            var stride = Mathf.Max(1, count / 8);
+            for (var i = 0; i < count; i += stride)
+            {
+                var inward = Vector3.MoveTowards(island.Edge[i], new Vector3(island.Anchor.x, island.Edge[i].y, island.Anchor.z), ThrowInward);
+                yield return NavMesh.SamplePosition(inward, out var hit, 0.2f, _filter) ? hit.position : island.Edge[i];
+            }
+        }
+
+        private static BetterTogether.Environment.LaunchPad[] SortedPads()
+        {
+            var pads = Object.FindObjectsByType<BetterTogether.Environment.LaunchPad>(FindObjectsInactive.Exclude, FindObjectsSortMode.None);
+            System.Array.Sort(pads, (x, y) => string.CompareOrdinal(HierarchyPath(x.transform), HierarchyPath(y.transform)));
+            return pads;
+        }
+
+        // B6: the flight of a Pad link again (same steering towards the stored destination): it must still land there.
+        private static bool RevalidatePad(HeightLink link, out string why)
+        {
+            var pads = SortedPads();
+            if (link.PadIndex < 0 || link.PadIndex >= pads.Length)
+            {
+                why = $"the scene has no LaunchPad number {link.PadIndex} ({pads.Length} pads)";
+                return false;
+            }
+
+            var pad = pads[link.PadIndex];
+            var launch = pad.Push;
+            var knockDir = new Vector3(launch.x, 0f, launch.z);
+            var knock = knockDir.magnitude;
+            knockDir = knock > 0.0001f ? knockDir / knock : Vector3.zero;
+            var feet = Settle(PadTop(pad) + Vector3.up * 0.03f);
+            if (!FlySteered(feet, LaunchSpeedForApex(pad.Height) + launch.y, knockDir, knock, link.destination, out var landing, out why))
+                return false;
+
+            if ((landing - link.destination).sqrMagnitude > 0.3f * 0.3f || IslandNear(landing, 0.3f) != link.toIsland)
+            {
+                why = $"pad {link.PadIndex} now lands at ({landing.x:0.00}, {landing.y:0.00}, {landing.z:0.00}), not on the stored destination";
+                return false;
+            }
+
+            return true;
+        }
+
+        private static string HierarchyPath(Transform t)
+        {
+            var path = t.name + "#" + t.GetSiblingIndex();
+            for (var parent = t.parent; parent != null; parent = parent.parent)
+                path = parent.name + "#" + parent.GetSiblingIndex() + "/" + path;
+
+            return path;
+        }
+
+        // Centre of the top face of the pad (a ray down onto its own collider), or the top of its bounds.
+        private static Vector3 PadTop(BetterTogether.Environment.LaunchPad pad)
+        {
+            var collider = pad.GetComponentInChildren<Collider>();
+            if (collider == null)
+                return pad.transform.position;
+
+            var b = collider.bounds;
+            var origin = new Vector3(b.center.x, b.max.y + 0.5f, b.center.z);
+            return collider.Raycast(new Ray(origin, Vector3.down), out var hit, b.size.y + 1f) ? hit.point : new Vector3(b.center.x, b.max.y, b.center.z);
+        }
+
+        private static int IslandNear(Vector3 point, float radius)
+        {
+            if (!NavMesh.SamplePosition(point, out var hit, radius, _filter))
+                return -1;
+
+            for (var i = 0; i < _islands.Length; i++)
+            {
+                if (OnIsland(hit.position, i, 0.15f))
+                    return i;
+            }
+
+            return -1;
+        }
+
+        // The flight of a gnome launched with vertical speed vy and a horizontal knockback (decaying with the air drag). The bot steers towards
+        // goal with the walking input (PlayerMovement applies it in the air too) and stops steering once over it, as Simulate does for a throw.
+        // Ends on the first support below; false when it never lands in MaxSimSeconds, lands unsupported or falls away.
+        private static bool FlySteered(Vector3 feet, float vy, Vector3 knockDir, float knock, Vector3 goal, out Vector3 landing, out string why)
+        {
+            landing = feet;
+            var floor0 = feet.y;
+            for (var t = 0f; t < MaxSimSeconds; t += SimStep)
+            {
+                var toGoal = goal - feet;
+                toGoal.y = 0f;
+                var goalDistance = toGoal.magnitude;
+                var steer = goalDistance > 0.02f && feet.y >= floor0 + BotBalance.Current.padFlightHeight ? toGoal / goalDistance * Mathf.Min(_body.WalkSpeed * SimStep, goalDistance) : Vector3.zero;
+                var move = steer + knockDir * (knock * SimStep);
+                var step = move.magnitude;
+                if (step > 0f && (!CapsuleHit(feet, move / step, step + 0.01f, out var wall) || wall.normal.y >= 0.7f))
+                    feet += move;
+
+                knock = Mathf.Max(0f, knock - _body.KnockAirDrag * SimStep);
+                vy += _body.Gravity * SimStep;
+                var dy = vy * SimStep;
+                if (dy > 0f)
+                {
+                    if (CapsuleHit(feet, Vector3.up, dy, out _, 0.01f))
+                        vy = 0f;
+                    else
+                        feet.y += dy;
+
+                    continue;
+                }
+
+                if (CapsuleHit(feet, Vector3.down, -dy + 0.005f, out var ground, 0.01f) && ground.normal.y > 0.7f)
+                {
+                    feet.y -= Mathf.Max(0f, ground.distance - 0.005f);
+                    if (Physics.Raycast(feet + Vector3.up * 0.1f, Vector3.down, out var support, 0.3f, _body.Mask, QueryTriggerInteraction.Ignore)
+                        && support.distance - 0.1f < SupportTolerance)
+                    {
+                        landing = feet;
+                        why = null;
+                        return true;
+                    }
+
+                    why = $"lands on {ground.collider.name} but not supported at ({feet.x:0.00}, {feet.y:0.00}, {feet.z:0.00})";
+                    return false;
+                }
+
+                feet.y += dy;
+                if (feet.y < floor0 - 6f)
+                {
+                    why = "falls away";
+                    return false;
+                }
+            }
+
+            why = "does not land in time";
+            return false;
+        }
+
+        // Upward speed whose apex lands at height (PlayerMovement.LaunchSpeedForApex with the Fusion tick of FlightDelta).
+        private static float LaunchSpeedForApex(float height)
+        {
+            var g = -_body.Gravity;
+            var halfStep = g * FlightDelta * 0.5f;
+            return halfStep + Mathf.Sqrt(halfStep * halfStep + 2f * g * Mathf.Max(0f, height));
+        }
+
+        // Horizontal speed that covers distance in flightTime despite the air drag (PlayerMovement.KnockbackSpeedForDistance).
+        private static float KnockbackSpeedForDistance(float distance, float flightTime) =>
+            flightTime <= 0f ? 0f : (distance + 0.5f * _body.KnockAirDrag * flightTime * flightTime) / flightTime;
 
         // ---- Validation: a sampled path of a gnome ----
 
@@ -464,6 +1032,8 @@ namespace BetterTogether.EditorTools.V2
             public float PullMaxHeight;
             public float PullClearance;
             public float PullInset;
+            public float ThrowHeight;
+            public float ThrowDistance;
             public int Mask;
         }
 
@@ -509,6 +1079,8 @@ namespace BetterTogether.EditorTools.V2
                 PullMaxHeight = assistObject.FindProperty("_pullMaxHeight").floatValue,
                 PullClearance = assistObject.FindProperty("_pullClearance").floatValue,
                 PullInset = assistObject.FindProperty("_pullInset").floatValue,
+                ThrowHeight = stackObject.FindProperty("_throwHeight").floatValue,
+                ThrowDistance = stackObject.FindProperty("_throwDistance").floatValue,
                 Mask = CollisionMask(prefab.layer),
             };
             return true;
@@ -548,8 +1120,10 @@ namespace BetterTogether.EditorTools.V2
             var failures = new List<string>();
             for (var i = 0; i < graph.Links.Length; i++)
             {
-                if (!Validate(graph.Links[i], out var why))
-                    failures.Add($"link {i} {Describe(graph.Links[i])}: {why}");
+                var link = graph.Links[i];
+                var ok = link.kind == HeightLinkKind.Pad ? RevalidatePad(link, out var why) : Validate(link, out why);
+                if (!ok)
+                    failures.Add($"link {i} {Describe(link)}: {why}");
             }
 
             return failures.ToArray();
@@ -559,8 +1133,11 @@ namespace BetterTogether.EditorTools.V2
         // a jump (PlayerMovement), the boost launch (GnomeAssist) or the tower hop (GnomeStack). The gnome is a capsule moved with gravity
         // against the colliders its layer collides with; pressed against a wall it does not advance (it slides up it), as a
         // CharacterController does. Accepted when it ends on the destination island supported within 2 cm.
-        private static bool Validate(HeightLink link, out string why)
+        private static bool Validate(HeightLink link, out string why) => Simulate(link, out why, out _);
+
+        private static bool Simulate(HeightLink link, out string why, out Vector3 landing)
         {
+            landing = default;
             var feet = Settle(link.origin + Vector3.up * 0.03f);
             var lastWall = "none";
             var wallY = -9f;
@@ -594,7 +1171,7 @@ namespace BetterTogether.EditorTools.V2
                         return false;
                     }
 
-                    var points = link.kind == HeightLinkKind.Boost
+                    var points = link.kind == HeightLinkKind.Boost || link.kind == HeightLinkKind.Throw || link.kind == HeightLinkKind.Tower3Human
                         ? new[] { places.helper, places.flyer }
                         : new[] { places.helper, places.flyer, places.clear };
                     foreach (var point in points)
@@ -611,21 +1188,46 @@ namespace BetterTogether.EditorTools.V2
                         feet = Settle(places.flyer + Vector3.up * 0.03f);
                         vy = Launch(_body.BoostHeight);
                     }
+                    else if (link.kind == HeightLinkKind.Throw)
+                    {
+                        // B6: the rider leaves the seat of the thrower (feet of the thrower plus the seat height) with GnomeStack's throw.
+                        feet = Settle(places.helper + Vector3.up * 0.03f) + Vector3.up * _body.SeatHeight;
+                        vy = LaunchSpeedForApex(_body.ThrowHeight);
+                    }
+                    else if (link.kind == HeightLinkKind.Tower3Human)
+                    {
+                        // B6: the human on top of a tower of three starts two seat heights up and hops off like the rider of a tower of two.
+                        feet = Settle(places.helper + Vector3.up * 0.03f) + Vector3.up * (2f * _body.SeatHeight);
+                        if (!TowerHeadroom(feet))
+                        {
+                            why = "no room above the tower (the top gnome would be inside a ceiling)";
+                            return false;
+                        }
+                        vy = Launch(_body.TowerJumpHeight);
+                    }
                     else
                     {
                         feet = Settle(places.helper + Vector3.up * 0.03f) + Vector3.up * _body.SeatHeight;
+                        if (!TowerHeadroom(feet))
+                        {
+                            why = "no room above the tower (the rider would be inside a ceiling)";
+                            return false;
+                        }
                         vy = Launch(_body.TowerJumpHeight);
                     }
 
                     break;
             }
 
-            var knock =link.kind == HeightLinkKind.Boost ? _body.BoostForward
-                : link.NeedsPartner ? _body.DismountForward : 0f;
-            var throwLink = link.NeedsPartner;
+            var fixedKnock = link.kind == HeightLinkKind.Throw;
+            var knock = link.kind == HeightLinkKind.Boost ? _body.BoostForward
+                : fixedKnock ? KnockbackSpeedForDistance(_body.ThrowDistance, 2f * vy / Mathf.Max(-_body.Gravity, 0.01f))
+                : link.NeedsPartner || link.kind == HeightLinkKind.Tower3Human ? _body.DismountForward : 0f;
+            var throwLink = link.NeedsPartner || link.kind == HeightLinkKind.Tower3Human;
             var lastDir = goal - feet;
             lastDir.y = 0f;
             lastDir = lastDir.sqrMagnitude > 0.0001f ? lastDir.normalized : link.destination - link.origin;
+            var knockDir = lastDir; // A throw leaves along the direction from the thrower to the spot; the rider only steers on top of it.
             var airborne = vy > 0f || throwLink;
             var lastJump = -999f;
             for (var t = 0f; t < MaxSimSeconds; t += SimStep)
@@ -639,11 +1241,12 @@ namespace BetterTogether.EditorTools.V2
                     lastDir = flat / distance;
 
                 var input = throwLink ? Mathf.Min(_body.WalkSpeed * SimStep, distance) : _body.WalkSpeed * SimStep;
-                var stepLength = input + knock * SimStep;
+                var move = lastDir * input + (fixedKnock ? knockDir : lastDir) * (knock * SimStep);
+                var stepLength = move.magnitude;
                 if (stepLength > 0f)
                 {
-                    if (!CapsuleHit(feet, lastDir, stepLength + 0.01f, out var wall) || wall.normal.y >= 0.7f)
-                        feet += lastDir * stepLength;
+                    if (!CapsuleHit(feet, move / stepLength, stepLength + 0.01f, out var wall) || wall.normal.y >= 0.7f)
+                        feet += move;
                     else
                         if (feet.y >= wallY)
                         {
@@ -682,6 +1285,7 @@ namespace BetterTogether.EditorTools.V2
                         if (Physics.Raycast(feet + Vector3.up * 0.1f, Vector3.down, out var ground, 0.3f, _body.Mask, QueryTriggerInteraction.Ignore)
                             && ground.distance - 0.1f < SupportTolerance)
                         {
+                            landing = feet;
                             why = null;
                             return true;
                         }

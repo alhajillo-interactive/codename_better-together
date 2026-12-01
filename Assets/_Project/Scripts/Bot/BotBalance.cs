@@ -159,6 +159,39 @@ namespace BetterTogether.Bot
         [Tooltip("Generic route (pull-up): the pulled gnome lands this far past the helper. Keep equal to GnomeAssist _pullInset.")] public float linkPullInset = 0.5f;
         [Tooltip("Pull-up: extra reach (m) a bot accepts between itself and the gnome below, for the jitter of its waiting places.")] public float pullReachSlack = 0.3f;
 
+        [Header("Heights B6: throw, pads, tower of three")]
+        [Tooltip("Pad link: extra route cost (s) on top of a jump.")] public float linkCostPadExtra = 2f;
+        [Tooltip("Throw link: extra route cost (s) on top of a boost.")] public float linkCostThrowExtra = 3f;
+        [Tooltip("Tower of three with a human: extra route cost on top of a tower of two (only searched with allowHuman).")] public float linkCostTower3Extra = 3f;
+        [Tooltip("Throw route: the rider waits this far behind the thrower.")] public float linkThrowRiderBehind = 0.65f;
+        [Tooltip("Pad: attempts per pad inside padAttemptWindow before the link is marked failed.")] public int padMaxAttempts = 2;
+        [Tooltip("Pad: window (s) in which padMaxAttempts are counted.")] public float padAttemptWindow = 20f;
+        [Tooltip("Pad: seconds a failed pad link is ignored by the route search.")] public float padBlockSeconds = 60f;
+        [Tooltip("Pad: a bot this far (m) above the pad is on the flight (no steering in the air).")] public float padFlightHeight = 0.6f;
+        [Tooltip("Tower of three: the human must stand this close (m) to the link origin to trigger it.")] public float tower3Radius = 1.5f;
+        [Tooltip("Tower of three: seconds the human must stand there before the bots build the tower.")] public float tower3DwellSeconds = 1.5f;
+        [Tooltip("Tower of three: seconds the tower waits for the human to climb before it is undone.")] public float tower3HoldSeconds = 8f;
+        [Tooltip("Tower of three: seconds before it is offered again when the human did not climb.")] public float tower3Cooldown = 30f;
+        [Tooltip("Tower of three: a ping this close (m) to the destination of the link also triggers it.")] public float tower3PingRadius = 3f;
+        [Tooltip("Tower of three: seconds a ping of the human stays valid as a trigger.")] public float tower3PingSeconds = 4f;
+        [Tooltip("Lookout: the bot left below stands this far (m) from the link origin (minimum).")] public float lookoutMinDistance = 2f;
+        [Tooltip("Lookout: the bot left below stands this far (m) from the link origin (maximum).")] public float lookoutMaxDistance = 4f;
+        [Tooltip("Lookout: the watched gnome farther than this (m) from the link destination (the ledge) ends the role.")] public float lookoutReleaseDistance = 6f;
+        [Tooltip("Lookout: longest time (s) the role lasts.")] public float lookoutMaxSeconds = 60f;
+        [Tooltip("Tower of three: height difference (m) between the human and the link origin that still counts as standing at it.")] public float tower3HeightTolerance = 0.6f;
+        [Tooltip("Tower of three: a human farther than this (m) from the link origin does not trigger it with a ping.")] public float tower3PingHumanRange = 6f;
+        [Tooltip("Tower of three: seconds before the next offer after the human climbed.")] public float tower3SuccessCooldown = 5f;
+        [Tooltip("Lookout: seconds the left-below bot waits for the watched gnome to be up before the role is dropped.")] public float lookoutPendingSeconds = 30f;
+        [Tooltip("Lookout: seconds the watched gnome may be off the ledge before the role ends.")] public float lookoutNotUpSeconds = 3f;
+        [Tooltip("Lookout: the watched gnome counts as up when it is above the link destination height minus this (m).")] public float lookoutUpTolerance = 0.5f;
+        [Tooltip("Lookout: stop radius (m) of the walk to the lookout place.")] public float lookoutStopRadius = 0.8f;
+        [Tooltip("Lookout: seconds between two turns to face outwards.")] public float lookoutFaceSeconds = 1f;
+        [Tooltip("Lookout: distance (m) of the point the lookout looks at.")] public float lookoutFaceDistance = 5f;
+        [Tooltip("Lookout: radius (m) used to snap the lookout place to the NavMesh.")] public float lookoutSampleRadius = 1.5f;
+        [Tooltip("Pad: seconds after the last route to a pad before a new route counts as a new attempt.")] public float padFreshSeconds = 4f;
+        [Tooltip("Pad: stop radius (m) of the steering in the air towards the landing point.")] public float padSteerStopRadius = 0.3f;
+        [Tooltip("Pad: radius (m) used to snap the pad centre to the NavMesh.")] public float padSampleRadius = 1.5f;
+
         [Header("Team director (B5.4)")]
         [Tooltip("Seconds from the start of the match during which the bots stand in a circle around the human (minimum of the roll).")] public float directorCircleMin = 20f;
         [Tooltip("Same, maximum of the roll.")] public float directorCircleMax = 25f;
@@ -189,6 +222,18 @@ namespace BetterTogether.Bot
         [Tooltip("Tina's arc: seconds she holds out before pulling towards the mission.")] public float tinaHoldSeconds = 15f;
         [Tooltip("Tina's arc: further seconds of clowning before she gives up and joins.")] public float tinaGiveUpSeconds = 20f;
         [Tooltip("Seconds between two tries to give an order (bait, rescue).")] public float directorOrderRetry = 3f;
+
+        [Header("Tutorial of the mushroom house (BotDirector.Tutorial)")]
+        [Tooltip("Seconds after the clock is held before the bots show the first station.")] public float tutorialFirstDemo = 4f;
+        [Tooltip("Seconds between two demonstrations of a station by the bots.")] public float tutorialDemoEvery = 14f;
+        [Tooltip("Seconds the demonstrating bot stays on top of the station before coming down.")] public float tutorialDemoDwell = 2.5f;
+        [Tooltip("A human this close (m, flat) to the foot of a tower or boost link is offered a hand by a bot.")] public float tutorialFootRadius = 1.1f;
+        [Tooltip("Seconds between two offers of a hand to the human in the house.")] public float tutorialOfferCooldown = 6f;
+        [Tooltip("A human this close (m, flat) to the foot of the way out is going out: the bots stop showing and get ready to help.")] public float tutorialExitNear = 2f;
+        [Tooltip("Seconds between two 'Se sale por arriba' pings of the way out.")] public float tutorialExitPingSeconds = 25f;
+        [Tooltip("Seconds a demonstration walk may take before the bot gives up.")] public float tutorialShowTimeout = 12f;
+        [Tooltip("Seconds between two 'Tira de mí' requests of the last bot left on the pillar.")] public float tutorialPullAskSeconds = 6f;
+        [Tooltip("A bot this much lower (m) than the human on the way out climbs after them.")] public float tutorialFollowBelow = 0.4f;
 
         private static BotBalance _current;
 

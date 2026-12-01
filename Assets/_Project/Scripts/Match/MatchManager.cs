@@ -179,6 +179,10 @@ namespace BetterTogether.Match
                 if (!_isSpawned || CurrentPhase != MatchPhase.Playing)
                     return 0f;
 
+                // The tutorial holds the clock (MatchManager.Tutorial): it shows the whole match until the gnomes are out.
+                if (TutorialHold)
+                    return _matchDuration;
+
                 return MatchTimer.RemainingTime(Runner) ?? 0f;
             }
         }
@@ -518,6 +522,7 @@ namespace BetterTogether.Match
             CurrentCamper = ChooseCamper();
             ResetScores();
             CurrentResult = MatchResult.None;
+            ClearTutorialHold();
             CurrentPhase = MatchPhase.Countdown;
             PhaseTimer = TickTimer.CreateFromSeconds(Runner, _countdown);
         }
@@ -562,7 +567,7 @@ namespace BetterTogether.Match
 
             PhaseTimer = default;
             CurrentPhase = MatchPhase.Playing;
-            MatchTimer = TickTimer.CreateFromSeconds(Runner, _matchDuration);
+            StartMatchClock();
             if (Telemetry.Enabled) Telemetry.Begin("match_start").Int("players", PlayerCount).Int("camper", CurrentCamper.PlayerId).Send();
         }
 
@@ -572,7 +577,7 @@ namespace BetterTogether.Match
                 End(MatchResult.GnomesWin, "travesuras");
             else if (Sausage.AnyEaten)
                 End(MatchResult.CamperWins, "sausage_eaten");
-            else if (MatchTimer.Expired(Runner))
+            else if (!UpdateTutorialHold() && MatchTimer.Expired(Runner))
                 End(MatchResult.GnomesWin, "timeout");
         }
 
@@ -581,6 +586,7 @@ namespace BetterTogether.Match
             if (Telemetry.Enabled) Telemetry.Begin("match_end").Str("result", result == MatchResult.CamperWins ? "camper_wins" : "gnomes_win").Str("cause", cause).Float("duration", Telemetry.T).Send();
             CurrentResult = result;
             MatchTimer = default;
+            ClearTutorialHold();
             CurrentPhase = MatchPhase.Ended;
             PhaseTimer = TickTimer.CreateFromSeconds(Runner, _endScreen);
         }

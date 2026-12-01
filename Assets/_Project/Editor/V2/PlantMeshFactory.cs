@@ -130,6 +130,68 @@ namespace BetterTogether.EditorTools.V2
             return Save(b.ToMesh(name));
         }
 
+        /// <summary>
+        /// A stylised leafy crown of unit radius: broad leaves laid over a sphere, each pointing out and drooping a little, around a
+        /// small dark core. Every leaf follows the plant UV contract (dark at the base, bright at the tip, warm edges), so the crown
+        /// reads as foliage in the forest's language instead of a smooth ball. Normals are spherical (the soft cloud shading of
+        /// stylised trees); the leaves still break the silhouette.
+        /// </summary>
+        public static Mesh LeafCluster(string name, int seed, int leaves, float leafLength, float leafWidth, int segments = 5)
+        {
+            var random = new System.Random(seed);
+            var b = new MeshBuilder();
+            // Core: a coarse sphere at the very root of the gradient (uv.y 0), the shadow between the leaves.
+            const int ring = 8, around = 10;
+            var core = new int[(ring + 1) * (around + 1)];
+            for (var i = 0; i <= ring; i++)
+            for (var j = 0; j <= around; j++)
+            {
+                var v = Mathf.PI * i / ring;
+                var u = Mathf.PI * 2f * j / around;
+                var p = new Vector3(Mathf.Sin(v) * Mathf.Cos(u), Mathf.Cos(v), Mathf.Sin(v) * Mathf.Sin(u)) * 0.62f;
+                core[i * (around + 1) + j] = b.Add(p, new Vector2(0f, 0.02f), new Color(0.8f, 0.8f, 0.85f, 0f));
+            }
+
+            for (var i = 0; i < ring; i++)
+            for (var j = 0; j < around; j++)
+            {
+                var a = i * (around + 1) + j;
+                b.Quad(core[a], core[a + 1], core[a + around + 2], core[a + around + 1]);
+            }
+
+            for (var n = 0; n < leaves; n++)
+            {
+                // Fibonacci sphere, a little jittered, fewer leaves underneath (light comes from above).
+                var k = (n + 0.5f) / leaves;
+                var y = 1f - 1.75f * k;
+                var r = Mathf.Sqrt(Mathf.Max(0f, 1f - y * y));
+                var phi = n * 2.39996f + R(random) * 0.4f;
+                var normal = new Vector3(Mathf.Cos(phi) * r, y, Mathf.Sin(phi) * r).normalized;
+                var down = Vector3.ProjectOnPlane(Vector3.down, normal);
+                if (down.sqrMagnitude < 1e-4f)
+                    down = Vector3.ProjectOnPlane(Vector3.forward, normal);
+                down.Normalize();
+                // Out from the core and bent down along the surface: shingled like scales.
+                var direction = Vector3.Slerp(normal, down, 0.45f + R(random) * 0.25f);
+                var spin = Quaternion.AngleAxis((R(random) - 0.5f) * 70f, normal);
+                direction = spin * direction;
+                var scale = 0.8f + R(random) * 0.45f;
+                var leaf = Frond(leafLength * scale, leafWidth * scale, 8f, -22f, 0.18f, (R(random) - 0.5f) * 40f, segments);
+                var origin = normal * (0.5f + R(random) * 0.12f);
+                var matrix = Matrix4x4.TRS(origin, Quaternion.LookRotation(direction, normal), Vector3.one);
+                var tint = Color.Lerp(new Color(0.86f, 0.88f, 0.9f), new Color(1.06f, 1.06f, 1f), R(random));
+                b.Append(leaf, matrix, tint, R(random));
+            }
+
+            var mesh = b.ToMesh(name);
+            var vertices = mesh.vertices;
+            var normals = mesh.normals;
+            for (var i = 0; i < vertices.Length; i++)
+                normals[i] = Vector3.Lerp(normals[i], vertices[i].normalized, 0.75f).normalized;
+            mesh.normals = normals;
+            return Save(mesh);
+        }
+
         /// <summary>Grass blades scattered over a rectangle, split in several meshes. <paramref name="keep"/> filters the base position.</summary>
         public static List<Mesh> GrassField(string name, int seed, Rect area, int count, Vector2 height, System.Func<Vector2, bool> keep)
         {

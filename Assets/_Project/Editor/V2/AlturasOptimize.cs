@@ -46,7 +46,12 @@ namespace BetterTogether.EditorTools.V2
                 {
                     var item = root.GetChild(c);
                     var flat = new Vector2(item.position.x, item.position.z);
-                    if (EdgeDistance(flat) < keepEdge || !Mergeable(item))
+                    // The intro's route stays unmerged: CamperIntro knocks those plants one by one.
+                    // Around the giant puffball too: its camera stands 12 m off the route, and what blocks it must be hideable.
+                    var launch = BetterTogether.Cinematics.CamperIntroPath.Launch;
+                    var onIntroRoute = BetterTogether.Cinematics.CamperIntroPath.Distance(flat) < BetterTogether.Cinematics.CamperIntroPath.Corridor ||
+                                       Vector2.Distance(flat, new Vector2(launch.x, launch.z)) < 16f;
+                    if (EdgeDistance(flat) < keepEdge || onIntroRoute || !Mergeable(item))
                         continue;
 
                     // Deep in the forest, behind the first rows and in the fog, density does not read: thin it out.

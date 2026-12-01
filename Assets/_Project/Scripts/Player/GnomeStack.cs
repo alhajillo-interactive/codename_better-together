@@ -28,6 +28,8 @@ namespace BetterTogether.Player
         [SerializeField, Min(1)] private int _maxTowerHeight = 3;
         [Tooltip("Metres above a gnome's root where its rider's root sits.")]
         [SerializeField, Min(0f)] private float _seatHeight = 0.62f;
+        [Tooltip("Extra room (m) needed above the bodies of a tower before a gnome may climb it (nothing solid there).")]
+        [SerializeField, Min(0f)] private float _headroomMargin = 0.1f;
         [Tooltip("Walk and sprint speed multiplier of a gnome for every gnome it carries above it.")]
         [SerializeField, Range(0.1f, 1f)] private float _speedPerRider = 0.85f;
 
@@ -625,9 +627,31 @@ namespace BetterTogether.Player
                     reason = $"Torre llena ({height}/{_maxTowerHeight})";
                 else if (total > _maxTowerHeight)
                     reason = $"No caben todos ({total}/{_maxTowerHeight})";
+                else if (!HasHeadroom(aimed))
+                    reason = "No hay sitio encima";
             }
 
             return reason == null;
+        }
+
+        private static int _headroomMask;
+
+        // Room above the top of the tower for this gnome and the ones riding it: nothing solid (a ledge, a cap, a beam) where their
+        // bodies would be, so nobody climbs into a ceiling and gets stuck or bumped. A capsule as wide as the gnome, from the seat up.
+        private bool HasHeadroom(GnomeStack aimed)
+        {
+            if (_controller == null)
+                return true;
+
+            if (_headroomMask == 0)
+                _headroomMask = LayerMask.GetMask("Environment");
+
+            var seat = aimed.Top.SeatPosition;
+            var radius = _controller.radius * 0.9f;
+            var height = _controller.height * (1 + RidersAbove) + _headroomMargin;
+            var bottom = seat + Vector3.up * (radius + 0.05f);
+            var top = seat + Vector3.up * Mathf.Max(radius + 0.05f, height - radius);
+            return !Physics.CheckCapsule(bottom, top, radius, _headroomMask, QueryTriggerInteraction.Ignore);
         }
 
         private void TryClimb()

@@ -218,7 +218,8 @@ namespace BetterTogether.Bot
 
             var match = MatchManager.Instance;
             UpdateCarriedCollision();
-            if (match == null || match.Phase != MatchPhase.Playing)
+            // The tutorial of the mushroom house holds the camper until the gnomes are out (MatchManager.Tutorial).
+            if (match == null || match.Phase != MatchPhase.Playing || match.TutorialHeld)
             {
                 Stop();
                 Move(Runner.DeltaTime);
