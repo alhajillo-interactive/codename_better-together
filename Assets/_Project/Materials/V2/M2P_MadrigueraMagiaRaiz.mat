@@ -50,14 +50,14 @@ Material:
     - _WindStrength: 0
     - _Wrap: 0.45
     m_Colors:
-    - _EdgeColor: {r: 0.78431374, g: 0.93333334, b: 0.53333336, a: 1}
+    - _EdgeColor: {r: 0.72156864, g: 0.9411765, b: 0.4392157, a: 1}
     - _GillColor: {r: 0, g: 0, b: 0, a: 0}
-    - _GlowColor: {r: 0.16, g: 0.4, b: 0.1, a: 1}
+    - _GlowColor: {r: 0.2, g: 0.32, b: 0.05, a: 1}
     - _InnerColor: {r: 1, g: 0.23999995, b: 0.5, a: 1}
     - _MidribColor: {r: 1, g: 1, b: 1, a: 0}
-    - _RootColor: {r: 0.4862745, g: 0.7529412, b: 0.3764706, a: 1}
+    - _RootColor: {r: 0.5568628, g: 0.7529412, b: 0.3137255, a: 1}
     - _ShadowTint: {r: 0.85, g: 0.6, b: 0.55, a: 1}
     - _SpotColor: {r: 0, g: 0, b: 0, a: 0}
-    - _TipColor: {r: 0.78431374, g: 0.93333334, b: 0.53333336, a: 1}
+    - _TipColor: {r: 0.72156864, g: 0.9411765, b: 0.4392157, a: 1}
   m_BuildTextureStacks: []
   m_AllowLocking: 1

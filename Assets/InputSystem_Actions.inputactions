@@ -688,6 +688,17 @@
                 },
                 {
                     "name": "",
+                    "id": "d4904e95-22ea-453d-86c5-7fa47bebd50c",
+                    "path": "<Gamepad>/rightShoulder",
+                    "interactions": "",
+                    "processors": "",
+                    "groups": "Gamepad",
+                    "action": "Boost",
+                    "isComposite": false,
+                    "isPartOfComposite": false
+                },
+                {
+                    "name": "",
                     "id": "a880e1b1-afd1-468b-9bbc-379d3dd7bff2",
                     "path": "<Keyboard>/t",
                     "interactions": "",

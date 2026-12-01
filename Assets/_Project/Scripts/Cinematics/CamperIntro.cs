@@ -181,9 +181,22 @@ namespace BetterTogether.Cinematics
 
         // ---------------- lifecycle ----------------
 
+        /// <summary>Editor builder hook: whether the intro plays on its own when the scene starts (the burrow door plays it otherwise).</summary>
+        public void SetPlayOnStart(bool value) => _playOnStart = value;
+
+        /// <summary>True while the intro is playing.</summary>
+        public bool IsPlaying => _playing;
+
         private void Start()
         {
-            if (!_playOnStart || _caravan == null || _puppet == null)
+            if (_playOnStart)
+                Play();
+        }
+
+        /// <summary>Plays the intro (once at a time): on start, or when the gnomes open the burrow door.</summary>
+        public void Play()
+        {
+            if (_playing || _caravan == null || _puppet == null)
                 return;
 
             _camera = Camera.main;

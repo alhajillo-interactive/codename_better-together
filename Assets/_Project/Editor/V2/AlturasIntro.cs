@@ -102,6 +102,8 @@ namespace BetterTogether.EditorTools.V2
                 body != null ? body.Find("ToldoElectrico") : null, van.Find("PostesToldo"), wheels.ToArray(),
                 puppet.GetComponent<ViejitoPuppet>(), puffball, items.ToArray(), styles.ToArray(), ground, launch.y,
                 dust, smoke, leaves, spores, noise, font, sounds);
+            // Door layout: the gnomes start in their burrow and the intro plays when they squash the button that opens the door.
+            intro.SetPlayOnStart(!BurrowLayout.DoorExit);
             // Opening: the road with the bend he misses, the giant map over the windshield, the meadow, and three gnomes.
             var roadGround = new float[25];
             for (var i = 0; i < roadGround.Length; i++)

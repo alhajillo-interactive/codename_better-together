@@ -354,7 +354,7 @@ namespace BetterTogether.EditorTools.V2
                 return false;
             var name = collider.name;
             return name == "Pared" || name == "Roca" || name == "RocaBloque" || name == "Chimenea" || name == "BocaFuego" || name.StartsWith("Contrafuerte") ||
-                   name.StartsWith("Jamba");
+                   name.StartsWith("Jamba") || name.StartsWith("RocaRaices");
         }
 
         /// <summary>Distance from the room's axis of the first wall collider at a wall angle and height (by a ray from the room).</summary>
@@ -443,67 +443,7 @@ namespace BetterTogether.EditorTools.V2
             var grid = SculptBayGrid(bay, from, to);
             var lights = BakedLights();
 
-            // ---- the rock: one mass per Voronoi cell (BurrowRock.Masses), a chiselled fan of flat faces from its peak and its
-            // sides down to the wall, so neighbouring masses meet in steps; each face painted from its own normal ----
-            var builder = new MeshBuilder();
-            var toLight = BurrowLayout.RockLight;
-            void Face(Vector3 a, Vector3 b, Vector3 z, int tone)
-            {
-                var mid = (a + b + z) / 3f;
-                var inward = -new Vector3(mid.x, 0f, mid.z).normalized;
-                var normal = Vector3.Cross(b - a, z - a);
-                if (normal.sqrMagnitude < 1e-10f)
-                    return;
-                if (Vector3.Dot(normal, inward) < 0f)
-                {
-                    (b, z) = (z, b);
-                    normal = -normal;
-                }
-
-                normal.Normalize();
-                var along = new Vector3(-inward.z, 0f, inward.x);
-                var local = new Vector3(Vector3.Dot(normal, along), normal.y, Vector3.Dot(normal, inward));
-                var colour = FacetColour(local, local, toLight, mid + c, tone);
-                colour = colour.linear * (BakedLightAt(mid + c, lights) / AverageBakedLight);
-                colour.a = 1f;
-                var k = builder.Vertices.Count;
-                builder.Add(a, Vector2.zero, colour);
-                builder.Add(b, Vector2.zero, colour);
-                builder.Add(z, Vector2.zero, colour);
-                builder.Tri(k, k + 1, k + 2);
-            }
-
-            foreach (var mass in BurrowRock.Masses(grid.S0, grid.S1, BurrowLayout.WallTop - 0.01f))
-            {
-                var outline = mass.Outline;
-                var n = outline.Length;
-                var fire = false;
-                foreach (var q in outline)
-                    fire |= BurrowLayout.InFireMouth(BurrowLayout.RockAngle(q.x), q.y);
-                var peakDepth = BurrowRock.Fit(grid, mass.Peak.x, mass.Peak.y, mass.Raw(mass.Peak, -1));
-                if (fire || BurrowLayout.MassDepth(BurrowLayout.RockAngle(mass.Peak.x), mass.Peak.y) > peakDepth + 0.08f)
-                    continue;
-                var peak = WallPoint(mass.Peak.x, mass.Peak.y, peakDepth);
-                var front = new Vector3[n];
-                var back = new Vector3[n];
-                for (var k = 0; k < n; k++)
-                {
-                    var q = outline[k];
-                    // Never higher than the peak: the faces always fall from it.
-                    var d = Mathf.Min(BurrowRock.Fit(grid, q.x, q.y, mass.Raw(q, k)), peakDepth);
-                    front[k] = WallPoint(q.x, q.y, d);
-                    back[k] = WallPoint(q.x, q.y, BurrowRock.Floor - 0.004f);
-                }
-
-                for (var k = 0; k < n; k++)
-                {
-                    var m = (k + 1) % n;
-                    Face(peak, front[k], front[m], mass.Tone);
-                    Face(front[k], back[k], back[m], mass.Tone);
-                    Face(front[k], back[m], front[m], mass.Tone);
-                }
-            }
-
+            var builder = ChiselledMasses(grid, lights, null);
             var mesh = builder.ToMesh($"Madriguera_RocaEsculpida{bay}");
             mesh.RecalculateNormals();
             var rock = S.Spawn(root, "ParedEsculpida", PlantMeshFactory.Save(mesh), SculptMat("MadrigueraRocaEsculpida", "#FFFFFF", "#FFFFFF"), c, Quaternion.identity, 1f);
@@ -542,6 +482,79 @@ namespace BetterTogether.EditorTools.V2
                 return band == 2 ? MossLit : band == 1 ? MossMid : MossShade;
             return colour;
         }
+
+        /// <summary>
+        /// The carved rock's masses on a bay's grid: one per Voronoi cell (BurrowRock.Masses), a chiselled fan of flat faces from
+        /// its peak and its sides down to the wall, so neighbouring masses meet in steps; each face painted from its own normal.
+        /// keep (optional) picks which masses are built (the root bays mix a few with the earth).
+        /// </summary>
+        internal static MeshBuilder ChiselledMasses(SculptGrid grid, (Vector3 at, float radius, Color tint)[] lights, System.Predicate<BurrowRock.Mass> keep)
+        {
+            var c = BurrowLayout.Centre;
+            var builder = new MeshBuilder();
+            var toLight = BurrowLayout.RockLight;
+            void Face(Vector3 a, Vector3 b, Vector3 z, int tone)
+            {
+                var mid = (a + b + z) / 3f;
+                var inward = -new Vector3(mid.x, 0f, mid.z).normalized;
+                var normal = Vector3.Cross(b - a, z - a);
+                if (normal.sqrMagnitude < 1e-10f)
+                    return;
+                if (Vector3.Dot(normal, inward) < 0f)
+                {
+                    (b, z) = (z, b);
+                    normal = -normal;
+                }
+
+                normal.Normalize();
+                var along = new Vector3(-inward.z, 0f, inward.x);
+                var local = new Vector3(Vector3.Dot(normal, along), normal.y, Vector3.Dot(normal, inward));
+                var colour = FacetColour(local, local, toLight, mid + c, tone);
+                colour = colour.linear * (BakedLightAt(mid + c, lights) / AverageBakedLight);
+                colour.a = 1f;
+                var k = builder.Vertices.Count;
+                builder.Add(a, Vector2.zero, colour);
+                builder.Add(b, Vector2.zero, colour);
+                builder.Add(z, Vector2.zero, colour);
+                builder.Tri(k, k + 1, k + 2);
+            }
+
+            foreach (var mass in BurrowRock.Masses(grid.S0, grid.S1, BurrowLayout.WallTop - 0.01f))
+            {
+                if (keep != null && !keep(mass))
+                    continue;
+                var outline = mass.Outline;
+                var n = outline.Length;
+                var fire = false;
+                foreach (var q in outline)
+                    fire |= BurrowLayout.InFireMouth(BurrowLayout.RockAngle(q.x), q.y);
+                var peakDepth = BurrowRock.Fit(grid, mass.Peak.x, mass.Peak.y, mass.Raw(mass.Peak, -1));
+                if (fire || BurrowLayout.MassDepth(BurrowLayout.RockAngle(mass.Peak.x), mass.Peak.y) > peakDepth + 0.08f)
+                    continue;
+                var peak = WallPoint(mass.Peak.x, mass.Peak.y, peakDepth);
+                var front = new Vector3[n];
+                var back = new Vector3[n];
+                for (var k = 0; k < n; k++)
+                {
+                    var q = outline[k];
+                    // Never higher than the peak: the faces always fall from it.
+                    var d = Mathf.Min(BurrowRock.Fit(grid, q.x, q.y, mass.Raw(q, k)), peakDepth);
+                    front[k] = WallPoint(q.x, q.y, d);
+                    back[k] = WallPoint(q.x, q.y, BurrowRock.Floor - 0.004f);
+                }
+
+                for (var k = 0; k < n; k++)
+                {
+                    var m = (k + 1) % n;
+                    Face(peak, front[k], front[m], mass.Tone);
+                    Face(front[k], back[k], back[m], mass.Tone);
+                    Face(front[k], back[m], front[m], mass.Tone);
+                }
+            }
+
+            return builder;
+        }
+
 
         /// <summary>
         /// The bay's grid: the envelope from the wall colliders (raycast, eroded then blurred so it never passes them), the sculpt
@@ -1088,6 +1101,9 @@ namespace BetterTogether.EditorTools.V2
             for (var a = from; a <= to; a += 0.25f)
             for (var y = 0.05f; y <= BurrowRock.FreeFrom; y += 0.05f)
             {
+                // Door layout: the doorway has no wall to stand in front of.
+                if (BurrowLayout.InDoorway(a, y, 0.15f))
+                    continue;
                 var wall = BurrowRock.WallColliderRadius(a, y, hits);
                 var origin = BurrowLayout.At(2.6f, a, y);
                 var ray = new Ray(origin, (BurrowLayout.At(5f, a, y) - origin).normalized);
@@ -1114,6 +1130,8 @@ namespace BetterTogether.EditorTools.V2
             for (var a = from; a <= to; a += 0.5f)
             for (var y = BurrowRock.FreeFrom + 0.05f; y <= 2.2f; y += 0.05f)
             {
+                if (BurrowLayout.InDoorway(a, y, 0.15f))
+                    continue;
                 var wall = BurrowRock.WallColliderRadius(a, y, hits);
                 var origin = BurrowLayout.At(2.6f, a, y);
                 var ray = new Ray(origin, (BurrowLayout.At(5f, a, y) - origin).normalized);

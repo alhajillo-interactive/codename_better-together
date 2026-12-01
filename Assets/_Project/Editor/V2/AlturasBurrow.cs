@@ -10,6 +10,7 @@
 // Visual and collision only: no gameplay scripts, triggers or network state. Built by HeightsBlockoutBuilder (colliders) and
 // AlturasDressing.Dress (visuals) in the standalone Alturas scene only (InNetworkScene).
 using System.Collections.Generic;
+using System.Linq;
 using UnityEditor;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -77,7 +78,8 @@ namespace BetterTogether.EditorTools.V2
         internal const float BracketInner = 0.32f;   // radius of its inner end, against the stalk
         internal const float BracketDepth = 2.3f;    // radial length (outer end at r 2.62): the boosted gnome starts ~1 m out from the cap rim, its helper behind it
         internal const float BracketWidth = 1.1f;    // across
-        internal const float WindowAngle = 50f;
+        /// <summary>The window: in the window bay (hatch layout) or over the hammocks (door layout: the north wall is the gallery).</summary>
+        internal static float WindowAngle => DoorExit ? 296f : 50f;
         internal const float LogAngle = 112f;
         internal const float BellAngle = 140f;
         internal const float HearthAngle = 180f;
@@ -87,7 +89,7 @@ namespace BetterTogether.EditorTools.V2
         internal const float TableAngle = 150f;
         internal const float TableRadius = 2.05f * Plan;
         internal const float TableTop = 0.3f;
-        internal const float WindowHeight = 1.65f;
+        internal static float WindowHeight => DoorExit ? 1.8f : 1.65f;
         // Practice stations (distance from the axis) and the puffball.
         internal const float LogRadius = 2.15f * Plan;
         internal const float StoolRadius = 2.35f * Plan;
@@ -287,14 +289,25 @@ namespace BetterTogether.EditorTools.V2
         /// Wall shelves (angle, height, books or jars): two by the barred door, two over the hammocks. Pasada 9: the door pair
         /// moves from 8 to 2 degrees, so the corner against the buttress at 22 can take an outcrop.
         /// </summary>
-        internal static readonly (float angle, float y, bool books)[] WallShelves = { (2f, 1.0f, false), (2f, 1.4f, true), (281f, 1.5f, true), (301f, 1.5f, false) };
+        internal static (float angle, float y, bool books)[] WallShelves => DoorExit ? PantryShelves : DoorShelves;
+        private static readonly (float angle, float y, bool books)[] DoorShelves = { (2f, 1.0f, false), (2f, 1.4f, true), (281f, 1.5f, true), (301f, 1.5f, false) };
+        /// <summary>Door layout: the pair by the door moves to the pantry beside the hearth (the ledge and the button take that wall).</summary>
+        private static readonly (float angle, float y, bool books)[] PantryShelves = { (212f, 1.0f, false), (212f, 1.45f, true), (224f, 1.0f, false), (224f, 1.45f, false) };
         /// <summary>Hooks with bundles of drying twigs (angle, height).</summary>
-        internal static readonly (float angle, float y)[] TwigHooks = { (136f, 1.62f), (229f, 1.42f), (60f, 1.95f) };
+        internal static (float angle, float y)[] TwigHooks => DoorExit ? PantryHooks : WallHooks;
+        private static readonly (float angle, float y)[] WallHooks = { (136f, 1.62f), (229f, 1.42f), (60f, 1.95f) };
+        private static readonly (float angle, float y)[] PantryHooks = { (160f, 1.75f) };
         /// <summary>The small round window low in the window bay (angle, centre height, glass radius).</summary>
         internal const float LookoutAngle = 85f;
         internal const float LookoutHeight = 0.95f;
         internal const float LookoutRadius = 0.2f;
-        internal const float NicheAngle = 112f;
+        /// <summary>The spore-jar niche: in the log bay (hatch layout) or in the pantry (door layout).</summary>
+        internal static float NicheAngle => DoorExit ? 233f : 112f;
+        /// <summary>The cyan bell mushrooms: over the window bay (hatch layout) or crowning the MARCAR painting (door layout).</summary>
+        internal static float BellShroomAngle => DoorExit ? 141f : 78f;
+        internal static float BellShroomLift => DoorExit ? 0.1f : 0f;
+        /// <summary>The alcove's little mushroom, clear of the window's curtains in the door layout.</summary>
+        internal static float NookAngle => DoorExit ? 268f : HammockAngle;
         internal const float NicheHeight = 1.62f;
         internal const float PortraitHeight = 1.28f;
         /// <summary>
@@ -309,7 +322,13 @@ namespace BetterTogether.EditorTools.V2
         /// prop sits on stone, never in a hole, and no 3D rock covers it: the window and its curtains, the signs, the station
         /// brackets, the bell mushrooms, the niche, the portrait, the hooks, the shelves, the hammocks, the door and the corbel.
         /// </summary>
-        internal static readonly (float angle, float y, float radius)[] RockKeepOut = KeepOuts();
+        /// <summary>The warm bracket mushrooms over the stations (log, stool, stump): angle and height.</summary>
+        internal static (float angle, float height)[] StationTiers => DoorExit
+            ? new[] { (96f, 2.25f), (128.5f, 2.25f), (22.5f, 2.25f) }
+            : new[] { (LogAngle + 6f / Plan, 0.9f), (WindowAngle + 14f / Plan, 1.25f), (ShelfAngle, 1.6f) };
+
+        internal static (float angle, float y, float radius)[] RockKeepOut => DoorExit ? _keepDoor ??= KeepOuts() : _keepHatch ??= KeepOuts();
+        private static (float angle, float y, float radius)[] _keepDoor, _keepHatch;
 
         private static (float angle, float y, float radius)[] KeepOuts()
         {
@@ -317,14 +336,22 @@ namespace BetterTogether.EditorTools.V2
             {
                 // Window bay: the window, its two leaf curtains, the two signs, the bracket tier and the bell mushrooms.
                 (WindowAngle, WindowHeight, 0.85f), (WindowAngle - 10f, 1.7f, 0.3f), (WindowAngle + 10f, 1.7f, 0.3f), (LookoutAngle, LookoutHeight, 0.5f),
-                (WindowAngle - 17f / Plan, 0.8f, 0.4f), (WindowAngle + 17f / Plan, 0.8f, 0.4f), (WindowAngle + 14f / Plan, 1.4f, 0.35f), (78f, 1.8f, 0.32f),
+                (ClimbSignAngle, 0.8f, 0.4f), (MarkSignAngle, 0.8f, 0.4f), (StationTiers[1].angle, StationTiers[1].height + 0.15f, 0.35f), (BellShroomAngle, 1.8f + BellShroomLift, 0.32f),
                 // Log bay: the sign, the bracket tier and the niche with its jar.
                 (LogAngle - 6f / Plan, 0.8f, 0.4f), (LogAngle + 6f / Plan, 1.05f, 0.4f), (NicheAngle, NicheHeight, 0.3f),
                 // Bench bay: the ancestor's portrait. Stump bay: the sign and the bracket tier.
-                (TableAngle, PortraitHeight, 0.4f), (ShelfAngle + 10f / Plan, 0.8f, 0.4f), (ShelfAngle, 1.75f, 0.4f),
-                // The barred door and the corbel that carries the beam at 352, and the little alcove mushroom.
-                (360f + DoorAngle, 0.45f, 0.65f), (352f, 1.95f, 0.4f), (HammockAngle, 1.7f, 0.25f),
+                (TableAngle, PortraitHeight, 0.4f), (BoostSignAngle, 0.8f, 0.4f), (StationTiers[2].angle, StationTiers[2].height + 0.15f, 0.4f),
+                // The corbel that carries the beam at 352, and the little alcove mushroom.
+                (352f, 1.95f, 0.4f), (NookAngle, 1.7f, 0.25f),
             };
+            // The barred door (hatch layout) or the big door with its ledge and button (door layout).
+            if (DoorExit)
+            {
+                list.AddRange(DoorKeepOuts());
+                list.AddRange(GalleryKeepOuts());
+            }
+            else
+                list.Add((360f + DoorAngle, 0.45f, 0.65f));
             // The three hammocks: both pegs (0.95 m) and the leaf's belly, which sags 0.4 m.
             for (var k = -1; k <= 1; k++)
                 list.AddRange(new[] { (HammockAngle + k * 20f - 7f, 0.95f, 0.3f), (HammockAngle + k * 20f + 7f, 0.95f, 0.3f), (HammockAngle + k * 20f, 0.65f, 0.5f) });
@@ -520,7 +547,7 @@ namespace BetterTogether.EditorTools.V2
                 }
 
                 inner += 0.03f;
-                if (inner > InnerRadius - 0.02f)
+                if (inner > InnerRadius - 0.02f || (DoorExit && Mathf.Abs(Mathf.DeltaAngle(a0 + slice / 2f, DoorAngle)) < DoorHalfAngle + slice))
                     continue;
                 var mid = a0 + slice / 2f;
                 var length = 2f * InnerRadius * Mathf.Tan(slice / 2f * Mathf.Deg2Rad);
@@ -558,7 +585,9 @@ namespace BetterTogether.EditorTools.V2
         /// The 3D rocks: (s along the face, centre height, half width, half height, how far they stand out of the wall face,
         /// tilt of the top facet toward the room in degrees, seed = outcrop * 8 + member + 1). Placed and checked by PlaceOutcrops.
         /// </summary>
-        internal static readonly (float s, float y, float halfWidth, float halfHeight, float depth, float topTilt, int seed)[] Boulders = PlaceOutcrops();
+        internal static (float s, float y, float halfWidth, float halfHeight, float depth, float topTilt, int seed)[] Boulders =>
+            DoorExit ? _bouldersDoor ??= PlaceOutcrops() : _bouldersHatch ??= PlaceOutcrops();
+        private static (float s, float y, float halfWidth, float halfHeight, float depth, float topTilt, int seed)[] _bouldersDoor, _bouldersHatch;
 
         /// <summary>Outcrop (index into Outcrops) a 3D rock belongs to.</summary>
         internal static int BoulderGroup(int index) => (Boulders[index].seed - 1) / 8;
@@ -578,17 +607,19 @@ namespace BetterTogether.EditorTools.V2
 
             var log = Xz(LogRadius, LogAngle);
             var tangent = new Vector2(-Mathf.Sin(LogAngle * Mathf.Deg2Rad), Mathf.Cos(LogAngle * Mathf.Deg2Rad)) * 0.65f;
-            var stool = Xz(StoolRadius, WindowAngle);
-            var stump = Xz(StumpRadius, ShelfAngle);
+            var stool = Xz(StoolRadius, StoolAngle);
+            var stump = Xz(StumpRadius, StumpAngle);
             var table = Xz(TableRadius, TableAngle);
             var puff = Xz(PuffballRadius, PuffballAngle);
             var wood = Xz(FirewoodRadius, FirewoodAngle);
-            return new[]
+            var list = new[]
             {
                 (log - tangent, log + tangent, Jump / 2f + StationClear, Jump), (stool, stool, 0.54f + StationClear, TowerOfTwo),
                 (stump, stump, 0.5f + StationClear, ShelfTop), (table, table, 0.34f + StationClear, TableTop), (puff, puff, 0.17f + StationClear, 0.3f),
                 (wood, wood, 0.3f, 0.15f),
             };
+            // Door layout: the ledge under the button and the walk through the doorway stay clear too.
+            return DoorExit ? list.Concat(DoorKeepClear()).ToArray() : list;
         }
 
         /// <summary>
@@ -974,6 +1005,8 @@ namespace BetterTogether.EditorTools.V2
             for (var i = 0; i < segments; i++)
             {
                 var angle = i * 360f / segments;
+                if (WallBoxSkipped(angle))
+                    continue;
                 Box(group, "Pared", At((InnerRadius + WallColliderOuter) / 2f, angle, wallTop / 2f), new Vector3(chord, wallTop, WallColliderOuter - InnerRadius),
                     Outward(angle));
             }
@@ -984,26 +1017,36 @@ namespace BetterTogether.EditorTools.V2
             cap.transform.position = Centre;
             cap.AddComponent<MeshCollider>().sharedMesh = CapSolidMesh();
 
-            // The way out: pillar, its cap platform and the bracket on its side.
-            var pillar = new GameObject("PilarSeta");
-            pillar.transform.SetParent(group);
-            pillar.transform.position = Centre;
-            var stem = pillar.AddComponent<CapsuleCollider>();
-            stem.radius = 0.34f;
-            stem.height = PillarTop;
-            stem.center = new Vector3(0f, PillarTop / 2f - 0.05f, 0f);
-            var platform = new GameObject("PilarSombrero");
-            platform.transform.SetParent(group);
-            platform.transform.position = Centre;
-            platform.AddComponent<MeshCollider>().sharedMesh = PillarCapMesh();
-            platform.GetComponent<MeshCollider>().convex = true;
+            // The way out: pillar, its cap platform and the bracket on its side (hatch layout only: in the door layout the
+            // pillar has no part in the route and would hide the gallery, so the middle of the room stays open).
+            if (!DoorExit)
+            {
+                var pillar = new GameObject("PilarSeta");
+                pillar.transform.SetParent(group);
+                pillar.transform.position = Centre;
+                var stem = pillar.AddComponent<CapsuleCollider>();
+                stem.radius = 0.34f;
+                stem.height = PillarTop;
+                stem.center = new Vector3(0f, PillarTop / 2f - 0.05f, 0f);
+                var platform = new GameObject("PilarSombrero");
+                platform.transform.SetParent(group);
+                platform.transform.position = Centre;
+                platform.AddComponent<MeshCollider>().sharedMesh = PillarCapMesh();
+                platform.GetComponent<MeshCollider>().convex = true;
+            }
             // The bracket's collider is its own mesh (AlturasBurrowBracket): look and collision are the same shape.
-            var bracket = new GameObject("RepisaSeta");
-            bracket.transform.SetParent(group);
-            bracket.transform.SetPositionAndRotation(BracketHinge, BracketRotation);
-            var bracketCollider = bracket.AddComponent<MeshCollider>();
-            bracketCollider.sharedMesh = BracketMesh();
-            bracketCollider.convex = true;
+            // Door layout: no bracket on the pillar (the way out is the door); the door's own colliders instead.
+            if (DoorExit)
+                DoorColliders(group);
+            else
+            {
+                var bracket = new GameObject("RepisaSeta");
+                bracket.transform.SetParent(group);
+                bracket.transform.SetPositionAndRotation(BracketHinge, BracketRotation);
+                var bracketCollider = bracket.AddComponent<MeshCollider>();
+                bracketCollider.sharedMesh = BracketMesh();
+                bracketCollider.convex = true;
+            }
 
             // Practice stations along the wall.
             var log = new GameObject("Tronco");
@@ -1013,8 +1056,17 @@ namespace BetterTogether.EditorTools.V2
             logCollider.direction = 2;
             logCollider.radius = Jump / 2f;
             logCollider.height = 1.3f;
-            Stump(group, "Taburete", At(StoolRadius, WindowAngle, 0f), 0.45f, TowerOfTwo);
-            Stump(group, "Tocon", At(StumpRadius, ShelfAngle, 0f), 0.42f, ShelfTop);
+            // Door layout: straight-sided stations (the flared hull let a gnome climb them by spamming jump, 2026-12-01).
+            if (DoorExit)
+            {
+                StraightStump(group, "Taburete", At(StoolRadius, StoolAngle, 0f), 0.45f, TowerOfTwo);
+                StraightStump(group, "Tocon", At(StumpRadius, StumpAngle, 0f), 0.42f, ShelfTop);
+            }
+            else
+            {
+                Stump(group, "Taburete", At(StoolRadius, StoolAngle, 0f), 0.45f, TowerOfTwo);
+                Stump(group, "Tocon", At(StumpRadius, StumpAngle, 0f), 0.42f, ShelfTop);
+            }
             // Hobbit structure: buttresses and the chimney breast are solid up to the cap's underside (no ledge to stand on),
             // the fire mouth is closed by a box, the bench and the alcove floor are low steps (no station, no route shortcut).
             foreach (var (angle, depth, half) in Piers)
@@ -1152,6 +1204,7 @@ namespace BetterTogether.EditorTools.V2
             BurrowStations(house);
             BurrowLights(house);
             BurrowOutside(house);
+            CutDoorway(house);
             BurrowGrade(dressed);
         }
 
@@ -1414,21 +1467,25 @@ namespace BetterTogether.EditorTools.V2
         private static void BurrowWayOut(Transform house)
         {
             var c = BurrowLayout.Centre;
-            // Central mushroom pillar: flared stem and a flat cap at PillarTop.
-            var pillar = S.Spawn(house, "PilarSeta", FlutedColumn(), _inPillar, c, Quaternion.identity, 1f);
-            BakeLight(pillar, ClayFibres);
-            PillarLife(house);
-            S.Spawn(pillar.transform, "Sombrero", BurrowLayout.PillarCapMesh(), PillarCapMaterial(), Vector3.zero, Quaternion.identity, 1f, local: true);
-            // Two gold brackets under the platform: the way up is the brightest warm thing in the room.
-            for (var k = 0; k < 2; k++)
+            // Central mushroom pillar: flared stem and a flat cap at PillarTop (hatch layout only; see BuildColliders).
+            if (!BurrowLayout.DoorExit)
             {
-                var angle = BurrowLayout.BracketAngle + 150f + k * 70f;
-                Bracket(house, BurrowLayout.At(0.3f, angle, BurrowLayout.PillarTop - 0.45f - k * 0.2f), angle, 0.32f, _burrowGold);
+                var pillar = S.Spawn(house, "PilarSeta", FlutedColumn(), _inPillar, c, Quaternion.identity, 1f);
+                BakeLight(pillar, ClayFibres);
+                PillarLife(house);
+                S.Spawn(pillar.transform, "Sombrero", BurrowLayout.PillarCapMesh(), PillarCapMaterial(), Vector3.zero, Quaternion.identity, 1f, local: true);
+                // Two gold brackets under the platform: the way up is the brightest warm thing in the room.
+                for (var k = 0; k < 2; k++)
+                {
+                    var angle = BurrowLayout.BracketAngle + 150f + k * 70f;
+                    Bracket(house, BurrowLayout.At(0.3f, angle, BurrowLayout.PillarTop - 0.45f - k * 0.2f), angle, 0.32f, _burrowGold);
+                }
             }
 
             // Step 1: the big bracket at 0.85 m (top surface = collider top).
             // The same mesh as its collider (AlturasBurrowBracket), so a gnome stands exactly on what it sees.
-            var step = S.Spawn(house, "RepisaSeta", BurrowLayout.BracketMesh(), _burrowAmber, BurrowLayout.BracketHinge, BurrowLayout.BracketRotation, 1f);
+            if (!BurrowLayout.DoorExit)
+                S.Spawn(house, "RepisaSeta", BurrowLayout.BracketMesh(), _burrowAmber, BurrowLayout.BracketHinge, BurrowLayout.BracketRotation, 1f);
 
             // The hatch: a tree-ring lid hinged on the west side, open, and the gold lever on the rim.
             var hinge = new GameObject("Trampilla").transform;
@@ -1436,7 +1493,10 @@ namespace BetterTogether.EditorTools.V2
             hinge.SetPositionAndRotation(BurrowLayout.At(BurrowLayout.HatchRadius + 0.05f, 180f, BurrowLayout.HatchTop), Quaternion.Euler(0f, 90f, 0f));
             var lid = Slice(hinge, "Tapa", 0.5f);
             lid.localPosition = new Vector3(0f, 0.5f, -0.04f);
-            lid.localRotation = Quaternion.Euler(-80f, 0f, 0f);
+            // Door layout: the hatch is shut (an amber skylight over the room); hatch layout: open for the way out.
+            lid.localRotation = Quaternion.Euler(BurrowLayout.DoorExit ? 0f : -80f, 0f, 0f);
+            if (BurrowLayout.DoorExit)
+                AmberSkylight(house);
             var lever = new GameObject("Palanca").transform;
             lever.SetParent(house);
             lever.SetPositionAndRotation(BurrowLayout.At(0.75f, 40f, BurrowLayout.HatchTop), Quaternion.Euler(0f, BurrowLayout.Outward(40f), 0f));
@@ -1463,6 +1523,11 @@ namespace BetterTogether.EditorTools.V2
 
         private static void BurrowStations(Transform house)
         {
+            // Door layout: bark-textured stations (AlturasBurrowProps).
+            if (PropsV2)
+                StationsV2(house);
+            else
+            {
             // Log 0.45 m (jump alone).
             var logSpine = new List<Vector3>();
             for (var i = 0; i <= 6; i++)
@@ -1477,11 +1542,13 @@ namespace BetterTogether.EditorTools.V2
             }
 
             // Stool 0.85 m under the window (tower of two to look out), stump 1.2 m (boost practice).
-            S.Spawn(house, "Taburete", BurrowLayout.StumpMesh(0.45f, BurrowLayout.TowerOfTwo), _inWood, BurrowLayout.At(BurrowLayout.StoolRadius, BurrowLayout.WindowAngle, 0f), Quaternion.identity, 1f);
-            BakeLight(S.Spawn(house, "Tocon", BurrowLayout.StumpMesh(0.42f, BurrowLayout.ShelfTop), _inPillar, BurrowLayout.At(BurrowLayout.StumpRadius, BurrowLayout.ShelfAngle, 0f), Quaternion.identity, 1f));
+            S.Spawn(house, "Taburete", BurrowLayout.StumpMesh(0.45f, BurrowLayout.TowerOfTwo), _inWood, BurrowLayout.At(BurrowLayout.StoolRadius, BurrowLayout.StoolAngle, 0f), Quaternion.identity, 1f);
+            BakeLight(S.Spawn(house, "Tocon", BurrowLayout.StumpMesh(0.42f, BurrowLayout.ShelfTop), _inPillar, BurrowLayout.At(BurrowLayout.StumpRadius, BurrowLayout.StumpAngle, 0f), Quaternion.identity, 1f));
+            }
+
             // Acorn jars on the stump: something worth reaching (the angle step shrinks with the radius, so they stay on its top).
             for (var i = 0; i < 3; i++)
-                Acorn(house, BurrowLayout.At(BurrowLayout.StumpRadius + (i - 1) * 0.18f, BurrowLayout.ShelfAngle + (i - 1) * 6f / BurrowLayout.Plan, BurrowLayout.ShelfTop), 0.16f + i * 0.02f);
+                Acorn(house, BurrowLayout.At(BurrowLayout.StumpRadius + (i - 1) * 0.18f, BurrowLayout.StumpAngle + (i - 1) * 6f / BurrowLayout.Plan, BurrowLayout.ShelfTop), 0.16f + i * 0.02f);
 
             Window(house, BurrowLayout.WindowAngle, BurrowLayout.WindowHeight, 0.3f);
             Hearth(house);
@@ -1501,6 +1568,14 @@ namespace BetterTogether.EditorTools.V2
             }, 18), _burrowBell, Vector3.zero, Quaternion.identity, 1f, local: true);
             var puff = S.Spawn(house, "BejinEstornudo", S._puffMesh, S._puff, BurrowLayout.At(BurrowLayout.PuffballRadius, BurrowLayout.PuffballAngle, 0f), Quaternion.identity, 0.42f);
             S.Alive(puff, 0.5f, 0.2f, 0.05f);
+
+            if (BurrowLayout.DoorExit)
+            {
+                // Door layout: the big door with its button (AlturasBurrowDoor) and the illustrated signs, in circuit order.
+                BurrowDoor(house);
+                BurrowGallery(house);
+                return;
+            }
 
             // The front door is barred from inside by a root grown across it: everybody uses the hatch.
             var inside = BurrowLayout.At(BurrowLayout.InnerRadius - 0.02f, BurrowLayout.DoorAngle, 0.45f);
@@ -1543,25 +1618,30 @@ namespace BetterTogether.EditorTools.V2
                 BakeLight(S.Spawn(house, "Jamba", BurrowLayout.WallMassMesh(side < 0f ? "Madriguera_JambaI" : "Madriguera_JambaD", BurrowLayout.JambAngle(side),
                     BurrowLayout.JambRows(), across: 24), _inClayMass, c, Quaternion.identity, 1f), ClayFibres);
             var front = BurrowLayout.InnerRadius - BurrowLayout.ChimneyDepth;
-            for (var k = 0; k <= 8; k++)
+            if (PropsV2)
+                HearthV2(house, a, front);
+            else
             {
-                var t = k / 8f;
-                var lateral = Mathf.Lerp(-BurrowLayout.FireMouthHalfWidth - 0.04f, BurrowLayout.FireMouthHalfWidth + 0.04f, t);
-                var at = BurrowLayout.At(front - 0.02f, a + lateral / front * Mathf.Rad2Deg, BurrowLayout.FireMouthTop - 0.03f + Mathf.Sin(t * Mathf.PI) * 0.04f);
-                S.Spawn(house, "Dintel", _burrowPebble, _inStone, at, inward * Quaternion.Euler(0f, k * 53f, 90f), 0.2f + (k % 2) * 0.03f);
-            }
+                for (var k = 0; k <= 8; k++)
+                {
+                    var t = k / 8f;
+                    var lateral = Mathf.Lerp(-BurrowLayout.FireMouthHalfWidth - 0.04f, BurrowLayout.FireMouthHalfWidth + 0.04f, t);
+                    var at = BurrowLayout.At(front - 0.02f, a + lateral / front * Mathf.Rad2Deg, BurrowLayout.FireMouthTop - 0.03f + Mathf.Sin(t * Mathf.PI) * 0.04f);
+                    S.Spawn(house, "Dintel", _burrowPebble, _inStone, at, inward * Quaternion.Euler(0f, k * 53f, 90f), 0.2f + (k % 2) * 0.03f);
+                }
 
-            var mantel = S.Spawn(house, "Repisa", Board(), _inWood, BurrowLayout.At(front - 0.02f, a, 1.05f), Quaternion.Euler(0f, BurrowLayout.Outward(a), 0f), 1f);
-            mantel.transform.localScale = new Vector3(BurrowLayout.ChimneyHalfWidth * 0.95f, 0.45f, 0.14f);
-            var pot = PlantMeshFactory.Lathe("Madriguera_Tarro", new[]
-            {
-                new Vector2(0f, 0f), new Vector2(0.4f, 0.02f), new Vector2(0.5f, 0.45f), new Vector2(0.36f, 0.85f), new Vector2(0.42f, 1f), new Vector2(0f, 1f),
-            }, 14);
-            for (var k = 0; k < 5; k++)
-            {
-                var lateral = (k - 2f) * 0.42f;
-                S.Spawn(house, "TarroRepisa", pot, k % 2 == 0 ? _inClay : _inBookGreen, BurrowLayout.At(front - 0.05f, a + lateral / front * Mathf.Rad2Deg, 1.077f),
-                    Quaternion.identity, 0.13f + (k % 3) * 0.03f);
+                var mantel = S.Spawn(house, "Repisa", Board(), _inWood, BurrowLayout.At(front - 0.02f, a, 1.05f), Quaternion.Euler(0f, BurrowLayout.Outward(a), 0f), 1f);
+                mantel.transform.localScale = new Vector3(BurrowLayout.ChimneyHalfWidth * 0.95f, 0.45f, 0.14f);
+                var pot = PlantMeshFactory.Lathe("Madriguera_Tarro", new[]
+                {
+                    new Vector2(0f, 0f), new Vector2(0.4f, 0.02f), new Vector2(0.5f, 0.45f), new Vector2(0.36f, 0.85f), new Vector2(0.42f, 1f), new Vector2(0f, 1f),
+                }, 14);
+                for (var k = 0; k < 5; k++)
+                {
+                    var lateral = (k - 2f) * 0.42f;
+                    S.Spawn(house, "TarroRepisa", pot, k % 2 == 0 ? _inClay : _inBookGreen, BurrowLayout.At(front - 0.05f, a + lateral / front * Mathf.Rad2Deg, 1.077f),
+                        Quaternion.identity, 0.13f + (k % 3) * 0.03f);
+                }
             }
 
             var soot = S.Spawn(house, "Hollin", _burrowDisc, _inNiche, BurrowLayout.At(BurrowLayout.WallRadius(0.35f) - 0.01f, a, 0.36f),
@@ -1653,6 +1733,8 @@ namespace BetterTogether.EditorTools.V2
                 var hollow = Vector3.Lerp(a, b, 0.5f) - Vector3.up * 0.3f - outward * 0.32f;
                 var cushion = S.Spawn(house, "Cojin", _burrowPebble, new[] { _inBookCoral, _inBookLilac, _inBookGreen }[k], hollow, Quaternion.LookRotation(across), 1f);
                 cushion.transform.localScale = new Vector3(0.3f, 0.16f, 0.22f);
+                if (PropsV2)
+                    HammockDressing(house, a, b, outward, k);
             }
         }
 
@@ -1688,7 +1770,7 @@ namespace BetterTogether.EditorTools.V2
             }
 
             // The alcove keeps one tiny mushroom: intimate, nearly dark.
-            var nook = BurrowLayout.At(BurrowLayout.WallSurface(BurrowLayout.HammockAngle, 1.7f) - 0.02f, BurrowLayout.HammockAngle, 1.7f);
+            var nook = BurrowLayout.At(BurrowLayout.WallSurface(BurrowLayout.NookAngle, 1.7f) - 0.02f, BurrowLayout.NookAngle, 1.7f);
             var nookShroom = S.Spawn(lights, "SetaAlcoba", S._mushroomStem, S._capStem, nook,
                 Quaternion.Euler(0f, BurrowLayout.Outward(BurrowLayout.HammockAngle) + 180f, 0f) * Quaternion.Euler(40f, 0f, 0f), 0.11f / 2.9f);
             S.Spawn(nookShroom.transform, "Sombrero", S._mushroomCap, _burrowHoney, new Vector3(0f, 2.02f, 0f), Quaternion.identity, 1.1f, local: true);
@@ -1722,7 +1804,7 @@ namespace BetterTogether.EditorTools.V2
             foreach (var angle in HoneyClusterAngles)
             {
                 // Over a root bay the amber (AlturasBurrowRoots.cs) lights the vault instead.
-                if (BurrowRoots.Covers(angle) && !BurrowRock.Enabled)
+                if (BurrowRoots.InAmberBay(angle) && !BurrowRock.Enabled)
                     continue;
                 var top = BurrowLayout.At(HoneyClusterRadius, angle, BurrowLayout.CapHeight(HoneyClusterRadius) - BurrowLayout.CapThickness);
                 var cluster = new GameObject("RacimoMiel").transform;
@@ -1753,15 +1835,16 @@ namespace BetterTogether.EditorTools.V2
             }
 
             // The way up: a honey pool on the pillar's flat top, narrower than the top itself.
-            FloorPool(lights, c + Vector3.up * (BurrowLayout.PillarTop + 0.02f), BurrowLayout.PillarCapRadius - 0.15f, _poolHoney);
+            if (!BurrowLayout.DoorExit)
+                FloorPool(lights, c + Vector3.up * (BurrowLayout.PillarTop + 0.02f), BurrowLayout.PillarCapRadius - 0.15f, _poolHoney);
 
             // Cool accent: little bell mushrooms sprouting from the wall, stems curling up, rims glowing cyan.
-            foreach (var angle in new[] { 78f })
+            foreach (var angle in new[] { BurrowLayout.BellShroomAngle })
             {
                 for (var k = 0; k < 3; k++)
                 {
                     var a = angle + (k - 1) * 5f;
-                    var rootY = 1.75f + k * 0.12f - (k == 1 ? 0.1f : 0f);
+                    var rootY = 1.75f + BurrowLayout.BellShroomLift + k * 0.12f - (k == 1 ? 0.1f : 0f);
                     var root = BurrowLayout.At(BurrowLayout.WallSurface(a, rootY) - 0.01f, a, rootY);
                     var inward = Quaternion.Euler(0f, BurrowLayout.Outward(a) + 180f, 0f);
                     var reach = 0.14f + k * 0.04f;
@@ -1813,8 +1896,12 @@ namespace BetterTogether.EditorTools.V2
         {
             // Front door (decorative, barred inside), stepping stones and the acorn mailbox.
             var doorFoot = BurrowLayout.At(BurrowLayout.OuterRadius + 0.06f, BurrowLayout.DoorAngle, 0.45f);
-            var door = Slice(house, "Puerta", 0.42f);
-            door.SetPositionAndRotation(doorFoot, Quaternion.Euler(90f, BurrowLayout.Outward(BurrowLayout.DoorAngle), 0f));
+            // Door layout: the big door (AlturasBurrowDoor) is seen from both sides; no small decorative door.
+            if (!BurrowLayout.DoorExit)
+            {
+                var door = Slice(house, "Puerta", 0.42f);
+                door.SetPositionAndRotation(doorFoot, Quaternion.Euler(90f, BurrowLayout.Outward(BurrowLayout.DoorAngle), 0f));
+            }
             for (var i = 0; i < 3; i++)
             {
                 var p = BurrowLayout.At(BurrowLayout.OuterRadius + 0.45f + i * 0.42f, BurrowLayout.DoorAngle + (i % 2 == 0 ? 3f : -4f), -0.06f);
@@ -1887,17 +1974,22 @@ namespace BetterTogether.EditorTools.V2
         {
             // Low table with acorn cups, under the bell; the ancestor's portrait above it.
             var table = BurrowLayout.At(BurrowLayout.TableRadius, BurrowLayout.TableAngle, 0f);
-            S.Spawn(house, "MesaPie", BurrowLayout.StumpMesh(0.14f, BurrowLayout.TableTop - 0.04f), _inRoot, table, Quaternion.identity, 1f);
-            var top = S.Spawn(house, "MesaTablero", Board(), _inWood, table + Vector3.up * (BurrowLayout.TableTop - 0.018f), Quaternion.identity, 1f);
-            top.transform.localScale = new Vector3(0.34f, 0.3f, 0.34f);
             var cup = PlantMeshFactory.Lathe("Madriguera_Taza", new[]
             {
                 new Vector2(0.42f, 1f), new Vector2(0.5f, 0.8f), new Vector2(0.46f, 0.35f), new Vector2(0.28f, 0.06f), new Vector2(0f, 0f),
             }, 14);
-            for (var i = 0; i < 3; i++)
+            if (PropsV2)
+                TableV2(house, table, cup);
+            else
             {
-                var a = i * 2.1f + 0.4f;
-                S.Spawn(house, "TazaBellota", cup, _inCup, table + new Vector3(Mathf.Cos(a) * 0.17f, BurrowLayout.TableTop, Mathf.Sin(a) * 0.17f), Quaternion.identity, 0.07f);
+                S.Spawn(house, "MesaPie", BurrowLayout.StumpMesh(0.14f, BurrowLayout.TableTop - 0.04f), _inRoot, table, Quaternion.identity, 1f);
+                var top = S.Spawn(house, "MesaTablero", Board(), _inWood, table + Vector3.up * (BurrowLayout.TableTop - 0.018f), Quaternion.identity, 1f);
+                top.transform.localScale = new Vector3(0.34f, 0.3f, 0.34f);
+                for (var i = 0; i < 3; i++)
+                {
+                    var a = i * 2.1f + 0.4f;
+                    S.Spawn(house, "TazaBellota", cup, _inCup, table + new Vector3(Mathf.Cos(a) * 0.17f, BurrowLayout.TableTop, Mathf.Sin(a) * 0.17f), Quaternion.identity, 0.07f);
+                }
             }
 
             Portrait(house, BurrowLayout.TableAngle, BurrowLayout.PortraitHeight);
@@ -1914,8 +2006,15 @@ namespace BetterTogether.EditorTools.V2
                 new Vector2(0f, 0f), new Vector2(0.5f, 0.04f), new Vector2(0.55f, 0.5f), new Vector2(0.34f, 0.74f), new Vector2(0.38f, 0.86f), new Vector2(0f, 0.9f),
             }, 14);
             // Shelves: two by the barred door, two over the hammocks (the hammock corner).
+            var shelfSeed = 0;
             foreach (var (shelfAngle, height, books) in BurrowLayout.WallShelves)
             {
+                if (PropsV2)
+                {
+                    ShelfV2(house, shelfAngle, height, books, shelfSeed++);
+                    continue;
+                }
+
                 // Half sunk into the wall face (rock or clay), like a board slid into a groove.
                 var face = BurrowLayout.WallSurface(shelfAngle, height);
                 var board = S.Spawn(house, "Estante", Board(), _inWood, BurrowLayout.At(face, shelfAngle, height), Quaternion.Euler(0f, BurrowLayout.Outward(shelfAngle), 0f), 1f);
@@ -2282,10 +2381,7 @@ namespace BetterTogether.EditorTools.V2
         private const float HoneyClusterRadius = 1.75f * BurrowLayout.Plan;
         /// <summary>Outer edge of the painted vault, just past the top of the wall so they meet without a gap.</summary>
         private const float CeilingEdge = BurrowLayout.InnerRadius - 0.015f;
-        private static readonly (float angle, float height)[] StationBrackets =
-        {
-            (BurrowLayout.LogAngle + 6f / BurrowLayout.Plan, 0.9f), (BurrowLayout.WindowAngle + 14f / BurrowLayout.Plan, 1.25f), (BurrowLayout.ShelfAngle, 1.6f),
-        };
+        private static (float angle, float height)[] StationBrackets => BurrowLayout.StationTiers;
 
         /// <summary>
         /// The room's painted light sources (no real lights: the shaders read only the sun): the hearth is the key, buttress candle
@@ -2310,6 +2406,9 @@ namespace BetterTogether.EditorTools.V2
                 lights.Add((BurrowLayout.At(2.8f * plan, angle, height), 1.0f * reach, new Color(0.25f, 0.16f, 0.06f)));
             foreach (var angle in HoneyClusterAngles)
                 lights.Add((BurrowLayout.At(HoneyClusterRadius, angle, 2.4f), 1.3f * reach, new Color(0.3f, 0.21f, 0.09f)));
+            // Door layout: the amber skylight that seals the hatch lights the whole room softly from above.
+            if (BurrowLayout.DoorExit)
+                lights.Add((BurrowLayout.Centre + Vector3.up * 2.95f, 3.4f * reach, new Color(0.42f, 0.27f, 0.1f)));
             return lights.ToArray();
         }
 
@@ -3394,7 +3493,8 @@ namespace BetterTogether.EditorTools.V2
             var moss = PlantMeshFactory.Rosette("Madriguera_Musgo", 3, 9, 0.22f, 0.09f, 0.3f, 20f, -10f, 6);
             var stations = new[]
             {
-                (BurrowLayout.LogAngle, 14f), (BurrowLayout.WindowAngle, 14f), (BurrowLayout.ShelfAngle, 9f), (360f + BurrowLayout.DoorAngle, 9f),
+                (BurrowLayout.LogAngle, 14f), (BurrowLayout.StoolAngle, 14f), (BurrowLayout.StumpAngle, 9f), (360f + BurrowLayout.DoorAngle, BurrowLayout.DoorExit ? 16f : 9f),
+                (BurrowLayout.LedgeAngle, BurrowLayout.DoorExit ? 9f : 0f),
                 (BurrowLayout.ChimneyAngle, 25f), (BurrowLayout.FirewoodAngle, 4f),
             };
             var planted = 0;

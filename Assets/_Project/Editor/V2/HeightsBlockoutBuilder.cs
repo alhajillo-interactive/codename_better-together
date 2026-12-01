@@ -441,6 +441,13 @@ namespace BetterTogether.EditorTools.V2
             player.transform.SetParent(root);
             // The gnomes start inside their mushroom house (BurrowLayout), beside the rug.
             player.transform.position = BurrowLayout.At(1.6f, 20f, 0.05f);
+            // Door layout: from the south side of the room, facing the gallery of deeds (the first thing a player sees).
+            if (BurrowLayout.DoorExit)
+            {
+                player.transform.position = BurrowLayout.At(1.4f, 235f, 0.05f);
+                var look = BurrowLayout.At(4.5f, 70f, 0f) - player.transform.position;
+                player.transform.rotation = Quaternion.LookRotation(new Vector3(look.x, 0f, look.z));
+            }
             player.AddComponent<CharacterController>();
             player.AddComponent<PlantToucher>();
             var gnome = StyleTestBuilder.ModelConverted(player.transform, "gnomo1", "Prefabs/Gnome", player.transform.position, 0.5f, 0f);
