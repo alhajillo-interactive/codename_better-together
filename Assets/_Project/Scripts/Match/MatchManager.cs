@@ -31,8 +31,8 @@ namespace BetterTogether.Match
         [Tooltip("Each rematch the next player (by PlayerId) becomes the camper; off picks a random player every time.")]
         [SerializeField] private bool _rotateCamper = true;
 
-        [Tooltip("The lobby is playable: while waiting, players walk around (as gnomes in the burrow). Match interactions stay locked until Playing.")]
-        [SerializeField] private bool _playableLobby = true;
+        [Tooltip("The lobby is playable: while waiting, players walk around (as gnomes in the burrow) with mouse look. Off: the full-screen lobby screen, players held still and the cursor free to use it.")]
+        [SerializeField] private bool _playableLobby = false;
 
         [Tooltip("Seconds of countdown before the match starts.")]
         [SerializeField] private float _countdown = 3f;
@@ -121,6 +121,9 @@ namespace BetterTogether.Match
         /// <summary>True in a lobby the players cannot walk around (the cursor stays free for the lobby screen). A playable
         /// lobby keeps mouse look; Esc/Tab free the cursor as during the match.</summary>
         public static bool LobbyFreesCursor => InLobby && !Instance._playableLobby;
+
+        /// <summary>True when the lobby lets the players walk around while waiting (see <see cref="_playableLobby"/>).</summary>
+        public static bool PlayableLobby => Instance != null && Instance._playableLobby;
 
         /// <summary>True when there is no match system (free play) or the match is running.</summary>
         public static bool AllowsInteraction => Instance == null || Instance.Phase == MatchPhase.Playing;

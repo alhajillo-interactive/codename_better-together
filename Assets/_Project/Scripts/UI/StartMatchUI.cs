@@ -312,7 +312,8 @@ public class StartMatchUI : MonoBehaviour
                 ? Loc.T(volunteers == 1 ? "sala.un_voluntario" : "sala.voluntarios", volunteers)
                 : camper != PlayerRef.None
                     ? Loc.T("sala.proximo_campista", $"<color={CamperColor}>{NameOf(camper)}</color>")
-                    : Loc.T("sala.sorteo_perchero");
+                    // The coat rack can only be reached in a lobby the players walk around.
+                    : Loc.T(MatchManager.PlayableLobby ? "sala.sorteo_perchero" : "sala.sorteo");
         }
 
         if (statusText != null)

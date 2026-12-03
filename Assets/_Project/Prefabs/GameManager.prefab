@@ -56,6 +56,113 @@ MonoBehaviour:
   _fillDelaySeconds: 5
   _handoverMaxSeconds: 20
   _handoverSafeDistance: 8
+  _defaultBotDifficulty: 1
+  _botRecipes: []
+  _botWatchWeight: 0
+  _botContract:
+    offerRange: 15
+    offerWaitMin: 3
+    offerWaitMax: 5
+    offerCooldown: 25
+    assumeRadius: 1.2
+    humanMaxWait: 3
+    reserveRadius: 1.5
+    reserveHeight: 2
+    reserveLingerSeconds: 3
+    frozenExpireSeconds: 20
+  _botCarry:
+    soloSeconds: 2
+    pingWindow: 8
+    pingOnItemMargin: 0.9
+    lookRange: 10
+    lookAngle: 15
+    lookSeconds: 0.75
+    helpCooldown: 8
+    helpMaxDistance: 40
+    standoff: 0.45
+    carryEndSnap: 1.5
+    grabRetry: 0.3
+    grabTimeout: 8
+    awaitHumanSeconds: 8
+    pairFormTimeout: 10
+    turnEngageAngle: 30
+    turnReleaseAngle: 12
+    turnStrength: 0.6
+    turnFullAngle: 60
+    turnSharpness: 4
+    tensionRatio: 1.05
+    tensionSeconds: 1
+    regrabDelay: 0.5
+    maxRegrabs: 3
+    releaseTimeout: 3
+    helpMaxSeconds: 300
+    leaderWaitMargin: 0.1
+    grabSpanFraction: 0.9
+    arriveRadius: 1.2
+    pairMaxSeconds: 120
+    debugCarryDistance: 6
+    orphanSeconds: 1.5
+  _botOrders:
+    maxOrderRange: 60
+    minOrderInterval: 0.25
+    comeTimeoutSeconds: 25
+    arriveRadius: 1.2
+    towerWaitSeconds: 12
+    distractSeconds: 6
+    distractTauntInterval: 2.5
+    distractMinCamperDistance: 8
+    distractMaxThreat: 0.3
+    helpContextRadius: 3
+    maxBotDistance: 45
+  _botMischief:
+    enabled: 1
+    maxThreat: 0.3
+    calmRampSeconds: 20
+    chancePerSecond: 0.12
+    cooldownSeconds: 8
+    starterMinWeight: 0.15
+    imitatorMinWeight: 0.5
+    witnessHalfAngle: 55
+    witnessDistance: 12
+    witnessLostSeconds: 3
+    keepOutDistance: 6
+    maxPerVictim: 2
+    victimWindowSeconds: 60
+    anticipationSeconds: 0.5
+    sneakSpeed: 0.5
+    approachTimeout: 8
+    chaseSeconds: {x: 3, y: 5}
+    scoldChance: 0.4
+    scoldSeconds: 2.2
+    imitatorDistance: 1.5
+    imitatorLagSeconds: 0.8
+    imitatorTurnAngle: 90
+    imitatorWatchDistance: 8
+    imitatorFreezeSeconds: 1
+    imitatorSeconds: {x: 8, y: 12}
+    throwLandingDistance: 3.5
+    landingHumanClearance: 1.5
+    gestureStillSeconds: 1.6
+    throwStiffSeconds: 1
+    towerFrontDistance: 3
+    towerSideOffset: 1.5
+    towerShowSeconds: 1.6
+    rideSeconds: 2
+    rideSpinSpeed: 540
+    tauntDistance: 2
+    brushDistance: 0.55
+    passBeyond: 3
+    verbReach: 1.1
+    verbTimeout: 4
+    danceHumanDistance: 12
+    danceRingRadius: 2
+    danceSeconds: 2
+  _botPranks:
+    enabled: 1
+    startDelayMin: 6
+    startDelayMax: 12
+    retrySeconds: 4
+    dwellSeconds: 2.5
   _pointsButterfly: 1
   _revealSeconds: 6
   _swarmSeconds: 6
@@ -71,6 +178,7 @@ MonoBehaviour:
   _autoStart: 0
   _botCamper: 0
   _rotateCamper: 1
+  _playableLobby: 0
   _countdown: 3
   _matchDuration: 600
   _endScreen: 20
