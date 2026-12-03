@@ -33,7 +33,7 @@ namespace BetterTogether.Bot
         private const int SeatTina = 2;
         private const int SeatPipo = 3;
 
-        private enum Task : byte { None, Circle, Guide, Watch, Mimic, Show, Follow }
+        private enum Task : byte { None, Circle, Guide, Watch, Mimic, Show, Follow, Key }
 
         private struct Slot
         {
@@ -134,6 +134,7 @@ namespace BetterTogether.Bot
                 case Task.Mimic: return "Imita";
                 case Task.Show: return "Ensena";
                 case Task.Follow: return "Sube";
+                case Task.Key: return "Llave";
                 default: return string.Empty;
             }
         }
@@ -144,6 +145,7 @@ namespace BetterTogether.Bot
             ReleaseAll("reset");
             _init = false;
             ResetMimic();
+            ResetKey();
             _mode = DirectorMode.GoWithFlow;
             _strategy = DirectorStrategy.None;
             _why = "init";
@@ -224,10 +226,12 @@ namespace BetterTogether.Bot
 
             for (var seat = 1; seat < _slots.Length; seat++)
             {
-                if (_slots[seat].task != Task.None)
+                // The key's bots are driven together by TickKey (a human may stand on one of them: Upkeep would let it go).
+                if (_slots[seat].task != Task.None && _slots[seat].task != Task.Key)
                     Upkeep(seat, now);
             }
 
+            TickKey(now);
             TickMimic(now);
         }
 
@@ -248,6 +252,10 @@ namespace BetterTogether.Bot
                 _farSince = -1f;
                 _c.CancelPrankJob("focus_changed");
             }
+
+            // 0. The burrow's door (BotDirector.Key): the key goes up the trunk, with or without a human gnome.
+            if (TryKey(match, focus, now))
+                return;
 
             if (focus == null)
             {

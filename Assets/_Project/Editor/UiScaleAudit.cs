@@ -30,7 +30,7 @@ namespace BetterTogether.EditorTools
         private static readonly string[] ScenePaths =
         {
             "Assets/_Project/Scenes/MainMenu.unity",
-            "Assets/_Project/Scenes/CampBryan.unity",
+            "Assets/_Project/_Archive/Scenes/CampBryan.unity",
         };
 
         private static readonly Vector2 ReferenceResolution = new(1920f, 1080f);

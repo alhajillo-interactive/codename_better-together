@@ -63,6 +63,7 @@ namespace BetterTogether.Player
         [Tooltip("How much the body squashes in the gulp.")]
         [SerializeField, Range(0f, 0.5f)] private float _gulpSquash = 0.2f;
 
+        private PlayerMovement _movementSource;
         private bool _ready;
         private bool _wasStun, _wasStone, _wasAirborne;
         private float _lastY, _peakY;
@@ -103,8 +104,9 @@ namespace BetterTogether.Player
         // Start, not Awake: PlayerMovement picks the active model's Animator in its own Awake, and this follows that choice.
         private void Start()
         {
-            if (_animator == null && TryGetComponent<PlayerMovement>(out var movement))
-                _animator = movement.VisualAnimator;
+            TryGetComponent(out _movementSource);
+            if (_animator == null && _movementSource != null)
+                _animator = _movementSource.VisualAnimator;
             if (_animator == null)
             {
                 foreach (var candidate in GetComponentsInChildren<Animator>())
@@ -214,11 +216,13 @@ namespace BetterTogether.Player
             var grounded = !airborne && !stun;
             var towering = _animator.GetBool(TowerBaseId) || _animator.GetBool(TowerTopId);
 
-            // Skid: running, then stopped within the window.
+            // Skid: running, then stopped within the window. Read from the undamped target (when there is one), so the skid
+            // starts the frame the player lets go instead of after the blend tree has already eased back through the walk.
+            var stopMovement = _movementSource != null ? Mathf.Min(movement, _movementSource.MovementTarget) : movement;
             _sinceRunning = movement > _runMovement ? 0f : _sinceRunning + dt;
             if (movement > _runMovement)
                 _skidArmed = true;
-            if (_skidArmed && grounded && !towering && movement < _stopMovement && _sinceRunning < _skidWindow)
+            if (_skidArmed && grounded && !towering && stopMovement < _stopMovement && _sinceRunning < _skidWindow)
             {
                 _skidArmed = false;
                 Fire(SkidId, 0.2f);

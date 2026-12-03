@@ -350,3 +350,10 @@ hud.te_mira	¡El campista te está mirando! No te muevas	The camper is looking a
 sala.esperando_empiece	Esperando a que empiece la partida…	Waiting for the game to start…	Esperando a partida começar…
 sala.codigo	CÓDIGO DE SALA	ROOM CODE	CÓDIGO DA SALA
 ajustes.salir_menu	Salir al menú	Leave to menu	Sair para o menu
+perchero.ponerse	Ponerte las gafas del viejo: quiero ser el campista	Put on the old man's glasses: I want to be the camper	Pôr os óculos do velho: quero ser o campista
+perchero.quitar	Quitarte las gafas	Take off the glasses	Tirar os óculos
+sala.quiere	QUIERE SER CAMPISTA	WANTS TO BE CAMPER	QUER SER CAMPISTA
+sala.un_voluntario	Un voluntario con las gafas: será el campista	One volunteer wearing the glasses: he will be the camper	Um voluntário com os óculos: ele será o campista
+sala.voluntarios	{0} voluntarios con las gafas: el campista se sortea entre ellos	{0} volunteers wearing the glasses: the camper is drawn among them	{0} voluntários com os óculos: o campista é sorteado entre eles
+sala.sorteo_perchero	Ponte las gafas del perchero para ser el campista (si nadie se las pone, se sortea)	Put on the glasses from the coat rack to be the camper (if nobody does, it's a draw)	Ponha os óculos do cabideiro para ser o campista (se ninguém puser, é sorteado)
+sala.campista_bot	El campista es un bot: todos sois gnomos	The camper is a bot: you are all gnomes	O campista é um bot: todos vocês são gnomos

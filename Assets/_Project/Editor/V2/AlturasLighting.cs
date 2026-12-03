@@ -187,7 +187,7 @@ namespace BetterTogether.EditorTools.V2
             }
 
             texture.Apply();
-            File.WriteAllBytes(PoolTexturePath, texture.EncodeToPNG());
+            PngFiles.Write(PoolTexturePath, texture.EncodeToPNG());
             Object.DestroyImmediate(texture);
             AssetDatabase.ImportAsset(PoolTexturePath);
             var importer = (TextureImporter)AssetImporter.GetAtPath(PoolTexturePath);

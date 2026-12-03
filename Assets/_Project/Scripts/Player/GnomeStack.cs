@@ -35,8 +35,10 @@ namespace BetterTogether.Player
         [SerializeField, Range(0.1f, 1f)] private float _speedPerRider = 0.85f;
 
         [Header("Climbing")]
-        [Tooltip("How far from the camera a gnome can be to climb on it.")]
+        [Tooltip("How far from this gnome's eyes (along the crosshair) a gnome can be to climb on it.")]
         [SerializeField, Min(0f)] private float _reach = 1.6f;
+        [Tooltip("Metres behind the eyes (towards the camera) where the aim starts, so a gnome right beside you still counts.")]
+        [SerializeField, Min(0f)] private float _aimBackTolerance = 0.35f;
         [Tooltip("Largest distance between the camera ray and a gnome's body for it to count as aimed.")]
         [SerializeField, Min(0f)] private float _aimRadius = 0.3f;
         [Tooltip("Height of a gnome's body above its root; the aim checks the line from the root to this height.")]
@@ -526,7 +528,10 @@ namespace BetterTogether.Player
             if (view == null || IsRiding || !MatchManager.AllowsInteraction || _character.Role != PlayerRole.Gnome)
                 return;
 
-            var origin = view.transform.position;
+            // The crosshair line, started level with this gnome's eyes: in third person the camera is metres behind, and the
+            // reach along the ray must count from the gnome, not from the camera (it used to leave almost no reach at all).
+            var eye = _interactor != null ? _interactor.EyePosition : transform.position + Vector3.up * _bodyHeight;
+            var origin = view.AimStartNear(eye, _aimBackTolerance);
             var direction = view.transform.forward;
             var bestAlong = float.MaxValue;
             foreach (var other in _all)
@@ -535,7 +540,7 @@ namespace BetterTogether.Player
                     continue;
 
                 var feet = other.PosedPosition;
-                var along = ClosestOnRay(origin, direction, feet, feet + Vector3.up * _bodyHeight, out var onBody);
+                var along = ClosestOnRay(origin, direction, feet, feet + Vector3.up * _bodyHeight, _reach + _aimBackTolerance, out var onBody);
                 if (along >= bestAlong || (origin + direction * along - onBody).sqrMagnitude > _aimRadius * _aimRadius)
                     continue;
 
@@ -550,7 +555,7 @@ namespace BetterTogether.Player
         }
 
         // Closest point of the segment a-b to the ray segment [origin, origin + direction * reach]; returns the distance along the ray.
-        private float ClosestOnRay(Vector3 origin, Vector3 direction, Vector3 a, Vector3 b, out Vector3 onSegment)
+        private static float ClosestOnRay(Vector3 origin, Vector3 direction, Vector3 a, Vector3 b, float reach, out Vector3 onSegment)
         {
             var segment = b - a;
             var offset = origin - a;
@@ -561,9 +566,9 @@ namespace BetterTogether.Player
             var denominator = segmentSqr - bDot * bDot;
 
             // Closest points of two lines (the ray has unit length per unit of s), then clamped to both segments.
-            var s = denominator > 1e-6f ? Mathf.Clamp((bDot * f - c * segmentSqr) / denominator, 0f, _reach) : 0f;
+            var s = denominator > 1e-6f ? Mathf.Clamp((bDot * f - c * segmentSqr) / denominator, 0f, reach) : 0f;
             var t = segmentSqr > 1e-6f ? Mathf.Clamp01((bDot * s + f) / segmentSqr) : 0f;
-            s = Mathf.Clamp(bDot * t - c, 0f, _reach);
+            s = Mathf.Clamp(bDot * t - c, 0f, reach);
 
             onSegment = a + segment * t;
             return s;
@@ -735,6 +740,30 @@ namespace BetterTogether.Player
             SetMount(target.Top);
             SetRidingBody(true);
             return true;
+        }
+
+        /// <summary>
+        /// Bot verb (owner of a bot only): pass the carried item to the rider above (<paramref name="up"/>) or the mount below, as the
+        /// human's click / right click. Same mirror predicate (<see cref="Carryable.CanHandOff"/>), cooldown and RPC.
+        /// </summary>
+        public bool TryPassCarried(bool up)
+        {
+            var ok = false;
+            if (_isSpawned && _character != null && _character.IsBotSimulated && _interactor != null && Time.time >= _nextHandOffTime && !IsTowerFrozen)
+            {
+                var carried = _interactor.Carried;
+                var target = up ? Rider : Mount;
+                if (carried != null && target != null && target._interactor != null && carried.CanHandOff(_interactor, target._interactor, out _))
+                {
+                    carried.RequestHandOff(_interactor, target._interactor);
+                    _nextHandOffTime = Time.time + _handOffCooldown;
+                    ok = true;
+                }
+            }
+
+            if (Telemetry.Enabled)
+                Telemetry.Begin("bot_verb", _character).Str("verb", "pass").Int("ok", ok ? 1 : 0).Send();
+            return ok;
         }
 
         /// <summary>

@@ -4,6 +4,7 @@
 // (InputPromptSign). The pictures are painted by code (signed distances, ligne claire: ink outline, flat colour, a shade
 // crescent and a light rim) into PNGs, so the room can be rebuilt from scratch like everything else.
 using System.Collections.Generic;
+using BetterTogether.Environment;
 using BetterTogether.UI;
 using UnityEditor;
 using UnityEngine;
@@ -13,24 +14,29 @@ using S = BetterTogether.EditorTools.V2.StyleTestBuilder;
 namespace BetterTogether.EditorTools.V2
 {
     /// <summary>What a painting of the gallery shows.</summary>
-    internal enum Deed { Jump, Climb, Boost, Mark, Door, Squash }
+    internal enum Deed { Jump, Tower, Boost, Pass, Door, Place, Mark }
 
     internal static partial class BurrowLayout
     {
         /// <summary>
         /// The gallery (door layout): deed, wall angle, centre height, width, height and the input action on its plate (null: none).
-        /// North wall between the buttresses at 22, 95 and 128; the lunette over the door; a small one by the ledge.
+        /// North wall between the buttresses at 22, 95 and 128, and one between the door and the buttress at 22.
+        /// Bryan 2026-12-01: the way out is the key trunk, so the gallery tells it in order: form the tower of three (Tower), pass the
+        /// key mushroom up it (Pass), put it on the trunk (Place). The whole story (Deed.Door) is painted on the door leaf itself (BurrowDoor).
         /// </summary>
         internal static readonly (Deed deed, float angle, float y, float width, float height, string action)[] Gallery =
         {
             // Bryan 2026-12-01: big, and above every station (their bottoms at 1.27 m, the stump tops at 1.2 m), so nothing
             // stands in front of them; the stations sit right under their painting.
-            (Deed.Boost, 39.2f, 1.82f, 1.5f, 1.1f, "Boost"),
-            (Deed.Mark, 58.75f, 1.78f, 1.1f, 0.82f, "Ping"),
-            (Deed.Climb, 78.3f, 1.82f, 1.5f, 1.1f, "Attack"),
-            (Deed.Jump, 111.5f, 1.82f, 1.5f, 1.1f, "Jump"),
-            (Deed.Door, 340f, 2.13f, 1.3f, 0.62f, null),
-            (Deed.Squash, LedgeAngle + 2f, 1.36f, 0.62f, 0.46f, null),
+            // Bryan 2026-12-02: fewer and much bigger. Left to right from the room: Jump, Tower, Boost, and one to mark (ping) by the
+            // door; Pass and Place went (the door's mural still tells the whole way out). Same aspect as before (about 1.36).
+            // Hoja 4: the wall only rises to about 2.4 m before the cap overhangs, so they grow wide and go down to just above
+            // the station under each one (log 0.45, stool 0.85, stump 1.2) instead of up into the cap. The painter keeps the
+            // figures' size and widens the scene (DeedPainter.CanvasSize).
+            (Deed.Jump, 111.5f, 1.63f, 2.15f, 1.55f, "Jump"),
+            (Deed.Tower, 76.5f, 1.71f, 2.35f, 1.4f, "Attack"),
+            (Deed.Boost, 41.5f, 1.84f, 2.35f, 1.13f, "Boost"),
+            (Deed.Mark, LedgeAngle - 0.5f, 1.67f, 1.75f, 1.45f, "Ping"),
         };
 
         /// <summary>Keep-out circles (angle, y, radius) that cover a painting and its plate, for the roots and the rock.</summary>
@@ -38,10 +44,15 @@ namespace BetterTogether.EditorTools.V2
         {
             foreach (var (_, angle, y, width, height, action) in Gallery)
             {
-                var r = height * 0.62f;
-                var step = Mathf.Max(0f, width * 0.5f - r * 0.7f) / InnerRadius * Mathf.Rad2Deg;
-                foreach (var k in new[] { -1f, 0f, 1f })
-                    yield return (angle + k * step, y, r);
+                // Circles every 0.4 m along the whole width, big enough to cover the corners (2026-12-02: three circles left
+                // the corners of the wide paintings under the earth).
+                var r = height * 0.5f + 0.25f;
+                var count = Mathf.CeilToInt(width / 0.4f) + 1;
+                for (var i = 0; i < count; i++)
+                {
+                    var x = Mathf.Lerp(-width * 0.5f, width * 0.5f, i / (count - 1f));
+                    yield return (angle + x / InnerRadius * Mathf.Rad2Deg, y, r);
+                }
                 if (action != null)
                     yield return (angle, y - height * 0.5f - 0.1f, 0.22f);
             }
@@ -55,13 +66,32 @@ namespace BetterTogether.EditorTools.V2
         /// <summary>Hangs the gallery (door layout).</summary>
         private static void BurrowGallery(Transform house)
         {
-            _frameGold ??= WarmMat("MadrigueraMarcoOro", "#FFD870", "#B8702C");
+            _frameGold ??= WarmMat("MadrigueraMarcoOro", "#D89A44", "#7E4620");
             _frameBack ??= WarmMat("MadrigueraMarcoFondo", "#6A3A22", "#341A16");
             _plateBrass ??= WarmMat("MadrigueraPlaca", "#E8B866", "#7A4A26");
+            // The light textures are painted again on every build (a static cache outlived edits to the painter between builds).
+            _shaftMat = _shaftSoft = _upWash = _upGlow = _paintingPool = null;
             var gallery = new GameObject("GaleriaHazanas").transform;
             gallery.SetParent(house);
             foreach (var (deed, angle, y, width, height, action) in BurrowLayout.Gallery)
+            {
                 Painting(gallery, deed, angle, y, width, height, action);
+                // Bryan 2026-12-02: "que su iluminación resalte en la sala". The painting's light spills onto the floor in front
+                // of it, a warm pool that reads from across the room and leads the eye up to the picture.
+                FloorPool(gallery, BurrowLayout.At(BurrowLayout.InnerRadius - 0.75f - width * 0.15f, angle, 0.03f), 0.75f + width * 0.35f, PaintingPool());
+            }
+        }
+
+        private static Material _paintingPool;
+
+        /// <summary>The warm pool of light a painting throws on the floor (brighter and more golden than the amber pool).</summary>
+        private static Material PaintingPool()
+        {
+            if (_paintingPool != null)
+                return _paintingPool;
+            var additive = AssetDatabase.LoadAssetAtPath<Material>("Assets/_Project/Materials/Feel/FeelAdd.mat");
+            var pool = AssetDatabase.LoadAssetAtPath<Texture2D>(PoolTexturePath);
+            return _paintingPool = Additive("M2_CharcoCuadro", additive, new Color(0.95f, 0.62f, 0.2f, 1f), pool);
         }
 
         /// <summary>Door layout: the hatch sealed by a big amber cluster that glows over the room (Bryan: "más ámbar que ilumine").</summary>
@@ -103,11 +133,30 @@ namespace BetterTogether.EditorTools.V2
 
         private static void Painting(Transform parent, Deed deed, float angle, float y, float w, float h, string action)
         {
-            var face = BurrowLayout.WallSurface(angle, y) - 0.06f;
+            // The board is flat and the wall curves (and leans in as it rises): stand it off by the closest wall point over the
+            // whole frame plus the curve's sagitta, or the wide paintings' corners sink into the earth (hoja 6, 2026-12-02).
+            var halfAngle = w * 0.5f / BurrowLayout.InnerRadius * Mathf.Rad2Deg;
+            var closest = float.MaxValue;
+            foreach (var da in new[] { -halfAngle, 0f, halfAngle })
+            foreach (var dy in new[] { -h * 0.5f, 0f, h * 0.5f })
+                closest = Mathf.Min(closest, BurrowLayout.WallSurface(angle + da, y + dy));
+            var sagitta = w * w / (8f * BurrowLayout.InnerRadius);
+            var face = closest - 0.06f - sagitta;
+            // Local +Z faces the room; hung with the top leaning out a little, like a painting on a cord.
+            PaintingAt(parent, deed, BurrowLayout.At(face, angle, y), Quaternion.Euler(0f, BurrowLayout.Outward(angle) + 180f, 0f) * Quaternion.Euler(-5f, 0f, 0f),
+                w, h, action);
+        }
+
+        /// <summary>A framed painting at a world pose (local +Z towards the viewer): the gallery's, and the one on the door leaf.</summary>
+        private static Transform PaintingAt(Transform parent, Deed deed, Vector3 position, Quaternion rotation, float w, float h, string action)
+        {
+            _frameGold ??= WarmMat("MadrigueraMarcoOro", "#D89A44", "#7E4620");
+            _frameBack ??= WarmMat("MadrigueraMarcoFondo", "#6A3A22", "#341A16");
+            // Bryan 2026-12-01: "glow and shine" on the gold: a brighter breathing gold, twinkles on the corners and a glint round the frame.
+            _frameShine ??= GlowPlant("MadrigueraMarcoBrillo", "#D0601E", "#FFD45A", new Color(1.9f, 1.2f, 0.25f), 0.25f, 0.9f, 0.35f);
             var root = new GameObject($"Cuadro_{deed}").transform;
             root.SetParent(parent);
-            // Local +Z faces the room; hung with the top leaning out a little, like a painting on a cord.
-            root.SetPositionAndRotation(BurrowLayout.At(face, angle, y), Quaternion.Euler(0f, BurrowLayout.Outward(angle) + 180f, 0f) * Quaternion.Euler(-5f, 0f, 0f));
+            root.SetPositionAndRotation(position, rotation);
             var seed = (int)deed * 7 + 3;
             // Dark backing board, the painted canvas, the gilded root frame with its inner lip, corner acorns and the amber crest.
             BakeLight(S.Spawn(root, "Fondo", Plaque($"Madriguera_CuadroFondo{(int)deed}", w + 0.08f, h + 0.08f, 0.04f, 0.05f, seed), _frameBack, Vector3.zero,
@@ -116,7 +165,7 @@ namespace BetterTogether.EditorTools.V2
                 Quaternion.identity, 1f, local: true);
             canvas.GetComponent<MeshRenderer>().shadowCastingMode = ShadowCastingMode.Off;
             var frame = FrameSpine(w, h, 0.07f, seed);
-            BakeLight(S.Spawn(root, "Marco", PlantMeshFactory.Tube($"Madriguera_CuadroMarco{(int)deed}", frame, FrameRadii(frame.Count, 0.05f, seed), 10), _burrowGold,
+            BakeLight(S.Spawn(root, "Marco", PlantMeshFactory.Tube($"Madriguera_CuadroMarco{(int)deed}", frame, FrameRadii(frame.Count, 0.05f, seed), 10), _frameGold,
                 new Vector3(0f, 0f, 0.03f), Quaternion.identity, 1f, local: true));
             var lip = FrameSpine(w - 0.075f, h - 0.075f, 0.04f, seed + 1);
             S.Spawn(root, "Filete", PlantMeshFactory.Tube($"Madriguera_CuadroFilete{(int)deed}", lip, FrameRadii(lip.Count, 0.012f, seed + 1), 6), _inBeam,
@@ -130,21 +179,12 @@ namespace BetterTogether.EditorTools.V2
                         new[] { new Vector3(0f, 0f, 0f), new Vector3(side * crest * 1.4f, crest * 0.5f, 0.01f), new Vector3(side * crest * 2.6f, crest * 0.2f, 0.02f) },
                         new[] { 0.012f, 0.022f, 0.004f }, 6), _burrowMoss, new Vector3(0f, h * 0.5f + crest * 0.5f, 0.055f), Quaternion.identity, 1f, local: true);
 
-            // A warm aura on the wall around the frame: the paintings are the brightest, first thing in the room.
-            var aura = GameObject.CreatePrimitive(PrimitiveType.Quad);
-            aura.name = "Aura";
-            Object.DestroyImmediate(aura.GetComponent<Collider>());
-            aura.transform.SetParent(root, false);
-            aura.transform.localPosition = new Vector3(0f, 0f, -0.02f);
-            aura.transform.localRotation = Quaternion.Euler(0f, 180f, 0f);
-            aura.transform.localScale = new Vector3(w + 0.9f, h + 0.8f, 1f);
-            var auraRenderer = aura.GetComponent<MeshRenderer>();
-            auraRenderer.sharedMaterial = _poolHoney;
-            auraRenderer.shadowCastingMode = ShadowCastingMode.Off;
-            auraRenderer.receiveShadows = false;
+            // Bryan 2026-12-01: no aura round the sides and top; a treasure light from below instead (contrapicado), glowing and magic.
+            TreasureLight(root, w, h, seed);
+            FrameShine(root, frame, w, h, seed);
 
             if (action == null)
-                return;
+                return root;
             // The key lives inside the painting: a painted gold medallion at the key moment holds the badge (keyboard or gamepad).
             var slot = DeedPainter.KeySlot(deed, w / h);
             var cw = w - 0.06f;
@@ -158,6 +198,204 @@ namespace BetterTogether.EditorTools.V2
                 if (t != null)
                     t.localScale = Vector3.one * badge;
             }
+
+            return root;
+        }
+
+        private static Material _frameShine, _glintA, _glintB, _upWash, _upGlow, _sillGlow;
+
+        /// <summary>
+        /// The treasure light under a painting: a glowing gold sill along the bottom of the frame, a bright band of glow under it, halos
+        /// on the sill, a wash that climbs up the canvas from below and fades by two thirds of its height, and motes rising off the sill.
+        /// </summary>
+        private static void TreasureLight(Transform root, float w, float h, int seed)
+        {
+            if (_upWash == null)
+            {
+                var additive = AssetDatabase.LoadAssetAtPath<Material>("Assets/_Project/Materials/Feel/FeelAdd.mat");
+                // Even across the whole width (soft only at the very ends) and climbing higher up the canvas.
+                var ramp = SignPainter.Save($"{SignFolder}/T_LuzContrapicada.png", UpRamp(64, 128, 1.6f, 0.18f));
+                _upWash = Additive("M2_LuzContrapicada", additive, new Color(0.81f, 0.55f, 0.21f, 1f), ramp);   // 2026-12-02: -35 %, it burnt the drawing
+                var band = SignPainter.Save($"{SignFolder}/T_LuzContrapicadaBanda.png", UpRamp(64, 64, 1.2f, 0.25f, true));
+                _upGlow = Additive("M2_LuzContrapicadaBanda", additive, new Color(0.78f, 0.53f, 0.18f, 1f), band);
+            }
+
+            // The sill's own glow is even along all of it (start -1: no gradient, a soft breath and no pulse spots).
+            _sillGlow ??= GlowPlant("MadrigueraRepisaLuz", "#FFB648", "#FFE7A6", new Color(2.6f, 1.6f, 0.48f), -1f, 0.15f, 0.12f);
+            var sillY = -h * 0.5f - 0.075f;
+            // The sill: a gilded root bar that glows (the light source the eye reads).
+            S.Spawn(root, "RepisaLuz", PlantMeshFactory.Tube($"Madriguera_CuadroRepisa{Mathf.RoundToInt(w * 100f)}",
+                    new[] { new Vector3(-w * 0.5f - 0.03f, sillY + 0.01f, 0.05f), new Vector3(0f, sillY - 0.012f, 0.07f), new Vector3(w * 0.5f + 0.03f, sillY + 0.01f, 0.05f) },
+                    new[] { 0.03f, 0.042f, 0.03f }, 10), _sillGlow, Vector3.zero, Quaternion.identity, 1f, local: true);
+            // The wash up the canvas (in front of it, additive) and the bright band of glow round the sill, both facing the viewer.
+            // Only over the lower half (2026-12-02): the drawing above keeps its own colours.
+            Quad(root, "LuzArriba", new Vector3(0f, sillY + h * 0.275f, 0.045f), new Vector2(w + 0.1f, h * 0.55f), _upWash);
+            Quad(root, "BrilloRepisa", new Vector3(0f, sillY + 0.06f, 0.02f), new Vector2(w + 0.5f, 0.45f), _upGlow);
+            LightShafts(root, w, h, sillY, seed);
+            // Bryan 2026-12-01: no point glows on the sill; the whole bar glows evenly and lights the painting from below.
+            // Motes rising off the sill (gold sparks, tiny, staggered up the bottom third).
+            var random = new System.Random(seed * 31 + 7);
+            for (var i = 0; i < 7; i++)
+            {
+                var x = ((float)random.NextDouble() - 0.5f) * w * 0.9f;
+                var y = sillY + 0.06f + (float)random.NextDouble() * h * 0.4f;
+                Ball(root, "Mota", root.TransformPoint(new Vector3(x, y, 0.08f)), 0.008f + (float)random.NextDouble() * 0.008f, _frameShine);
+            }
+        }
+
+        private static Material _shaftMat, _shaftSoft;
+
+        /// <summary>
+        /// Bryan 2026-12-01: "un rayo de luz que ilumina esos cuadros de forma épica". A fan of light shafts rising from the lit sill,
+        /// narrow at the foot and opening upwards, leaning back onto the canvas and spilling on the wall above; two wide soft beams
+        /// behind them; dust motes drifting up inside the light; the rays sway and breathe (LightShaftSway).
+        /// </summary>
+        private static void LightShafts(Transform root, float w, float h, float sillY, int seed)
+        {
+            if (_shaftMat == null)
+            {
+                var additive = AssetDatabase.LoadAssetAtPath<Material>("Assets/_Project/Materials/Feel/FeelAdd.mat");
+                var ray = SignPainter.Save($"{SignFolder}/T_HazLuz.png", ShaftRamp(64, 256, 0.22f, 1.25f, true));
+                _shaftMat = Additive("M2_HazLuzCuadro", additive, new Color(0.88f, 0.6f, 0.23f, 1f), ray);
+                var soft = SignPainter.Save($"{SignFolder}/T_HazLuzSuave.png", ShaftRamp(64, 256, 0.34f, 1.6f, false));
+                _shaftSoft = Additive("M2_HazLuzCuadroSuave", additive, new Color(0.46f, 0.3f, 0.11f, 1f), soft);
+            }
+
+            var mesh = ShaftMesh();
+            var shafts = new GameObject("HacesLuz").transform;
+            shafts.SetParent(root, false);
+            // The glory: a fan of rays rising from the sill over the painting and
+            // spreading past the frame's sides and top, so they read against the dark wall like light pouring out of a treasure.
+            // In front of the canvas, just behind the frame tube: the wall's earth stands in front of anything behind the board.
+            shafts.localPosition = new Vector3(0f, sillY + 0.05f, 0.026f);
+            var rays = new List<Transform>();
+            const int fan = 11;
+            for (var i = 0; i < fan; i++)
+            {
+                var t = i / (fan - 1f) * 2f - 1f;                  // -1..1 across the fan
+                var tilt = -t * 68f;                                // outermost rays lean far out
+                var length = h * (1.5f + 0.35f * (1f - Mathf.Abs(t))) * (i % 2 == 0 ? 1f : 0.8f);
+                var width = w * (i % 2 == 0 ? 0.11f : 0.07f);
+                var r = S.Spawn(shafts, "Rayo", mesh, i % 2 == 0 ? _shaftMat : _shaftSoft, new Vector3(t * w * 0.18f, 0f, 0f), Quaternion.Euler(0f, 0f, tilt), 1f,
+                    local: true);
+                r.transform.localScale = new Vector3(width, length, 1f);
+                var renderer = r.GetComponent<MeshRenderer>();
+                renderer.shadowCastingMode = ShadowCastingMode.Off;
+                renderer.receiveShadows = false;
+                rays.Add(r.transform);
+            }
+
+            // Two wide soft beams in front of the canvas, leaning a little towards the viewer, so the light also falls on the painting.
+            foreach (var (x, tilt) in new[] { (-w * 0.2f, 8f), (w * 0.2f, -8f) })
+            {
+                var beam = S.Spawn(root, "HazFrente", mesh, _shaftSoft, new Vector3(x, sillY, 0.12f), Quaternion.Euler(4f, 0f, tilt), 1f, local: true);
+                beam.transform.localScale = new Vector3(w * 0.6f, h * 1.25f, 1f);
+                beam.GetComponent<MeshRenderer>().shadowCastingMode = ShadowCastingMode.Off;
+                rays.Add(beam.transform);
+            }
+
+            shafts.gameObject.AddComponent<LightShaftSway>().Configure(rays.ToArray(), 2.2f, 0.16f, 0.55f + (seed % 5) * 0.05f);
+            // Dust motes rising slowly through the light.
+            S.Particles(root, "PolvoLuz", new Vector3(0f, sillY + h * 0.45f, 0.1f), "#FFDFA0", "#FFF6DA", new Vector2(0.008f, 0.02f), new Vector2(0.02f, 0.07f),
+                new Vector2(3f, 6f), -0.01f, 7f, ParticleSystemShapeType.Box, 0f, 0f, new Vector3(w * 0.85f, h * 0.9f, 0.1f), 0.25f, 45, additive: true, glow: 2.2f);
+        }
+
+        /// <summary>A unit shaft (foot at the origin, 1 wide at the foot... it opens to 2.4 at the top, 1 tall), facing +Z, UV v up.</summary>
+        private static Mesh ShaftMesh()
+        {
+            var mesh = new Mesh { name = "Madriguera_HazLuz" };
+            mesh.SetVertices(new[] { new Vector3(-0.5f, 0f, 0f), new Vector3(0.5f, 0f, 0f), new Vector3(1.2f, 1f, 0f), new Vector3(-1.2f, 1f, 0f) });
+            mesh.SetUVs(0, new[] { new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(1f, 1f), new Vector2(0f, 1f) });
+            mesh.SetNormals(new[] { Vector3.forward, Vector3.forward, Vector3.forward, Vector3.forward });
+            mesh.SetColors(new[] { Color.white, Color.white, Color.white, Color.white });
+            // Both windings: the shaft reads from either side whatever the shader culls.
+            mesh.SetTriangles(new[] { 0, 1, 2, 0, 2, 3, 0, 2, 1, 0, 3, 2 }, 0);
+            mesh.RecalculateBounds();
+            return PlantMeshFactory.Save(mesh);
+        }
+
+        /// <summary>A shaft's light: bright at the foot fading up (power <paramref name="fall"/>), a soft bell across, optional streaks.</summary>
+        private static (Color[] px, int w, int h) ShaftRamp(int w, int h, float across, float fall, bool streaks)
+        {
+            var px = new Color[w * h];
+            for (var y = 0; y < h; y++)
+            for (var x = 0; x < w; x++)
+            {
+                var v = (y + 0.5f) / h;
+                var u = (x + 0.5f) / w;
+                var bell = Mathf.Exp(-Mathf.Pow((u - 0.5f) / across, 2f));
+                // A soft start (Mathf.SmoothStep interpolates between its two values: it is not the shader smoothstep).
+                // Soft over the first 40 %: the foot of the rays crosses the bottom of the drawing, so it stays faint there (Bryan 2026-12-01).
+                var foot = Mathf.Clamp01(v / 0.4f);
+                var up = Mathf.Pow(1f - v, fall) * foot * foot * (3f - 2f * foot);
+                var streak = streaks ? 0.75f + 0.25f * Mathf.Sin(u * 37f + Mathf.Sin(u * 11f) * 2f) : 1f;
+                var k = bell * up * streak;
+                px[y * w + x] = new Color(k, k, k, 1f);
+            }
+
+            return (px, w, h);
+        }
+
+        /// <summary>A light ramp: bright at the bottom row, fading upwards (power <paramref name="fall"/>), soft at the sides.</summary>
+        private static (Color[] px, int w, int h) UpRamp(int w, int h, float fall, float sideSoft, bool bothWays = false)
+        {
+            var px = new Color[w * h];
+            for (var y = 0; y < h; y++)
+            for (var x = 0; x < w; x++)
+            {
+                var v = (y + 0.5f) / h;
+                var u = (x + 0.5f) / w;
+                var up = bothWays ? 1f - Mathf.Abs(v - 0.3f) / 0.7f : 1f - v;
+                var side = Mathf.SmoothStep(0f, 1f, Mathf.Min(u, 1f - u) / (0.5f * sideSoft));
+                var k = Mathf.Pow(Mathf.Clamp01(up), fall) * side;
+                px[y * w + x] = new Color(k, k, k, 1f);
+            }
+
+            return (px, w, h);
+        }
+
+        private static void Quad(Transform root, string name, Vector3 local, Vector2 size, Material material)
+        {
+            var quad = GameObject.CreatePrimitive(PrimitiveType.Quad);
+            quad.name = name;
+            Object.DestroyImmediate(quad.GetComponent<Collider>());
+            quad.transform.SetParent(root, false);
+            quad.transform.localPosition = local;
+            quad.transform.localRotation = Quaternion.Euler(0f, 180f, 0f);   // a quad faces -Z; the painting's viewer is on +Z
+            quad.transform.localScale = new Vector3(size.x, size.y, 1f);
+            var renderer = quad.GetComponent<MeshRenderer>();
+            renderer.sharedMaterial = material;
+            renderer.shadowCastingMode = ShadowCastingMode.Off;
+            renderer.receiveShadows = false;
+        }
+
+        /// <summary>
+        /// The shine on a frame: a twinkle on each corner acorn (two halo materials that breathe at different speeds, so they don't blink
+        /// together) and one bright glint that runs round the frame now and then (FrameGlint, presentation only).
+        /// </summary>
+        private static void FrameShine(Transform root, List<Vector3> frame, float w, float h, int seed)
+        {
+            if (_glintA == null)
+            {
+                _glintA = HaloMaterial("M2_HaloBrilloMarcoA", new Color(1.6f, 1.25f, 0.55f, 1f));
+                _glintA.SetFloat("_Breath", 0.3f);
+                _glintA.SetFloat("_Pulse", 2.3f);
+                _glintA.SetFloat("_InnerBoost", 1.2f);
+                _glintB = HaloMaterial("M2_HaloBrilloMarcoB", new Color(1.6f, 1.25f, 0.55f, 1f));
+                _glintB.SetFloat("_Breath", 0.3f);
+                _glintB.SetFloat("_Pulse", 3.1f);
+                _glintB.SetFloat("_InnerBoost", 1.2f);
+            }
+
+            // Bryan 2026-12-01: no point glows under the painting (the bottom-corner twinkles are gone); the lit sill carries the light.
+
+            var glint = new GameObject("Destello").transform;
+            glint.SetParent(root, false);
+            HaloAt(glint, root.TransformPoint(new Vector3(0f, 0f, 0.1f)), 0.22f, _glintA);
+            var path = new Vector3[frame.Count];
+            for (var i = 0; i < frame.Count; i++)
+                path[i] = frame[i] + new Vector3(0f, 0f, 0.03f);   // the frame tube is spawned 0.03 m forward; the halo adds its own 0.1
+            glint.gameObject.AddComponent<FrameGlint>().Configure(path, (seed % 7) * 0.6f);
         }
 
         /// <summary>A closed spine around a rounded rectangle (w x h, corner radius rc), a little uneven like carved root.</summary>
@@ -206,11 +444,21 @@ namespace BetterTogether.EditorTools.V2
         private static Material DeedMaterial(Deed deed, float aspect)
         {
             var texture = SignPainter.Save($"{SignFolder}/T_Cuadro_{deed}.png", DeedPainter.Paint(deed, aspect));
-            var material = WarmMat($"MadrigueraCuadro{deed}", "#FFFFFF", "#E2CCB8");
+            // Bryan 2026-12-02: the paintings must stand out in the dim room, so the canvas is self-lit (unlit, a little under white so
+            // the treasure light added on top never burns the drawing; 2026-12-02 sheet: 1.12 washed it out) instead of taking the room's dark light like the walls.
+            var path = $"Assets/_Project/Materials/V2/M2_MadrigueraCuadro{deed}.mat";
+            var unlit = Shader.Find("Universal Render Pipeline/Unlit");
+            var material = AssetDatabase.LoadAssetAtPath<Material>(path);
+            if (material == null)
+            {
+                material = new Material(unlit);
+                AssetDatabase.CreateAsset(material, path);
+            }
+            else if (material.shader != unlit)
+                material.shader = unlit;
             material.SetTexture("_BaseMap", texture);
-            material.SetFloat("_MottleStrength", 0.03f);
-            material.SetFloat("_RimDarken", 0f);
-            material.SetFloat("_LightInfluence", 0.15f);
+            material.SetColor("_BaseColor", new Color(0.92f, 0.88f, 0.82f, 1f));
+            EditorUtility.SetDirty(material);
             return material;
         }
     }
@@ -576,17 +824,163 @@ namespace BetterTogether.EditorTools.V2
                 c.Fill(p => Circle(p, capC + new Vector2(x * capW, y * capH), r * k), new Color(1, 1, 1, 0.95f), 0f, area);
         }
 
-        /// <summary>A bracket fungus out of an earth wall at its right end (top at left.y, from left.x to the wall).</summary>
-        private static void Shelf(Canvas c, Vector2 left, float width)
+        /// <summary>The ping marker the gnomes see: a cyan pin pointing down at <paramref name="tip"/>, with two rings around its head.</summary>
+        private static void PingMarker(Canvas c, Vector2 tip, float r)
         {
-            var wallX = left.x + width;
-            var area = new Rect(left.x - 20, left.y - 110, width + 80, 230);
-            c.Fill(p => Box(p, new Vector2(wallX + 20, left.y), new Vector2(26, 100), 6), new Color(0.36f, 0.22f, 0.15f), 0f, area);
-            c.Shape(p => Mathf.Max(Ellipse(p, new Vector2(wallX, left.y), new Vector2(width, 44f)), p.y - left.y), new Color(0.97f, 0.8f, 0.5f), 5f, area);
-            for (var i = 1; i < 5; i++)
+            var head = tip + new Vector2(0, r * 1.7f);
+            var area = new Rect(tip.x - r * 2.6f, tip.y - r * 0.8f, r * 5.2f, r * 5.2f);
+            for (var k = 0; k < 2; k++)
             {
-                var x = wallX - width * i / 5f;
-                c.Fill(p => Capsule(p, new Vector2(x, left.y - 4), new Vector2(x + 14, left.y - 26), 2.5f), new Color(0.6f, 0.4f, 0.25f), 0f, area);
+                var ring = r * (1.45f + k * 0.5f);
+                var alpha = 0.75f - k * 0.3f;
+                c.Fill(p => Mathf.Abs(Circle(p, head, ring)) - 4f, new Color(Cyan.r, Cyan.g, Cyan.b, alpha), 0f, area);
+            }
+
+            c.Shape(p => Mathf.Min(Circle(p, head, r), Triangle(p, tip, head + new Vector2(-r * 0.8f, -r * 0.5f), head + new Vector2(r * 0.8f, -r * 0.5f))),
+                Cyan, 5f, area, 0.15f);
+            c.Fill(p => Circle(p, head, r * 0.42f), new Color(1f, 1f, 1f, 0.95f), 0f, area);
+        }
+
+        // ---------------- the door mural ----------------
+
+        /// <summary>
+        /// Bryan 2026-12-01: "la forma de salir debería estar pintada en la puerta". The way out painted straight onto the door's wood
+        /// (no frame, no canvas): the leaf's growth rings, a big key mushroom on top, and the four steps across the middle in a row,
+        /// numbered with gold pips and joined by gold arrows: take the key, tower of three by the trunk, pass it up, the door opens.
+        /// Square texture; the leaf's disc maps it (centre = centre).
+        /// </summary>
+        internal static (Color[] px, int w, int h) DoorMural()
+        {
+            const int s = 1024;
+            const float radius = 512f;
+            var c = new Canvas(s, s);
+            var centre = new Vector2(s * 0.5f, s * 0.5f);
+            var wood = new Color(0.93f, 0.74f, 0.47f);
+            var ring = new Color(0.72f, 0.48f, 0.28f);
+            for (var y = 0; y < s; y++)
+            for (var x = 0; x < s; x++)
+            {
+                var p = new Vector2(x + 0.5f, y + 0.5f) - centre;
+                var d = p.magnitude / radius;
+                var wobble = 0.012f * Mathf.Sin(Mathf.Atan2(p.y, p.x) * 5f + d * 9f) + 0.006f * (Hash(x * 0.05f, y * 0.05f) - 0.5f);
+                var t = Mathf.Repeat((d + wobble) * 11f, 1f);
+                var line = Mathf.Clamp01(1f - Mathf.Abs(t - 0.5f) * 9f);
+                c.Px[y * s + x] = Color.Lerp(wood, ring, 0.55f * line + 0.12f * d);
+            }
+
+            // A warm paint wash behind the row of steps, so the figures read on the grain.
+            var band = new Rect(70, 330, s - 140, 390);
+            c.Fill(p => Box(p, band.center, band.size * 0.5f, 60f), new Color(1f, 0.93f, 0.76f, 0.75f), 0f, band);
+            c.Fill(p => Mathf.Abs(Box(p, band.center, band.size * 0.5f, 60f)) - 4f, Ink, 0f, new Rect(band.x - 10, band.y - 10, band.width + 20, band.height + 20));
+
+            const float floor = 370f;
+            const float size = 92f;
+            var trunkH = TowerReach(size, 3) - 6f;
+            for (var i = 0; i < 4; i++)
+            {
+                var x0 = 95f + i * 212f;
+                // Gold pips (1..4) over each step.
+                for (var k = 0; k <= i; k++)
+                {
+                    var pip = new Vector2(x0 + 18 + k * 30, 690);
+                    c.Shape(p => Circle(p, pip, 11f), Gold, 4f, new Rect(pip.x - 20, pip.y - 20, 40, 40));
+                }
+
+                c.Fill(p => Box(p, new Vector2(x0 + 95, floor - 6), new Vector2(90, 5), 4), new Color(0.45f, 0.62f, 0.28f, 0.9f), 0f,
+                    new Rect(x0 - 10, floor - 20, 210, 30));
+                if (i < 3)
+                    Arrow(c, new Vector2(x0 + 182, 560), new Vector2(x0 + 222, 560), 5f);
+            }
+
+            // 1: take the key mushroom from its cushion.
+            var cushion = new Vector2(175, floor + 4);
+            c.Fill(p => Ellipse(p, cushion, new Vector2(40, 10)), Leaf, 0f, new Rect(cushion.x - 50, cushion.y - 20, 100, 40));
+            KeyShroom(c, cushion + new Vector2(0, 4), 22);
+            Gnome(c, new Vector2(118, floor), 120, Pose.Point, 1, 1f, cushion + new Vector2(0, 26));
+            Sparkle(c, cushion + new Vector2(0, 70), 24, Cyan);
+            // 2: the tower of three by the trunk, the base holds the key.
+            var foot2 = new Vector2(330, floor);
+            KeyTrunk(c, 455, floor, 60, trunkH, false);
+            Tower(c, foot2, size, 3, 0);
+            // 3: pass it up, hand to hand.
+            var foot3 = new Vector2(542, floor);
+            KeyTrunk(c, 667, floor, 60, trunkH, false);
+            Tower(c, foot3, size, 3, 2);
+            Arrow(c, HoldPoint(foot3, size, 0) + new Vector2(26, 0), HoldPoint(foot3, size, 2) + new Vector2(26, -12), 5f);
+            // 4: in the socket, the door swings open, out!
+            RoundDoor(c, new Vector2(840, floor + 120), 100, 1f);
+            Gnome(c, new Vector2(800, floor), 96, Pose.Run, 1);
+            Gnome(c, new Vector2(880, floor), 90, Pose.ArmsUp, 1, 0.9f);
+
+            // The treasure on top: the key mushroom, big, with its burst; a little trunk-and-socket under the row.
+            Burst(c, new Vector2(512, 850), 120, new Color(1f, 0.9f, 0.5f, 0.9f));
+            KeyShroom(c, new Vector2(512, 790), 60);
+            Sparkle(c, new Vector2(600, 900), 26, Cyan);
+            Sparkle(c, new Vector2(420, 880), 20, Gold);
+            KeyTrunk(c, 512, 120, 80, 180, true);
+            return (c.Px, s, s);
+        }
+
+        // ---------------- the key puzzle ----------------
+
+        /// <summary>How high a gnome's seat is over the one below, as a fraction of its drawn size.</summary>
+        private const float Step = 0.8f;
+
+        /// <summary>Height of the top gnome's raised hands over the floor in a tower of <paramref name="count"/>.</summary>
+        private static float TowerReach(float size, int count) => (count - 1) * size * Step + size * 0.8f;
+
+        private static Vector2 Level(Vector2 foot, float size, int level) => foot + new Vector2(level * 4f, level * size * Step);
+
+        /// <summary>Where the gnome at <paramref name="level"/> holds the key: in front, at chest height.</summary>
+        private static Vector2 HoldPoint(Vector2 foot, float size, int level) => Level(foot, size, level) + new Vector2(size * 0.4f, size * 0.42f);
+
+        private static void KeyShroom(Canvas c, Vector2 foot, float r) => ButtonShroom(c, foot, r, false);
+
+        /// <summary>A gnome holding the key mushroom out in front, towards <paramref name="towards"/>.</summary>
+        private static void HoldKey(Canvas c, Vector2 foot, float size, Vector2 towards)
+        {
+            Gnome(c, foot, size, Pose.Point, 1, 1f, towards);
+            KeyShroom(c, HoldPoint(foot, size, 0) + new Vector2(6, -8), size * 0.17f);
+        }
+
+        /// <summary>
+        /// A tower of <paramref name="count"/> gnomes; the one at <paramref name="holder"/> holds the key mushroom (-1: nobody). The top
+        /// one strikes <paramref name="top"/> (pointing at <paramref name="target"/> when it points).
+        /// </summary>
+        private static void Tower(Canvas c, Vector2 foot, float size, int count, int holder = -1, Pose top = Pose.ArmsUp, Vector2? target = null)
+        {
+            for (var i = 0; i < count; i++)
+            {
+                var at = Level(foot, size, i);
+                if (i == holder)
+                    Gnome(c, at, size, Pose.Point, 1, 1f, HoldPoint(foot, size, i) + new Vector2(10, 4));
+                else
+                    Gnome(c, at, size, i == count - 1 ? top : Pose.Stand, 1, 1f, target);
+            }
+
+            if (holder >= 0)
+                KeyShroom(c, HoldPoint(foot, size, holder) + new Vector2(6, -8), size * 0.17f);
+        }
+
+        /// <summary>The key trunk: a tall stump with three gold pips up its side and the socket on top (cyan and empty, or with the key).</summary>
+        private static void KeyTrunk(Canvas c, float x, float floor, float width, float height, bool filled)
+        {
+            var top = new Vector2(x, floor + height);
+            Stump(c, top, width, height);
+            var area = new Rect(x - width, floor - 10, width * 2, height + 160);
+            var pip = Mathf.Max(5f, width * 0.08f);
+            for (var i = 0; i < 3; i++)
+            {
+                var q = new Vector2(x - width * 0.1f, floor + height * (0.2f + i * 0.27f));
+                c.Shape(p => Circle(p, q, pip), Gold, 3f, area, 0.05f);
+            }
+
+            if (filled)
+                KeyShroom(c, top + new Vector2(0, -3), width * 0.24f);
+            else
+            {
+                c.Fill(p => Ellipse(p, top, new Vector2(width * 0.2f, 5f)), Ink, 0f, area);
+                Sparkle(c, top + new Vector2(0, width * 0.35f), width * 0.22f, Cyan);
             }
         }
 
@@ -615,39 +1009,25 @@ namespace BetterTogether.EditorTools.V2
             }
         }
 
-        private static void Marker(Canvas c, Vector2 tip, float size)
-        {
-            var area = new Rect(tip.x - size, tip.y - 10, size * 2, size * 2.6f);
-            c.Shape(p => Mathf.Min(Circle(p, tip + new Vector2(0, size * 1.5f), size * 0.75f), Triangle(p, tip, tip + new Vector2(-size * 0.62f, size * 1.2f),
-                tip + new Vector2(size * 0.62f, size * 1.2f))), Gold, 5f, area, 0.12f);
-            c.Fill(p => Mathf.Min(Capsule(p, tip + new Vector2(0, size * 1.35f), tip + new Vector2(0, size * 1.85f), size * 0.1f),
-                Circle(p, tip + new Vector2(0, size * 1.1f), size * 0.1f)), Ink, 0f, area);
-        }
-
-        private static void Acorn(Canvas c, Vector2 foot, float size)
-        {
-            var area = new Rect(foot.x - size, foot.y - 5, size * 2, size * 2.2f);
-            c.Shape(p => Ellipse(p, foot + new Vector2(0, size * 0.7f), new Vector2(size * 0.62f, size * 0.72f)), new Color(0.85f, 0.55f, 0.25f), 5f, area);
-            c.Shape(p => Mathf.Min(Ellipse(p, foot + new Vector2(0, size * 1.3f), new Vector2(size * 0.72f, size * 0.32f)),
-                Capsule(p, foot + new Vector2(0, size * 1.5f), foot + new Vector2(size * 0.15f, size * 1.85f), size * 0.08f)), new Color(0.55f, 0.36f, 0.2f), 5f, area);
-        }
-
         // ---------------- the key medallion ----------------
 
         /// <summary>Where a deed's key medallion goes: centre in UV (0..1, v up) and radius as a fraction of the picture's height.</summary>
         internal static (Vector2 uv, float radius) KeySlot(Deed deed, float aspect)
         {
-            const float w = 1024f;
-            var h = w / aspect;
+            var (wi, hi) = CanvasSize(aspect);
+            float w = wi, h = hi;
+            var sx = w / 1024f;
             (Vector2 px, float r) slot = deed switch
             {
                 Deed.Boost => (new Vector2(512f, h - 165f), 95f),
-                Deed.Climb => (new Vector2(452f, h - 165f), 92f),
+                Deed.Tower => (new Vector2(512f, h - 165f), 92f),
                 Deed.Jump => (new Vector2(205f, h - 175f), 105f),
-                Deed.Mark => (new Vector2(215f, h - 175f), 100f),
+                Deed.Pass => (new Vector2(512f, h - 150f), 86f),
+                Deed.Place => (new Vector2(300f, h - 150f), 84f),
+                Deed.Mark => (new Vector2(250f, h - 165f), 95f),
                 _ => (Vector2.zero, 0f),
             };
-            return (new Vector2(slot.px.x / w, slot.px.y / h), slot.r / h);
+            return (new Vector2(slot.px.x * sx / w, slot.px.y / h), slot.r / h);
         }
 
         /// <summary>A gold medallion with a cream face (the key badge sits on it) and a little tail towards the action.</summary>
@@ -681,8 +1061,7 @@ namespace BetterTogether.EditorTools.V2
         /// <summary>Paints a deed at the frame's aspect (width / height).</summary>
         internal static (Color[] px, int w, int h) Paint(Deed deed, float aspect)
         {
-            const int w = 1024;
-            var h = Mathf.RoundToInt(w / aspect);
+            var (w, h) = CanvasSize(aspect);
             var c = new Canvas(w, h);
             switch (deed)
             {
@@ -698,26 +1077,6 @@ namespace BetterTogether.EditorTools.V2
                     Gnome(c, new Vector2(r.center.x - 20, floor + 200), 175, Pose.Jump);
                     Sparkle(c, new Vector2(r.xMin + 150, floor + 10), 38, Gold);
                     Speed(c, new Vector2(r.center.x - 70, floor + 260), new Vector2(1, 0.5f).normalized, 3, 60);
-                    break;
-                }
-                case Deed.Climb:
-                {
-                    var rs = Panels(c, 3, 23);
-                    foreach (var r in rs)
-                        Stump(c, new Vector2(r.xMax - 70, r.yMin + r.height * 0.2f + 135), 100, 135);
-                    float F(Rect r) => r.yMin + r.height * 0.2f;
-                    Gnome(c, new Vector2(rs[0].xMin + 70, F(rs[0])), 130, Pose.Stand);
-                    Gnome(c, new Vector2(rs[0].xMin + 160, F(rs[0])), 130, Pose.Run, -1);
-                    // 2: one jumps onto the other's shoulders (the key).
-                    Gnome(c, new Vector2(rs[1].xMax - 175, F(rs[1])), 130, Pose.Stand);
-                    Gnome(c, new Vector2(rs[1].xMax - 168, F(rs[1]) + 115), 130, Pose.ArmsUp);
-                    Sparkle(c, new Vector2(rs[1].xMax - 172, F(rs[1]) + 118), 30, Gold);
-                    Arrow(c, new Vector2(rs[1].xMin + 40, F(rs[1]) + 40), new Vector2(rs[1].xMax - 235, F(rs[1]) + 110), 6f);
-                    // 3: the tower walks to the stump; the top one steps onto it.
-                    Gnome(c, new Vector2(rs[2].xMin + 70, F(rs[2])), 130, Pose.Stand);
-                    Gnome(c, new Vector2(rs[2].xMax - 80, F(rs[2]) + 135), 130, Pose.ArmsUp);
-                    Arrow(c, new Vector2(rs[2].xMin + 105, F(rs[2]) + 160), new Vector2(rs[2].xMax - 120, F(rs[2]) + 210), 6f);
-                    Burst(c, new Vector2(rs[2].xMax - 80, F(rs[2]) + 280), 46, Gold);
                     break;
                 }
                 case Deed.Boost:
@@ -740,66 +1099,107 @@ namespace BetterTogether.EditorTools.V2
                     Burst(c, new Vector2(rs[2].xMax - 80, F(rs[2]) + 390), 48, Gold);
                     break;
                 }
+                case Deed.Tower:
+                {
+                    // 1: the gnome with the key mushroom calls two friends to the trunk; 2: one climbs onto its shoulders (the key);
+                    // 3: the tower of three stands by the trunk, the top one's hands at the socket.
+                    var rs = Panels(c, 3, 23);
+                    float F(Rect r) => r.yMin + r.height * 0.2f;
+                    const float size = 125f;
+                    var trunkH = TowerReach(size, 3) - 10f;
+                    foreach (var r in rs)
+                        KeyTrunk(c, r.xMax - 62, F(r), 86, trunkH, false);
+                    Gnome(c, new Vector2(rs[0].xMin + 50, F(rs[0])), 100, Pose.Run, 1, 0.85f);
+                    Speed(c, new Vector2(rs[0].xMin + 30, F(rs[0]) + 60), new Vector2(1, 0), 3, 40);
+                    HoldKey(c, new Vector2(rs[0].xMin + 120, F(rs[0])), size, new Vector2(rs[0].xMin + 190, F(rs[0]) + 70));
+                    Gnome(c, new Vector2(rs[1].xMin + 95, F(rs[1])), size, Pose.Stand);
+                    Gnome(c, new Vector2(rs[1].xMin + 100, F(rs[1]) + size * Step + 25), size, Pose.Jump);
+                    Sparkle(c, new Vector2(rs[1].xMin + 100, F(rs[1]) + size * Step + 20), 30, Gold);
+                    Arrow(c, new Vector2(rs[1].xMin + 30, F(rs[1]) + 40), new Vector2(rs[1].xMin + 55, F(rs[1]) + size * Step + 10), 6f);
+                    Tower(c, new Vector2(rs[2].xMin + 90, F(rs[2])), size, 3);
+                    Burst(c, new Vector2(rs[2].xMin + 95, F(rs[2]) + TowerReach(size, 3) + 20), 44, Gold);
+                    break;
+                }
+                case Deed.Pass:
+                {
+                    // The tower of three passes the key mushroom up, hand to hand: base -> middle -> top.
+                    var rs = Panels(c, 3, 51);
+                    float F(Rect r) => r.yMin + r.height * 0.2f;
+                    const float size = 120f;
+                    for (var i = 0; i < 3; i++)
+                    {
+                        var foot = new Vector2(rs[i].center.x - 40, F(rs[i]));
+                        Tower(c, foot, size, 3, i);
+                        if (i < 2)
+                        {
+                            var from = HoldPoint(foot, size, i) + new Vector2(16, 26);
+                            var to = HoldPoint(foot, size, i + 1) + new Vector2(18, -6);
+                            DashedArc(c, from, from + new Vector2(70, (to.y - from.y) * 0.6f), to + new Vector2(22, 0));
+                        }
+                        else
+                            Burst(c, HoldPoint(foot, size, 2) + new Vector2(0, 30), 46, Gold);
+                    }
+
+                    break;
+                }
+                case Deed.Place:
+                {
+                    // 1: the top of the tower puts the key mushroom in the trunk's socket; 2: the round door swings open, everyone out.
+                    var rs = Panels(c, 2, 71, new[] { false, true });
+                    float F(Rect r) => r.yMin + r.height * 0.2f;
+                    const float size = 112f;
+                    var trunkH = TowerReach(size, 3) - 10f;
+                    var trunkX = rs[0].xMax - 80;
+                    KeyTrunk(c, trunkX, F(rs[0]), 90, trunkH, true);
+                    Tower(c, new Vector2(rs[0].xMin + 95, F(rs[0])), size, 3, -1, Pose.Point, new Vector2(trunkX, F(rs[0]) + trunkH + 20));
+                    Burst(c, new Vector2(trunkX, F(rs[0]) + trunkH + 20), 70, Gold);
+                    RoundDoor(c, new Vector2(rs[1].center.x + 20, F(rs[1]) + 110), 105, 1f);
+                    Gnome(c, new Vector2(rs[1].center.x - 60, F(rs[1])), 110, Pose.Run, 1);
+                    Gnome(c, new Vector2(rs[1].center.x + 40, F(rs[1])), 100, Pose.ArmsUp, 1, 0.9f);
+                    break;
+                }
                 case Deed.Mark:
                 {
-                    var r = Panels(c, 1, 51)[0];
-                    var floor = r.yMin + r.height * 0.2f;
-                    var tip = new Vector2(r.xMax - 210, floor + 150);
-                    Acorn(c, new Vector2(tip.x, floor), 80);
-                    Marker(c, tip + new Vector2(0, 40), 62);
-                    Burst(c, tip + new Vector2(0, 140), 120, new Color(1f, 0.9f, 0.5f, 0.8f));
-                    Gnome(c, new Vector2(r.xMin + 170, floor), 190, Pose.Point, 1, 1f, tip + new Vector2(-40, 120));
-                    for (var i = 0; i < 6; i++)
-                    {
-                        var q = Vector2.Lerp(new Vector2(r.xMin + 270, floor + 130), tip + new Vector2(-70, 110), i / 5f);
-                        c.Shape(p => Circle(p, q, 7f), Gold, 3f, new Rect(q.x - 15, q.y - 15, 30, 30), 0.05f);
-                    }
-                    // Two friends turn towards the mark.
-                    Gnome(c, new Vector2(r.xMin + 360, floor), 120, Pose.Run, 1, 0.85f);
-                    Gnome(c, new Vector2(r.xMax - 70, floor), 115, Pose.Run, -1, 0.85f);
-                    foreach (var head in new[] { new Vector2(r.xMin + 360, floor + 150), new Vector2(r.xMax - 70, floor + 145) })
-                    {
-                        var h0 = head;
-                        c.Shape(p => Mathf.Min(Capsule(p, h0 + new Vector2(0, 14), h0 + new Vector2(0, 40), 6f), Circle(p, h0, 6f)), Gold, 3.5f,
-                            new Rect(h0.x - 20, h0.y - 20, 40, 70), 0.05f);
-                    }
+                    // 1: a gnome points at the key mushroom and a cyan marker pops over it; 2: the others see it and run there.
+                    var rs = Panels(c, 2, 89);
+                    float F(Rect r) => r.yMin + r.height * 0.2f;
+                    var cushion = new Vector2(rs[0].xMax - 110, F(rs[0]) + 4);
+                    c.Fill(p => Ellipse(p, cushion, new Vector2(60, 14)), Leaf, 0f, rs[0]);
+                    KeyShroom(c, cushion + new Vector2(0, 6), 32);
+                    Gnome(c, new Vector2(rs[0].xMin + 130, F(rs[0])), 150, Pose.Point, 1, 1f, cushion + new Vector2(0, 40));
+                    PingMarker(c, cushion + new Vector2(0, 110), 38);
+                    var spot = new Vector2(rs[1].xMax - 100, F(rs[1]) + 4);
+                    c.Fill(p => Ellipse(p, spot, new Vector2(60, 14)), Leaf, 0f, rs[1]);
+                    KeyShroom(c, spot + new Vector2(0, 6), 32);
+                    PingMarker(c, spot + new Vector2(0, 110), 38);
+                    Gnome(c, new Vector2(rs[1].xMin + 70, F(rs[1])), 120, Pose.Run, 1, 0.85f);
+                    Gnome(c, new Vector2(rs[1].xMin + 190, F(rs[1])), 130, Pose.Run, 1);
+                    Speed(c, new Vector2(rs[1].xMin + 40, F(rs[1]) + 70), new Vector2(1, 0), 3, 50);
+                    Burst(c, spot + new Vector2(0, 150), 60, Cyan);
                     break;
                 }
                 case Deed.Door:
                 {
+                    // The whole way out: 1 take the key mushroom, 2 the tower of three by the trunk, 3 pass it up, 4 the door opens.
                     var rs = Panels(c, 4, 63, new[] { false, false, false, true });
                     float F(Rect r) => r.yMin + r.height * 0.18f;
-                    // 1: a tower of two onto the ledge; 2: the boost up; 3: the squash; 4: the door opens, everyone out.
-                    Shelf(c, new Vector2(rs[0].xMin + 40, F(rs[0]) + 120), rs[0].width - 80);
-                    Gnome(c, new Vector2(rs[0].xMin + 90, F(rs[0])), 95, Pose.Stand);
-                    Gnome(c, new Vector2(rs[0].xMin + 95, F(rs[0]) + 85), 95, Pose.ArmsUp);
-                    Arrow(c, new Vector2(rs[0].xMin + 140, F(rs[0]) + 100), new Vector2(rs[0].xMin + 170, F(rs[0]) + 140), 5f);
-                    Shelf(c, new Vector2(rs[1].xMin + 20, F(rs[1]) + 20), rs[1].width - 40);
-                    Gnome(c, new Vector2(rs[1].xMin + 90, F(rs[1]) + 20), 95, Pose.Crouch);
-                    Gnome(c, new Vector2(rs[1].xMin + 130, F(rs[1]) + 120), 95, Pose.Fly);
-                    Arrow(c, new Vector2(rs[1].xMin + 175, F(rs[1]) + 40), new Vector2(rs[1].xMin + 175, F(rs[1]) + 200), 6f);
-                    ButtonShroom(c, new Vector2(rs[2].center.x - 20, F(rs[2]) + 10), 60, true);
-                    Gnome(c, new Vector2(rs[2].center.x - 20, F(rs[2]) + 10 + 60 * 0.35f + 18), 95, Pose.ArmsUp);
-                    Burst(c, new Vector2(rs[2].center.x - 20, F(rs[2]) + 40), 85, Gold);
-                    Arrow(c, new Vector2(rs[2].xMax - 70, F(rs[2]) + 150), new Vector2(rs[2].xMax + 5, F(rs[2]) + 150), 6f);
+                    const float size = 95f;
+                    var trunkH = TowerReach(size, 3) - 6f;
+                    var cushion = new Vector2(rs[0].center.x + 30, F(rs[0]) + 4);
+                    c.Fill(p => Ellipse(p, cushion, new Vector2(42, 10)), Leaf, 0f, rs[0]);
+                    KeyShroom(c, cushion + new Vector2(0, 4), 22);
+                    Gnome(c, new Vector2(rs[0].center.x - 30, F(rs[0])), 118, Pose.Point, 1, 1f, cushion + new Vector2(0, 26));
+                    Sparkle(c, cushion + new Vector2(0, 66), 24, Cyan);
+                    var foot1 = new Vector2(rs[1].xMin + 65, F(rs[1]));
+                    KeyTrunk(c, rs[1].xMax - 45, F(rs[1]), 60, trunkH, false);
+                    Tower(c, foot1, size, 3, 0);
+                    var foot2 = new Vector2(rs[2].xMin + 65, F(rs[2]));
+                    KeyTrunk(c, rs[2].xMax - 45, F(rs[2]), 60, trunkH, false);
+                    Tower(c, foot2, size, 3, 2);
+                    Arrow(c, HoldPoint(foot2, size, 0) + new Vector2(28, 0), HoldPoint(foot2, size, 2) + new Vector2(28, -12), 5f);
                     RoundDoor(c, new Vector2(rs[3].center.x, F(rs[3]) + rs[3].height * 0.32f), rs[3].height * 0.32f, 1f);
                     Gnome(c, new Vector2(rs[3].center.x - 40, F(rs[3])), 85, Pose.Run, 1);
                     Gnome(c, new Vector2(rs[3].center.x + 35, F(rs[3])), 80, Pose.Run, 1, 0.8f);
-                    break;
-                }
-                case Deed.Squash:
-                {
-                    // 1: the button mushroom up, the door shut; 2: squashed, the door open with light.
-                    var rs = Panels(c, 2, 71, new[] { false, true });
-                    float F(Rect r) => r.yMin + r.height * 0.2f;
-                    ButtonShroom(c, new Vector2(rs[0].xMin + 140, F(rs[0])), 70, false);
-                    Gnome(c, new Vector2(rs[0].xMin + 140, F(rs[0]) + 260), 120, Pose.Fly);
-                    Arrow(c, new Vector2(rs[0].xMin + 235, F(rs[0]) + 330), new Vector2(rs[0].xMin + 235, F(rs[0]) + 140), 7f);
-                    RoundDoor(c, new Vector2(rs[0].xMax - 85, F(rs[0]) + 95), 70, 0f);
-                    ButtonShroom(c, new Vector2(rs[1].xMin + 120, F(rs[1])), 70, true);
-                    Gnome(c, new Vector2(rs[1].xMin + 120, F(rs[1]) + 70 * 0.35f + 18), 120, Pose.ArmsUp);
-                    Burst(c, new Vector2(rs[1].xMin + 120, F(rs[1]) + 30), 110, Gold);
-                    RoundDoor(c, new Vector2(rs[1].xMax - 95, F(rs[1]) + 100), 80, 1f);
                     break;
                 }
             }
@@ -808,13 +1208,26 @@ namespace BetterTogether.EditorTools.V2
             var aim = deed switch
             {
                 Deed.Boost => new Vector2(512f, 260f),
-                Deed.Climb => new Vector2(470f, 330f),
+                Deed.Tower => new Vector2(500f, 300f),
                 Deed.Jump => new Vector2(176f, 180f),
+                Deed.Pass => new Vector2(560f, 330f),
+                Deed.Place => new Vector2(430f, 420f),
                 Deed.Mark => new Vector2(300f, 330f),
                 _ => Vector2.zero,
             };
+            aim.x *= w / 1024f;
             Medallion(c, deed, aspect, aim);
             return (c.Px, w, h);
+        }
+
+        /// <summary>
+        /// Canvas pixels for a frame aspect: the height of the original 1024-wide, 1.36 design (so the figures keep their size and
+        /// every vertical measure fits) and the width the aspect asks for. A wider frame is a wider scene, not smaller figures.
+        /// </summary>
+        internal static (int w, int h) CanvasSize(float aspect)
+        {
+            const int h = 753;
+            return (Mathf.RoundToInt(h * aspect), h);
         }
     }
 }

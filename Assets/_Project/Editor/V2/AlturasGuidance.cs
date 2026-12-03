@@ -282,7 +282,7 @@ namespace BetterTogether.EditorTools.V2
             }
 
             texture.Apply();
-            File.WriteAllBytes(BeamTexturePath, texture.EncodeToPNG());
+            PngFiles.Write(BeamTexturePath, texture.EncodeToPNG());
             Object.DestroyImmediate(texture);
             AssetDatabase.ImportAsset(BeamTexturePath);
             var importer = (TextureImporter)AssetImporter.GetAtPath(BeamTexturePath);

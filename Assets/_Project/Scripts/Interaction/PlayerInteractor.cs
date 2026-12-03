@@ -16,9 +16,15 @@ namespace BetterTogether.Interaction
     {
         [Tooltip("Where carried objects are held, as a direct child of the player root.")]
         [SerializeField] private Transform _carryAnchor;
+        [Tooltip("How far (m) from the player's body (feet to eyes) something can be used.")]
         [SerializeField] private float _reach = 2f;
+        [Tooltip("Radius (m) of the crosshair ray.")]
         [SerializeField] private float _aimRadius = 0.1f;
         [SerializeField] private LayerMask _interactionMask = ~0;
+        [Tooltip("If the crosshair misses, the closest usable thing in reach within this angle (degrees) of it is focused. 0 = off.")]
+        [SerializeField, Range(0f, 30f)] private float _assistAngle = 12f;
+        [Tooltip("Metres behind the player's eyes (towards the camera) that still count, so an item at the feet is not lost when looking down.")]
+        [SerializeField, Min(0f)] private float _behindTolerance = 0.35f;
 
         [Header("Holding")]
         [Tooltip("Camera anchor; held items are posed in front of it. If empty, a child named CameraAnchor is used, otherwise the player root.")]
@@ -42,6 +48,8 @@ namespace BetterTogether.Interaction
 
         private static readonly RaycastHit[] FocusHits = new RaycastHit[16];
         private static readonly RaycastHit[] HoldHits = new RaycastHit[16];
+        private static readonly Collider[] AssistHits = new Collider[32];
+        private static readonly System.Collections.Generic.List<IInteractable> CandidateBuffer = new(4);
 
         // The replicated view pitch is only rewritten when it differs by at least this many degrees.
         private const int AimPitchStep = 2;
@@ -566,6 +574,28 @@ namespace BetterTogether.Interaction
         }
 
         /// <summary>
+        /// Bot verb (owner of a bot only): the item's own use (<see cref="ICarriedUse"/>, e.g. the burrow key at the top of a tower), as
+        /// the human's E while riding. Unlike the human's E it never falls back to letting go: false when the item has no use right now.
+        /// </summary>
+        public bool TryUseCarriedItem()
+        {
+            var ok = false;
+            if (_character != null && _character.IsBotSimulated && _isSpawned && (_movement == null || (!_movement.IsStunned && !_movement.IsFrozen)))
+            {
+                var carried = Carried;
+                if (carried != null && carried.TryGetComponent<ICarriedUse>(out var use))
+                {
+                    NoteInteraction();
+                    ok = use.TryUse(this);
+                }
+            }
+
+            if (Telemetry.Enabled)
+                Telemetry.Begin("bot_verb", _character).Str("verb", "use").Int("ok", ok ? 1 : 0).Send();
+            return ok;
+        }
+
+        /// <summary>
         /// Bot verb (owner of a bot only): lets go of what it carries, as E does with empty focus. Refused when it carries nothing.
         /// </summary>
         public bool TryRelease()
@@ -687,8 +717,11 @@ namespace BetterTogether.Interaction
                 carried.RequestRelease(this);
         }
 
-        // Props (e.g. teepee logs) can stand in front of what the player wants: take the nearest hit that accepts the
-        // player, and only if none does, the nearest one with an interactable (to show why it can't be used).
+        // Props (e.g. teepee logs) can stand in front of what the player wants: take the nearest hit under the crosshair that
+        // accepts the player, and only if none does, the nearest one with an interactable (to show why it can't be used).
+        // The ray is the crosshair line itself (from the camera, which in third person is metres behind), and reach is measured
+        // from the player's body (feet to eyes), so things on the floor in front of the feet count too. If the crosshair
+        // misses, a small cone around it picks the closest usable thing in reach (third person makes targets small on screen).
         private void UpdateFocus()
         {
             Focused = null;
@@ -696,16 +729,29 @@ namespace BetterTogether.Interaction
             if (view == null)
                 return;
 
-            // From the aim pivot at the player's head, not the camera: in third person the camera is metres behind.
-            var count = Physics.SphereCastNonAlloc(view.AimOrigin, _aimRadius, view.transform.forward, FocusHits, _reach, _interactionMask, QueryTriggerInteraction.Ignore);
+            var cameraPosition = view.transform.position;
+            var forward = view.transform.forward;
+            var eye = EyePosition;
+            var feet = transform.position;
+
+            // Hits nearer than the player along the crosshair (between camera and body) are behind the player: never focus them.
+            var behind = Mathf.Max(0f, Vector3.Dot(eye - cameraPosition, forward) - _behindTolerance);
+            var length = behind + _behindTolerance + _reach + (eye - feet).magnitude;
+            var count = Physics.SphereCastNonAlloc(cameraPosition, _aimRadius, forward, FocusHits, length, _interactionMask, QueryTriggerInteraction.Ignore);
             System.Array.Sort(FocusHits, 0, count, HitDistanceComparer.Instance);
 
             for (var i = 0; i < count; i++)
             {
-                if (FocusHits[i].transform.IsChildOf(transform))
+                var hit = FocusHits[i];
+                if (hit.distance < behind || hit.transform.IsChildOf(transform))
                     continue;
 
-                var candidate = PickInteractable(FocusHits[i].collider);
+                // A cast born overlapping reports a zero point: use the collider's centre then.
+                var point = hit.distance > 0f ? hit.point : hit.collider.bounds.center;
+                if (DistanceToBody(point, feet, eye) > _reach)
+                    continue;
+
+                var candidate = PickInteractable(hit.collider);
                 if (candidate == null)
                     continue;
 
@@ -717,6 +763,57 @@ namespace BetterTogether.Interaction
 
                 Focused ??= candidate;
             }
+
+            var assisted = PickAssisted(cameraPosition, forward, feet, eye);
+            if (assisted != null)
+                Focused = assisted;
+        }
+
+        // Soft targeting: of the interactables in reach of the body that accept this player, the one closest to the crosshair
+        // within the assist cone (measured from the camera, so it matches what the screen shows). Null when none.
+        private IInteractable PickAssisted(Vector3 cameraPosition, Vector3 forward, Vector3 feet, Vector3 eye)
+        {
+            if (_assistAngle <= 0f)
+                return null;
+
+            var count = Physics.OverlapCapsuleNonAlloc(feet, eye, _reach, AssistHits, _interactionMask, QueryTriggerInteraction.Ignore);
+            var minCos = Mathf.Cos(_assistAngle * Mathf.Deg2Rad);
+            var bestCos = minCos;
+            IInteractable best = null;
+            for (var i = 0; i < count; i++)
+            {
+                var collider = AssistHits[i];
+                if (collider.transform.IsChildOf(transform))
+                    continue;
+
+                var center = collider.bounds.center;
+                var toCenter = center - cameraPosition;
+                var distance = toCenter.magnitude;
+                if (distance < 1e-4f)
+                    continue;
+
+                var cos = Vector3.Dot(toCenter / distance, forward);
+                if (cos <= bestCos || DistanceToBody(collider.ClosestPointOnBounds(eye), feet, eye) > _reach)
+                    continue;
+
+                var candidate = PickInteractable(collider);
+                if (candidate == null || !candidate.CanInteract(this))
+                    continue;
+
+                bestCos = cos;
+                best = candidate;
+            }
+
+            return best;
+        }
+
+        // Distance from a point to the player's body, seen as the segment from the feet to the eyes.
+        private static float DistanceToBody(Vector3 point, Vector3 feet, Vector3 eye)
+        {
+            var segment = eye - feet;
+            var lengthSqr = segment.sqrMagnitude;
+            var t = lengthSqr > 1e-6f ? Mathf.Clamp01(Vector3.Dot(point - feet, segment) / lengthSqr) : 0f;
+            return Vector3.Distance(point, feet + segment * t);
         }
 
         private sealed class HitDistanceComparer : System.Collections.Generic.IComparer<RaycastHit>
@@ -729,14 +826,14 @@ namespace BetterTogether.Interaction
         // Nested interactables (e.g. the grill inside the campfire): prefer the first one that accepts this player right now.
         private IInteractable PickInteractable(Collider collider)
         {
-            var candidates = collider.GetComponentsInParent<IInteractable>();
-            foreach (var candidate in candidates)
+            collider.GetComponentsInParent(false, CandidateBuffer);
+            for (var i = 0; i < CandidateBuffer.Count; i++)
             {
-                if (candidate.CanInteract(this))
-                    return candidate;
+                if (CandidateBuffer[i].CanInteract(this))
+                    return CandidateBuffer[i];
             }
 
-            return candidates.Length > 0 ? candidates[0] : null;
+            return CandidateBuffer.Count > 0 ? CandidateBuffer[0] : null;
         }
     }
 }

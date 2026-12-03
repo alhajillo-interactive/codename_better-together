@@ -2,6 +2,7 @@ using BetterTogether.Localization;
 using System.Collections.Generic;
 using BetterTogether.Combat;
 using BetterTogether.Diagnostics;
+using BetterTogether.Environment;
 using BetterTogether.Fireplace;
 using BetterTogether.Gaze;
 using BetterTogether.Interaction;
@@ -16,7 +17,7 @@ namespace BetterTogether.UI
     /// Crosshair and interaction hint for the local player, drawn with uGUI/TMP on the HUD canvas.
     /// The text is resolved a few times per second and only written to the label when it changes.
     /// </summary>
-    public class InteractionPrompt : MonoBehaviour
+    public partial class InteractionPrompt : MonoBehaviour
     {
         [Header("References (wired by GameHudBuilder)")]
         [Tooltip("Dot at the centre of the screen.")]
@@ -75,6 +76,7 @@ namespace BetterTogether.UI
             _watchedWarning.color = _watchedColor;
             _promptRoot.SetActive(false);
             _watchedWarning.gameObject.SetActive(false);
+            BuildMarker();
         }
 
         private void Update()
@@ -98,6 +100,8 @@ namespace BetterTogether.UI
                 HudSupport.SetActive(_watchedWarning.gameObject, false);
                 _shownText = null;
                 _nextRefresh = 0f;
+                HideMarker();
+                SetCrosshairFocus(false);
                 return;
             }
 
@@ -109,11 +113,13 @@ namespace BetterTogether.UI
                 _nextRefresh = 0f;
 
             var now = Time.unscaledTime;
-            if (now < _nextRefresh)
-                return;
+            if (now >= _nextRefresh)
+            {
+                _nextRefresh = now + _refreshInterval;
+                ShowText(ResolveText(local));
+            }
 
-            _nextRefresh = now + _refreshInterval;
-            ShowText(ResolveText(local));
+            UpdateAimHint(local);
         }
 
         // Compares the references and flags that pick the branch in ResolveText; allocation-free.
@@ -168,6 +174,7 @@ namespace BetterTogether.UI
             HudSupport.SetActive(_promptRoot, false);
             _shownText = null;
             _nextRefresh = 0f;
+            HideMarker();
         }
 
         private void ShowText(string text)
@@ -184,7 +191,8 @@ namespace BetterTogether.UI
                 return;
 
             _shownText = text;
-            _promptText.text = text;
+            _shownDenied = _resolvedDenied;
+            _promptText.text = StyleKeys(text);
             if (Telemetry.Enabled && _resolvedDenied) Telemetry.Begin("prompt_denied").Str("text", text).Send();
         }
 
@@ -293,8 +301,12 @@ namespace BetterTogether.UI
                 AddLine(lines, PassLine(local, carried, stack.Mount, Loc.T("prompt.clic_der"), Loc.T("prompt.abajo")));
             }
 
-            if (fire != null && fire.CanPlace(local))
-                lines.Add($"[E] Colocar {carried.DisplayName} ({fire.WoodCount + 1}/{fire.RequiredWood})");
+            // The burrow's key at the top of a tower of three by the trunk (BurrowKey's carried use, same predicate).
+            var keySlot = BurrowKeySlot.Current;
+            if (keySlot != null && carried.TryGetComponent<BurrowKey>(out _) && keySlot.CanPlace(local))
+                lines.Add($"[E] {keySlot.GetPrompt(local)}");
+            else if (fire != null && fire.CanPlace(local))
+                lines.Add(Loc.T("prompt.colocar", carried.DisplayName, fire.WoodCount + 1, fire.RequiredWood));
             else if (hasBucket && bucket.CanFill(local))
                 lines.Add(Loc.T("prompt.llenar_cubeta"));
             else if (fire != null && fire.CanPour(local))

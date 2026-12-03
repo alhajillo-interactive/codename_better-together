@@ -121,7 +121,7 @@ namespace BetterTogether.EditorTools.V2
 
             texture.SetPixels(pixels);
             texture.Apply();
-            File.WriteAllBytes(GroundTexturePath, texture.EncodeToPNG());
+            PngFiles.Write(GroundTexturePath, texture.EncodeToPNG());
             Object.DestroyImmediate(texture);
             AssetDatabase.ImportAsset(GroundTexturePath);
             var importer = (TextureImporter)AssetImporter.GetAtPath(GroundTexturePath);

@@ -101,7 +101,8 @@ namespace BetterTogether.Bot
                 return;
             }
 
-            if (_now < _t3Cooldown || ActiveJobs >= MaxJobs)
+            // The director's key routine has the bots (the burrow's own tower of three): no tower for a human meanwhile.
+            if (KeyBusy || _now < _t3Cooldown || ActiveJobs >= MaxJobs)
                 return;
 
             var links = graph.Links;

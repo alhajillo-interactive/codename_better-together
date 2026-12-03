@@ -1,3 +1,4 @@
+using BetterTogether.Environment;
 using BetterTogether.Match;
 using BetterTogether.Player;
 using UnityEngine;
@@ -66,7 +67,9 @@ namespace BetterTogether.Bot
 
             CancelOrders(now);
             SetPlan(DirectorMode.Start, DirectorStrategy.Tutorial, "tutorial");
-            var goingOut = human.y - burrow.Centre.y > 0.5f || (TryExit(burrow, 0, out var bracket) && Flat(bracket.foot - human) <= B.tutorialExitNear);
+            // Door layout (BurrowKeySlot): the way out is the key's tower, which TryKey runs; the climb-out below is the hatch layout's.
+            var goingOut = BurrowKeySlot.Current == null
+                && (human.y - burrow.Centre.y > 0.5f || (TryExit(burrow, 0, out var bracket) && Flat(bracket.foot - human) <= B.tutorialExitNear));
             if (goingOut)
             {
                 ReleaseShows();

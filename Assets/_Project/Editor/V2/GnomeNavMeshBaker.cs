@@ -140,7 +140,7 @@ namespace BetterTogether.EditorTools.V2
             surface.agentTypeID = agentId;
             surface.collectObjects = CollectObjects.All;
             surface.useGeometry = NavMeshCollectGeometry.PhysicsColliders;
-            surface.layerMask = 1 << environment; // same ground/environment layer as AbrazoLevelBuilder._groundMask; no players or Carryables
+            surface.layerMask = 1 << environment; // ground/environment layer; no players or Carryables
             surface.minRegionArea = MinRegionArea;
             surface.BuildNavMesh();
 

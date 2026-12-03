@@ -44,8 +44,8 @@ Material:
     - _RimWidth: 0.22
     - _ShadowThreshold: 0.12
     m_Colors:
-    - _BaseColor: {r: 1, g: 0.84705883, b: 0.4392157, a: 1}
+    - _BaseColor: {r: 0.84705883, g: 0.6039216, b: 0.26666668, a: 1}
     - _PatchColor: {r: 1, g: 1, b: 1, a: 1}
-    - _ShadowColor: {r: 0.72156864, g: 0.4392157, b: 0.17254902, a: 1}
+    - _ShadowColor: {r: 0.49411765, g: 0.27450982, b: 0.1254902, a: 1}
   m_BuildTextureStacks: []
   m_AllowLocking: 1

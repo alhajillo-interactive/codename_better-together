@@ -50,6 +50,10 @@ namespace BetterTogether.Player
         [Header("Animation")]
         [Tooltip("Animator on the visual child (Mesh). Leave empty to find it automatically.")]
         [SerializeField] private Animator _animator;
+        [Tooltip("Seconds the Movement parameter takes to follow a speed-up (smooths walk into run).")]
+        [SerializeField, Min(0f)] private float _movementDampUp = 0.1f;
+        [Tooltip("Seconds the Movement parameter takes to follow a slow-down. Short, so stopping reads at once.")]
+        [SerializeField, Min(0f)] private float _movementDampDown = 0.04f;
         [Header("Landing")]
         [Tooltip("Local player only: fall speed (m/s) at touchdown above which the camera gets a landing bump.")]
         [SerializeField, Min(0f)] private float _landPunchMinSpeed = 5.5f;
@@ -648,7 +652,7 @@ namespace BetterTogether.Player
             var stunned = IsStunned || IsFrozen;
             var intent = ReadIntent();
             // A person types in chat; a bot never does.
-            var locked = !MatchManager.AllowsMovement || MatchManager.HoldsMovement(_character) || (FirstPersonCamera.IsTyping && _character != null && _character.IsLocalHuman);
+            var locked = !MatchManager.AllowsMovement || MatchManager.HoldsMovement(_character) || ((FirstPersonCamera.IsTyping || FirstPersonCamera.CinematicHolds > 0) && _character != null && _character.IsLocalHuman);
             _stunTimer = Mathf.Max(0f, _stunTimer - dt);
 
             // A bot's jump request starts the same buffer a person's key press does (the person's is buffered in Update).
@@ -924,6 +928,12 @@ namespace BetterTogether.Player
         /// <summary>The Animator this player presents with (the active model's), for presentation-only helpers.</summary>
         public Animator VisualAnimator => _animator;
 
+        /// <summary>
+        /// Presentation: the Movement value the Animator is heading to (replicated, not damped), 0 while stunned, stone or
+        /// dancing. Lets cues react the frame the player stops instead of waiting for the damped parameter. 0 before Spawned.
+        /// </summary>
+        public float MovementTarget { get; private set; }
+
         public override void Render()
         {
             if (!_isSpawned)
@@ -943,8 +953,9 @@ namespace BetterTogether.Player
                 return;
 
             var isDancing = isGnome && AnimationDancing && !isStunned && !isStatue;
-            _animator.SetFloat(MovementParameter, isStunned || isStatue || isDancing ? 0f : AnimationMovement,
-                0.1f, Time.deltaTime);
+            MovementTarget = isStunned || isStatue || isDancing ? 0f : AnimationMovement;
+            var damp = MovementTarget < _animator.GetFloat(MovementParameter) ? _movementDampDown : _movementDampUp;
+            _animator.SetFloat(MovementParameter, MovementTarget, damp, Time.deltaTime);
             _animator.SetBool(JumpParameter, airborne);
             if (_hasLandingParameters)
                 _animator.SetFloat(VerticalSpeedParameter, _presentedVerticalSpeed);

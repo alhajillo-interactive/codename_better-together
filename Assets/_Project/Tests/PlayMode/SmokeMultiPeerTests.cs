@@ -38,7 +38,7 @@ namespace BetterTogether.Tests
                 _config.PeerMode = _previousPeerMode;
             LogAssert.ignoreFailingMessages = _previousIgnore;
         }
-        private const string ScenePath = "Assets/_Project/Scenes/CampBryan.unity";
+        private const string ScenePath = "Assets/_Project/_Archive/Scenes/CampBryan.unity";
         private const float StepTimeout = 30f;
         private const float GrabTimeout = 2f;
         private const float DropSettleSeconds = 3f;

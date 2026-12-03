@@ -13,8 +13,8 @@ MonoBehaviour:
   m_Name: PP_ZonaCarnivoras
   m_EditorClassIdentifier: Unity.RenderPipelines.Core.Runtime::UnityEngine.Rendering.VolumeProfile
   components:
-  - {fileID: 8660734978448091285}
---- !u!114 &8660734978448091285
+  - {fileID: 5843972647634808655}
+--- !u!114 &5843972647634808655
 MonoBehaviour:
   m_ObjectHideFlags: 3
   m_CorrespondingSourceObject: {fileID: 0}

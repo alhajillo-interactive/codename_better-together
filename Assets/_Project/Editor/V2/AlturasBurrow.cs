@@ -117,7 +117,8 @@ namespace BetterTogether.EditorTools.V2
         /// </summary>
         internal static readonly (float angle, float depth, float halfWidth)[] Piers =
         {
-            (22f, 0.4f * Plan, 0.24f * Plan), (95f, 0.2f * Plan, 0.2f * Plan), (128f, 0.2f * Plan, 0.2f * Plan), (240f, 0.4f * Plan, 0.24f * Plan),
+            // Bryan 2026-12-02: the buttress at 22 went (it stood in front of the Mark painting); its beam lands on the eaves.
+            (95f, 0.2f * Plan, 0.2f * Plan), (128f, 0.2f * Plan, 0.2f * Plan), (240f, 0.4f * Plan, 0.24f * Plan),
             (322f, 0.4f * Plan, 0.24f * Plan),
         };
         // Pasada 7: up with the higher wall (2.3 -> 2.55 m), so the beams still spring a hand under the eaves.
@@ -261,7 +262,7 @@ namespace BetterTogether.EditorTools.V2
             return radius > CapTop[0].x ? CapTop[0].y : HatchTop;
         }
 
-        /// <summary>Set by the tutorial scene builder (AlturasTutorialBuilder) while it builds: the network copy gets the house too.</summary>
+        /// <summary>Set by the network scene builders (AlturasRed and AlturasTutorial) while they build: the match copy gets the house too.</summary>
         internal static bool ForceInNetwork;
 
         internal static bool Builds(bool network) => !network || InNetworkScene || ForceInNetwork;
@@ -1451,15 +1452,9 @@ namespace BetterTogether.EditorTools.V2
             // The root-and-earth burrow (AlturasBurrowRoots.cs) paints the floor as mud.
             if (BurrowRoots.Enabled && !BurrowRock.Enabled)
                 MudFloor(house);
-            // Braided round rug around the pillar (pasada 7: a third bigger, the pillar keeps its size).
-            var rings = new[] { (1.75f, _inRugTerra), (1.46f, _inRugCream), (1.12f, _inBookGreen), (0.84f, _inRugTerra) };
-            for (var i = 0; i < rings.Length; i++)
-            {
-                var inner = i + 1 < rings.Length ? rings[i + 1].Item1 : 0.42f;
-                var ring = PlantMeshFactory.Lathe($"Madriguera_Alfombra{i}", new[] { new Vector2(rings[i].Item1, 0f), new Vector2(inner, 0f) }, 56);
-                var go = S.Spawn(house, "Alfombra", ring, rings[i].Item2, c + Vector3.up * (0.03f + i * 0.002f), Quaternion.identity, 1f);
-                go.GetComponent<MeshRenderer>().shadowCastingMode = ShadowCastingMode.Off;
-            }
+            // Bryan 2026-12-02: the braided rug did not fit the style; the trunk's roots, moss and stepping stones instead
+            // (AlturasBurrowRootRing.cs).
+            RootRing(house);
         }
 
         // ---------------- the way out ----------------
@@ -2376,7 +2371,7 @@ namespace BetterTogether.EditorTools.V2
         /// <summary>The baked light an EarthPlant surface is designed for: its colour reads as specified where the bake equals this.</summary>
         private const float AverageBakedLight = 0.75f;
 
-        private static readonly float[] CandleAngles = { 22f, 128f, 240f, 322f };
+        private static readonly float[] CandleAngles = { 128f, 240f, 322f };   // 22 went with its buttress (2026-12-02)
         private static readonly float[] HoneyClusterAngles = { 112f, 218f, 296f };
         private const float HoneyClusterRadius = 1.75f * BurrowLayout.Plan;
         /// <summary>Outer edge of the painted vault, just past the top of the wall so they meet without a gap.</summary>
@@ -2406,9 +2401,15 @@ namespace BetterTogether.EditorTools.V2
                 lights.Add((BurrowLayout.At(2.8f * plan, angle, height), 1.0f * reach, new Color(0.25f, 0.16f, 0.06f)));
             foreach (var angle in HoneyClusterAngles)
                 lights.Add((BurrowLayout.At(HoneyClusterRadius, angle, 2.4f), 1.3f * reach, new Color(0.3f, 0.21f, 0.09f)));
-            // Door layout: the amber skylight that seals the hatch lights the whole room softly from above.
+            // Door layout: the amber skylight that seals the hatch lights the whole room softly from above, each painting's lit sill
+            // warms its stretch of wall, and the hearth reaches a little further into the darker room.
             if (BurrowLayout.DoorExit)
+            {
                 lights.Add((BurrowLayout.Centre + Vector3.up * 2.95f, 3.4f * reach, new Color(0.42f, 0.27f, 0.1f)));
+                foreach (var (_, angle, y, _, height, _) in BurrowLayout.Gallery)
+                    lights.Add((BurrowLayout.At(BurrowLayout.InnerRadius - 0.35f, angle, y - height * 0.5f), 1.4f, new Color(0.55f, 0.36f, 0.12f)));
+                lights.Add((BurrowLayout.At(BurrowLayout.FireRadius, BurrowLayout.ChimneyAngle, 0.3f), 4.6f * reach, new Color(0.35f, 0.2f, 0.08f)));
+            }
             return lights.ToArray();
         }
 
@@ -2430,7 +2431,8 @@ namespace BetterTogether.EditorTools.V2
         {
             var c = BurrowLayout.Centre;
             var r = new Vector2(world.x - c.x, world.z - c.z).magnitude;
-            var light = 0.36f;
+            // Door layout (Bryan 2026-12-01): a darker room, so the hearth, the mushrooms, the amber and the paintings light it.
+            var light = BurrowLayout.DoorExit ? 0.2f : 0.36f;
             light *= 1f - 0.3f * Mathf.Clamp01((world.y - 2.2f) / 0.9f);
             light *= 1f - 0.25f * Mathf.Clamp01((0.35f - world.y) / 0.35f) * Mathf.Clamp01((r - 2.3f * BurrowLayout.Plan) / (0.6f * BurrowLayout.Plan));
             var colour = new Color(light, light * 0.97f, light * 0.92f);
@@ -2832,7 +2834,7 @@ namespace BetterTogether.EditorTools.V2
                 pixels[y * width + x] = pixel((x + 0.5f) / width, (y + 0.5f) / height);
             texture.SetPixels(pixels);
             texture.Apply();
-            System.IO.File.WriteAllBytes(path, texture.EncodeToPNG());
+            PngFiles.Write(path, texture.EncodeToPNG());
             Object.DestroyImmediate(texture);
             AssetDatabase.ImportAsset(path);
             var importer = (TextureImporter)AssetImporter.GetAtPath(path);
@@ -3752,13 +3754,14 @@ namespace BetterTogether.EditorTools.V2
         private static void BurrowGrade(Transform dressed)
         {
             var c = BurrowLayout.Centre;
-            var volume = LocalVolume(dressed, "ZonaMadriguera", c + Vector3.up * 1.6f, new Vector3(5.4f * BurrowLayout.Plan, 3.2f, 5.4f * BurrowLayout.Plan), Profile("PP_ZonaMadriguera", p =>
+            var volume = LocalVolume(dressed, "ZonaMadriguera", c + Vector3.up * 1.6f, new Vector3(5.4f * BurrowLayout.Plan, 3.2f, 5.4f * BurrowLayout.Plan), Profile(BurrowLayout.DoorExit ? "PP_ZonaMadrigueraPuerta" : "PP_ZonaMadriguera", p =>
 
             {
                 var adjust = p.Add<ColorAdjustments>(true);
                 // Hobbit pass: earth inside. Sienna shadows (not plum), honey lights, a little less saturation than the forest;
                 // the global violet lift of the shadows is cancelled here, the cool notes come only from the hatch and the window.
-                adjust.postExposure.Override(0.1f);
+                // Door layout (Bryan 2026-12-01): darker, so the light sources and the paintings stand out.
+                adjust.postExposure.Override(BurrowLayout.DoorExit ? -0.3f : 0.1f);
                 adjust.colorFilter.Override(new Color(1f, 1f, 0.99f));
                 // Carved rock pass (2026-11-30): a little more contrast and colour, so the rock's planes read as drawn.
                 adjust.saturation.Override(14f);
@@ -3771,12 +3774,12 @@ namespace BetterTogether.EditorTools.V2
                 smh.shadows.Override(new Vector4(1f, 0.99f, 1f, -0.1f));
                 smh.midtones.Override(new Vector4(1f, 1f, 1f, 0f));
                 var bloom = p.Add<Bloom>(true);
-                bloom.threshold.Override(1.15f);
-                bloom.intensity.Override(0.5f);
+                bloom.threshold.Override(BurrowLayout.DoorExit ? 0.95f : 1.15f);
+                bloom.intensity.Override(BurrowLayout.DoorExit ? 0.85f : 0.5f);
                 bloom.scatter.Override(0.62f);
                 var vignette = p.Add<Vignette>(true);
                 vignette.color.Override(new Color(0.24f, 0.14f, 0.1f));
-                vignette.intensity.Override(0.48f);
+                vignette.intensity.Override(BurrowLayout.DoorExit ? 0.55f : 0.48f);
                 vignette.smoothness.Override(0.45f);
             }));
             // Short blend on purpose: climbing out of the hatch is a cut back to the violet dusk.

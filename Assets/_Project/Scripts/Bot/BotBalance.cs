@@ -235,6 +235,14 @@ namespace BetterTogether.Bot
         [Tooltip("Seconds between two 'Tira de mí' requests of the last bot left on the pillar.")] public float tutorialPullAskSeconds = 6f;
         [Tooltip("A bot this much lower (m) than the human on the way out climbs after them.")] public float tutorialFollowBelow = 0.4f;
 
+        [Header("Key of the burrow's door (BotDirector.Key)")]
+        [Tooltip("Seconds of tutorial after which the bots go for the key on their own, even if the human has not.")] public float keyAutoSeconds = 45f;
+        [Tooltip("Seconds between two requests of the bots to the human (carry it to the trunk, climb to the top, put it in).")] public float keyAskSeconds = 7f;
+        [Tooltip("Flat distance (m) from the tower foot within which the base of the tower counts as in place.")] public float keyFootTolerance = 0.3f;
+        [Tooltip("A human holding the key this close (m, flat) to the trunk's axis is the base: the bots climb onto them.")] public float keyHumanBaseRadius = 1.25f;
+        [Tooltip("Flat distance (m) from which a bot picks the key up or climbs onto the base.")] public float keyReach = 0.55f;
+        [Tooltip("Seconds a bot walks out of the open door before it is given back to its normal behaviour.")] public float keyExitSeconds = 20f;
+
         private static BotBalance _current;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]

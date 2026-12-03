@@ -1,8 +1,7 @@
-// V2 editor tool: the burrow's big round door and the mushroom button that opens it (Bryan 2026-12-01, "una gran puerta en vez
-// de salir por el techo, que tengan que subir para aplastar el botón que abre la puerta"), the new room layout (practice circuit
-// log -> stool -> stump towards the door, pantry by the hearth) and the illustrated signs with keyboard / gamepad keys.
-// Only in the standalone Alturas scene (BurrowLayout.DoorExit); the tutorial scene (ForceInNetwork) keeps the hatch route.
-// Route: tower of two onto the bracket fungus (0.85 m) -> boost (1.2 m) onto the button shelf (2.05 m) -> the cap squashes.
+// V2 editor tool: the burrow's big round door (Bryan 2026-12-01, "una gran puerta en vez de salir por el techo"), the room layout
+// (practice circuit log -> stool -> stump towards the door, pantry by the hearth) and the illustrated signs with keyboard / gamepad keys.
+// Built wherever the burrow is (BurrowLayout.DoorExit): the look-dev Alturas scene and the tutorial match (ForceInNetwork).
+// The door opens with the key mushroom put on top of the central trunk (AlturasBurrowKey.cs, Bryan 2026-12-01).
 using System.Collections.Generic;
 using System.Linq;
 using BetterTogether.Environment;
@@ -20,8 +19,11 @@ namespace BetterTogether.EditorTools.V2
 
     internal static partial class BurrowLayout
     {
-        /// <summary>The door replaces the hatch as the way out (standalone Alturas only; the tutorial scene keeps the hatch).</summary>
-        internal static bool DoorExit => !ForceInNetwork;
+        /// <summary>
+        /// The door replaces the hatch as the way out, in the look-dev scene and in the tutorial match (Bryan 2026-12-01: the tutorial
+        /// goes through the door too). Kept as a switch: false brings the old hatch route back everywhere.
+        /// </summary>
+        internal static bool DoorExit => true;
 
         internal const float DoorRadius = 0.9f;
         /// <summary>Centre of the round door: its circle dips 0.15 m under the floor, so the sill is 1 m wide and the top at 1.65 m.</summary>
@@ -32,16 +34,8 @@ namespace BetterTogether.EditorTools.V2
         /// <summary>The door leaf sits near the outer face of the stalk, so it swings out clear of the wall.</summary>
         internal const float DoorPlaneRadius = 4.62f;
 
-        // The way out: a bracket fungus at tower-of-two height between the door and the buttress at 22, and above it the button shelf.
+        /// <summary>The wall between the door and the buttress at 22 (it held the old ledge and button; now the "place the key" painting).</summary>
         internal const float LedgeAngle = 9f;
-        internal const float LedgeTop = TowerOfTwo;
-        internal const float LedgeWidth = 1.15f;
-        internal const float LedgeDepth = 0.95f;
-        internal const float ButtonTop = TowerOfTwo + Boost;          // 2.05 m: boost from the ledge
-        internal const float ButtonShelfTop = ButtonTop - 0.08f;      // the shelf around the cap, a hand lower
-        internal const float ButtonShelfWidth = 0.85f;
-        internal const float ButtonShelfDepth = 0.6f;
-        internal const float ButtonCapRadius = 0.22f;
 
         // Practice circuit in order towards the door: log (112) -> stool under the lookout (82) -> stump under the window (52).
         internal static float StoolAngle => DoorExit ? 78.3f : WindowAngle;
@@ -50,8 +44,6 @@ namespace BetterTogether.EditorTools.V2
         internal static float ClimbSignAngle => DoorExit ? StoolAngle : WindowAngle - 17f / Plan;
         internal static float MarkSignAngle => DoorExit ? 58.75f : WindowAngle + 17f / Plan;
         internal static float BoostSignAngle => DoorExit ? StumpAngle : ShelfAngle + 10f / Plan;
-        internal static float ButtonSignAngle => LedgeAngle + 2f;
-        internal const float ButtonSignHeight = 1.35f;
 
         /// <summary>Whether a world point is inside the doorway's opening (a horizontal cylinder through the wall) plus a margin.</summary>
         internal static bool InDoorway(Vector3 world, float margin = 0f, float inside = 0.45f, float outside = 0.7f)
@@ -136,26 +128,24 @@ namespace BetterTogether.EditorTools.V2
         }
 
         /// <summary>The ledge's frame origin (wall face at its top) and rotation.</summary>
-        internal static Vector3 LedgeOrigin => At(InnerRadius - 0.02f, LedgeAngle, LedgeTop);
-        internal static Vector3 ButtonShelfOrigin => At(InnerRadius - 0.02f, LedgeAngle - 1.5f, ButtonShelfTop);
-
-        /// <summary>The ledge and the button shelf, as floor keep-clears (a gnome's way round them) for roots and rocks.</summary>
+        /// <summary>The central key trunk (with room for the tower round it), the key's cushion and the doorway, as floor keep-clears.</summary>
         internal static (Vector2 a, Vector2 b, float radius, float top)[] DoorKeepClear()
         {
             Vector2 Xz(Vector3 p) => new(p.x, p.z);
-            var ledge = Xz(At(InnerRadius - LedgeDepth * 0.5f, LedgeAngle, 0f));
+            var trunk = Xz(Centre);
+            var key = Xz(KeyStart);
             var doorIn = Xz(At(InnerRadius - 1.1f, DoorAngle, 0f));
             var doorOut = Xz(At(InnerRadius, DoorAngle, 0f));
-            return new[] { (ledge, ledge, LedgeWidth * 0.5f + 0.15f, ButtonTop), (doorIn, doorOut, 0.95f, DoorTop) };
+            return new[]
+            {
+                (trunk, trunk, TrunkFootRadius + StationClear + 0.4f, TrunkTop), (key, key, KeyCushionRadius + 0.1f, 0.1f), (doorIn, doorOut, 0.95f, DoorTop),
+            };
         }
 
-        /// <summary>Wall prop spots for the door, the ledge, the button shelf and the button sign (rock / root keep-outs).</summary>
+        /// <summary>Wall prop spots for the door (rock / root keep-outs; the paintings bring their own).</summary>
         internal static IEnumerable<(float angle, float y, float radius)> DoorKeepOuts()
         {
             yield return (360f + DoorAngle, DoorCentreY, DoorRadius + 0.3f);
-            yield return (LedgeAngle, LedgeTop - 0.1f, 0.75f);
-            yield return (LedgeAngle - 1.5f, ButtonShelfTop, 0.6f);
-            yield return (ButtonSignAngle, ButtonSignHeight, 0.4f);
         }
         /// <summary>
         /// A station's collider with straight sides: the upper cylinder at the cut's radius up to the top, and a low ring for the
@@ -185,7 +175,7 @@ namespace BetterTogether.EditorTools.V2
 
         // ---------------- colliders (called from BuildColliders) ----------------
 
-        /// <summary>The door's collision: the north jamb and the lintel over the opening, the ledge, the button shelf and the hatch plug.</summary>
+        /// <summary>The door's collision: the north jamb and the lintel over the opening, the key trunk and the hatch plug.</summary>
         internal static void DoorColliders(Transform group)
         {
             var c = Centre;
@@ -242,42 +232,12 @@ namespace BetterTogether.EditorTools.V2
                 }
             }
 
-            Shelf(group, "RepisaHongo", LedgeOrigin, LedgeAngle, BurrowLayout.LedgeMesh());
-            Shelf(group, "RepisaBoton", ButtonShelfOrigin, LedgeAngle - 1.5f, BurrowLayout.ButtonShelfMesh());
-            // The button cap itself: a low disc on the shelf, its top at ButtonTop.
-            var cap = new GameObject("SetaBoton");
-            cap.transform.SetParent(group);
-            cap.transform.position = BurrowLayout.ButtonCapFoot() + Vector3.up * (ButtonTop - ButtonShelfTop) * 0.5f;
-            var capCollider = cap.AddComponent<CapsuleCollider>();
-            capCollider.radius = ButtonCapRadius;
-            capCollider.height = ButtonTop - ButtonShelfTop;
-            if (capCollider.height < capCollider.radius * 2f)
-            {
-                Object.DestroyImmediate(capCollider);
-                var box = cap.AddComponent<BoxCollider>();
-                box.size = new Vector3(ButtonCapRadius * 1.6f, ButtonTop - ButtonShelfTop, ButtonCapRadius * 1.6f);
-            }
+            // The key trunk in the middle of the room: straight sides (no climbing by spamming jump), its top a tower of three high.
+            StraightStump(group, TrunkColliderName, Centre, TrunkRadius, TrunkTop);
 
             // The hatch is sealed now: a plug under the hatch rim (the amber skylight is decoration).
             Box(group, "TapaTrampilla", c + Vector3.up * (HatchTop - 0.05f), new Vector3(HatchRadius * 2.4f, 0.25f, HatchRadius * 2.4f), 0f);
         }
-
-        private static void Shelf(Transform group, string name, Vector3 origin, float angle, Mesh mesh)
-        {
-            var go = new GameObject(name);
-            go.transform.SetParent(group);
-            go.transform.SetPositionAndRotation(origin, WallFrame(angle));
-            var collider = go.AddComponent<MeshCollider>();
-            collider.sharedMesh = mesh;
-            collider.convex = true;
-        }
-
-        internal static Mesh LedgeMesh() => FungusShelfMesh("Madriguera_RepisaHongo", LedgeWidth, LedgeDepth, 0.42f, 3);
-        internal static Mesh ButtonShelfMesh() => FungusShelfMesh("Madriguera_RepisaBoton", ButtonShelfWidth, ButtonShelfDepth, 0.3f, 7);
-
-        /// <summary>Where the button cap stands on its shelf (world, at the shelf's top).</summary>
-        internal static Vector3 ButtonCapFoot() =>
-            At(InnerRadius - ButtonShelfDepth * 0.5f, LedgeAngle - 1.5f, ButtonShelfTop);
 
     }
 
@@ -290,7 +250,7 @@ namespace BetterTogether.EditorTools.V2
 
         // ---------------- visuals ----------------
 
-        /// <summary>The door, its frame and tunnel, the sill, the ledge, the button and its sign (called from Burrow when DoorExit).</summary>
+        /// <summary>The door, its frame and tunnel, the sill, and the key trunk that opens it (called from Burrow when DoorExit).</summary>
         private static void BurrowDoor(Transform house)
         {
             _doorTunnel = WarmMat("MadrigueraTunelPuerta", "#9A6438", "#4A2A22");
@@ -321,10 +281,12 @@ namespace BetterTogether.EditorTools.V2
             S.Spawn(root, "MarcoFuera", PlantMeshFactory.Tube("Madriguera_MarcoPuertaFuera", outer.spine, outer.radii, 10), _burrowRoot,
                 BurrowLayout.At(BurrowLayout.OuterRadius + 0.1f, a, BurrowLayout.DoorCentreY), Quaternion.LookRotation(radial), 1f);
 
-            // Sill: three flat river stones across the doorway.
-            for (var k = -1; k <= 1; k++)
-                S.Spawn(root, "Umbral", _burrowPebble, _inStone, plane - radial * 0.25f + tangent * (k * 0.34f) + Vector3.up * 0.005f,
-                    Quaternion.Euler(0f, k * 37f, 0f), 0.36f).transform.localScale = new Vector3(0.36f, 0.05f, 0.3f);
+            // Bryan 2026-12-02: the door needs glow too. A gilded ring that glows and breathes just inside the root frame, with the
+            // gallery's glint running round it (FrameShine), so the way out reads from across the room like the paintings.
+            // Hoja 8: in front of the root frame (its front face is about 0.51 m in from the wall), so the roots never cover it.
+            DoorGlow(root, BurrowLayout.At(BurrowLayout.InnerRadius - 0.56f, a, BurrowLayout.DoorCentreY), Quaternion.LookRotation(-radial), r - 0.02f);
+
+            // Bryan 2026-12-02: the three sill stones went (they read as grey discs under the open door).
 
             // The leaf: a big tree-ring slice, hinged on the north edge so it swings out towards the clearing.
             var hinge = new GameObject("Bisagra").transform;
@@ -333,60 +295,97 @@ namespace BetterTogether.EditorTools.V2
             var leaf = Slice(hinge, "Hoja", r - 0.03f);
             leaf.localPosition = new Vector3(r, 0f, 0f);
             leaf.localRotation = Quaternion.Euler(-90f, 0f, 0f);       // ring face towards the room
-            // Knob and a root strap across the leaf (hand-made: bent, thicker at the hinge).
-            Ball(hinge, "Pomo", hinge.TransformPoint(new Vector3(r * 1.7f, 0f, -0.16f)), 0.07f, _burrowBell);
-            S.Spawn(hinge, "Correa", PlantMeshFactory.Tube("Madriguera_PuertaCorrea",
-                    new[] { new Vector3(0.05f, 0.32f, -0.13f), new Vector3(r * 0.7f, 0.36f, -0.15f), new Vector3(r * 1.45f, 0.3f, -0.14f) }, new[] { 0.045f, 0.035f, 0.03f }, 8),
-                _inRoot, Vector3.zero, Quaternion.identity, 1f, local: true);
-            S.Spawn(hinge, "Correa", PlantMeshFactory.Tube("Madriguera_PuertaCorrea2",
-                    new[] { new Vector3(0.05f, -0.42f, -0.13f), new Vector3(r * 0.75f, -0.38f, -0.15f), new Vector3(r * 1.4f, -0.44f, -0.14f) }, new[] { 0.045f, 0.035f, 0.03f }, 8),
-                _inRoot, Vector3.zero, Quaternion.identity, 1f, local: true);
+            // The slice's two raised rings would sit over the mural (it paints its own growth rings): only on the room side.
+            for (var i = leaf.childCount - 1; i >= 0; i--)
+            {
+                var child = leaf.GetChild(i);
+                if (child.name == "Anillo" && child.localPosition.y > 0f)
+                    Object.DestroyImmediate(child.gameObject);
+            }
+            // The knob, low on the free edge (the root straps went: the leaf's face is the mural now).
+            Ball(hinge, "Pomo", hinge.TransformPoint(new Vector3(r * 1.7f, -0.45f, -0.16f)), 0.07f, _burrowBell);
             // Its collider moves with it (the runtime swings the hinge).
             var leafCollider = new GameObject("HojaColision");
             leafCollider.transform.SetParent(hinge, false);
             leafCollider.transform.localPosition = new Vector3(r, 0.05f, 0f);
             leafCollider.AddComponent<BoxCollider>().size = new Vector3(2f * r, 2f * r - 0.1f, 0.14f);
-            // Cool light breathing through the gaps: the room's one cold note, so the eye finds the door.
-            HaloAt(root, plane + radial * 0.15f + Vector3.up * 0.35f, 0.85f, _haloDusk);
+            // Bryan 2026-12-01: the way out painted on the door itself, straight on its wood (DeedPainter.DoorMural). It swings with it.
+            DoorMural(hinge, hinge.TransformPoint(new Vector3(r, 0f, -0.103f)), hinge.rotation * Quaternion.Euler(0f, 180f, 0f), (r - 0.03f) * 0.92f);
+            // Cool light on the floor in front of the door: the room's one cold note (no halo: it washed out the mural).
             FloorPool(root, plane - radial * 0.9f + Vector3.up * 0.03f, 0.8f, _poolDusk);
 
-            // The ledge (bracket fungus, amber like the old way up) and the button shelf with the cyan mushroom.
-            // Bracket fungi in the room's wood palette: cream lip, toasted belly (the vertex rings carry the growth bands).
-            var fungus = WarmMat("MadrigueraHongoRepisa", "#F4CB86", "#9C5A34");
-            S.Spawn(root, "RepisaHongo", BurrowLayout.LedgeMesh(), fungus, BurrowLayout.LedgeOrigin, BurrowLayout.WallFrame(BurrowLayout.LedgeAngle), 1f);
-            S.Spawn(root, "RepisaBoton", BurrowLayout.ButtonShelfMesh(), fungus, BurrowLayout.ButtonShelfOrigin, BurrowLayout.WallFrame(BurrowLayout.LedgeAngle - 1.5f), 1f);
-            var foot = BurrowLayout.ButtonCapFoot();
-            var cap = new GameObject("SetaBoton").transform;
-            cap.SetParent(root);
-            cap.position = foot;
-            var capHeight = BurrowLayout.ButtonTop - BurrowLayout.ButtonShelfTop;
-            var capR = BurrowLayout.ButtonCapRadius;
-            S.Spawn(cap, "Sombrero", PlantMeshFactory.Lathe("Madriguera_SetaBoton", new[]
-            {
-                new Vector2(0f, 0f), new Vector2(capR * 0.95f, 0f), new Vector2(capR * 1.08f, capHeight * 0.35f), new Vector2(capR * 0.95f, capHeight * 0.8f),
-                new Vector2(capR * 0.6f, capHeight * 1.02f), new Vector2(0f, capHeight * 1.08f),
-            }, 24), _buttonGlow, Vector3.zero, Quaternion.identity, 1f, local: true);
-            foreach (var (x, z, s) in new[] { (0.07f, 0.05f, 0.035f), (-0.08f, 0.02f, 0.028f), (0.0f, -0.09f, 0.03f) })
-                Ball(cap, "Mota", cap.TransformPoint(new Vector3(x, capHeight * 1.0f, z)), s, _inStone);
-            var halo = new GameObject("HaloBoton").transform;
-            halo.SetParent(root);
-            HaloAt(halo, foot + Vector3.up * 0.1f, 0.38f, _haloButton);
-            // Ribs of glowing spores up the wall from the ledge to the button: the route reads at a glance.
-            for (var i = 0; i < 5; i++)
-            {
-                var t = (i + 0.5f) / 5f;
-                var p = BurrowLayout.At(BurrowLayout.WallSurface(BurrowLayout.LedgeAngle + 6f, Mathf.Lerp(1.05f, 1.85f, t)) - 0.03f, BurrowLayout.LedgeAngle + 6f - t * 2f,
-                    Mathf.Lerp(1.05f, 1.85f, t));
-                Ball(root, "Espora", p, 0.025f + 0.01f * (i % 2), _buttonGlow);
-            }
-
-            var logic = root.gameObject.AddComponent<BurrowDoorButton>();
-            var zoneCentre = root.InverseTransformPoint(BurrowLayout.ButtonCapFoot() + Vector3.up * 0.22f);
-            logic.Configure(hinge, -100f, cap, zoneCentre, new Vector3(0.42f, 0.25f, 0.42f), halo.GetComponentInChildren<Renderer>());
-
+            // The door opens with the key mushroom on top of the central trunk (AlturasBurrowKey.cs).
+            var door = root.gameObject.AddComponent<BurrowDoor>();
+            door.Configure(hinge, -100f);
+            BurrowKeyTrunk(house, door);
         }
 
         private static Material _haloDusk;
+        private static Material _doorGlow;
+
+        /// <summary>The glowing ring round the door (local +Z towards the room), with a glint that runs round it.</summary>
+        private static void DoorGlow(Transform parent, Vector3 position, Quaternion rotation, float radius)
+        {
+            _doorGlow = GlowPlant("MadrigueraPuertaBrillo", "#E0861A", "#FFBE30", new Color(2.6f, 1.35f, 0.22f), -1f, 0.5f, 0.3f);   // deep gold, not cream (hoja 8)
+            var glow = new GameObject("BrilloPuerta").transform;
+            glow.SetParent(parent);
+            glow.SetPositionAndRotation(position, rotation);
+            var spine = new List<Vector3>();
+            var radii = new List<float>();
+            const int steps = 48;
+            for (var i = 0; i <= steps; i++)
+            {
+                var t = i / (float)steps * Mathf.PI * 2f;
+                spine.Add(new Vector3(Mathf.Cos(t) * radius, Mathf.Sin(t) * radius, 0f));
+                radii.Add(0.03f + 0.006f * Mathf.Sin(t * 5f));
+            }
+
+            var ring = S.Spawn(glow, "Anillo", PlantMeshFactory.Tube("Madriguera_PuertaBrillo", spine, radii, 8), _doorGlow, Vector3.zero, Quaternion.identity, 1f, local: true);
+            ring.GetComponent<MeshRenderer>().shadowCastingMode = ShadowCastingMode.Off;
+            FrameShine(glow, spine, radius * 2f, radius * 2f, 5);
+        }
+
+        /// <summary>The mural: a disc with planar UVs (local +Z towards the viewer) wearing the painted texture, on the leaf's face.</summary>
+        private static void DoorMural(Transform parent, Vector3 position, Quaternion rotation, float radius)
+        {
+            const string path = SignFolder + "/T_PuertaMural.png";
+            var texture = SignPainter.Save(path, DeedPainter.DoorMural());
+            if (AssetImporter.GetAtPath(path) is TextureImporter importer && importer.maxTextureSize != 1024)
+            {
+                importer.maxTextureSize = 1024;
+                importer.SaveAndReimport();
+                texture = AssetDatabase.LoadAssetAtPath<Texture2D>(path);
+            }
+
+            var material = WarmMat("MadrigueraPuertaMural", "#FFFFFF", "#E2CCB8");
+            material.SetTexture("_BaseMap", texture);
+            material.SetFloat("_MottleStrength", 0.03f);
+            material.SetFloat("_RimDarken", 0f);
+            material.SetFloat("_LightInfluence", 0.2f);
+
+            const int rim = 72;
+            var vertices = new Vector3[rim + 1];
+            var uvs = new Vector2[rim + 1];
+            var triangles = new int[rim * 3];
+            uvs[0] = new Vector2(0.5f, 0.5f);
+            for (var i = 0; i < rim; i++)
+            {
+                var a = i * Mathf.PI * 2f / rim;
+                var (cos, sin) = (Mathf.Cos(a), Mathf.Sin(a));
+                vertices[i + 1] = new Vector3(cos * radius, sin * radius, 0f);
+                // Seen from +Z, local +X is on the viewer's left: mirror u so the picture reads the right way round.
+                uvs[i + 1] = new Vector2(0.5f - 0.5f * cos, 0.5f + 0.5f * sin);
+                triangles[i * 3] = 0;
+                triangles[i * 3 + 1] = i + 1;
+                triangles[i * 3 + 2] = i + 1 == rim ? 1 : i + 2;
+            }
+
+            var mesh = new Mesh { name = "Madriguera_PuertaMural", vertices = vertices, uv = uvs, triangles = triangles };
+            mesh.RecalculateNormals();
+            mesh.RecalculateBounds();
+            var go = S.Spawn(parent, "Mural", PlantMeshFactory.Save(mesh), material, position, rotation, 1f);
+            go.GetComponent<MeshRenderer>().shadowCastingMode = ShadowCastingMode.Off;
+        }
 
         /// <summary>A closed ring of root around local +Z (the door's axis), knotted: (spine, radii).</summary>
         private static (List<Vector3> spine, List<float> radii) RootRing(float radius, float thickness, int seed)
@@ -581,6 +580,7 @@ namespace BetterTogether.EditorTools.V2
             if (keyboardPath != null && (keyboardPath.StartsWith("<Mouse>") || keyboardPath.EndsWith("/space")))
             {
                 S.Spawn(keyboard, "Raton", Panel("Madriguera_CartelGlifo", 0.13f, 0.13f), GlyphMaterial(keyboardPath), Vector3.zero, Quaternion.identity, 1f, local: true);
+                KeyGlow(keyboard, new Vector2(0.13f, 0.13f));
             }
             else
             {
@@ -589,12 +589,14 @@ namespace BetterTogether.EditorTools.V2
                 S.Spawn(keyboard, "Tecla", Plaque($"Madriguera_Tecla{Mathf.RoundToInt(width * 100f)}", width, 0.11f, 0.035f, 0.025f, 2),
                     _keyCap ??= WarmMat("MadrigueraTecla", "#FFF3D6", "#D9B98C"), Vector3.zero, Quaternion.identity, 1f, local: true);
                 Label(keyboard, text, new Vector3(0f, 0f, 0.02f), new Vector2(width - 0.02f, 0.08f), "#2A2238");
+                KeyGlow(keyboard, new Vector2(width, 0.11f));
             }
 
             var gamepad = new GameObject("Mando").transform;
             gamepad.SetParent(sign, false);
             gamepad.localPosition = local;
             S.Spawn(gamepad, "Glifo", Panel("Madriguera_CartelGlifo", 0.13f, 0.13f), GlyphMaterial(gamepadPath), Vector3.zero, Quaternion.identity, 1f, local: true);
+            KeyGlow(gamepad, new Vector2(0.13f, 0.13f));
             var label = PadLabel(gamepadPath);
             if (label != null)
                 Label(gamepad, label, new Vector3(0f, 0f, 0.003f), new Vector2(0.09f, 0.06f), "#FFF3D6");
@@ -604,6 +606,48 @@ namespace BetterTogether.EditorTools.V2
         }
 
         private static Material _keyCap;
+        private static Material _keyGlow;
+
+        /// <summary>Quad size relative to the badge; must match the material's _Scale.</summary>
+        private const float KeyGlowScale = 2.2f;
+
+        /// <summary>
+        /// Bryan 2026-12-02: the key to press must call for attention. A glowing quad just behind the badge (GnoMore/KeyGlow): a cyan
+        /// glow hugging the key's outline that breathes, a bright rim, a ring that pings outwards and a sheen sweeping across.
+        /// Cyan on purpose: the one cool note on the warm gold paintings, like the door's button.
+        /// </summary>
+        private static void KeyGlow(Transform badge, Vector2 size)
+        {
+            if (_keyGlow == null)
+            {
+                const string path = "Assets/_Project/Materials/V2/M2_BrilloTecla.mat";
+                var shader = Shader.Find("GnoMore/KeyGlow");
+                _keyGlow = AssetDatabase.LoadAssetAtPath<Material>(path);
+                if (_keyGlow == null)
+                {
+                    _keyGlow = new Material(shader);
+                    AssetDatabase.CreateAsset(_keyGlow, path);
+                }
+                else if (_keyGlow.shader != shader)
+                    _keyGlow.shader = shader;
+                _keyGlow.SetFloat("_Scale", KeyGlowScale);
+                EditorUtility.SetDirty(_keyGlow);
+            }
+
+            var quad = GameObject.CreatePrimitive(PrimitiveType.Quad);
+            quad.name = "BrilloTecla";
+            Object.DestroyImmediate(quad.GetComponent<Collider>());
+            quad.transform.SetParent(badge, false);
+            // Just behind the key's face, in front of the canvas or board: the key covers the glow's middle. The badge is scaled
+            // up to 2.3x on the paintings, so the offset stays tiny (at -0.004 the Jump key's glow ended behind the canvas).
+            quad.transform.localPosition = new Vector3(0f, 0f, -0.0012f);
+            quad.transform.localRotation = Quaternion.Euler(0f, 180f, 0f);
+            quad.transform.localScale = new Vector3(size.x * KeyGlowScale, size.y * KeyGlowScale, 1f);
+            var renderer = quad.GetComponent<MeshRenderer>();
+            renderer.sharedMaterial = _keyGlow;
+            renderer.shadowCastingMode = ShadowCastingMode.Off;
+            renderer.receiveShadows = false;
+        }
 
         private static string KeyName(string path)
         {
@@ -1028,7 +1072,7 @@ namespace BetterTogether.EditorTools.V2
             var texture = new Texture2D(image.w, image.h, TextureFormat.RGBA32, false);
             texture.SetPixels(image.px);
             texture.Apply();
-            System.IO.File.WriteAllBytes(path, texture.EncodeToPNG());
+            PngFiles.Write(path, texture.EncodeToPNG());
             Object.DestroyImmediate(texture);
             AssetDatabase.ImportAsset(path, ImportAssetOptions.ForceUpdate);
             if (AssetImporter.GetAtPath(path) is TextureImporter importer)
@@ -1121,41 +1165,43 @@ namespace BetterTogether.EditorTools.V2
                 return best;
             }
 
-            var ledge = BurrowLayout.At(BurrowLayout.InnerRadius - BurrowLayout.LedgeDepth * 0.6f, BurrowLayout.LedgeAngle, 0f);
-            sb.AppendLine($"ledge top: {Cast(ledge, 1.5f, Vector3.down, out var nm):0.000} m on {nm} (design {BurrowLayout.LedgeTop})");
-            var front = BurrowLayout.At(BurrowLayout.InnerRadius - BurrowLayout.LedgeDepth * 0.85f, BurrowLayout.LedgeAngle, 0f);
-            sb.AppendLine($"ledge front: {Cast(front, 1.5f, Vector3.down, out nm):0.000} m on {nm}");
-            sb.AppendLine($"headroom over the ledge front: {Cast(front, 0.9f, Vector3.up, out nm):0.000} m ({nm})");
-            var middle = BurrowLayout.At(BurrowLayout.InnerRadius - BurrowLayout.LedgeDepth * 0.4f, BurrowLayout.LedgeAngle, 0f);
-            sb.AppendLine($"headroom over the ledge back (under the button shelf): {Cast(middle, 0.9f, Vector3.up, out nm):0.000} m ({nm})");
-            var cap = BurrowLayout.ButtonCapFoot();
-            sb.AppendLine($"button top: {Cast(cap, 2.4f, Vector3.down, out nm):0.000} m on {nm} (design {BurrowLayout.ButtonTop})");
-            var lip = BurrowLayout.At(BurrowLayout.InnerRadius - BurrowLayout.ButtonShelfDepth * 0.9f, BurrowLayout.LedgeAngle - 1.5f, 0f);
-            sb.AppendLine($"button shelf lip: {Cast(lip, 2.4f, Vector3.down, out nm):0.000} m on {nm}");
-            sb.AppendLine($"over the pillar top: {Cast(BurrowLayout.Centre, 2.2f, Vector3.up, out nm):0.00} m ({nm}); hatch rim {BurrowLayout.HatchTop}");
+            // The key trunk: its top must be out of reach of a jump, a tower of two and a boost, and exactly a tower of three.
+            var c = BurrowLayout.Centre;
+            var top = Cast(c + new Vector3(0.05f, 0f, 0.05f), 2.4f, Vector3.down, out var nm);
+            sb.AppendLine($"trunk top: {top:0.000} m on {nm} (design {BurrowLayout.TrunkTop})");
+            var rim = Cast(c + new Vector3(BurrowLayout.TrunkRadius * 0.9f, 0f, 0f), 2.4f, Vector3.down, out nm);
+            sb.AppendLine($"trunk rim: {rim:0.000} m on {nm}");
+            var outside = Cast(c + new Vector3(BurrowLayout.TrunkRadius * 1.04f + 0.03f, 0f, 0f), 2.4f, Vector3.down, out nm);
+            sb.AppendLine($"just outside the trunk: {outside:0.000} m on {nm} (the floor, or the foot ring under the step height)");
+            foreach (var (move, reach) in new[] { ("jump", BurrowLayout.Jump), ("tower of two", BurrowLayout.TowerOfTwo), ("boost", BurrowLayout.Boost),
+                         ("tower of three", BurrowLayout.TowerOfThree) })
+                sb.AppendLine($"  {move} ({reach:0.00} m) reaches the top: {(reach + 0.005f >= top ? "YES" : "no")}");
+            sb.AppendLine($"headroom over the trunk: {Cast(c, top + 0.05f, Vector3.up, out nm):0.00} m ({nm}); a tower of three is about {BurrowLayout.TowerOfThree + 0.4f:0.00} m tall");
+            var key = Cast(BurrowLayout.KeyStart, 1f, Vector3.down, out nm);
+            sb.AppendLine($"key cushion floor: {key:0.000} m on {nm}");
 
-            // Shortcut scan: walkable tops from jump height to the button, within 2.2 m of it, other than the route's own pieces.
+            // Shortcut scan: walkable tops from jump height to the trunk top within 2 m of the trunk, other than the trunk itself
+            // (a step there would let a shorter tower reach the socket).
             var steps = new SortedDictionary<string, string>();
-            var c = new Vector2(cap.x, cap.z);
-            for (var a = -70f; a <= 90f; a += 1f)
-            for (var r = 1.5f; r <= 4.49f; r += 0.05f)
+            var axis = new Vector2(c.x, c.z);
+            for (var a = 0f; a < 360f; a += 2f)
+            for (var r = 0.3f; r <= 2.2f; r += 0.05f)
             {
                 var p = BurrowLayout.At(r, a, 0f);
-                if (Vector2.Distance(new Vector2(p.x, p.z), c) > 2.2f)
-                    continue;
                 var n = Physics.RaycastNonAlloc(new Vector3(p.x, 2.4f, p.z), Vector3.down, hits, 3f, ~0, QueryTriggerInteraction.Ignore);
                 for (var i = 0; i < n; i++)
                 {
                     var h = hits[i];
-                    if (h.normal.y < 0.7f || h.point.y < BurrowLayout.Jump + 0.01f || h.point.y > 2.2f || h.collider.name is "RepisaHongo" or "RepisaBoton" or "SetaBoton")
+                    if (h.normal.y < 0.7f || h.point.y < BurrowLayout.Jump + 0.01f || h.point.y > BurrowLayout.TrunkTop + 0.05f
+                        || h.collider.name == BurrowLayout.TrunkColliderName || h.collider is CharacterController)
                         continue;
-                    var key = $"{h.collider.name} at {h.point.y:0.00} m";
-                    if (!steps.ContainsKey(key))
-                        steps[key] = $"angle {a:0}, r {r:0.00}, {Vector2.Distance(new Vector2(p.x, p.z), c):0.00} m from the button";
+                    var k = $"{h.collider.name} at {h.point.y:0.00} m";
+                    if (!steps.ContainsKey(k))
+                        steps[k] = $"angle {a:0}, {Vector2.Distance(new Vector2(p.x, p.z), axis):0.00} m from the trunk";
                 }
             }
 
-            sb.AppendLine($"other walkable tops above {BurrowLayout.Jump} m within 2.2 m of the button: {(steps.Count == 0 ? "none" : steps.Count.ToString())}");
+            sb.AppendLine($"other walkable tops above {BurrowLayout.Jump} m within 2.2 m of the trunk: {(steps.Count == 0 ? "none" : steps.Count.ToString())}");
             foreach (var pair in steps)
                 sb.AppendLine($"  {pair.Key} ({pair.Value})");
 
@@ -1227,9 +1273,9 @@ namespace BetterTogether.EditorTools.V2
                 var g = BurrowLayout.Gallery;
                 BurrowSculptTools.Render(pathSigns + ".teclado.png", new[]
                 {
-                    Close(g[0].angle, g[0].y), Close(g[2].angle, g[2].y), Close(g[3].angle, g[3].y),
-                    Close(g[1].angle, g[1].y), (BurrowLayout.At(2.6f, g[4].angle, 1.7f), BurrowLayout.At(4.6f, g[4].angle, g[4].y), 42f),
-                    (BurrowLayout.At(3.3f, g[5].angle + 6f, 1.3f), BurrowLayout.At(4.6f, g[5].angle, g[5].y), 42f),
+                    Close(g[0].angle, g[0].y), Close(g[1].angle, g[1].y), Close(g[2].angle, g[2].y),
+                    (BurrowLayout.At(3.3f, g[3].angle + 6f, 1.3f), BurrowLayout.At(4.6f, g[3].angle, g[3].y), 42f),
+                    (BurrowLayout.At(2.7f, d + 4f, 0.8f), BurrowLayout.At(4.5f, d, BurrowLayout.DoorCentreY), 45f),
                 });
                 Pad(true);
                 if (hinge != null)
@@ -1237,8 +1283,7 @@ namespace BetterTogether.EditorTools.V2
                 Physics.SyncTransforms();
                 second = BurrowSculptTools.Render(pathSigns, new[]
                 {
-                    Close(BurrowLayout.Gallery[0].angle, BurrowLayout.Gallery[0].y), Close(BurrowLayout.Gallery[2].angle, BurrowLayout.Gallery[2].y),
-                    Close(BurrowLayout.Gallery[3].angle, BurrowLayout.Gallery[3].y), Close(BurrowLayout.Gallery[1].angle, BurrowLayout.Gallery[1].y),
+                    Close(g[0].angle, g[0].y), Close(g[1].angle, g[1].y), Close(g[2].angle, g[2].y), Close(g[3].angle, g[3].y),
                     (BurrowLayout.At(2.2f, d + 8f, 1.1f), BurrowLayout.At(4.6f, d, 0.8f), 70f),
                     (BurrowLayout.At(8.5f, d + 4f, 1.3f), BurrowLayout.At(4.7f, d, 0.85f), 60f),
                 });

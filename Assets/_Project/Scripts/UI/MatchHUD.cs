@@ -802,7 +802,8 @@ namespace BetterTogether.UI
 
         private void UpdateWaiting(MatchManager match, MatchPhase phase)
         {
-            var show = match != null && phase == MatchPhase.Waiting;
+            // The lobby screen already says who is missing and who starts: the HUD's own line would sit on top of the room code.
+            var show = match != null && phase == MatchPhase.Waiting && !StartMatchUI.Visible;
             if (_waiting.gameObject.activeSelf != show)
                 _waiting.gameObject.SetActive(show);
 

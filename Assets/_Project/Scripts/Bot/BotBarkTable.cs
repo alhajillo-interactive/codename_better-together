@@ -45,6 +45,12 @@ namespace BetterTogether.Bot
         PorArriba,
         TiraDeMi,
         Fuera,
+        // The key mushroom of the burrow's door (BotDirector.Key).
+        AlTronco,
+        SubeArriba,
+        PonLaLlave,
+        Quieto,
+        Abierta,
     }
 
     /// <summary>What a bark is for, so the option "Charla de bots" can filter it.</summary>
@@ -119,6 +125,11 @@ namespace BetterTogether.Bot
             new Entry { id = BotBark.PorArriba, text = "¡Se sale por arriba!", kind = BotBarkKind.Chatter },
             new Entry { id = BotBark.TiraDeMi, text = "¡Tira de mí desde arriba!", kind = BotBarkKind.Request },
             new Entry { id = BotBark.Fuera, text = "¡Fuera todos!", kind = BotBarkKind.Chatter },
+            new Entry { id = BotBark.AlTronco, text = "¡El champiñón, al tronco!", kind = BotBarkKind.Chatter },
+            new Entry { id = BotBark.SubeArriba, text = "¡Súbete arriba del todo!", kind = BotBarkKind.Request },
+            new Entry { id = BotBark.PonLaLlave, text = "¡Ponlo en el tronco con E!", kind = BotBarkKind.Request },
+            new Entry { id = BotBark.Quieto, text = "¡Quieto ahí, que subimos!", kind = BotBarkKind.Request },
+            new Entry { id = BotBark.Abierta, text = "¡Abierta! ¡Afuera!", kind = BotBarkKind.Chatter },
         };
 
         [Tooltip("Verb shown when a human looks at a bot, indexed by PlayerCharacter.JobIcon (0 = nothing).")]

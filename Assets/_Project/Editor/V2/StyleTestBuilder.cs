@@ -20,7 +20,7 @@ namespace BetterTogether.EditorTools.V2
         private const string LogPrefix = "[StyleTestBuilder]";
         private const string MaterialFolder = "Assets/_Project/Materials/V2";
         private const string AutoFolder = "Assets/_Project/Materials/V2/Auto";
-        private const string ScenePath = "Assets/_Project/Scenes/V2/StyleTest.unity";
+        private const string ScenePath = "Assets/_Project/_Archive/Scenes/V2/StyleTest.unity";
         private const string ModelFolder = "Assets/_Project/Models";
 
         // V2 palette: light / shadow pairs. Never grey or black; the darkest ink is aubergine.

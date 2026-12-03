@@ -1,5 +1,5 @@
 // V2 editor tool: GnoMore/V2/Bots/Colocar travesuras en Alturas (B3.4). Gives AlturasRed its list of pranks and the bot routes that play
-// them: a "Travesuras" root with a TravesuraLayout and its TravesuraPoints (same pattern as the Claro: AbrazoLevelBuilder.AddPoint), a
+// them: a "Travesuras" root with a TravesuraLayout and its TravesuraPoints (GameplaySceneSetup.AddTravesuraPoint), a
 // CoopSpot of kind Point next to each point, and one CoopRecipe per prank that chains the cooperative steps of B2.2 with the new UsePoint
 // verb. The recipes are handed to the MatchManager (appended after the two plain routes). Idempotent. The scene is marked dirty, never
 // saved: the user saves it.
@@ -127,7 +127,7 @@ namespace BetterTogether.EditorTools.V2
             var log = new System.Text.StringBuilder();
             foreach (var def in points)
             {
-                AbrazoLevelBuilder.AddPoint(layoutRoot.transform, def.Prank, def.Index, def.Position, def.Prompt, null, marker);
+                GameplaySceneSetup.AddTravesuraPoint(layoutRoot.transform, def.Prank, def.Index, def.Position, def.Prompt, null, marker);
                 var spot = PlaceSpot(spotsRoot.transform, def);
                 log.Append("  prank ").Append(def.Prank).Append(" point ").Append(def.Index).Append(' ').Append(def.SpotId).Append(" (")
                     .Append(def.Position.x.ToString("0.00")).Append(", ").Append(def.Position.y.ToString("0.00")).Append(", ")

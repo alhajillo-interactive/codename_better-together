@@ -1790,6 +1790,9 @@ namespace BetterTogether.Interaction
         /// <summary>Gnomes needed to move the item (2 = heavy). Read-only view of the serialized value; for the bots (B2.4).</summary>
         public int GnomesRequired => _gnomesRequired;
 
+        /// <summary>The first live holder (replicated state), or null when nobody holds it or before Spawned. For the bots.</summary>
+        public PlayerInteractor FirstHolder => _isSpawned ? Holder(0) : null;
+
         /// <summary>The i-th live holder; holders that left the game count as empty.</summary>
         private PlayerInteractor Holder(int i)
         {

@@ -71,12 +71,15 @@ public class StartMatchUI : MonoBehaviour
         if (copyButton != null) copyButton.onClick.AddListener(CopyCode);
         if (readyButton != null) readyButton.onClick.AddListener(ToggleReady);
         BuildDifficultyButton();
+        ApplyCreamText();
+        if (copyLabel != null) copyLabel.text = Loc.T("sala.copiar");
         MatchManager.OnGameStarted += OnGameStarted;
         MatchManager.OnLobby += OnLobby;
     }
 
     void OnEnable()
     {
+        _shownCount++;
         _hasSignature = false;
         _roomCode = "";
     }
@@ -125,6 +128,32 @@ public class StartMatchUI : MonoBehaviour
         MatchManager.OnGameStarted -= OnGameStarted;
         MatchManager.OnLobby -= OnLobby;
     }
+
+    // The lobby sits over the dark world now (no painted backdrop): its texts are cream with the ink outline. The match scenes'
+    // instances still carry the old ink colours as overrides, so the colour is applied here instead of trusting them.
+    void ApplyCreamText()
+    {
+        var theme = UiTheme.Current;
+        if (theme == null)
+            return;
+        foreach (var text in new[] { roomCodeText, playersHeader, camperInfo, statusText })
+            if (text != null)
+                text.color = theme.cream;
+        if (playerRows != null)
+            foreach (var row in playerRows)
+                if (row != null)
+                    row.color = theme.cream;
+        var label = roomCodeText != null ? roomCodeText.transform.parent.Find("RoomCodeLabel") : null;
+        if (label != null && label.TryGetComponent<TMP_Text>(out var labelText))
+            labelText.color = theme.cream;
+    }
+
+    private static int _shownCount;
+
+    /// <summary>True while a lobby screen is on screen (the match HUD hides its own waiting line meanwhile).</summary>
+    public static bool Visible => _shownCount > 0;
+
+    private void OnDisable() => _shownCount = Mathf.Max(0, _shownCount - 1);
 
     private void OnGameStarted()
     {
@@ -179,6 +208,7 @@ public class StartMatchUI : MonoBehaviour
                 var character = all[i];
                 hash = hash * 31 + character.Participant.Raw;
                 hash = hash * 31 + (character.IsReady ? 1 : 0);
+                hash = hash * 31 + (character.WantsCamper ? 1 : 0);
             }
 
             hash = hash * 31 + manager.PredictedNextCamper.PlayerId;
@@ -245,6 +275,7 @@ public class StartMatchUI : MonoBehaviour
                 isBot ? $" <size=70%><color={WaitColor}>bot</color></size>" : "",
                 isLocal ? Loc.T("sala.tu") : "",
                 isCamper ? $"   <color={CamperColor}>{Loc.T("sala.campista")}</color>" : "",
+                !isBot && character.WantsCamper ? $"   <color={CamperColor}>{Loc.T("sala.quiere")}</color>" : "",
                 ready ? $"   <color={ReadyColor}>{Loc.T("sala.listo")}</color>" : $"   <color={WaitColor}>{Loc.T("sala.esperando")}</color>");
         }
 
@@ -270,9 +301,18 @@ public class StartMatchUI : MonoBehaviour
 
         if (camperInfo != null)
         {
-            camperInfo.text = camper != PlayerRef.None
-                ? Loc.T("sala.proximo_campista", $"<color={CamperColor}>{NameOf(camper)}</color>")
-                : Loc.T("sala.sorteo");
+            // Volunteers (the old man's glasses from the burrow's coat rack) win: the draw is among them.
+            var volunteers = 0;
+            for (var i = 0; i < all.Count; i++)
+                if (all[i] != null && !all[i].IsBot && all[i].WantsCamper)
+                    volunteers++;
+            camperInfo.text = manager.HasBotCamper
+                ? Loc.T("sala.campista_bot")
+                : volunteers > 0
+                ? Loc.T(volunteers == 1 ? "sala.un_voluntario" : "sala.voluntarios", volunteers)
+                : camper != PlayerRef.None
+                    ? Loc.T("sala.proximo_campista", $"<color={CamperColor}>{NameOf(camper)}</color>")
+                    : Loc.T("sala.sorteo_perchero");
         }
 
         if (statusText != null)

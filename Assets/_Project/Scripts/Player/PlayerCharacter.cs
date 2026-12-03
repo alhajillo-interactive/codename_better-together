@@ -181,6 +181,23 @@ namespace BetterTogether.Player
 
         private bool _wantReady;
 
+        // Lobby "I want to be the camper" flag (the coat rack's glasses in the burrow). Same pattern as Ready: written only by
+        // the owner in FixedUpdateNetwork from the local request, changes on input only, cleared when the lobby ends. The master
+        // reads it once when it picks the camper (MatchManager.ChooseCamper). Bots never volunteer.
+        [Networked] private NetworkBool Volunteer { get; set; }
+
+        private bool _wantVolunteer;
+
+        /// <summary>True while this player wears the old man's glasses in the lobby (wants to be the camper).</summary>
+        public bool WantsCamper => _isSpawned && Volunteer;
+
+        /// <summary>Owner only: offers or withdraws this player as the camper of the next match (applied on the next tick).</summary>
+        public void SetWantsCamper(bool value)
+        {
+            if (_isSpawned && HasStateAuthority && !IsBot)
+                _wantVolunteer = value;
+        }
+
         /// <summary>True when this player marked itself ready in the lobby. Safe to read at any time.</summary>
         public bool IsReady => _isSpawned && Ready;
 
@@ -257,6 +274,11 @@ namespace BetterTogether.Player
 
             if (Ready != _wantReady)
                 Ready = _wantReady;
+
+            if (match != null && match.Phase != MatchPhase.Waiting)
+                _wantVolunteer = false;
+            if (Volunteer != _wantVolunteer)
+                Volunteer = _wantVolunteer;
         }
 
         /// <summary>Owner only: renames this player and saves the name for next sessions.</summary>

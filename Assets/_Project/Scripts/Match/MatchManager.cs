@@ -31,6 +31,9 @@ namespace BetterTogether.Match
         [Tooltip("Each rematch the next player (by PlayerId) becomes the camper; off picks a random player every time.")]
         [SerializeField] private bool _rotateCamper = true;
 
+        [Tooltip("The lobby is playable: while waiting, players walk around (as gnomes in the burrow). Match interactions stay locked until Playing.")]
+        [SerializeField] private bool _playableLobby = true;
+
         [Tooltip("Seconds of countdown before the match starts.")]
         [SerializeField] private float _countdown = 3f;
 
@@ -115,11 +118,16 @@ namespace BetterTogether.Match
         /// <summary>True while connected and waiting for the match to start (lobby). False without a match manager.</summary>
         public static bool InLobby => Instance != null && Instance.Phase == MatchPhase.Waiting;
 
+        /// <summary>True in a lobby the players cannot walk around (the cursor stays free for the lobby screen). A playable
+        /// lobby keeps mouse look; Esc/Tab free the cursor as during the match.</summary>
+        public static bool LobbyFreesCursor => InLobby && !Instance._playableLobby;
+
         /// <summary>True when there is no match system (free play) or the match is running.</summary>
         public static bool AllowsInteraction => Instance == null || Instance.Phase == MatchPhase.Playing;
 
         /// <summary>Players can't move in the lobby or during the countdown, i.e. until <see cref="OnGameStarted"/>.</summary>
-        public static bool AllowsMovement => Instance == null || Instance.Phase == MatchPhase.Playing || Instance.Phase == MatchPhase.Ended;
+        public static bool AllowsMovement => Instance == null || Instance.Phase == MatchPhase.Playing || Instance.Phase == MatchPhase.Ended ||
+                                             (Instance.Phase == MatchPhase.Waiting && Instance._playableLobby);
 
         public MatchPhase Phase => _isSpawned ? CurrentPhase : MatchPhase.Waiting;
 
@@ -531,6 +539,25 @@ namespace BetterTogether.Match
         {
             if (_botCamper)
                 return PlayerRef.None;
+
+            // Volunteers first: the players wearing the old man's glasses from the burrow's coat rack. One of them at random;
+            // nobody volunteered → the usual rule below. Read once, at the start of the countdown.
+            var volunteers = new List<PlayerRef>();
+            foreach (var character in PlayerCharacter.All)
+            {
+                if (character == null || character.IsBot || !character.WantsCamper)
+                    continue;
+                var owner = character.Object.StateAuthority;
+                foreach (var active in Runner.ActivePlayers)
+                    if (active == owner)
+                    {
+                        volunteers.Add(owner);
+                        break;
+                    }
+            }
+
+            if (volunteers.Count > 0)
+                return volunteers[UnityEngine.Random.Range(0, volunteers.Count)];
 
             var players = new List<PlayerRef>();
             foreach (var player in Runner.ActivePlayers)

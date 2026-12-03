@@ -46,6 +46,9 @@ namespace BetterTogether.Bot
         private CoopRecipe[] _recipesSource;
         private BotTeamSense _team;
         private float _now;
+
+        /// <summary>The director's key routine (BotDirector.Key) has the bots: the coordinator starts no tower or idle job meanwhile.</summary>
+        public bool KeyBusy { get; set; }
         private float _nextTick;
         private float _nextWatch;
         private int _nextRecipe;
@@ -149,7 +152,7 @@ namespace BetterTogether.Bot
             if (WatchWeight > 0f && _now >= _nextWatch)
             {
                 _nextWatch = _now + WatchCheckSeconds;
-                if (_recipes.Length > 0 && ActiveJobs == 0 && (team == null || !team.CamperKnown) && _rng.NextDouble() < WatchWeight)
+                if (_recipes.Length > 0 && ActiveJobs == 0 && !KeyBusy && (team == null || !team.CamperKnown) && _rng.NextDouble() < WatchWeight)
                     TryStartBest(_recipes[_rng.Next(_recipes.Length)], WatchDwellSeconds);
             }
         }

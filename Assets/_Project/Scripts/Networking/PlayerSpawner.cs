@@ -23,6 +23,8 @@ namespace BetterTogether.Networking
         [SerializeField] private Transform[] _gnomeSpawns;
         [Tooltip("When there are more players than spawn points, each extra round is moved this far to the side of the point (m).")]
         [SerializeField, Min(0f)] private float _overflowSpacing = 0.9f;
+        [Tooltip("The lobby is the burrow: while waiting, everybody appears at the gnome spawn points (when set) instead of the lobby points.")]
+        [SerializeField] private bool _lobbyAtGnomeSpawns = true;
 
         private bool _localRequested;
 
@@ -32,6 +34,9 @@ namespace BetterTogether.Networking
         {
             Instance = this;
             SpawnLocalIfMissing();
+            // The coat rack where gnomes volunteer as the camper: local presentation, placed by every peer next to the burrow spawns.
+            if (_lobbyAtGnomeSpawns && TryGetGnomePoseByRank(0, out var first))
+                BetterTogether.Match.CamperCoatRack.Place(first.position, first.rotation);
         }
 
         public override void Despawned(NetworkRunner runner, bool hasState)
@@ -53,6 +58,10 @@ namespace BetterTogether.Networking
         /// <summary>Lobby pose of a participant: humans by player id, bots after the highest player id (never equal to a human index).</summary>
         public (Vector3 position, Quaternion rotation) GetSpawnPose(ParticipantId participant)
         {
+            // Lobby in the burrow: everybody is a gnome while waiting, so the gnome points (ranked with no camper yet).
+            if (_lobbyAtGnomeSpawns && HasGnomeSpawns && GnomePointAt(GnomeRank(participant, PlayerRef.None), out var burrowPose) != null)
+                return burrowPose;
+
             if (_spawnPoints is not { Length: > 0 })
                 return (transform.position, transform.rotation);
 

@@ -52,8 +52,20 @@ namespace BetterTogether.Player
         [SerializeField, Min(0.01f)] private float _thirdPersonProbeRadius = 0.08f;
         [Tooltip("What the third-person camera collides with.")]
         [SerializeField] private LayerMask _thirdPersonBlockers;
+        [Tooltip("Metres per second the third-person camera moves back out after an obstacle stops pushing it in (it moves in at once).")]
+        [SerializeField, Min(0.1f)] private float _boomRecoverSpeed = 4f;
+
+        [Tooltip("Third person: seconds the camera height lags behind the player (steps, small hops), so it does not jitter. 0 = rigid.")]
+        [SerializeField, Min(0f)] private float _heightLagTime = 0.08f;
+        [Tooltip("Third person: a height jump (m) above this is followed at once (teleport, respawn).")]
+        [SerializeField, Min(0.1f)] private float _heightSnap = 1.5f;
+        [Tooltip("Third person: camera distance multiplier when looking fully up, so it does not dig into the ground behind.")]
+        [SerializeField, Range(0.3f, 1f)] private float _lookUpDistanceScale = 0.6f;
 
         private readonly RaycastHit[] _probeHits = new RaycastHit[16];
+        private float _boomDistance;
+        private float _laggedEyeY;
+        private float _laggedEyeVelocity;
 
         private Transform _target;
         private InputAction _look;
@@ -76,6 +88,19 @@ namespace BetterTogether.Player
         /// head, so the screen centre and the aim agree in first and third person and reach is measured from the player.
         /// </summary>
         public Vector3 AimOrigin { get; private set; }
+
+        /// <summary>
+        /// Where a reach-limited aim along the crosshair should start: the point of the crosshair line level with
+        /// <paramref name="body"/> (e.g. the player's eyes), moved <paramref name="tolerance"/> metres back towards the camera.
+        /// In first person this is the camera itself; in third person it skips the metres between the camera and the player,
+        /// so a reach measured along the ray is a reach from the player, not from the camera.
+        /// </summary>
+        public Vector3 AimStartNear(Vector3 body, float tolerance)
+        {
+            var origin = transform.position;
+            var forward = transform.forward;
+            return origin + forward * Mathf.Max(0f, Vector3.Dot(body - origin, forward) - tolerance);
+        }
 
         public const string ThirdPersonPrefsKey = "gm_cam3p";
 
@@ -125,7 +150,14 @@ namespace BetterTogether.Player
         }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        private static void ResetStatics() => _sensitivityMultiplier = -1f;
+        private static void ResetStatics()
+        {
+            _sensitivityMultiplier = -1f;
+            CinematicHolds = 0;
+        }
+
+        /// <summary>While above 0 a local cinematic owns the view: the local person's movement is held (like typing). A counter.</summary>
+        public static int CinematicHolds { get; set; }
 
         /// <summary>While true the cursor stays unlocked and mouse look is paused, e.g. while a debug panel is open.</summary>
         public static bool CursorFree { get; set; }
@@ -159,6 +191,7 @@ namespace BetterTogether.Player
             _targetCharacter = anchor.GetComponentInParent<PlayerCharacter>();
             _thirdPersonChosen = ThirdPersonChosen;
             _thirdPerson = 0f;
+            _boomDistance = 0f;
             if (_thirdPersonBlockers.value == 0)
                 _thirdPersonBlockers = LayerMask.GetMask("Environment", "Occluder");
             Yaw = anchor.eulerAngles.y;
@@ -193,7 +226,7 @@ namespace BetterTogether.Player
 
             var cursorLocked = Cursor.lockState == CursorLockMode.Locked;
 
-            var cursorFree = CursorFree || MatchManager.InLobby;
+            var cursorFree = CursorFree || MatchManager.LobbyFreesCursor;
             var menuClosed = _wasCursorFree && !cursorFree;
             _wasCursorFree = cursorFree;
 
@@ -238,6 +271,9 @@ namespace BetterTogether.Player
             {
                 if (_targetView != null)
                     _targetView.SetBodyVisible(false);
+                _boomDistance = 0f;
+                _laggedEyeY = eye.y;
+                _laggedEyeVelocity = 0f;
                 AimOrigin = eye;
                 return eye;
             }
@@ -263,6 +299,21 @@ namespace BetterTogether.Player
             }
 
             var t = _thirdPerson * _thirdPerson * (3f - 2f * _thirdPerson);
+
+            // Steps and small hops: the camera height trails a moment behind, so the view does not jitter with the capsule.
+            if (Mathf.Abs(eye.y - _laggedEyeY) > _heightSnap || _heightLagTime <= 0f)
+            {
+                _laggedEyeY = eye.y;
+                _laggedEyeVelocity = 0f;
+            }
+            else
+                _laggedEyeY = Mathf.SmoothDamp(_laggedEyeY, eye.y, ref _laggedEyeVelocity, _heightLagTime);
+            eye.y = Mathf.Lerp(eye.y, _laggedEyeY, t);
+
+            // Looking up the camera swings low behind the player: bring it closer instead of into the ground.
+            var lookUp = Mathf.Clamp01(-_pitch / Mathf.Max(1f, _maxPitch));
+            maxDistance *= Mathf.Lerp(1f, _lookUpDistanceScale, lookUp);
+
             // The pivot itself never goes through a wall beside or above the head.
             var toPivot = Vector3.up * (height * t) + Quaternion.Euler(0f, Yaw, 0f) * Vector3.right * (shoulder * t);
             var pivotDistance = toPivot.magnitude;
@@ -274,7 +325,13 @@ namespace BetterTogether.Player
             }
 
             var back = rotation * Vector3.back;
-            var distance = ProbeDistance(pivot, back, maxDistance * t);
+            // Pulled in at once when something gets in the way, eased back out afterwards, so passing a post or a tree
+            // does not make the camera pop back and forth.
+            var probed = ProbeDistance(pivot, back, maxDistance * t);
+            _boomDistance = probed < _boomDistance
+                ? probed
+                : Mathf.MoveTowards(_boomDistance, probed, _boomRecoverSpeed * Time.deltaTime);
+            var distance = _boomDistance;
             if (_targetView != null)
                 _targetView.SetBodyVisible(_thirdPerson > 0.3f && distance > _hideBodyBelow * t);
             AimOrigin = pivot;

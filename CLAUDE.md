@@ -7,7 +7,8 @@ La documentación de diseño y arquitectura vive en Notion (página «GnoMore Ca
 
 - Código del juego: `Assets/_Project/Scripts/<Área>/`, namespace `BetterTogether.<Área>`. Nada va fuera de `_Project`.
 - Prefabs: `Assets/_Project/Prefabs/` (`Camper`, `Gnome`, `Items/Wood|Matches|Sausage`, `Fireplace`, `GameManager`, `Interactuables`).
-- Escena jugable: `Assets/_Project/Scenes/CampBryan.unity`. Menú: `MainMenu.unity`.
+- Flujo del juego: `Scenes/MainMenu.unity` → `Scenes/V2/AlturasRed.unity` (partida en red) / `AlturasTutorial.unity`. Look-dev: `Scenes/V2/Alturas.unity`. Intro de pruebas: `Scenes/V2/IntroCampista.unity`.
+- `Assets/_Project/_Archive/`: V1 (escenas CampAbrazo, CampClaro, CampBryan y sus assets; sus builders de editor se borraron, están en git) y todo lo que el flujo ya no usa, con la misma estructura de carpetas. No se usa ni se amplía; cuando se confirme que no hace falta, se borra entera. Tarjetas V1: `Docs/plan/v1/`.
 - SDK de Photon: `Assets/Photon/` — **nunca se modifica**. Config de red: `Assets/Photon/Fusion/Resources/NetworkProjectConfig.fusion`.
 - Paquetes ya disponibles que se deben usar antes de escribir algo propio: Cinemachine 3 (cámara, impulsos, ruido), PrimeTween (tweens), URP Volumes (post-procesado), Input System (acciones en `Assets/InputSystem_Actions.inputactions`), `SoundCue` + `AudioManager` (audio), Multiplayer Play Mode (pruebas con varios jugadores), Unity Test Framework.
 

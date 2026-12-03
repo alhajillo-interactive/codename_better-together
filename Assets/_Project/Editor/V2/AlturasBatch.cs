@@ -48,7 +48,7 @@ namespace BetterTogether.EditorTools.V2
             var texture = new Texture2D(rt.width, rt.height, TextureFormat.RGB24, false);
             texture.ReadPixels(new Rect(0, 0, rt.width, rt.height), 0, 0);
             texture.Apply();
-            File.WriteAllBytes(Path.Combine(folder, name + ".png"), texture.EncodeToPNG());
+            PngFiles.Write(Path.Combine(folder, name + ".png"), texture.EncodeToPNG());
             camera.targetTexture = null;
             RenderTexture.active = null;
             Object.DestroyImmediate(texture);
