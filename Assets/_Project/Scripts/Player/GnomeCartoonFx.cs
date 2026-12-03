@@ -1,3 +1,4 @@
+using BetterTogether.Localization;
 using TMPro;
 using UnityEngine;
 using T = BetterTogether.Player.GnomeAnimationTimings;
@@ -316,7 +317,7 @@ namespace BetterTogether.Player
                 if (Crossed(time, T.LaughHa / length) || Crossed(time, T.LaughHiccup / length))
                 {
                     if (ShowGnomeWordsToEveryone || GnomeStack.Local != null)
-                        Word("¡JA!", new Color(1f, 0.82f, 0.25f));
+                        Word(Loc.T("fx.ja"), new Color(1f, 0.82f, 0.25f));
                     if (Crossed(time, T.LaughHa / length))
                         Tears();
                 }
@@ -325,7 +326,7 @@ namespace BetterTogether.Player
                      (state == TauntEchoId && Crossed(time, (T.TauntRaspberry + T.TauntEchoDelay) / length)))
             {
                 Spit();
-                Word("¡PFFT!", new Color(1f, 0.55f, 0.7f));
+                Word(Loc.T("fx.pfft"), new Color(1f, 0.55f, 0.7f));
             }
             else if (state == BoostId && Crossed(time, T.BoostPush / length))
             {

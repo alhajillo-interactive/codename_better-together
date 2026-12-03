@@ -1,3 +1,4 @@
+using BetterTogether.Localization;
 using System.Collections.Generic;
 using BetterTogether.Audio;
 using BetterTogether.Combat;
@@ -223,7 +224,7 @@ namespace BetterTogether.Interaction
         [Networked] private NetworkBehaviourId PinOwnerId { get; set; }
         [Networked] private byte PinSlot { get; set; }
 
-        public string DisplayName => _displayName;
+        public string DisplayName => Loc.FromSpanish(_displayName);
 
         /// <summary>Half-extents of the item's colliders in its own (scaled) axes, in metres. Independent of how it is rotated in the scene.</summary>
         public Vector3 HoldHalfExtents => _holdHalfExtents;
@@ -530,11 +531,11 @@ namespace BetterTogether.Interaction
         public string GetPrompt(PlayerInteractor interactor)
         {
             if (HolderCount > 0)
-                return $"Ayudar a cargar {_displayName}";
+                return Loc.T("obj.ayudar_cargar", DisplayName);
 
             return interactor.Role == PlayerRole.Camper || _gnomesRequired == 1
-                ? $"Tomar {_displayName}"
-                : $"Agarrar {_displayName} ({_gnomesRequired} duendes)";
+                ? Loc.T("obj.tomar", DisplayName)
+                : Loc.T("obj.agarrar_entre", DisplayName, _gnomesRequired);
         }
 
         /// <summary>Mirrors the authority's rules using the replicated state.</summary>
@@ -814,10 +815,10 @@ namespace BetterTogether.Interaction
                 return null;
             if (!IsMoving)
                 return who.Movement != null && who.Movement.RecentlyStrained
-                    ? "Pesa demasiado: necesitas a otro gnomo"
-                    : "Esperando otro duende...";
+                    ? Loc.T("obj.pesa_demasiado")
+                    : Loc.T("obj.esperando_otro");
             if (IsPairCarry)
-                return Holder(0) == who ? "Tú mueves" : "Tú giras: A/D";
+                return Loc.T(Holder(0) == who ? "obj.tu_mueves" : "obj.tu_giras");
             return null;
         }
 
@@ -847,7 +848,7 @@ namespace BetterTogether.Interaction
 
             if (FindHeldBy(to) != null || (to.TryGetComponent<BalloonThrower>(out var balloon) && balloon.HasBalloon))
             {
-                reason = $"{to.GetComponent<PlayerCharacter>().DisplayName} tiene las manos ocupadas";
+                reason = Loc.T("obj.manos_ocupadas_otro", to.GetComponent<PlayerCharacter>().DisplayName);
                 return false;
             }
 

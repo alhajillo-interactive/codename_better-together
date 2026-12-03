@@ -1,3 +1,4 @@
+using BetterTogether.Localization;
 using System.Collections.Generic;
 using BetterTogether.Audio;
 using BetterTogether.Combat;
@@ -36,9 +37,9 @@ namespace BetterTogether.Fireplace
         private const float EjectWaitSeconds = 1f;
         private const float DouseFireScale = 0.35f;
         private const float FireScaleSmoothing = 12f;
-        private const string PouringText = "Vertiendo...";
-        private const string OtherPouringText = "Otro gnomo está vertiendo";
-        private const string GraceText = "Espera: acaba de encenderse";
+        private static string PouringText => Loc.T("fogata.vertiendo");
+        private static string OtherPouringText => Loc.T("fogata.otro_vierte");
+        private static string GraceText => Loc.T("fogata.espera");
         private static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
 
         [FormerlySerializedAs("amountLabel")]
@@ -402,7 +403,7 @@ namespace BetterTogether.Fireplace
         }
 
         public string GetPrompt(PlayerInteractor interactor) =>
-            interactor.Role == PlayerRole.Gnome ? "¡Apagar fogata!" : "Prender fogata";
+            Loc.T(interactor.Role == PlayerRole.Gnome ? "fogata.apagar" : "fogata.prender");
 
         /// <summary>Mirrors the authority's rules using the replicated state.</summary>
         public bool CanInteract(PlayerInteractor interactor) => CanLight(interactor) || CanPour(interactor, 0f);
@@ -1124,9 +1125,9 @@ namespace BetterTogether.Fireplace
 
             _labelPercent = DousePercent;
             if (_labelPercent >= 0)
-                _amountLabel.SetText("¡Apagando! {0:0}%", _labelPercent); // SetText with a format doesn't allocate a string.
+                _amountLabel.SetText(Loc.T("fogata.apagando"), _labelPercent); // SetText with a format doesn't allocate a string.
             else if (IsLit)
-                _amountLabel.SetText("¡Encendida!");
+                _amountLabel.SetText(Loc.T("fogata.encendida"));
             else
                 _amountLabel.SetText("{0:0}/{1:0}", LogsInside, _requiredWood);
         }

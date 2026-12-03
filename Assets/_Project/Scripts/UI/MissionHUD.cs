@@ -1,3 +1,4 @@
+using BetterTogether.Localization;
 using BetterTogether.Audio;
 using BetterTogether.Gaze;
 using BetterTogether.Match;
@@ -117,22 +118,22 @@ namespace BetterTogether.UI
                 return;
 
             _shownState = state;
-            _title.text = camper ? "Los gnomos llevan " + done + " de " + list.Needed : "Lista de Travesuras: " + done + " / " + list.Needed;
+            _title.text = camper ? Loc.T("mision.gnomos_llevan", done, list.Needed) : Loc.T("mision.lista", done, list.Needed);
             string line;
             if (active < 0)
-                line = camper ? "Disfruta de tu cena mientras puedas" : "Esperad la siguiente travesura";
+                line = camper ? Loc.T("mision.disfruta") : Loc.T("mision.esperad");
             else if (camper)
-                line = "Algo traman " + list.Get(active).CamperHint;
+                line = Loc.T("mision.algo_traman", Loc.FromSpanish(list.Get(active).CamperHint));
             else if (isBoss)
-                line = "Eres el Jefe. Explica: " + list.Get(active).Label;
+                line = Loc.T("mision.eres_jefe", Loc.FromSpanish(list.Get(active).Label));
             else if (open)
                 line = list.Get(active).Label;
             else
-                line = "Pregúntale al Jefe: " + BossName(match);
+                line = Loc.T("mision.pregunta_jefe", BossName(match));
 
             _rows[0].text = line;
             _rows[0].gameObject.SetActive(true);
-            _rows[1].text = hidden ? "Oculto en la hierba" : "[Tab] Manual";
+            _rows[1].text = Loc.T(hidden ? "mision.oculto" : "mision.tab_manual");
             _rows[1].gameObject.SetActive(true);
             for (var i = 2; i < _rows.Length; i++)
                 _rows[i].gameObject.SetActive(false);
@@ -146,7 +147,7 @@ namespace BetterTogether.UI
 
         private void Refresh(MatchManager match, MissionLayout layout, bool camper)
         {
-            _title.text = camper ? "Encargos de fotos" : "Misión de los gnomos";
+            _title.text = Loc.T(camper ? "mision.encargos_fotos" : "mision.mision_gnomos");
             if (camper)
             {
                 for (var slot = 0; slot < _rows.Length; slot++)
@@ -160,7 +161,7 @@ namespace BetterTogether.UI
             }
 
             var caught = Mathf.Min(match.ButterflyTotal, layout.ButterfliesNeeded);
-            _rows[0].text = "Mariposas: " + caught + " / " + layout.ButterfliesNeeded;
+            _rows[0].text = Loc.T("mision.mariposas", caught, layout.ButterfliesNeeded);
             _rows[0].gameObject.SetActive(true);
             for (var i = 1; i < _rows.Length; i++)
                 _rows[i].gameObject.SetActive(false);
@@ -172,7 +173,7 @@ namespace BetterTogether.UI
             if (subject != null)
                 return subject.Label;
 
-            return layout.GnomePhotoIsStone ? "Foto de un gnomo ya en piedra" : "Foto de un gnomo con bomba";
+            return Loc.T(layout.GnomePhotoIsStone ? "mision.foto_piedra" : "mision.foto_bomba");
         }
 
         private void UpdateSounds(int done, int needed)
@@ -203,8 +204,8 @@ namespace BetterTogether.UI
             if (showBanner)
             {
                 var text = swarm
-                    ? camper ? "¡Enjambre! Las mariposas tapan tu cámara" : "¡Enjambre sobre la cámara del campista!"
-                    : camper ? "¡Álbum completo! Los gnomos salen en tu plano" : "¡Cuidado! El campista os ve en su plano";
+                    ? Loc.T(camper ? "mision.enjambre_campista" : "mision.enjambre_gnomos")
+                    : Loc.T(camper ? "mision.album_campista" : "mision.album_gnomos");
                 if (_banner.text != text)
                     _banner.text = text;
             }

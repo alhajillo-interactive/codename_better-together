@@ -1,3 +1,4 @@
+using BetterTogether.Localization;
 using System.Collections.Generic;
 using BetterTogether.Environment;
 using BetterTogether.Fireplace;
@@ -349,9 +350,9 @@ namespace BetterTogether.UI
             var sausageIcon = SausageIcon(cook);
             var sausageText = cook switch
             {
-                Sausage.CookState.Cooked => "Salchicha: Lista",
-                Sausage.CookState.Burnt => "Salchicha: Quemada",
-                _ => "Salchicha: Cruda",
+                Sausage.CookState.Cooked => Loc.T("hud.salchicha_lista"),
+                Sausage.CookState.Burnt => Loc.T("hud.salchicha_quemada"),
+                _ => Loc.T("hud.salchicha_cruda"),
             };
 
             switch (variant)
@@ -359,23 +360,23 @@ namespace BetterTogether.UI
                 case 0: // Camper, milestone 1: build and light the fire.
                     var carried = PlayerInteractor.Local != null ? PlayerInteractor.Local.Carried : null;
                     var hasMatches = carried != null && carried.TryGetComponent<Matches>(out _);
-                    ShowCount(0, variant, fire != null && wood >= required, false, UiIcon.Log, "Leños {0:0}/{1:0}", wood, required, playing);
-                    ShowPlain(1, variant, hasMatches, false, UiIcon.Match, "Consigue los fósforos", 0, playing);
-                    ShowPlain(2, variant, false, false, UiIcon.Fire, "Enciende la fogata", 0, playing);
-                    ShowPlain(3, variant, false, true, UiIcon.SausageRaw, "(Luego: cocina y come la salchicha)", 0, playing);
+                    ShowCount(0, variant, fire != null && wood >= required, false, UiIcon.Log, Loc.T("hud.lenos"), wood, required, playing);
+                    ShowPlain(1, variant, hasMatches, false, UiIcon.Match, Loc.T("hud.consigue_fosforos"), 0, playing);
+                    ShowPlain(2, variant, false, false, UiIcon.Fire, Loc.T("hud.enciende_fogata"), 0, playing);
+                    ShowPlain(3, variant, false, true, UiIcon.SausageRaw, Loc.T("hud.luego_cocina"), 0, playing);
                     break;
                 case 1: // Camper, milestone 2: defend the fire while the sausage cooks.
-                    ShowPlain(0, variant, false, false, UiIcon.Fire, "¡Defiende la fogata!", 0, playing);
+                    ShowPlain(0, variant, false, false, UiIcon.Fire, Loc.T("hud.defiende_fogata"), 0, playing);
                     ShowPlain(1, variant, cookDone, false, sausageIcon, sausageText, (int)cook, playing);
-                    ShowPlain(2, variant, eaten, false, sausageIcon, "Cómela cuando esté lista", 0, playing);
-                    ShowPlain(3, variant, false, false, UiIcon.Kick, "Patea a quien traiga agua", 0, playing);
+                    ShowPlain(2, variant, eaten, false, sausageIcon, Loc.T("hud.comela"), 0, playing);
+                    ShowPlain(3, variant, false, false, UiIcon.Kick, Loc.T("hud.patea_agua"), 0, playing);
                     break;
                 case 2: // Gnome, milestone 1: steal and hide.
-                    ShowPlain(0, variant, false, false, UiIcon.Log, "Roba leños y fósforos", 0, playing);
-                    ShowPlain(1, variant, false, false, UiIcon.Hide, "Escóndelos", 0, playing);
-                    ShowCount(2, variant, false, false, UiIcon.Log, "Leños del campista {0:0}/{1:0}", wood, required, playing);
+                    ShowPlain(0, variant, false, false, UiIcon.Log, Loc.T("hud.roba"), 0, playing);
+                    ShowPlain(1, variant, false, false, UiIcon.Hide, Loc.T("hud.escondelos"), 0, playing);
+                    ShowCount(2, variant, false, false, UiIcon.Log, Loc.T("hud.lenos_campista"), wood, required, playing);
                     var withBalloons = BalloonThrower.Local is { Active: true };
-                    ShowPlain(3, variant, false, true, UiIcon.Bucket, withBalloons ? "(Si la enciende: llena una bomba)" : "(Si la enciende: busca la cubeta)", withBalloons ? 1 : 0, playing);
+                    ShowPlain(3, variant, false, true, UiIcon.Bucket, withBalloons ? Loc.T("hud.si_enciende_bomba") : Loc.T("hud.si_enciende_cubeta"), withBalloons ? 1 : 0, playing);
                     break;
                 default: // Gnome, milestone 2: bring the water.
                     var held = PlayerInteractor.Local != null ? PlayerInteractor.Local.Carried : null;
@@ -386,7 +387,7 @@ namespace BetterTogether.UI
                         // A level without a bucket: water balloons. The state is the progress (0 = none yet, 1 = filled, 2 = thrown at a weakened fire).
                         var weakened = fire != null && fire.IsWeakened;
                         bucketState = balloon.HasBalloon ? 1 : weakened ? 2 : 0;
-                        bucketText = balloon.HasBalloon ? "¡Lánzala a la fogata!" : weakened ? "¡Otra más, ya casi!" : "Llena una bomba en la Poza";
+                        bucketText = balloon.HasBalloon ? Loc.T("hud.lanzala") : weakened ? Loc.T("hud.otra_mas") : Loc.T("hud.llena_bomba");
                     }
                     else
                     {
@@ -395,16 +396,16 @@ namespace BetterTogether.UI
 
                         bucketText = bucketState switch
                         {
-                            2 => "¡Llévala a la fogata!",
-                            1 => "Llénala en el río",
-                            _ => "Busca la cubeta",
+                            2 => Loc.T("hud.llevala"),
+                            1 => Loc.T("hud.llenala_rio"),
+                            _ => Loc.T("hud.busca_cubeta"),
                         };
                     }
 
-                    ShowPlain(0, variant, false, false, UiIcon.Fire, "¡Apaga la fogata!", 0, playing);
+                    ShowPlain(0, variant, false, false, UiIcon.Fire, Loc.T("hud.apaga_fogata"), 0, playing);
                     ShowPlain(1, variant, false, false, UiIcon.Bucket, bucketText, bucketState, playing);
                     ShowPlain(2, variant, false, false, sausageIcon, sausageText, (int)cook, playing);
-                    ShowPlain(3, variant, false, false, sausageIcon, "Que no se la coma", 0, playing);
+                    ShowPlain(3, variant, false, false, sausageIcon, Loc.T("hud.que_no_coma"), 0, playing);
                     break;
             }
         }
@@ -430,10 +431,10 @@ namespace BetterTogether.UI
 
             _objectivesTitle.SetText(variant switch
             {
-                0 => "Hito 1 · Arma la fogata",
-                1 => "Hito 2 · Defiéndela",
-                2 => "Hito 1 · Sabotea al campista",
-                _ => "Hito 2 · ¡Ataca la fogata!",
+                0 => Loc.T("hud.hito_arma"),
+                1 => Loc.T("hud.hito_defiende"),
+                2 => Loc.T("hud.hito_sabotea"),
+                _ => Loc.T("hud.hito_ataca"),
             });
 
             // The plate grows with the title (and shrinks the font when it hits its maximum width).
@@ -565,7 +566,7 @@ namespace BetterTogether.UI
             if (phase != _lastPhase)
             {
                 if (_lastPhase == MatchPhase.Countdown && phase == MatchPhase.Playing && (match == null || !match.TutorialHeld))
-                    Announce("¡A jugar!", Theme.leafDark, true);
+                    Announce(Loc.T("hud.a_jugar"), Theme.leafDark, true);
 
                 _lastPhase = phase;
                 _lastCountdown = -1;
@@ -594,9 +595,9 @@ namespace BetterTogether.UI
             var local = PlayerCharacter.Local;
             var camper = local != null && local.Role == PlayerRole.Camper;
             if (held)
-                Announce(camper ? "Los duendes están saliendo de su madriguera…" : "¡Salid de la madriguera! El reloj espera", Theme.roleGnome, true, 4f);
+                Announce(camper ? Loc.T("hud.salen_duendes") : Loc.T("hud.salid"), Theme.roleGnome, true, 4f);
             else if (playing)
-                Announce("¡Todos fuera! ¡A jugar!", Theme.leafDark, true);
+                Announce(Loc.T("hud.todos_fuera"), Theme.leafDark, true);
         }
 
         private void DetectNight(MatchManager match, bool playing)
@@ -622,9 +623,9 @@ namespace BetterTogether.UI
                 return;
 
             if (previous > 30f && now <= 30f)
-                Announce("Se acerca la noche…", Theme.roleGnome);
+                Announce(Loc.T("hud.se_acerca_noche"), Theme.roleGnome);
             else if (previous > 10f && now <= 10f)
-                Announce("¡10 segundos para la noche!", Theme.hatDark);
+                Announce(Loc.T("hud.diez_segundos"), Theme.hatDark);
         }
 
         private void DetectLastSeconds(MatchManager match, bool playing)
@@ -641,7 +642,7 @@ namespace BetterTogether.UI
 
             if (previous > _urgentSeconds && now <= _urgentSeconds)
             {
-                Announce($"¡{Mathf.CeilToInt(_urgentSeconds)} segundos!", Theme.hatDark);
+                Announce(Loc.T("hud.segundos", Mathf.CeilToInt(_urgentSeconds)), Theme.hatDark);
                 Flash(new Color(0.2f, 0.3f, 0.8f, 0.15f), 0.4f); // ui-color-ok: full-screen flash, not text
             }
         }
@@ -665,7 +666,7 @@ namespace BetterTogether.UI
             {
                 if (lit)
                 {
-                    Announce(camper ? "¡Fuego! Defiéndelo mientras se cocina" : "¡FUEGO! Ahora los duendes atacan",
+                    Announce(camper ? Loc.T("hud.fuego_campista") : Loc.T("hud.fuego_duendes"),
                         Theme.ember, true, 1.6f);
                     Flash(new Color(1f, 0.6f, 0.2f, 0.2f), 0.4f); // ui-color-ok: full-screen flash, not text
                     if (CameraPunch.Instance != null)
@@ -673,7 +674,7 @@ namespace BetterTogether.UI
                 }
                 else
                 {
-                    Announce(camper ? "¡Apagada! Vuelve a encenderla" : "¡Apagada! Que no la vuelva a prender", Theme.roleGnome, true, 1.6f);
+                    Announce(camper ? Loc.T("hud.apagada_campista") : Loc.T("hud.apagada_duendes"), Theme.roleGnome, true, 1.6f);
                     Flash(new Color(0.3f, 0.5f, 1f, 0.25f), 0.4f); // ui-color-ok: full-screen flash, not text
                 }
             }
@@ -682,7 +683,7 @@ namespace BetterTogether.UI
             var doused = fire.IsBeingDoused;
             if (_hasFireState && playing && doused && !_prevDoused && hasRole && Time.unscaledTime >= _nextDouseWarning && camper)
             {
-                Announce("¡Te apagan la fogata!", Theme.hatDark);
+                Announce(Loc.T("hud.te_apagan"), Theme.hatDark);
                 _nextDouseWarning = Time.unscaledTime + 5f;
             }
 
@@ -691,7 +692,7 @@ namespace BetterTogether.UI
             var comeback = fire.ComebackActive;
             if (_hasFireState && playing && hasRole && comeback && !_prevComeback)
             {
-                Announce(camper ? "¡Segundo aire! Los fósforos vuelven y tu cámara se amplía" : "¡El campista se recupera!",
+                Announce(camper ? Loc.T("hud.segundo_aire") : Loc.T("hud.campista_recupera"),
                     camper ? Theme.leafDark : Theme.hatDark);
             }
 
@@ -708,9 +709,9 @@ namespace BetterTogether.UI
                 if (_prevCook.TryGetValue(sausage, out var previous) && playing && state != previous)
                 {
                     if (state == Sausage.CookState.Cooked)
-                        Announce("¡La salchicha está lista!", Theme.leafDark);
+                        Announce(Loc.T("hud.salchicha_lista_aviso"), Theme.leafDark);
                     else if (state == Sausage.CookState.Burnt)
-                        Announce("¡Se quemó la salchicha!", Theme.hatDark);
+                        Announce(Loc.T("hud.salchicha_quemada_aviso"), Theme.hatDark);
                 }
 
                 _prevCook[sausage] = state;
@@ -815,8 +816,8 @@ namespace BetterTogether.UI
 
             _lastWaitingKey = key;
             _waiting.text = ready && !match.AutoStart
-                ? "Pulsa Iniciar partida o Enter"
-                : $"Esperando jugadores ({match.PlayerCount}/{match.MinPlayers})";
+                ? Loc.T("hud.pulsa_iniciar")
+                : Loc.T("hud.esperando_jugadores", match.PlayerCount, match.MinPlayers);
         }
 
         private void UpdateEndScreen(MatchManager match, MatchPhase phase)
@@ -845,7 +846,7 @@ namespace BetterTogether.UI
             if (remaining != _lastRematch)
             {
                 _lastRematch = remaining;
-                _endRematch.text = $"Revancha en {remaining}…";
+                _endRematch.text = Loc.T("hud.revancha_en", remaining);
             }
         }
 
@@ -862,8 +863,8 @@ namespace BetterTogether.UI
             var isCamper = local == null || local.Role == PlayerRole.Camper;
             var victory = camperWon == isCamper;
 
-            _endTitle.text = camperWon ? "¡Ganó el campista!" : "¡Ganaron los duendes!";
-            _endSubtitle.text = victory ? "¡Victoria!" : "Derrota";
+            _endTitle.text = camperWon ? Loc.T("hud.gano_campista") : Loc.T("hud.ganaron_duendes");
+            _endSubtitle.text = victory ? Loc.T("hud.victoria") : Loc.T("hud.derrota");
             _endSubtitle.color = victory ? Theme.leafDark : Theme.hatDark; // sits on the paper end card
             _titlePunch.Pop(0.6f, 1.15f, 0.4f);
             BuildScoreboard();
@@ -929,16 +930,16 @@ namespace BetterTogether.UI
             sb.Clear();
             var best = _scoreRows.Count > 0 ? _scoreRows[0].Points : 0;
             for (var i = 0; i < _scoreRows.Count; i++)
-                sb.Append(i + 1).Append(". ").Append(NameOf(match.Runner, _scoreRows[i].Participant)).Append(" - ").Append(_scoreRows[i].Points).Append(" pts\n");
+                sb.Append(i + 1).Append(". ").Append(NameOf(match.Runner, _scoreRows[i].Participant)).Append(" - ").Append(_scoreRows[i].Points).Append(Loc.T("hud.pts")).Append('\n');
 
             if (_scoreRows.Count > 0 && best > 0)
             {
-                sb.Append("<b>MVP: "); // bold ink on the paper end card (yellow on paper is unreadable)
+                sb.Append("<b>").Append(Loc.T("hud.mvp")).Append(": "); // bold ink on the paper end card (yellow on paper is unreadable)
                 var first = true;
                 for (var i = 0; i < _scoreRows.Count && _scoreRows[i].Points == best; i++)
                 {
                     if (!first)
-                        sb.Append(" y ");
+                        sb.Append(Loc.T("hud.y"));
                     sb.Append(NameOf(match.Runner, _scoreRows[i].Participant));
                     first = false;
                 }
@@ -947,13 +948,12 @@ namespace BetterTogether.UI
             }
 
             var fire = match.FirstFireSeconds;
-            sb.Append("Fuego: ");
+            sb.Append(Loc.T("hud.fuego_tiempo"));
             if (fire < 0f)
-                sb.Append("sin fuego");
+                sb.Append(Loc.T("hud.sin_fuego"));
             else
                 sb.Append(Mathf.FloorToInt(fire / 60f)).Append(':').Append(Mathf.FloorToInt(fire % 60f).ToString("00"));
-            sb.Append("  |  Fogata apagada: ").Append(match.FiresExtinguished)
-                .Append(" veces  |  Objetos escondidos: ").Append(match.ObjectsHidden);
+            sb.Append(Loc.T("hud.resumen_apagada", match.FiresExtinguished, match.ObjectsHidden));
             _endScores.text = sb.ToString();
         }
 
@@ -964,7 +964,7 @@ namespace BetterTogether.UI
             var character = PlayerCharacter.Find(runner, participant);
             var name = character != null
                 ? character.DisplayName
-                : participant.IsBot ? $"Gnomo {participant.BotSeat}" : $"Jugador {participant.ToPlayer().PlayerId}";
+                : participant.IsBot ? Loc.T("comun.gnomo_n", participant.BotSeat) : Loc.T("comun.jugador_n", participant.ToPlayer().PlayerId);
             return participant.IsBot ? name + " <size=70%>(bot)</size>" : name;
         }
 

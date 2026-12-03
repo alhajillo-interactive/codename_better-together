@@ -1,3 +1,4 @@
+using BetterTogether.Localization;
 using System.Collections.Generic;
 using BetterTogether.Audio;
 using BetterTogether.Combat;
@@ -100,11 +101,11 @@ namespace BetterTogether.Interaction
             if (interactor.Role == PlayerRole.Camper)
             {
                 var carried = interactor.TryGetComponent<GnomeCarrier>(out var carrier) ? carrier.Carried : null;
-                return carried != null ? $"Encerrar a {carried.DisplayName}" : "Encerrar";
+                return carried != null ? Loc.T("obj.encerrar_a", carried.DisplayName) : Loc.T("obj.encerrar");
             }
 
             var occupant = Occupant;
-            return occupant != null ? $"Liberar a {occupant.DisplayName}" : "Liberar";
+            return occupant != null ? Loc.T("obj.liberar_a", occupant.DisplayName) : Loc.T("obj.liberar");
         }
 
         public bool CanInteract(PlayerInteractor interactor) =>

@@ -1,3 +1,4 @@
+using BetterTogether.Localization;
 using System.Text;
 using BetterTogether.Player;
 using UnityEngine.InputSystem;
@@ -83,13 +84,13 @@ namespace BetterTogether.UI
                     continue;
 
                 if (path == "<Mouse>/leftButton")
-                    return "Clic";
+                    return Loc.T("tecla.clic");
                 if (path == "<Mouse>/rightButton")
-                    return "Clic der.";
+                    return Loc.T("tecla.clic_der");
                 if (path == "<Mouse>/middleButton")
-                    return "Clic central";
+                    return Loc.T("tecla.clic_central");
                 if (path == "<Keyboard>/space")
-                    return "Espacio";
+                    return Loc.T("tecla.espacio");
                 if (path.StartsWith("<Keyboard>/"))
                     return InputControlPath.ToHumanReadableString(path, InputControlPath.HumanReadableStringOptions.OmitDevice);
             }
@@ -98,10 +99,10 @@ namespace BetterTogether.UI
         }
 
         /// <summary>"[E] usar".</summary>
-        public static string Format(in Entry entry) => $"[{KeyText(entry)}] {entry.Verb}";
+        public static string Format(in Entry entry) => $"[{KeyText(entry)}] {Loc.FromSpanish(entry.Verb)}";
 
         /// <summary>Same as <see cref="Format(in Entry)"/> with another verb (e.g. "[Clic] lanzar").</summary>
-        public static string Format(in Entry entry, string verb) => $"[{KeyText(entry)}] {verb}";
+        public static string Format(in Entry entry, string verb) => $"[{KeyText(entry)}] {Loc.FromSpanish(verb)}";
 
         /// <summary>"[E] usar · [Clic] patear · ..." for a whole role, appended into a reusable builder.</summary>
         public static void AppendAll(StringBuilder builder, PlayerRole role, string separator)

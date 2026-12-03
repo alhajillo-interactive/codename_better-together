@@ -1,3 +1,4 @@
+using BetterTogether.Localization;
 using BetterTogether.Gaze;
 using BetterTogether.Match;
 using BetterTogether.Player;
@@ -21,7 +22,7 @@ namespace BetterTogether.Interaction
 
         private static float _readyAt;
 
-        public string GetPrompt(PlayerInteractor interactor) => "Saltar al siguiente hueco";
+        public string GetPrompt(PlayerInteractor interactor) => Loc.T("obj.saltar_hueco");
 
         public bool CanInteract(PlayerInteractor interactor)
         {

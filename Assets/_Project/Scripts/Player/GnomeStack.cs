@@ -1,3 +1,4 @@
+using BetterTogether.Localization;
 using System.Collections.Generic;
 using BetterTogether.Audio;
 using BetterTogether.Combat;
@@ -600,35 +601,35 @@ namespace BetterTogether.Player
                 return false;
 
             if (TryGetComponent<GnomeCapture>(out var own) && own.IsCaptured)
-                reason = "Estás atrapado";
+                reason = Loc.T("torre.atrapado");
             else if (_movement.IsFrozen)
-                reason = "Estás petrificado";
+                reason = Loc.T("torre.petrificado");
             else if (TowerHasStone(aimed))
-                reason = "La torre está petrificada";
+                reason = Loc.T("torre.torre_petrificada");
             else if (aimed.TryGetComponent<GnomeCapture>(out var capture) && capture.IsCaptured)
-                reason = "Ese duende está atrapado";
+                reason = Loc.T("torre.otro_atrapado");
             else if (_movement.IsStunned)
-                reason = "Estás aturdido";
+                reason = Loc.T("torre.aturdido");
             else if (_movement.IsCrouching)
-                reason = "Estás agachado";
+                reason = Loc.T("torre.agachado");
             else if (TowerHasCrouching(aimed))
-                reason = "Ese duende está agachado";
+                reason = Loc.T("torre.otro_agachado");
             else if (_interactor != null && _interactor.Carried != null)
-                reason = "Tienes las manos ocupadas";
+                reason = Loc.T("torre.manos_ocupadas");
             else if (aimed.Base == this)
-                reason = "Es tu propia torre";
+                reason = Loc.T("torre.propia");
             else if (TowerHasStunned(aimed))
-                reason = "Ese duende está aturdido";
+                reason = Loc.T("torre.otro_aturdido");
             else
             {
                 var height = aimed.TowerHeight;
                 var total = height + 1 + RidersAbove;
                 if (height >= _maxTowerHeight)
-                    reason = $"Torre llena ({height}/{_maxTowerHeight})";
+                    reason = Loc.T("torre.llena", height, _maxTowerHeight);
                 else if (total > _maxTowerHeight)
-                    reason = $"No caben todos ({total}/{_maxTowerHeight})";
+                    reason = Loc.T("torre.no_caben", total, _maxTowerHeight);
                 else if (!HasHeadroom(aimed))
-                    reason = "No hay sitio encima";
+                    reason = Loc.T("torre.sin_sitio");
             }
 
             return reason == null;

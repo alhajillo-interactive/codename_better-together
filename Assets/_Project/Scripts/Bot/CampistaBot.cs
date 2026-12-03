@@ -1,3 +1,4 @@
+using BetterTogether.Localization;
 using System.Collections.Generic;
 using BetterTogether.Audio;
 using BetterTogether.Environment;
@@ -784,14 +785,14 @@ namespace BetterTogether.Bot
             _bark.text = NetSuspicion switch
             {
                 SuspicionLevel.Curious => "?",
-                SuspicionLevel.Suspicious => "¿Quién anda ahí?",
-                SuspicionLevel.Confirmed => "¡Te vi, gnomo!",
-                SuspicionLevel.Searching => "¿Dónde te metiste?",
+                SuspicionLevel.Suspicious => Loc.T("campistabot.quien"),
+                SuspicionLevel.Confirmed => Loc.T("campistabot.te_vi"),
+                SuspicionLevel.Searching => Loc.T("campistabot.donde"),
                 _ => NetGoal switch
                 {
-                    BotGoal.Carry => "¡A la jaula!",
-                    BotGoal.Eat => "¡Por fin, mi cena!",
-                    BotGoal.Recover => "¡Ay!",
+                    BotGoal.Carry => Loc.T("campistabot.jaula"),
+                    BotGoal.Eat => Loc.T("campistabot.cena"),
+                    BotGoal.Recover => Loc.T("campistabot.ay"),
                     _ => "",
                 },
             };

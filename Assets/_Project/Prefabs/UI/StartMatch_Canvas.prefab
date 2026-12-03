@@ -949,6 +949,7 @@ GameObject:
   - component: {fileID: 2183494984986030495}
   - component: {fileID: 11451004014903070}
   - component: {fileID: 8697504851429735890}
+  - component: {fileID: 8569135078290197463}
   m_Layer: 5
   m_Name: RoomCodeLabel
   m_TagString: Untagged
@@ -1088,6 +1089,19 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::BetterTogether.UI.UiStyleRole
   _role: 10
+--- !u!114 &8569135078290197463
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1958862528153063576}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d4f1b6dcb6a48d7468718185bfb7bad4, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::BetterTogether.Localization.LocalizedText
+  _key: sala.codigo
 --- !u!1 &2103516940877240815
 GameObject:
   m_ObjectHideFlags: 0
@@ -3008,6 +3022,7 @@ GameObject:
   - component: {fileID: 3398954138631410403}
   - component: {fileID: 5630539980113606311}
   - component: {fileID: 3427810494666882770}
+  - component: {fileID: 737288524644672229}
   m_Layer: 5
   m_Name: Text (TMP)
   m_TagString: Untagged
@@ -3147,6 +3162,19 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::BetterTogether.UI.UiStyleRole
   _role: 10
+--- !u!114 &737288524644672229
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 6805341374707085680}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d4f1b6dcb6a48d7468718185bfb7bad4, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::BetterTogether.Localization.LocalizedText
+  _key: sala.esperando_empiece
 --- !u!1 &7987219315472206139
 GameObject:
   m_ObjectHideFlags: 0
@@ -3632,6 +3660,7 @@ MonoBehaviour:
   readyButton: {fileID: 721564254620980390}
   readyLabel: {fileID: 750649091699630543}
   refreshInterval: 1
+  difficultyButtonSpacing: 12
   copiedSeconds: 1.5
 --- !u!1 &8937924876428803721
 GameObject:

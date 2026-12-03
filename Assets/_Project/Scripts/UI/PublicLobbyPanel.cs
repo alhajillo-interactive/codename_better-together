@@ -1,3 +1,4 @@
+using BetterTogether.Localization;
 using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
@@ -107,13 +108,13 @@ namespace BetterTogether.UI
             var manager = ConnectionManager.Instance;
             if (manager == null)
             {
-                SetStatus("No se encontró el gestor de conexión", true);
+                SetStatus(Loc.T("conexion.sin_gestor"), true);
                 return;
             }
 
             manager.SessionsUpdated -= Refresh; // never subscribe twice when the list is restarted after an error
             manager.SessionsUpdated += Refresh;
-            SetStatus("Buscando partidas…");
+            SetStatus(Loc.T("publicas.buscando"));
 
             var ok = await manager.StartBrowsing();
             if (this == null || !_open)
@@ -126,7 +127,7 @@ namespace BetterTogether.UI
             }
             else
             {
-                SetStatus(string.IsNullOrEmpty(manager.LastError) ? "No se pudo cargar la lista de partidas" : manager.LastError, true);
+                SetStatus(string.IsNullOrEmpty(manager.LastError) ? Loc.T("publicas.lista_fallo") : manager.LastError, true);
             }
         }
 
@@ -161,7 +162,7 @@ namespace BetterTogether.UI
                 row.Session = session;
                 row.Name.text = session.Name;
                 row.Players.text = $"{session.PlayerCount}/{session.MaxPlayers}";
-                row.State.text = full ? "Llena" : inGame ? "En partida" : "En sala";
+                row.State.text = Loc.T(full ? "publicas.llena" : inGame ? "publicas.en_partida" : "publicas.en_sala");
                 row.Join.interactable = !full && !_busy;
                 row.Root.SetActive(true);
             }
@@ -202,12 +203,12 @@ namespace BetterTogether.UI
                 return;
 
             var session = row.Session;
-            await RunAsync("Entrando…", manager => manager.JoinPublic(session));
+            await RunAsync(Loc.T("publicas.entrando"), manager => manager.JoinPublic(session));
         }
 
-        private void OnCreateClicked() => _ = RunAsync("Creando partida…", manager => manager.CreatePublic());
+        private void OnCreateClicked() => _ = RunAsync(Loc.T("publicas.creando"), manager => manager.CreatePublic());
 
-        private void OnQuickJoinClicked() => _ = RunAsync("Buscando partida…", manager => manager.QuickJoin());
+        private void OnQuickJoinClicked() => _ = RunAsync(Loc.T("publicas.buscando_una"), manager => manager.QuickJoin());
 
         /// <summary>Runs a connection attempt; on success the gameplay scene loads and this menu goes away with it.</summary>
         private async Task RunAsync(string progress, Func<ConnectionManager, Task<bool>> action)
@@ -218,7 +219,7 @@ namespace BetterTogether.UI
             var manager = ConnectionManager.Instance;
             if (manager == null)
             {
-                SetStatus("No se encontró el gestor de conexión", true);
+                SetStatus(Loc.T("conexion.sin_gestor"), true);
                 return;
             }
 
@@ -241,7 +242,7 @@ namespace BetterTogether.UI
 
             _busy = false;
             SetInteractable(true);
-            SetStatus(string.IsNullOrEmpty(manager.LastError) ? "No se pudo conectar" : manager.LastError, true);
+            SetStatus(string.IsNullOrEmpty(manager.LastError) ? Loc.T("conexion.fallo") : manager.LastError, true);
 
             // The browsing runner was shut down to start the attempt; bring the list back.
             if (_open)

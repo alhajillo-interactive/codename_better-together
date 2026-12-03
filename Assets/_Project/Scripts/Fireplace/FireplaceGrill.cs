@@ -1,3 +1,4 @@
+using BetterTogether.Localization;
 using BetterTogether.Interaction;
 using BetterTogether.Match;
 using BetterTogether.Player;
@@ -56,7 +57,7 @@ namespace BetterTogether.Fireplace
             return true;
         }
 
-        public string GetPrompt(PlayerInteractor interactor) => "Poner salchicha";
+        public string GetPrompt(PlayerInteractor interactor) => Loc.T("obj.poner_salchicha");
 
         /// <summary>Mirrors the authority's rules using the replicated state.</summary>
         public bool CanInteract(PlayerInteractor interactor)

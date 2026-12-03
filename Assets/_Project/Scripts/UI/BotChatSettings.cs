@@ -1,3 +1,4 @@
+using BetterTogether.Localization;
 using UnityEngine;
 
 namespace BetterTogether.UI
@@ -41,7 +42,7 @@ namespace BetterTogether.UI
         public static void Next() => Mode = (BotChatMode)(((int)Mode + 1) % 3);
 
         /// <summary>The label of the mode for the settings panel.</summary>
-        public static string Label(BotChatMode mode) => mode == BotChatMode.Normal ? "Normal" : mode == BotChatMode.Poca ? "Poca" : "Nada";
+        public static string Label(BotChatMode mode) => Loc.T(mode == BotChatMode.Normal ? "ajustes.charla_normal" : mode == BotChatMode.Poca ? "ajustes.charla_poca" : "ajustes.charla_nada");
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void ResetStatics() => _cached = -1;

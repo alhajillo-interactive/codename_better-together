@@ -1,3 +1,4 @@
+using BetterTogether.Localization;
 using UnityEngine;
 
 namespace BetterTogether.Player
@@ -28,7 +29,7 @@ namespace BetterTogether.Player
         public static string DisplayNameOrDefault(int playerId)
         {
             var name = Name;
-            return string.IsNullOrEmpty(name) ? $"Jugador {playerId}" : name;
+            return string.IsNullOrEmpty(name) ? Loc.T("comun.jugador_n", playerId) : name;
         }
 
         /// <summary>Trims, caps the length and removes rich-text brackets.</summary>

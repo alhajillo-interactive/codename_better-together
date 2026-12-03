@@ -1,3 +1,4 @@
+using BetterTogether.Localization;
 using BetterTogether.Gaze;
 using TMPro;
 using UnityEngine;
@@ -121,7 +122,7 @@ namespace BetterTogether.Player
             if (_petrifiable == null || !_petrifiable.IsStone)
                 return playerName;
 
-            return $"{playerName}<color=#{ColorUtility.ToHtmlStringRGB(_petrifiedColor)}> (petrificado)</color>";
+            return $"{playerName}<color=#{ColorUtility.ToHtmlStringRGB(_petrifiedColor)}> {Loc.T("comun.petrificado")}</color>";
         }
     }
 }

@@ -1,3 +1,4 @@
+using BetterTogether.Localization;
 using System.Collections.Generic;
 using BetterTogether.Diagnostics;
 using BetterTogether.Gaze;
@@ -152,7 +153,7 @@ namespace BetterTogether.Interaction
             }
         }
 
-        public string DisplayName => _character != null ? _character.DisplayName : "Duende";
+        public string DisplayName => _character != null ? _character.DisplayName : Loc.T("comun.duende");
 
         /// <summary>Distance in metres from a point to this gnome's body.</summary>
         public float DistanceFrom(Vector3 point)
@@ -204,7 +205,7 @@ namespace BetterTogether.Interaction
 
         // ---- Prompt (mirror of the camper's pickup rule) ----
 
-        public string GetPrompt(PlayerInteractor interactor) => $"Cargar a {DisplayName}";
+        public string GetPrompt(PlayerInteractor interactor) => Loc.T("obj.cargar_a", DisplayName);
 
         public bool CanInteract(PlayerInteractor interactor) =>
             interactor.TryGetComponent<GnomeCarrier>(out var carrier) && carrier.CanCarry(this);
@@ -566,9 +567,9 @@ namespace BetterTogether.Interaction
             if (HasStateAuthority)
             {
                 if (carried && !_lastCarried)
-                    Announce("¡Te han atrapado!");
+                    Announce(Loc.T("obj.te_atraparon"));
                 else if (caged && !_lastCaged)
-                    Announce("En la jaula: tus amigos pueden liberarte");
+                    Announce(Loc.T("obj.en_jaula"));
             }
 
             if (carried)

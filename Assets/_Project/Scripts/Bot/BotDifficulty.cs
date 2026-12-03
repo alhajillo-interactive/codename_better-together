@@ -1,3 +1,4 @@
+using BetterTogether.Localization;
 using System;
 using UnityEngine;
 
@@ -129,9 +130,9 @@ namespace BetterTogether.Bot
         {
             switch ((BotDifficultyLevel)Mathf.Min(level, (byte)BotDifficultyLevel.Hard))
             {
-                case BotDifficultyLevel.Easy: return "Fácil";
-                case BotDifficultyLevel.Hard: return "Difícil";
-                default: return "Normal";
+                case BotDifficultyLevel.Easy: return Loc.T("bots.facil");
+                case BotDifficultyLevel.Hard: return Loc.T("bots.dificil");
+                default: return Loc.T("bots.normal");
             }
         }
     }

@@ -1,3 +1,4 @@
+using BetterTogether.Localization;
 using System.Collections.Generic;
 using BetterTogether.Audio;
 using BetterTogether.Diagnostics;
@@ -169,9 +170,9 @@ namespace BetterTogether.Fireplace
         /// <summary>Spanish name of the current state, for the HUD.</summary>
         public string StateLabel => State switch
         {
-            CookState.Cooked => "Lista",
-            CookState.Burnt => "Quemada",
-            _ => "Cruda",
+            CookState.Cooked => Loc.T("salchicha.lista"),
+            CookState.Burnt => Loc.T("salchicha.quemada"),
+            _ => Loc.T("salchicha.cruda"),
         };
 
         private void Awake()

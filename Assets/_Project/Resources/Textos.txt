@@ -1,0 +1,352 @@
+# Textos del juego: clave, español, inglés, portugués, separados por TABULADOR. Las líneas con # son comentarios.
+# {0}, {1}… se rellenan desde el código. Un hueco vacío usa el español. Para añadir un idioma, añade una columna y el valor al enum Language.
+menu.crear	Crear partida	Create game	Criar partida
+menu.unirse	Unirse	Join	Entrar
+menu.publicas	Partidas públicas	Public games	Partidas públicas
+menu.ajustes	Ajustes	Settings	Configurações
+menu.creditos	Créditos	Credits	Créditos
+menu.salir	Salir	Quit	Sair
+menu.volver	Volver	Back	Voltar
+conexion.partida	Partida	Room	Sala
+conexion.nombre	Nombre	Name	Nome
+conexion.nombre_jugador	Nombre jugador	Player name	Nome do jogador
+conexion.codigo_falta	Escribe el código de la sala	Type the room code	Digite o código da sala
+conexion.sin_gestor	No se encontró el gestor de conexión	Connection manager not found	Gerenciador de conexão não encontrado
+conexion.conectando	Conectando…	Connecting…	Conectando…
+conexion.fallo	No se pudo conectar	Could not connect	Não foi possível conectar
+conexion.nombre_azar	Duende {0}	Gnome {0}	Duende {0}
+publicas.vacio	No hay partidas abiertas. Crea una o prueba la unión rápida.	No open games. Create one or try quick join.	Nenhuma partida aberta. Crie uma ou tente a entrada rápida.
+publicas.rapida	Unión rápida	Quick join	Entrada rápida
+publicas.crear	Crear pública	Create public	Criar pública
+publicas.buscando	Buscando partidas…	Looking for games…	Procurando partidas…
+publicas.lista_fallo	No se pudo cargar la lista de partidas	Could not load the game list	Não foi possível carregar a lista de partidas
+publicas.llena	Llena	Full	Cheia
+publicas.en_partida	En partida	In game	Em jogo
+publicas.en_sala	En sala	In lobby	No saguão
+publicas.entrando	Entrando…	Joining…	Entrando…
+publicas.creando	Creando partida…	Creating game…	Criando partida…
+publicas.buscando_una	Buscando partida…	Finding a game…	Procurando partida…
+ajustes.volumen	Volumen general	Master volume	Volume geral
+ajustes.musica	Música	Music	Música
+ajustes.efectos	Efectos	Effects	Efeitos
+ajustes.voces	Voces	Voices	Vozes
+ajustes.sensibilidad	Sensibilidad del ratón	Mouse sensitivity	Sensibilidade do mouse
+ajustes.balanceo	Balanceo de cámara	Camera bob	Balanço da câmera
+ajustes.cerrar	Cerrar	Close	Fechar
+ajustes.mic_abierto	Micrófono: abierto	Microphone: open	Microfone: aberto
+ajustes.mic_pulsar	Micrófono: pulsar para hablar	Microphone: push to talk	Microfone: apertar para falar
+ajustes.mantener_hablar	Mantén [{0}] para hablar	Hold [{0}] to talk	Segure [{0}] para falar
+ajustes.silenciar	Silenciar micrófono: [M]	Mute microphone: [M]	Silenciar microfone: [M]
+ajustes.destellos	Reducir destellos: {0}	Reduce flashes: {0}	Reduzir flashes: {0}
+ajustes.velocidad	Efectos de velocidad: {0}	Speed effects: {0}	Efeitos de velocidade: {0}
+ajustes.mapa	Mapa: {0}	Map: {0}	Mapa: {0}
+ajustes.mapa_mantener	mantener	hold	segurar
+ajustes.mapa_alternar	alternar	toggle	alternar
+ajustes.resolucion	Resolución: {0} %	Resolution: {0}%	Resolução: {0}%
+ajustes.charla	Charla de bots: {0}	Bot chatter: {0}	Conversa dos bots: {0}
+ajustes.charla_normal	Normal	Normal	Normal
+ajustes.charla_poca	Poca	Little	Pouca
+ajustes.charla_nada	Nada	None	Nenhuma
+ajustes.idioma	Idioma: {0}	Language: {0}	Idioma: {0}
+comun.si	sí	on	sim
+comun.no	no	off	não
+hud.salchicha_lista	Salchicha: Lista	Sausage: Ready	Salsicha: Pronta
+hud.salchicha_quemada	Salchicha: Quemada	Sausage: Burnt	Salsicha: Queimada
+hud.salchicha_cruda	Salchicha: Cruda	Sausage: Raw	Salsicha: Crua
+hud.lenos	Leños {0:0}/{1:0}	Logs {0:0}/{1:0}	Lenha {0:0}/{1:0}
+hud.consigue_fosforos	Consigue los fósforos	Get the matches	Pegue os fósforos
+hud.enciende_fogata	Enciende la fogata	Light the campfire	Acenda a fogueira
+hud.luego_cocina	(Luego: cocina y come la salchicha)	(Then: cook and eat the sausage)	(Depois: cozinhe e coma a salsicha)
+hud.defiende_fogata	¡Defiende la fogata!	Defend the campfire!	Defenda a fogueira!
+hud.comela	Cómela cuando esté lista	Eat it when it is ready	Coma quando estiver pronta
+hud.patea_agua	Patea a quien traiga agua	Kick anyone bringing water	Chute quem trouxer água
+hud.roba	Roba leños y fósforos	Steal logs and matches	Roube lenha e fósforos
+hud.escondelos	Escóndelos	Hide them	Esconda-os
+hud.lenos_campista	Leños del campista {0:0}/{1:0}	Camper's logs {0:0}/{1:0}	Lenha do campista {0:0}/{1:0}
+hud.si_enciende_bomba	(Si la enciende: llena una bomba)	(If he lights it: fill a balloon)	(Se ele acender: encha um balão)
+hud.si_enciende_cubeta	(Si la enciende: busca la cubeta)	(If he lights it: find the bucket)	(Se ele acender: ache o balde)
+hud.lanzala	¡Lánzala a la fogata!	Throw it at the campfire!	Jogue na fogueira!
+hud.otra_mas	¡Otra más, ya casi!	One more, almost there!	Mais uma, quase lá!
+hud.llena_bomba	Llena una bomba en la Poza	Fill a balloon at the Pool	Encha um balão no Poço
+hud.llevala	¡Llévala a la fogata!	Carry it to the campfire!	Leve até a fogueira!
+hud.llenala_rio	Llénala en el río	Fill it at the river	Encha no rio
+hud.busca_cubeta	Busca la cubeta	Find the bucket	Ache o balde
+hud.apaga_fogata	¡Apaga la fogata!	Put out the campfire!	Apague a fogueira!
+hud.que_no_coma	Que no se la coma	Don't let him eat it	Não deixe ele comer
+hud.hito_arma	Hito 1 · Arma la fogata	Goal 1 · Build the campfire	Meta 1 · Monte a fogueira
+hud.hito_defiende	Hito 2 · Defiéndela	Goal 2 · Defend it	Meta 2 · Defenda-a
+hud.hito_sabotea	Hito 1 · Sabotea al campista	Goal 1 · Sabotage the camper	Meta 1 · Sabote o campista
+hud.hito_ataca	Hito 2 · ¡Ataca la fogata!	Goal 2 · Attack the campfire!	Meta 2 · Ataque a fogueira!
+hud.a_jugar	¡A jugar!	Let's play!	Vamos jogar!
+hud.salen_duendes	Los duendes están saliendo de su madriguera…	The gnomes are leaving their burrow…	Os duendes estão saindo da toca…
+hud.salid	¡Salid de la madriguera! El reloj espera	Out of the burrow! The clock is waiting	Saiam da toca! O relógio está esperando
+hud.todos_fuera	¡Todos fuera! ¡A jugar!	Everyone out! Let's play!	Todos fora! Vamos jogar!
+hud.se_acerca_noche	Se acerca la noche…	Night is coming…	A noite está chegando…
+hud.diez_segundos	¡10 segundos para la noche!	10 seconds until night!	10 segundos para a noite!
+hud.segundos	¡{0} segundos!	{0} seconds!	{0} segundos!
+hud.fuego_campista	¡Fuego! Defiéndelo mientras se cocina	Fire! Defend it while it cooks	Fogo! Defenda enquanto cozinha
+hud.fuego_duendes	¡FUEGO! Ahora los duendes atacan	FIRE! Now the gnomes attack	FOGO! Agora os duendes atacam
+hud.apagada_campista	¡Apagada! Vuelve a encenderla	Put out! Light it again	Apagada! Acenda de novo
+hud.apagada_duendes	¡Apagada! Que no la vuelva a prender	Put out! Don't let him relight it	Apagada! Não deixe ele acender de novo
+hud.te_apagan	¡Te apagan la fogata!	They are putting out your fire!	Estão apagando sua fogueira!
+hud.segundo_aire	¡Segundo aire! Los fósforos vuelven y tu cámara se amplía	Second wind! The matches are back and your camera zooms out	Segundo fôlego! Os fósforos voltam e sua câmera se amplia
+hud.campista_recupera	¡El campista se recupera!	The camper bounces back!	O campista se recupera!
+hud.salchicha_lista_aviso	¡La salchicha está lista!	The sausage is ready!	A salsicha está pronta!
+hud.salchicha_quemada_aviso	¡Se quemó la salchicha!	The sausage burnt!	A salsicha queimou!
+hud.pulsa_iniciar	Pulsa Iniciar partida o Enter	Press Start game or Enter	Aperte Iniciar partida ou Enter
+hud.esperando_jugadores	Esperando jugadores ({0}/{1})	Waiting for players ({0}/{1})	Esperando jogadores ({0}/{1})
+hud.revancha_en	Revancha en {0}…	Rematch in {0}…	Revanche em {0}…
+hud.gano_campista	¡Ganó el campista!	The camper wins!	O campista venceu!
+hud.ganaron_duendes	¡Ganaron los duendes!	The gnomes win!	Os duendes venceram!
+hud.victoria	¡Victoria!	Victory!	Vitória!
+hud.derrota	Derrota	Defeat	Derrota
+hud.pts	 pts	 pts	 pts
+hud.mvp	MVP	MVP	MVP
+hud.y	 y 	 and 	 e 
+hud.fuego_tiempo	Fuego: 	Fire: 	Fogo: 
+hud.sin_fuego	sin fuego	no fire	sem fogo
+hud.resumen_apagada	  |  Fogata apagada: {0} veces  |  Objetos escondidos: {1}	  |  Fire put out: {0} times  |  Items hidden: {1}	  |  Fogueira apagada: {0} vezes  |  Objetos escondidos: {1}
+comun.gnomo_n	Gnomo {0}	Gnome {0}	Gnomo {0}
+comun.jugador_n	Jugador {0}	Player {0}	Jogador {0}
+sala.copiar	Copiar código	Copy code	Copiar código
+sala.copiado	¡Copiado!	Copied!	Copiado!
+sala.tu	 (tú)	 (you)	 (você)
+sala.campista	CAMPISTA	CAMPER	CAMPISTA
+sala.listo	LISTO	READY	PRONTO
+sala.esperando	esperando	waiting	esperando
+sala.jugadores	Jugadores {0}/{1}	Players {0}/{1}	Jogadores {0}/{1}
+sala.proximo_campista	Campista de la próxima partida: {0}	Next game's camper: {0}	Campista da próxima partida: {0}
+sala.sorteo	El campista se sortea al empezar	The camper is drawn when the game starts	O campista é sorteado no início
+sala.falta_uno	Falta {0} jugador para empezar	{0} more player needed to start	Falta {0} jogador para começar
+sala.faltan	Faltan {0} jugadores para empezar	{0} more players needed to start	Faltam {0} jogadores para começar
+sala.esperando_anfitrion	Esperando a que el anfitrión empiece	Waiting for the host to start	Esperando o anfitrião começar
+sala.empezar	Empezar ({0}/{1} listos)	Start ({0}/{1} ready)	Começar ({0}/{1} prontos)
+sala.quitar_listo	Quitar listo [R]	Not ready [R]	Não estou pronto [R]
+sala.estoy_listo	Estoy listo [R]	I'm ready [R]	Estou pronto [R]
+sala.bots	Bots: {0}	Bots: {0}	Bots: {0}
+rol.campista_titulo	Eres el CAMPISTA	You are the CAMPER	Você é o CAMPISTA
+rol.campista_objetivo	1 Leños → 2 Fósforos → 3 Salchicha	1 Logs → 2 Matches → 3 Sausage	1 Lenha → 2 Fósforos → 3 Salsicha
+rol.gnomo_titulo	Eres un GNOMO	You are a GNOME	Você é um GNOMO
+rol.gnomo_objetivo	Roba, esconde y apaga la fogata	Steal, hide and put out the campfire	Roube, esconda e apague a fogueira
+prompt.aturdido	¡Aturdido!	Stunned!	Atordoado!
+prompt.bajarte	[Espacio] Bajarte	[Space] Get down	[Espaço] Descer
+prompt.pedir_lanzamiento	[T] Pedir lanzamiento	[T] Ask for a throw	[T] Pedir lançamento
+prompt.subir_a	[R] Subir a {0}	[R] Lift {0} up	[R] Levantar {0}
+prompt.que_te_suba	[R] Que {0} te suba	[R] Ask {0} to lift you	[R] Pedir para {0} te levantar
+prompt.subir_manos	[R] Subir a las manos de {0}	[R] Climb into {0}'s hands	[R] Subir nas mãos de {0}
+prompt.subirte_a	[Clic] Subirte a {0}	[Click] Climb on {0}	[Clique] Subir em {0}
+prompt.soltar_a	[E] Soltar a {0}	[E] Drop {0}	[E] Soltar {0}
+prompt.lanzar_bomba	[Clic] Lanzar bomba	[Click] Throw balloon	[Clique] Jogar balão
+prompt.llenar_bomba	[E] Llenar bomba	[E] Fill balloon	[E] Encher balão
+prompt.patear	[Clic] Patear	[Click] Kick	[Clique] Chutar
+prompt.tomando	Tomando {0}...	Picking up {0}...	Pegando {0}...
+prompt.manten_progreso	[Mantén E] {0}… {1} %	[Hold E] {0}… {1}%	[Segure E] {0}… {1}%
+prompt.manten	[Mantén E] {0}	[Hold E] {0}	[Segure E] {0}
+prompt.salchicha	Salchicha: {0}	Sausage: {0}	Salsicha: {0}
+prompt.faltan_lenos	Faltan {0} leños	{0} logs to go	Faltam {0} lenhas
+prompt.cubeta_llena	Cubeta: llena	Bucket: full	Balde: cheio
+prompt.cubeta_vacia	Cubeta: vacía	Bucket: empty	Balde: vazio
+prompt.arriba	arriba	up	para cima
+prompt.abajo	abajo	down	para baixo
+prompt.clic_der	[Clic der.]	[Right click]	[Clique dir.]
+prompt.colocar	[E] Colocar {0} ({1}/{2})	[E] Place {0} ({1}/{2})	[E] Colocar {0} ({1}/{2})
+prompt.llenar_cubeta	[E] Llenar cubeta	[E] Fill bucket	[E] Encher balde
+prompt.apagar_fogata	[E] ¡Apagar fogata!	[E] Put out the fire!	[E] Apagar a fogueira!
+prompt.comer_salchicha	[E] Comer salchicha	[E] Eat sausage	[E] Comer salsicha
+prompt.soltar	[E] Soltar	[E] Drop	[E] Soltar
+prompt.pasar	{0} Pasar {1} {2}	{0} Pass {1} {2}	{0} Passar {1} {2}
+manual.campista_titulo	Manual del Campista	Camper's Handbook	Manual do Campista
+manual.campista_objetivo	Tu objetivo: <b>comerte la salchicha</b> antes de que los gnomos completen {0} travesuras.	Your goal: <b>eat the sausage</b> before the gnomes pull off {0} pranks.	Seu objetivo: <b>comer a salsicha</b> antes que os gnomos completem {0} travessuras.
+manual.campista_lenos	Lleva {0} leños a la fogata ({1} de {0})	Bring {0} logs to the campfire ({1} of {0})	Leve {0} lenhas à fogueira ({1} de {0})
+manual.campista_fosforos	Coge los fósforos y enciende el fuego	Grab the matches and light the fire	Pegue os fósforos e acenda o fogo
+manual.campista_parrilla	Pon la salchicha en la parrilla	Put the sausage on the grill	Coloque a salsicha na grelha
+manual.campista_comer	Cómetela cuando esté lista, antes de que se queme	Eat it when it is ready, before it burns	Coma quando estiver pronta, antes que queime
+manual.campista_ayuda	Haz clic derecho para levantar la cámara y paraliza a los gnomos.\nCarga al gnomo paralizado hasta la jaula. Con las manos llenas no hay cámara.\nCuidado: algunas estatuas explotan.	Right click to raise the camera and freeze the gnomes.\nCarry a frozen gnome to the cage. With your hands full there is no camera.\nCareful: some statues explode.	Clique com o botão direito para erguer a câmera e paralisar os gnomos.\nLeve o gnomo paralisado até a jaula. Com as mãos ocupadas não há câmera.\nCuidado: algumas estátuas explodem.
+manual.gnomo_titulo	Manual del Gnomo	Gnome's Handbook	Manual do Gnomo
+manual.gnomo_objetivo	Vuestro objetivo: <b>completar {0} travesuras</b> antes de que el campista cene.	Your goal: <b>pull off {0} pranks</b> before the camper has dinner.	Seu objetivo: <b>completar {0} travessuras</b> antes que o campista jante.
+manual.gnomo_cuerpo	Solo hay una travesura activa. Al principio solo la lee el Jefe: ¡hablad!\nCada una necesita a dos gnomos distintos.\n\n<b>G</b>  Dejar una estatua tuya\n<b>H</b>  Dejar una estatua explosiva\n<b>C</b>  Agachado en la hierba alta no te ven; quieto, eres un adorno\n<b>Q</b>  Bailar y burlarte\n<b>F</b>  Marcar un lugar\n<b>E</b>  Saltar por un hueco, con las manos vacías\nSubid a un compañero para hacer una torre y llegar alto.\nMantén <b>E</b> sobre un compañero en piedra para liberarlo. Si está enjaulado, id a la jaula.	Only one prank is active at a time. At first only the Boss can read it: talk!\nEach one needs two different gnomes.\n\n<b>G</b>  Leave a statue of yourself\n<b>H</b>  Leave an exploding statue\n<b>C</b>  Crouched in tall grass you are hidden; standing still, you are an ornament\n<b>Q</b>  Dance and taunt\n<b>F</b>  Mark a spot\n<b>E</b>  Jump through a gap, empty-handed\nLift a teammate to build a tower and reach high places.\nHold <b>E</b> on a teammate turned to stone to free them. If they are caged, go to the cage.	Só há uma travessura ativa por vez. No início só o Chefe consegue ler: conversem!\nCada uma precisa de dois gnomos diferentes.\n\n<b>G</b>  Deixar uma estátua sua\n<b>H</b>  Deixar uma estátua explosiva\n<b>C</b>  Agachado na grama alta ninguém te vê; parado, você é um enfeite\n<b>Q</b>  Dançar e provocar\n<b>F</b>  Marcar um lugar\n<b>E</b>  Pular por um buraco, de mãos vazias\nLevante um colega para formar uma torre e chegar alto.\nSegure <b>E</b> sobre um colega em pedra para libertá-lo. Se estiver enjaulado, vá até a jaula.
+mision.gnomos_llevan	Los gnomos llevan {0} de {1}	The gnomes have {0} of {1}	Os gnomos têm {0} de {1}
+mision.lista	Lista de Travesuras: {0} / {1}	Prank list: {0} / {1}	Lista de Travessuras: {0} / {1}
+mision.disfruta	Disfruta de tu cena mientras puedas	Enjoy your dinner while you can	Aproveite seu jantar enquanto pode
+mision.esperad	Esperad la siguiente travesura	Wait for the next prank	Esperem a próxima travessura
+mision.algo_traman	Algo traman {0}	They are up to something {0}	Estão tramando algo {0}
+mision.eres_jefe	Eres el Jefe. Explica: {0}	You are the Boss. Explain: {0}	Você é o Chefe. Explique: {0}
+mision.pregunta_jefe	Pregúntale al Jefe: {0}	Ask the Boss: {0}	Pergunte ao Chefe: {0}
+mision.oculto	Oculto en la hierba	Hidden in the grass	Escondido na grama
+mision.tab_manual	[Tab] Manual	[Tab] Handbook	[Tab] Manual
+mision.encargos_fotos	Encargos de fotos	Photo jobs	Encomendas de fotos
+mision.mision_gnomos	Misión de los gnomos	Gnomes' mission	Missão dos gnomos
+mision.mariposas	Mariposas: {0} / {1}	Butterflies: {0} / {1}	Borboletas: {0} / {1}
+mision.foto_piedra	Foto de un gnomo ya en piedra	Photo of a gnome already in stone	Foto de um gnomo já em pedra
+mision.foto_bomba	Foto de un gnomo con bomba	Photo of a gnome with a balloon	Foto de um gnomo com balão
+mision.enjambre_campista	¡Enjambre! Las mariposas tapan tu cámara	Swarm! Butterflies cover your camera	Enxame! As borboletas cobrem sua câmera
+mision.enjambre_gnomos	¡Enjambre sobre la cámara del campista!	Swarm over the camper's camera!	Enxame sobre a câmera do campista!
+mision.album_campista	¡Álbum completo! Los gnomos salen en tu plano	Album complete! The gnomes show up in your shot	Álbum completo! Os gnomos aparecem na sua foto
+mision.album_gnomos	¡Cuidado! El campista os ve en su plano	Careful! The camper sees you in his shot	Cuidado! O campista vê vocês na foto dele
+prompt.clic	[Clic]	[Click]	[Clique]
+comun.duende	Duende	Gnome	Duende
+comun.petrificado	(petrificado)	(petrified)	(petrificado)
+obj.ayudar_cargar	Ayudar a cargar {0}	Help carry {0}	Ajudar a carregar {0}
+obj.tomar	Tomar {0}	Take {0}	Pegar {0}
+obj.agarrar_entre	Agarrar {0} ({1} duendes)	Grab {0} ({1} gnomes)	Agarrar {0} ({1} duendes)
+obj.pesa_demasiado	Pesa demasiado: necesitas a otro gnomo	Too heavy: you need another gnome	Pesado demais: você precisa de outro gnomo
+obj.esperando_otro	Esperando otro duende...	Waiting for another gnome...	Esperando outro duende...
+obj.tu_mueves	Tú mueves	You move	Você move
+obj.tu_giras	Tú giras: A/D	You turn: A/D	Você gira: A/D
+obj.manos_ocupadas_otro	{0} tiene las manos ocupadas	{0} has their hands full	{0} está com as mãos ocupadas
+obj.registrar	Registrar {0}	Search {0}	Revistar {0}
+obj.esconder_en	Esconder {0} en {1}	Hide {0} in {1}	Esconder {0} em {1}
+obj.esconderse_en	Esconder en {0}	Hide in {0}	Esconder em {0}
+obj.encerrar_a	Encerrar a {0}	Lock up {0}	Prender {0}
+obj.encerrar	Encerrar	Lock up	Prender
+obj.liberar_a	Liberar a {0}	Free {0}	Libertar {0}
+obj.liberar	Liberar	Free	Libertar
+obj.cargar_a	Cargar a {0}	Carry {0}	Carregar {0}
+obj.te_atraparon	¡Te han atrapado!	You've been caught!	Você foi pego!
+obj.en_jaula	En la jaula: tus amigos pueden liberarte	In the cage: your friends can free you	Na jaula: seus amigos podem te libertar
+obj.saltar_hueco	Saltar al siguiente hueco	Jump to the next hole	Pular para o próximo buraco
+obj.romper_piedra	Mantén para romper la piedra	Hold to break the stone	Segure para quebrar a pedra
+obj.atrapar_mariposa	Mantén para atrapar la mariposa	Hold to catch the butterfly	Segure para pegar a borboleta
+obj.manten_actuar	Mantén para actuar	Hold to act	Segure para agir
+obj.poner_champinon	Poner el champiñón	Place the mushroom	Colocar o cogumelo
+obj.poner_salchicha	Poner salchicha	Put on the sausage	Colocar a salsicha
+fogata.vertiendo	Vertiendo...	Pouring...	Despejando...
+fogata.otro_vierte	Otro gnomo está vertiendo	Another gnome is pouring	Outro gnomo está despejando
+fogata.espera	Espera: acaba de encenderse	Wait: it was just lit	Espere: acabou de acender
+fogata.apagar	¡Apagar fogata!	Put out the fire!	Apagar a fogueira!
+fogata.prender	Prender fogata	Light the fire	Acender a fogueira
+fogata.apagando	¡Apagando! {0:0}%	Putting out! {0:0}%	Apagando! {0:0}%
+fogata.encendida	¡Encendida!	Lit!	Acesa!
+salchicha.lista	Lista	Ready	Pronta
+salchicha.quemada	Quemada	Burnt	Queimada
+salchicha.cruda	Cruda	Raw	Crua
+red.perdida	Se perdió la conexión con la sala.	Lost the connection to the room.	A conexão com a sala foi perdida.
+red.campamento_n	Campamento {0}	Camp {0}	Acampamento {0}
+red.no_existe	La sala ya no existe	The room no longer exists	A sala não existe mais
+red.llena	La sala está llena	The room is full	A sala está cheia
+red.escena_invalida	Escena de juego no válida: {0}	Invalid game scene: {0}	Cena de jogo inválida: {0}
+red.tardo	La conexión tardó demasiado.	The connection took too long.	A conexão demorou demais.
+red.fallo_motivo	No se pudo conectar ({0})	Could not connect ({0})	Não foi possível conectar ({0})
+fx.ja	¡JA!	HA!	HA!
+fx.pfft	¡PFFT!	PFFT!	PFFT!
+torre.atrapado	Estás atrapado	You are caught	Você está preso
+torre.petrificado	Estás petrificado	You are petrified	Você está petrificado
+torre.torre_petrificada	La torre está petrificada	The tower is petrified	A torre está petrificada
+torre.otro_atrapado	Ese duende está atrapado	That gnome is caught	Esse duende está preso
+torre.aturdido	Estás aturdido	You are stunned	Você está atordoado
+torre.agachado	Estás agachado	You are crouching	Você está agachado
+torre.otro_agachado	Ese duende está agachado	That gnome is crouching	Esse duende está agachado
+torre.manos_ocupadas	Tienes las manos ocupadas	Your hands are full	Suas mãos estão ocupadas
+torre.propia	Es tu propia torre	It is your own tower	É a sua própria torre
+torre.otro_aturdido	Ese duende está aturdido	That gnome is stunned	Esse duende está atordoado
+torre.llena	Torre llena ({0}/{1})	Tower full ({0}/{1})	Torre cheia ({0}/{1})
+torre.no_caben	No caben todos ({0}/{1})	Not everyone fits ({0}/{1})	Não cabem todos ({0}/{1})
+torre.sin_sitio	No hay sitio encima	No room on top	Não há espaço em cima
+camara.sin_placas	Sin placas	No plates	Sem chapas
+camara.disparar_una	{0} · Disparar  ·  {1} placa	{0} · Shoot  ·  {1} plate	{0} · Disparar  ·  {1} chapa
+camara.disparar	{0} · Disparar  ·  {1} placas	{0} · Shoot  ·  {1} plates	{0} · Disparar  ·  {1} chapas
+camara.enjaulado	Enjaulado · espera a tus compañeros	Caged · wait for your teammates	Enjaulado · espere seus colegas
+hud.micro_abierto	Micro abierto · M	Mic on · M	Microfone ligado · M
+hud.micro_apagado	Micro apagado · M	Mic off · M	Microfone desligado · M
+ping.ayuda	¡Ayuda!	Help!	Socorro!
+ping.ven	Ven	Come	Vem
+ping.distrae	Distrae	Distract	Distraia
+ping.torre	Torre aquí	Tower here	Torre aqui
+ping.apunta	Apunta a un sitio	Aim at a spot	Mire em um lugar
+bots.facil	Fácil	Easy	Fácil
+bots.normal	Normal	Normal	Normal
+bots.dificil	Difícil	Hard	Difícil
+campistabot.quien	¿Quién anda ahí?	Who's there?	Quem está aí?
+campistabot.te_vi	¡Te vi, gnomo!	I saw you, gnome!	Te vi, gnomo!
+campistabot.donde	¿Dónde te metiste?	Where did you go?	Onde você se meteu?
+campistabot.jaula	¡A la jaula!	Into the cage!	Para a jaula!
+campistabot.cena	¡Por fin, mi cena!	Finally, my dinner!	Finalmente, meu jantar!
+campistabot.ay	¡Ay!	Ouch!	Ai!
+tecla.clic	Clic	Click	Clique
+tecla.clic_der	Clic der.	Right click	Clique dir.
+tecla.clic_central	Clic central	Middle click	Clique central
+tecla.espacio	Espacio	Space	Espaço
+dato.arbusto	arbusto	bush	arbusto
+dato.champinon	champiñón	mushroom	cogumelo
+dato.salchicha	salchicha	sausage	salsicha
+dato.cubeta	cubeta	bucket	balde
+dato.leno	leño	log	lenha
+dato.fosforos	fósforos	matches	fósforos
+verbo.usar	usar	use	usar
+verbo.disparar	disparar	shoot	disparar
+verbo.camara	cámara	camera	câmera
+verbo.agacharte	agacharte	crouch	agachar
+verbo.plano	plano	map	mapa
+verbo.subirte	subirte	climb	subir
+verbo.marcar	marcar	mark	marcar
+verbo.estatua	estatua	statue	estátua
+verbo.explosiva	explosiva	exploding	explosiva
+verbo.lanzar	lanzar	throw	jogar
+verbo.patear	patear	kick	chutar
+bot.trabajo_base	Base	Base	Base
+bot.trabajo_cebo	Cebo	Bait	Isca
+bot.trabajo_rescate	Rescate	Rescue	Resgate
+bot.trabajo_camino	De camino	On the way	A caminho
+travesura.fosforos_muelle	Llevad los fósforos al muelle y empujadlos entre dos	Take the matches to the dock and push them off together	Levem os fósforos ao cais e empurrem juntos
+travesura.bocinazo_volante	¡Bocinazo! Uno en el volante y otro en el pedal, a la vez	Honk! One on the wheel and one on the pedal, at the same time	Buzinaço! Um no volante e outro no pedal, ao mesmo tempo
+travesura.bocinazo_cabina	¡Bocinazo! Uno en la cabina y otro en el capó, a la vez	Honk! One in the cab and one on the hood, at the same time	Buzinaço! Um na cabine e outro no capô, ao mesmo tempo
+travesura.chamuscad	Chamuscad la salchicha: uno sube a la parrilla y otro vigila	Scorch the sausage: one climbs the grill, the other keeps watch	Queimem a salsicha: um sobe na grelha e o outro vigia
+travesura.toldo	Tiradle el toldo: soltad los dos postes a la vez	Bring down his awning: release both poles at once	Derrubem o toldo dele: soltem os dois postes juntos
+travesura.apagad	Apagad la fogata con dos bombas de agua	Put out the campfire with two water balloons	Apaguem a fogueira com dois balões de água
+travesura.calzoncillos	Coged sus calzoncillos del tendedero y colgadlos en la antena	Grab his underpants off the line and hang them on the antenna	Peguem a cueca dele do varal e pendurem na antena
+travesura.estatua	Haced que pise una estatua explosiva (H)	Make him step on an exploding statue (H)	Façam ele pisar numa estátua explosiva (H)
+travesura.bota	Robad su bota de la tienda y metedla en la hielera	Steal his boot from the tent and put it in the cooler	Roubem a bota dele da barraca e coloquem no cooler
+pista.explota	algo que explota	something that explodes	algo que explode
+pista.muelle	en el muelle	at the dock	no cais
+pista.tendedero	en el tendedero	at the clothesline	no varal
+pista.toldo	en el toldo	at the awning	no toldo
+pista.cabina	en la cabina	in the cab	na cabine
+pista.caravana	en la caravana	at the motorhome	no trailer
+pista.fogata	en la fogata	at the campfire	na fogueira
+pista.parrilla	en la parrilla	at the grill	na grelha
+pista.tienda	en la tienda	at the tent	na barraca
+ladrido.voy	¡Voy!	Coming!	Já vou!
+ladrido.no_llego	No llego	Can't reach	Não alcanço
+ladrido.vienes	¿Vienes?	Coming?	Vem?
+ladrido.ya_voy	¡Ya voy!	On my way!	Estou indo!
+ladrido.a_la_de_tres	¡A la de tres!	On three!	No três!
+ladrido.aupame	¡Aúpame!	Lift me up!	Me levanta!
+ladrido.vale_solo	Vale, solo	Fine, alone	Tá, sozinho
+ladrido.y_yo	¡Y yo!	Me too!	Eu também!
+ladrido.no_puedo	No puedo	I can't	Não consigo
+ladrido.eh	¡Eh!	Hey!	Ei!
+ladrido.vale	Vale	OK	Tá
+ladrido.jeje	Jeje	Hehe	Hehe
+ladrido.ramon_grito	¡RAMÓN!	RAMÓN!	RAMÓN!
+ladrido.ramon	¡Ramón!	Ramón!	Ramón!
+ladrido.mira_mira	¡Mira, mira!	Look, look!	Olha, olha!
+ladrido.burla	¡Nyeh nyeh!	Nyeh nyeh!	Nhé nhé!
+ladrido.te_aupo	¿Te aúpo?	Want a lift?	Te levanto?
+ladrido.subete	¡Súbete, una vuelta!	Hop on, one lap!	Sobe, uma volta!
+ladrido.jajaja	¡Jajaja!	Hahaha!	Hahaha!
+ladrido.arre	¡Arre!	Giddy up!	Eia!
+ladrido.vamos	¿Vamos?	Shall we?	Vamos?
+ladrido.viene	¡Viene!	He's coming!	Ele vem!
+ladrido.por_aqui	Por aquí	This way	Por aqui
+ladrido.pues_nosotros	¡Pues vamos nosotros!	Then we'll go!	Então vamos nós!
+ladrido.juntos	¡Juntos!	Together!	Juntos!
+ladrido.venga_cena	Venga, que se cena…	Come on, dinner's nearly on…	Vamos, que ele vai jantar…
+ladrido.bueno	Bueno…	Well…	Bom…
+ladrido.os_vigilo	¡Os vigilo!	I'll keep watch!	Eu vigio vocês!
+ladrido.torre_tres	¡Torre de tres! Sube	Tower of three! Climb up	Torre de três! Sobe
+ladrido.mira_salto	¡Mira cómo salto!	Watch me jump!	Olha como eu pulo!
+ladrido.asi_se_sube	¡Mirad, así se sube!	Look, that's how you climb!	Olhem, é assim que se sobe!
+ladrido.por_arriba	¡Se sale por arriba!	The way out is up top!	A saída é por cima!
+ladrido.tira_de_mi	¡Tira de mí desde arriba!	Pull me up from above!	Me puxa lá de cima!
+ladrido.fuera	¡Fuera todos!	Everybody out!	Todos para fora!
+ladrido.al_tronco	¡El champiñón, al tronco!	The mushroom, to the trunk!	O cogumelo, no tronco!
+ladrido.sube_arriba	¡Súbete arriba del todo!	Climb right to the top!	Sobe lá no topo!
+ladrido.ponlo	¡Ponlo en el tronco con E!	Put it in the trunk with E!	Coloque no tronco com E!
+ladrido.quieto	¡Quieto ahí, que subimos!	Stay there, we're climbing!	Fica aí, vamos subir!
+ladrido.abierta	¡Abierta! ¡Afuera!	It's open! Out!	Aberta! Pra fora!
+hud.sacudete	¡Sacúdete!	Shake it off!	Sacuda-se!
+hud.enfocado	¡Enfocado!	In focus!	Focado!
+hud.te_mira	¡El campista te está mirando! No te muevas	The camper is looking at you! Don't move	O campista está olhando para você! Não se mexa
+sala.esperando_empiece	Esperando a que empiece la partida…	Waiting for the game to start…	Esperando a partida começar…
+sala.codigo	CÓDIGO DE SALA	ROOM CODE	CÓDIGO DA SALA
+ajustes.salir_menu	Salir al menú	Leave to menu	Sair para o menu

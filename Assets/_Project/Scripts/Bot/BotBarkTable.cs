@@ -1,3 +1,4 @@
+using BetterTogether.Localization;
 using System;
 using BetterTogether.Audio;
 using UnityEngine;
@@ -237,7 +238,7 @@ namespace BetterTogether.Bot
                 for (var i = 0; i < _entries.Length; i++)
                 {
                     if (_entries[i].id == id)
-                        return _entries[i].text ?? string.Empty;
+                        return Loc.FromSpanish(_entries[i].text) ?? string.Empty;
                 }
             }
 
@@ -281,6 +282,6 @@ namespace BetterTogether.Bot
         public static bool IsDirectedAck(BotBark id) => id == BotBark.Voy || id == BotBark.NoLlego || id == BotBark.NoPuedo;
 
         /// <summary>Verb of a job icon (see <c>PlayerCharacter.JobIcon</c>); empty for 0 or an unknown icon.</summary>
-        public string JobVerb(byte icon) => _jobVerbs != null && icon > 0 && icon < _jobVerbs.Length ? _jobVerbs[icon] ?? string.Empty : string.Empty;
+        public string JobVerb(byte icon) => _jobVerbs != null && icon > 0 && icon < _jobVerbs.Length ? Loc.FromSpanish(_jobVerbs[icon]) ?? string.Empty : string.Empty;
     }
 }

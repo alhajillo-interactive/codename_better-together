@@ -1,3 +1,4 @@
+using BetterTogether.Localization;
 using BetterTogether.Interaction;
 using UnityEngine;
 
@@ -34,7 +35,7 @@ namespace BetterTogether.Match
 
         private void Awake() => Show(false);
 
-        public string GetPrompt(PlayerInteractor interactor) => _prompt;
+        public string GetPrompt(PlayerInteractor interactor) => Loc.FromSpanish(_prompt);
 
         public bool CanInteract(PlayerInteractor interactor)
         {

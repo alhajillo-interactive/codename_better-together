@@ -1,3 +1,4 @@
+using BetterTogether.Localization;
 using BetterTogether.Match;
 using BetterTogether.Networking;
 using BetterTogether.Player;
@@ -115,7 +116,7 @@ public class StartMatchUI : MonoBehaviour
         if (_copiedUntil > 0f && Time.unscaledTime >= _copiedUntil)
         {
             _copiedUntil = -1f;
-            if (copyLabel != null) copyLabel.text = "Copiar código";
+            if (copyLabel != null) copyLabel.text = Loc.T("sala.copiar");
         }
     }
 
@@ -242,9 +243,9 @@ public class StartMatchUI : MonoBehaviour
             row.text = string.Concat(
                 character.DisplayName,
                 isBot ? $" <size=70%><color={WaitColor}>bot</color></size>" : "",
-                isLocal ? " (tú)" : "",
-                isCamper ? $"   <color={CamperColor}>CAMPISTA</color>" : "",
-                ready ? $"   <color={ReadyColor}>LISTO</color>" : $"   <color={WaitColor}>esperando</color>");
+                isLocal ? Loc.T("sala.tu") : "",
+                isCamper ? $"   <color={CamperColor}>{Loc.T("sala.campista")}</color>" : "",
+                ready ? $"   <color={ReadyColor}>{Loc.T("sala.listo")}</color>" : $"   <color={WaitColor}>{Loc.T("sala.esperando")}</color>");
         }
 
         if (playerRows != null)
@@ -265,34 +266,34 @@ public class StartMatchUI : MonoBehaviour
         var min = manager.MinPlayers;
         var master = IsMaster(manager);
 
-        if (playersHeader != null) playersHeader.text = $"Jugadores {total}/{max}";
+        if (playersHeader != null) playersHeader.text = Loc.T("sala.jugadores", total, max);
 
         if (camperInfo != null)
         {
             camperInfo.text = camper != PlayerRef.None
-                ? $"Campista de la próxima partida: <color={CamperColor}>{NameOf(camper)}</color>"
-                : "El campista se sortea al empezar";
+                ? Loc.T("sala.proximo_campista", $"<color={CamperColor}>{NameOf(camper)}</color>")
+                : Loc.T("sala.sorteo");
         }
 
         if (statusText != null)
         {
             var missing = min - total;
             statusText.text = missing > 0
-                ? $"Faltan {missing} {(missing == 1 ? "jugador" : "jugadores")} para empezar"
-                : master ? "" : "Esperando a que el anfitrión empiece";
+                ? Loc.T(missing == 1 ? "sala.falta_uno" : "sala.faltan", missing)
+                : master ? "" : Loc.T("sala.esperando_anfitrion");
         }
 
         startButton.gameObject.SetActive(master);
         startButton.interactable = total >= min;
-        if (startLabel != null) startLabel.text = $"Empezar ({readyCount}/{total} listos)";
+        if (startLabel != null) startLabel.text = Loc.T("sala.empezar", readyCount, total);
 
-        if (readyLabel != null) readyLabel.text = localReady ? "Quitar listo [R]" : "Estoy listo [R]";
+        if (readyLabel != null) readyLabel.text = Loc.T(localReady ? "sala.quitar_listo" : "sala.estoy_listo");
 
         if (_difficultyButton != null)
         {
             // Everyone sees the replicated level; any player may cycle it while the lobby is open.
             _difficultyButton.gameObject.SetActive(manager.FillWithBots);
-            if (_difficultyLabel != null) _difficultyLabel.text = "Bots: " + BetterTogether.Bot.BotDifficulty.LevelName(manager.BotDifficultyLevel);
+            if (_difficultyLabel != null) _difficultyLabel.text = Loc.T("sala.bots", BetterTogether.Bot.BotDifficulty.LevelName(manager.BotDifficultyLevel));
         }
 
         if (string.IsNullOrEmpty(_roomCode))
@@ -314,7 +315,7 @@ public class StartMatchUI : MonoBehaviour
                 return all[i].DisplayName;
         }
 
-        return $"Jugador {player.PlayerId}";
+        return Loc.T("comun.jugador_n", player.PlayerId);
     }
 
     void CopyCode()
@@ -323,7 +324,7 @@ public class StartMatchUI : MonoBehaviour
             return;
 
         GUIUtility.systemCopyBuffer = _roomCode;
-        if (copyLabel != null) copyLabel.text = "¡Copiado!";
+        if (copyLabel != null) copyLabel.text = Loc.T("sala.copiado");
         _copiedUntil = Time.unscaledTime + copiedSeconds;
     }
 
@@ -336,7 +337,7 @@ public class StartMatchUI : MonoBehaviour
         // Flip from what is replicated so a double click can't desync the label; the replicated change refreshes it.
         var next = !local.IsReady;
         local.SetReady(next);
-        if (readyLabel != null) readyLabel.text = next ? "Quitar listo [R]" : "Estoy listo [R]";
+        if (readyLabel != null) readyLabel.text = Loc.T(next ? "sala.quitar_listo" : "sala.estoy_listo");
     }
 
     void StartMatchBTN()

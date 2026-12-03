@@ -1,3 +1,4 @@
+using BetterTogether.Localization;
 using System.Collections.Generic;
 using BetterTogether.Combat;
 using BetterTogether.Diagnostics;
@@ -194,33 +195,33 @@ namespace BetterTogether.UI
             var carried = local.CarriedOrPredicted;
             if (local.TryGetComponent<Kickable>(out var kickable) && kickable.IsStunned)
             {
-                text = "¡Aturdido!";
+                text = Loc.T("prompt.aturdido");
             }
             else if (carried == null && GnomeStack.Local != null && GnomeStack.Local.IsRiding && Petrifiable.Local is not { IsStone: true })
             {
-                text = GnomeStack.Local.CanRequestThrow ? "[Espacio] Bajarte\n[T] Pedir lanzamiento" : "[Espacio] Bajarte";
+                text = GnomeStack.Local.CanRequestThrow ? Loc.T("prompt.bajarte") + "\n" + Loc.T("prompt.pedir_lanzamiento") : Loc.T("prompt.bajarte");
             }
             else if (local.Focused == null && carried == null && GnomeAssist.Local != null && GnomeAssist.Local.PullTarget != null)
             {
                 // Standing on a ledge above a gnome that is within reach: R pulls it up (same predicate its authority checks).
-                text = $"[R] Subir a {GnomeAssist.Local.PullTarget.GetComponent<PlayerCharacter>().DisplayName}";
+                text = Loc.T("prompt.subir_a", GnomeAssist.Local.PullTarget.GetComponent<PlayerCharacter>().DisplayName);
             }
             else if (local.Focused == null && carried == null && GnomeAssist.Local != null && GnomeAssist.Local.PullRequestTarget != null)
             {
                 // A bot on the ledge above offers its hands: R asks it to pull us up.
-                text = $"[R] Que {GnomeAssist.Local.PullRequestTarget.GetComponent<PlayerCharacter>().DisplayName} te suba";
+                text = Loc.T("prompt.que_te_suba", GnomeAssist.Local.PullRequestTarget.GetComponent<PlayerCharacter>().DisplayName);
             }
             else if (local.Focused == null && carried == null && GnomeAssist.Local != null && GnomeAssist.Local.HandsOfferTarget != null)
             {
                 // A bot offers its hands (replicated BotOffer 1): R asks it to boost us, same predicate its authority checks.
-                text = $"[R] Subir a las manos de {GnomeAssist.Local.HandsOfferTarget.GetComponent<PlayerCharacter>().DisplayName}";
+                text = Loc.T("prompt.subir_manos", GnomeAssist.Local.HandsOfferTarget.GetComponent<PlayerCharacter>().DisplayName);
             }
             else if (local.Focused == null && carried == null && BalloonThrower.Local is not { HasBalloon: true } and not { CanFill: true }
                 && GnomeStack.Local != null && GnomeStack.Local.Aimed != null)
             {
                 var stack = GnomeStack.Local;
                 text = stack.CanClimbAimed
-                    ? $"[Clic] Subirte a {stack.Aimed.GetComponent<PlayerCharacter>().DisplayName}"
+                    ? Loc.T("prompt.subirte_a", stack.Aimed.GetComponent<PlayerCharacter>().DisplayName)
                     : stack.ClimbBlockReason;
                 _resolvedDenied = !stack.CanClimbAimed;
             }
@@ -237,25 +238,25 @@ namespace BetterTogether.UI
             }
             else if (local.TryGetComponent<GnomeCarrier>(out var gnomeCarrier) && gnomeCarrier.Carried != null)
             {
-                text = $"[E] Soltar a {gnomeCarrier.Carried.DisplayName}";
+                text = Loc.T("prompt.soltar_a", gnomeCarrier.Carried.DisplayName);
             }
             else if (BalloonThrower.Local is { HasBalloon: true })
             {
-                text = "[Clic] Lanzar bomba";
+                text = Loc.T("prompt.lanzar_bomba");
             }
             else if (carried == null && BalloonThrower.Local is { CanFill: true })
             {
                 // Same predicate the thrower validates its fill with.
-                text = "[E] Llenar bomba";
+                text = Loc.T("prompt.llenar_bomba");
             }
             else if (CamperKick.Local is { HasTargetInRange: true, IsReady: true })
             {
-                text = "[Clic] Patear";
+                text = Loc.T("prompt.patear");
             }
             else if (carried != null)
             {
                 // Grab not confirmed yet: E does nothing, so no key is shown until the authority answers.
-                text = local.Carried == null ? $"Tomando {carried.DisplayName}..." : BuildCarriedText(local, carried);
+                text = local.Carried == null ? Loc.T("prompt.tomando", carried.DisplayName) : BuildCarriedText(local, carried);
             }
 
             return text;
@@ -263,7 +264,7 @@ namespace BetterTogether.UI
 
         // "[Mantén E] Registrar arbusto", with the progress in steps of 10 % while the key is held.
         private static string HoldText(PlayerInteractor local, string prompt) =>
-            local.HoldProgress > 0f ? $"[Mantén E] {prompt}… {local.HoldPercentStep} %" : "[Mantén E] " + prompt;
+            local.HoldProgress > 0f ? Loc.T("prompt.manten_progreso", prompt, local.HoldPercentStep) : Loc.T("prompt.manten", prompt);
 
         // What to tell a player with something in the hands: status, passing it on (gnomes in a tower), what E does, getting off.
         private static string BuildCarriedText(PlayerInteractor local, Carryable carried)
@@ -272,15 +273,15 @@ namespace BetterTogether.UI
             lines.Clear();
             var status = carried.StatusFor(local);
             if (status == null && carried.TryGetComponent<Sausage>(out var sausage))
-                status = $"Salchicha: {sausage.StateLabel}";
+                status = Loc.T("prompt.salchicha", sausage.StateLabel);
 
             var fire = FireplaceManager.Instance;
             if (status == null && fire != null && !fire.IsLit && !fire.HasEnoughWood && carried.TryGetComponent<Matches>(out _))
-                status = $"Faltan {fire.RequiredWood - fire.WoodCount} leños";
+                status = Loc.T("prompt.faltan_lenos", fire.RequiredWood - fire.WoodCount);
 
             var hasBucket = carried.TryGetComponent<WaterBucket>(out var bucket);
             if (status == null && hasBucket)
-                status = bucket.IsFull ? "Cubeta: llena" : "Cubeta: vacía";
+                status = Loc.T(bucket.IsFull ? "prompt.cubeta_llena" : "prompt.cubeta_vacia");
 
             if (status != null)
                 lines.Add(status);
@@ -288,26 +289,26 @@ namespace BetterTogether.UI
             var stack = GnomeStack.Local;
             if (stack != null)
             {
-                AddLine(lines, PassLine(local, carried, stack.Rider, "[Clic]", "arriba"));
-                AddLine(lines, PassLine(local, carried, stack.Mount, "[Clic der.]", "abajo"));
+                AddLine(lines, PassLine(local, carried, stack.Rider, Loc.T("prompt.clic"), Loc.T("prompt.arriba")));
+                AddLine(lines, PassLine(local, carried, stack.Mount, Loc.T("prompt.clic_der"), Loc.T("prompt.abajo")));
             }
 
             if (fire != null && fire.CanPlace(local))
                 lines.Add($"[E] Colocar {carried.DisplayName} ({fire.WoodCount + 1}/{fire.RequiredWood})");
             else if (hasBucket && bucket.CanFill(local))
-                lines.Add("[E] Llenar cubeta");
+                lines.Add(Loc.T("prompt.llenar_cubeta"));
             else if (fire != null && fire.CanPour(local))
-                lines.Add("[E] ¡Apagar fogata!");
+                lines.Add(Loc.T("prompt.apagar_fogata"));
             else if (fire != null && fire.PourBlockedMessage(local) is { } pourBlocked)
             {
                 lines.Add(pourBlocked);
                 _resolvedDenied = true;
             }
             else
-                lines.Add(local.EdibleCarried != null ? "[E] Comer salchicha" : "[E] Soltar");
+                lines.Add(local.EdibleCarried != null ? Loc.T("prompt.comer_salchicha") : Loc.T("prompt.soltar"));
 
             if (stack != null && stack.IsRiding && Petrifiable.Local is not { IsStone: true })
-                lines.Add("[Espacio] Bajarte");
+                lines.Add(Loc.T("prompt.bajarte"));
 
             return string.Join("\n", lines);
         }
@@ -318,7 +319,7 @@ namespace BetterTogether.UI
                 return null;
 
             if (carried.CanHandOff(local, target.Interactor, out var reason))
-                return $"{key} Pasar {carried.DisplayName} {direction}";
+                return Loc.T("prompt.pasar", key, carried.DisplayName, direction);
 
             _resolvedDenied |= reason != null;
             return reason;

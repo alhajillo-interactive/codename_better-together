@@ -1,3 +1,4 @@
+using BetterTogether.Localization;
 using BetterTogether.Gaze;
 using BetterTogether.Match;
 using BetterTogether.Player;
@@ -18,7 +19,7 @@ namespace BetterTogether.Interaction
 
         private void Awake() => _gnome = GetComponentInParent<Petrifiable>();
 
-        public string GetPrompt(PlayerInteractor interactor) => "Mantén para romper la piedra";
+        public string GetPrompt(PlayerInteractor interactor) => Loc.T("obj.romper_piedra");
 
         public bool CanInteract(PlayerInteractor interactor)
         {

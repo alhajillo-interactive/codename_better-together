@@ -1,3 +1,4 @@
+using BetterTogether.Localization;
 using System.Collections.Generic;
 using BetterTogether.Match;
 using BetterTogether.Networking;
@@ -202,7 +203,7 @@ namespace BetterTogether.Player
                 if (!string.IsNullOrEmpty(playerName))
                     return playerName;
 
-                return IsBot ? $"Gnomo {BotSeat}" : $"Jugador {Object.StateAuthority.PlayerId}";
+                return IsBot ? Loc.T("comun.gnomo_n", BotSeat) : Loc.T("comun.jugador_n", Object.StateAuthority.PlayerId);
             }
         }
 

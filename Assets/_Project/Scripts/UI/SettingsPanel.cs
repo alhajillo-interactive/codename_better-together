@@ -1,3 +1,5 @@
+using BetterTogether.Networking;
+using BetterTogether.Localization;
 using BetterTogether.Audio;
 using BetterTogether.Player;
 using BetterTogether.Voice;
@@ -63,6 +65,12 @@ namespace BetterTogether.UI
 
         [SerializeField] private Button _closeButton;
 
+        [Tooltip("Optional: 'Leave to menu' button, shown only in a match. When empty, the panel clones the close button at run time.")]
+        [SerializeField] private Button _leaveButton;
+
+        [Tooltip("Optional: language button (LanguageButton). When empty, the panel clones the speed-effects toggle at run time.")]
+        [SerializeField] private LanguageButton _languageButton;
+
         private bool _open;
         private bool _freedCursor;
         private CameraFeel _cameraFeel;
@@ -93,6 +101,9 @@ namespace BetterTogether.UI
             EnsureBotChatButton();
             if (_botChatButton != null)
                 _botChatButton.onClick.AddListener(OnBotChatClicked);
+            EnsureLanguageButton();
+            EnsureLeaveButton();
+            Loc.Changed += RefreshControls;
             if (_closeButton != null)
                 _closeButton.onClick.AddListener(Close);
 
@@ -122,6 +133,9 @@ namespace BetterTogether.UI
                 _botChatButton.onClick.RemoveListener(OnBotChatClicked);
             if (_closeButton != null)
                 _closeButton.onClick.RemoveListener(Close);
+            if (_leaveButton != null)
+                _leaveButton.onClick.RemoveListener(OnLeaveClicked);
+            Loc.Changed -= RefreshControls;
         }
 
         private void OnDisable()
@@ -152,6 +166,9 @@ namespace BetterTogether.UI
             RefreshControls();
             if (_content != null)
                 _content.SetActive(true);
+            // "Leave to menu" only means something inside a match.
+            if (_leaveButton != null)
+                _leaveButton.gameObject.SetActive(InMatch);
 
             // In a match the camera relocks the cursor when this goes back to false, so Esc never leaves it free.
             if (_toggleWithEscape && !FirstPersonCamera.CursorFree)
@@ -293,6 +310,54 @@ namespace BetterTogether.UI
             _botChatLabel = clone.GetComponentInChildren<TMP_Text>();
         }
 
+        // Language (Español / English / Português): like the bot chat option, added without touching the scene by cloning the
+        // full-width flashes toggle, placed first under the title; LanguageButton cycles the language and keeps its own label.
+        private void EnsureLanguageButton()
+        {
+            if (_languageButton != null || _reduceFlashesButton == null)
+                return;
+
+            var clone = Instantiate(_reduceFlashesButton.gameObject, _reduceFlashesButton.transform.parent);
+            clone.name = "LanguageButton";
+            clone.transform.SetSiblingIndex(1);
+            _languageButton = clone.AddComponent<LanguageButton>();
+        }
+
+        private static bool InMatch => ConnectionManager.Instance != null && ConnectionManager.Instance.IsConnected;
+
+        // "Salir al menú": like the language option, cloned from the close button (same style), placed just above it.
+        private void EnsureLeaveButton()
+        {
+            if (_leaveButton == null && _closeButton != null)
+            {
+                var clone = Instantiate(_closeButton.gameObject, _closeButton.transform.parent);
+                clone.name = "LeaveButton";
+                clone.transform.SetSiblingIndex(_closeButton.transform.GetSiblingIndex());
+                _leaveButton = clone.GetComponent<Button>();
+                var label = clone.GetComponentInChildren<TMP_Text>(true);
+                if (label != null)
+                {
+                    if (label.TryGetComponent<LocalizedText>(out var localized))
+                        localized.Key = "ajustes.salir_menu";
+                    else
+                        label.text = Loc.T("ajustes.salir_menu");
+                }
+            }
+
+            if (_leaveButton != null)
+            {
+                _leaveButton.onClick.AddListener(OnLeaveClicked);
+                _leaveButton.gameObject.SetActive(false);
+            }
+        }
+
+        private void OnLeaveClicked()
+        {
+            Close();
+            if (ConnectionManager.Instance != null)
+                _ = ConnectionManager.Instance.ReturnToMenu();
+        }
+
         private void OnBotChatClicked()
         {
             BotChatSettings.Next();
@@ -303,31 +368,31 @@ namespace BetterTogether.UI
         private void RefreshBotChat()
         {
             if (_botChatLabel != null)
-                _botChatLabel.text = "Charla de bots: " + BotChatSettings.Label(BotChatSettings.Mode);
+                _botChatLabel.text = Loc.T("ajustes.charla", BotChatSettings.Label(BotChatSettings.Mode));
         }
 
         private void RefreshRenderScale()
         {
             if (_renderScaleLabel != null)
-                _renderScaleLabel.text = "Resolución: " + Mathf.RoundToInt(RenderScaleSettings.Value * 100f) + " %";
+                _renderScaleLabel.text = Loc.T("ajustes.resolucion", Mathf.RoundToInt(RenderScaleSettings.Value * 100f));
         }
 
         private void RefreshSpeedFx()
         {
             if (_speedFxLabel != null)
-                _speedFxLabel.text = SpeedFxSettings.Enabled ? "Efectos de velocidad: sí" : "Efectos de velocidad: no";
+                _speedFxLabel.text = Loc.T("ajustes.velocidad", Loc.T(SpeedFxSettings.Enabled ? "comun.si" : "comun.no"));
         }
 
         private void RefreshMapMode()
         {
             if (_mapModeLabel != null)
-                _mapModeLabel.text = MapSettings.Toggle ? "Mapa: alternar" : "Mapa: mantener";
+                _mapModeLabel.text = Loc.T("ajustes.mapa", Loc.T(MapSettings.Toggle ? "ajustes.mapa_alternar" : "ajustes.mapa_mantener"));
         }
 
         private void RefreshFlashes()
         {
             if (_reduceFlashesLabel != null)
-                _reduceFlashesLabel.text = FlashSettings.ReduceFlashes ? "Reducir destellos: sí" : "Reducir destellos: no";
+                _reduceFlashesLabel.text = Loc.T("ajustes.destellos", Loc.T(FlashSettings.ReduceFlashes ? "comun.si" : "comun.no"));
         }
 
         private void RefreshMic()
@@ -337,11 +402,11 @@ namespace BetterTogether.UI
 
             var pushToTalk = _voiceSettings.PushToTalk;
             if (_micModeLabel != null)
-                _micModeLabel.text = pushToTalk ? "Micrófono: pulsar para hablar" : "Micrófono: abierto";
+                _micModeLabel.text = Loc.T(pushToTalk ? "ajustes.mic_pulsar" : "ajustes.mic_abierto");
             if (_talkKeyLabel != null)
                 _talkKeyLabel.text = pushToTalk
-                    ? "Mantén [" + _voiceSettings.PushToTalkKey + "] para hablar"
-                    : "Silenciar micrófono: [M]";
+                    ? Loc.T("ajustes.mantener_hablar", _voiceSettings.PushToTalkKey)
+                    : Loc.T("ajustes.silenciar");
         }
 
         // Menus and the match scene may not have one yet; without it the sliders would not react to the mouse.

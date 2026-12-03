@@ -1,3 +1,4 @@
+using BetterTogether.Localization;
 using BetterTogether.Audio;
 using BetterTogether.Interaction;
 using UnityEngine;
@@ -37,7 +38,7 @@ namespace BetterTogether.Match
 
         private void Awake() => Show(false);
 
-        public string GetPrompt(PlayerInteractor interactor) => "Mantén para atrapar la mariposa";
+        public string GetPrompt(PlayerInteractor interactor) => Loc.T("obj.atrapar_mariposa");
 
         public bool CanInteract(PlayerInteractor interactor)
         {

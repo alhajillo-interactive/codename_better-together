@@ -1,3 +1,4 @@
+using BetterTogether.Localization;
 using System.Collections.Generic;
 using BetterTogether.Audio;
 using BetterTogether.Combat;
@@ -99,10 +100,10 @@ namespace BetterTogether.Interaction
         public string GetPrompt(PlayerInteractor interactor)
         {
             if (interactor.Role == PlayerRole.Camper)
-                return $"Registrar {_displayName}";
+                return Loc.T("obj.registrar", Loc.FromSpanish(_displayName));
 
             var carried = interactor.Carried;
-            return carried != null ? $"Esconder {carried.DisplayName} en {_displayName}" : $"Esconder en {_displayName}";
+            return carried != null ? Loc.T("obj.esconder_en", carried.DisplayName, Loc.FromSpanish(_displayName)) : Loc.T("obj.esconderse_en", Loc.FromSpanish(_displayName));
         }
 
         public bool CanInteract(PlayerInteractor interactor)

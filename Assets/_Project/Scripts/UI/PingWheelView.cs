@@ -1,3 +1,4 @@
+using BetterTogether.Localization;
 using BetterTogether.Bot;
 using TMPro;
 using UnityEngine;
@@ -18,7 +19,7 @@ namespace BetterTogether.UI
         /// <summary>Number of options.</summary>
         public const int Options = 4;
 
-        private static readonly string[] Labels = { "¡Ayuda!", "Ven", "Distrae", "Torre aquí" };
+        private static readonly string[] Labels = { "ping.ayuda", "ping.ven", "ping.distrae", "ping.torre" };
         private static readonly PingGlyph[] Glyphs = { PingGlyph.RaisedHand, PingGlyph.ArrowDown, PingGlyph.Eye, PingGlyph.Hand };
         private static readonly byte[] OrderKinds = { BotOrderKind.Help, BotOrderKind.Come, BotOrderKind.Distract, BotOrderKind.Tower };
         private static readonly Vector2[] Directions = { Vector2.up, Vector2.right, Vector2.down, Vector2.left };
@@ -67,7 +68,7 @@ namespace BetterTogether.UI
                 label.rectTransform.anchorMax = Vector2.one;
                 label.rectTransform.offsetMin = new Vector2(table.wheelGlyphSize + 20f, 0f);
                 label.rectTransform.offsetMax = Vector2.zero;
-                label.SetText(Labels[i]);
+                label.SetText(Loc.T(Labels[i]));
                 _labels[i] = label;
             }
 
@@ -80,7 +81,7 @@ namespace BetterTogether.UI
 
             _hint = BotFeedbackHUD.MakeText(rootRect, "Hint", 26f, theme.cream, theme);
             _hint.rectTransform.sizeDelta = new Vector2(300f, 40f);
-            _hint.SetText("Apunta a un sitio");
+            _hint.SetText(Loc.T("ping.apunta"));
             _hint.gameObject.SetActive(false);
 
             _root.SetActive(false);

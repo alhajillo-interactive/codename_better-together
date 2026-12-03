@@ -1,3 +1,4 @@
+using BetterTogether.Localization;
 using BetterTogether.Audio;
 using BetterTogether.Gaze;
 using BetterTogether.Interaction;
@@ -186,7 +187,6 @@ namespace BetterTogether.UI
         private Tween _ringPulse;
         private GnomeCapture _capture;
         private Petrifiable _captureOwner;
-        private string _shakeText;
         private bool _cagedShown;
 
         // Album.
@@ -635,9 +635,9 @@ namespace BetterTogether.UI
                 _shootTextsMax = max;
                 _keyText ??= ControlLabels.FireKeyText();
                 _shootTexts = new string[max + 1];
-                _shootTexts[0] = "Sin placas";
+                _shootTexts[0] = Loc.T("camara.sin_placas");
                 for (var n = 1; n <= max; n++)
-                    _shootTexts[n] = $"{_keyText} · Disparar  ·  {n} {(n == 1 ? "placa" : "placas")}";
+                    _shootTexts[n] = Loc.T(n == 1 ? "camara.disparar_una" : "camara.disparar", _keyText, n);
                 _lastShootIndex = -1;
             }
 
@@ -728,8 +728,7 @@ namespace BetterTogether.UI
             if (caged != _cagedShown)
             {
                 _cagedShown = caged;
-                _shakeText ??= _shakeLabel.text;
-                _shakeLabel.text = caged ? "Enjaulado · espera a tus compañeros" : _shakeText;
+                _shakeLabel.text = Loc.T(caged ? "camara.enjaulado" : "hud.sacudete");
                 _ringRoot.gameObject.SetActive(!caged);
                 _frozenFrame.gameObject.SetActive(!caged); // Not a photo any more: the sepia frame stays for the stone.
             }
