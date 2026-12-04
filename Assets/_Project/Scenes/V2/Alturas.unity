@@ -572,18 +572,34 @@ PrefabInstance:
       propertyPath: m_Name
       value: MapaAlturas
       objectReference: {fileID: 0}
+    - target: {fileID: 3941890332121486177, guid: e321f15f52a1b2a4e88dd2afed78f5e5, type: 3}
+      propertyPath: m_IsActive
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 4154879287289791978, guid: e321f15f52a1b2a4e88dd2afed78f5e5, type: 3}
+      propertyPath: SortKey
+      value: 3401993473
+      objectReference: {fileID: 0}
+    - target: {fileID: 5359920362126059113, guid: e321f15f52a1b2a4e88dd2afed78f5e5, type: 3}
+      propertyPath: m_IsActive
+      value: 0
+      objectReference: {fileID: 0}
     - target: {fileID: 6913880117073489270, guid: e321f15f52a1b2a4e88dd2afed78f5e5, type: 3}
       propertyPath: SortKey
       value: 2459385197
+      objectReference: {fileID: 0}
+    - target: {fileID: 9101305738465898196, guid: e321f15f52a1b2a4e88dd2afed78f5e5, type: 3}
+      propertyPath: m_IsActive
+      value: 1
       objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
     m_AddedComponents:
-    - targetCorrespondingSourceObject: {fileID: 2743565511941109469, guid: e321f15f52a1b2a4e88dd2afed78f5e5, type: 3}
+    - targetCorrespondingSourceObject: {fileID: 5882013040726144909, guid: e321f15f52a1b2a4e88dd2afed78f5e5, type: 3}
       insertIndex: -1
       addedObject: {fileID: 0}
-    - targetCorrespondingSourceObject: {fileID: 9064277124322949530, guid: e321f15f52a1b2a4e88dd2afed78f5e5, type: 3}
+    - targetCorrespondingSourceObject: {fileID: 6146029896098119168, guid: e321f15f52a1b2a4e88dd2afed78f5e5, type: 3}
       insertIndex: -1
       addedObject: {fileID: 0}
   m_SourcePrefab: {fileID: 100100000, guid: e321f15f52a1b2a4e88dd2afed78f5e5, type: 3}
