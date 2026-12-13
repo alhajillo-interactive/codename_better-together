@@ -21,10 +21,26 @@ namespace BetterTogether.Interaction
         [Tooltip("Radius (m) of the crosshair ray.")]
         [SerializeField] private float _aimRadius = 0.1f;
         [SerializeField] private LayerMask _interactionMask = ~0;
-        [Tooltip("If the crosshair misses, the closest usable thing in reach within this angle (degrees) of it is focused. 0 = off.")]
-        [SerializeField, Range(0f, 30f)] private float _assistAngle = 12f;
+        [Tooltip("Margin round the crosshair dot (degrees): when nothing usable is exactly under the dot, the usable thing in reach " +
+                 "closest to it within this angle is focused. 0 = only what is under the dot.")]
+        [SerializeField, Range(0f, 20f)] private float _marginAngle = 8f;
+        [Tooltip("The same margin in metres from the crosshair line, for things close by (a few centimetres off the dot are many degrees).")]
+        [SerializeField, Min(0f)] private float _marginRadius = 0.2f;
+        [Tooltip("Extra degrees the focused thing keeps before the focus jumps to another one, so the prompt does not flicker between two.")]
+        [SerializeField, Min(0f)] private float _stickyDegrees = 3f;
         [Tooltip("Metres behind the player's eyes (towards the camera) that still count, so an item at the feet is not lost when looking down.")]
         [SerializeField, Min(0f)] private float _behindTolerance = 0.35f;
+
+        [Header("Camper aim (camera far behind the shoulder)")]
+        [Tooltip("Camper only: margin round the crosshair dot (degrees), wider than the gnome's because the camera is metres behind.")]
+        [SerializeField, Range(0f, 30f)] private float _camperMarginAngle = 14f;
+        [Tooltip("Camper only: the same margin in metres from the crosshair line.")]
+        [SerializeField, Min(0f)] private float _camperMarginRadius = 0.45f;
+        [Tooltip("Camper only: when nothing is near the crosshair, the usable thing in reach closest to straight ahead of the body, " +
+                 "within this angle (degrees, each side), is focused. Walking up to something is enough. 0 = off.")]
+        [SerializeField, Range(0f, 90f)] private float _camperBodyConeAngle = 50f;
+        [Tooltip("Camper only: degrees of body-cone angle one metre of distance is worth, so the nearer of two things ahead wins.")]
+        [SerializeField, Min(0f)] private float _camperBodyConeDistanceWeight = 15f;
 
         [Header("Holding")]
         [Tooltip("Camera anchor; held items are posed in front of it. If empty, a child named CameraAnchor is used, otherwise the player root.")]
@@ -206,7 +222,7 @@ namespace BetterTogether.Interaction
         /// so the item never crosses a wall; without it the pose is the raw hold pose. No smoothing either way (that is
         /// local drawing only). The owner uses the exact camera angles, proxies the replicated pitch.
         /// </summary>
-        public bool TryGetHoldPose(Carryable item, bool presentation, out Vector3 position, out Quaternion rotation)
+        public bool TryGetHoldPose(Carryable item, bool presentation, out Vector3 position, out Quaternion rotation, bool modelDrop = false)
         {
             position = default;
             rotation = default;
@@ -238,6 +254,16 @@ namespace BetterTogether.Interaction
 
             if (presentation)
             {
+                // Drawing only (never release placement): a rider's model is drawn lower than its root (GnomeStack.ModelDrop),
+                // so its hands go with it. The holder's own view drops it only as far as its third-person camera shows the body.
+                if (modelDrop && _stack != null)
+                {
+                    var shown = view == null ? 1f : view.ThirdPersonBlend;
+                    var lower = Vector3.down * (_stack.ModelDrop * shown);
+                    position += lower;
+                    eye += lower;
+                }
+
                 position = LiftAboveGround(eye, position, rotation, item);
                 position = RetractFromObstacles(eye, position, rotation, item);
             }
@@ -335,8 +361,10 @@ namespace BetterTogether.Interaction
                 return;
             }
 
-            // Riding on another gnome's head: nothing to pick up, but what is already in the hands can still be used.
-            if (_stack != null && _stack.IsRiding)
+            // Riding on another gnome's head: what is already in the hands can still be used; with empty hands only items can be
+            // taken (raised loot is reached from a tower), nothing else is used from up there.
+            var riding = _stack != null && _stack.IsRiding;
+            if (riding && Carried != null)
             {
                 Focused = null;
                 if (_interact != null && _interact.WasPressedThisFrame())
@@ -345,6 +373,19 @@ namespace BetterTogether.Interaction
             }
 
             UpdateFocus();
+            if (riding)
+            {
+                // Only taking an item alone (not a second hold on a two-gnome load, no balloons, no hold-E targets).
+                if (Focused is not Carryable focusedItem || focusedItem.HolderCount > 0)
+                    Focused = null;
+                if (Focused != null && _interact != null && _interact.WasPressedThisFrame() && Focused.CanInteract(this))
+                {
+                    NoteInteraction();
+                    Focused.Interact(this);
+                }
+
+                return;
+            }
 
             // A balloon in the hands: no taking objects (the click throws it instead).
             if (_balloon != null && _balloon.HasBalloon && Focused is Carryable)
@@ -534,9 +575,9 @@ namespace BetterTogether.Interaction
             if (_movement != null && (_movement.IsStunned || _movement.IsFrozen))
                 return false;
 
-            // The human's Update gates that no authority checks again: riding (only UseCarried), a grab still pending, and a
+            // The human's Update gates that no authority checks again: riding (only UseCarried, or taking a loose item alone), a grab still pending, and a
             // water balloon in the hands (no Carryable can be taken).
-            if ((_stack != null && _stack.IsRiding) || (Carried == null && CarriedOrPredicted != null) ||
+            if ((_stack != null && _stack.IsRiding && (Carried != null || target is not Carryable riddenItem || riddenItem.HolderCount > 0)) || (Carried == null && CarriedOrPredicted != null) ||
                 (_balloon != null && _balloon.HasBalloon && target is Carryable))
                 return false;
 
@@ -717,13 +758,14 @@ namespace BetterTogether.Interaction
                 carried.RequestRelease(this);
         }
 
-        // Props (e.g. teepee logs) can stand in front of what the player wants: take the nearest hit under the crosshair that
-        // accepts the player, and only if none does, the nearest one with an interactable (to show why it can't be used).
-        // The ray is the crosshair line itself (from the camera, which in third person is metres behind), and reach is measured
-        // from the player's body (feet to eyes), so things on the floor in front of the feet count too. If the crosshair
-        // misses, a small cone around it picks the closest usable thing in reach (third person makes targets small on screen).
+        // What the crosshair dot means (AimMargin): first what is exactly under it (a thin cast along the crosshair line, from the
+        // camera, which in third person is metres behind; reach counts from the player's body, feet to eyes, so things on the floor
+        // in front of the feet count too). Props with an interactable that refuses this player are looked past; anything else
+        // under the dot (a wall, the ground) ends the exact pass. If nothing usable was under it, the usable thing in reach closest
+        // to the dot within the margin, visible from the camera. Only if none, the unusable one under the dot (its prompt says why).
         private void UpdateFocus()
         {
+            var previous = Focused;
             Focused = null;
             var view = FirstPersonCamera.Instance;
             if (view == null)
@@ -740,19 +782,20 @@ namespace BetterTogether.Interaction
             var count = Physics.SphereCastNonAlloc(cameraPosition, _aimRadius, forward, FocusHits, length, _interactionMask, QueryTriggerInteraction.Ignore);
             System.Array.Sort(FocusHits, 0, count, HitDistanceComparer.Instance);
 
+            IInteractable underDot = null;
             for (var i = 0; i < count; i++)
             {
                 var hit = FocusHits[i];
                 if (hit.distance < behind || hit.transform.IsChildOf(transform))
                     continue;
 
+                var candidate = PickInteractable(hit.collider);
+                if (candidate == null)
+                    break; // Something solid under the dot: what is behind it is hidden.
+
                 // A cast born overlapping reports a zero point: use the collider's centre then.
                 var point = hit.distance > 0f ? hit.point : hit.collider.bounds.center;
                 if (DistanceToBody(point, feet, eye) > _reach)
-                    continue;
-
-                var candidate = PickInteractable(hit.collider);
-                if (candidate == null)
                     continue;
 
                 if (candidate.CanInteract(this))
@@ -761,50 +804,96 @@ namespace BetterTogether.Interaction
                     return;
                 }
 
-                Focused ??= candidate;
+                underDot ??= candidate;
             }
 
-            var assisted = PickAssisted(cameraPosition, forward, feet, eye);
-            if (assisted != null)
-                Focused = assisted;
+            Focused = PickInMargin(cameraPosition, forward, feet, eye, behind, previous) ?? underDot;
         }
 
-        // Soft targeting: of the interactables in reach of the body that accept this player, the one closest to the crosshair
-        // within the assist cone (measured from the camera, so it matches what the screen shows). Null when none.
-        private IInteractable PickAssisted(Vector3 cameraPosition, Vector3 forward, Vector3 feet, Vector3 eye)
+        // The usable interactable in reach of the body closest to the dot, inside the margin (the one focused last frame gets a few
+        // extra degrees), and seen from the camera. The camper, whose camera sits metres behind, gets a wider margin and, when
+        // nothing is near the dot, the usable thing in reach most straight ahead of its body (seen from its eyes). Null when none.
+        private IInteractable PickInMargin(Vector3 cameraPosition, Vector3 forward, Vector3 feet, Vector3 eye, float behind, IInteractable previous)
         {
-            if (_assistAngle <= 0f)
+            var camper = _character != null && _character.Role == PlayerRole.Camper;
+            var marginAngle = camper ? _camperMarginAngle : _marginAngle;
+            var marginRadius = camper ? _camperMarginRadius : _marginRadius;
+            var coneAngle = camper ? _camperBodyConeAngle : 0f;
+            if (marginAngle <= 0f && marginRadius <= 0f && coneAngle <= 0f)
                 return null;
 
             var count = Physics.OverlapCapsuleNonAlloc(feet, eye, _reach, AssistHits, _interactionMask, QueryTriggerInteraction.Ignore);
-            var minCos = Mathf.Cos(_assistAngle * Mathf.Deg2Rad);
-            var bestCos = minCos;
+            var bestAngle = float.MaxValue;
             IInteractable best = null;
+            var bodyForward = transform.forward;
+            bodyForward.y = 0f;
+            bodyForward.Normalize();
+            var bestCone = float.MaxValue;
+            IInteractable bestAhead = null;
             for (var i = 0; i < count; i++)
             {
                 var collider = AssistHits[i];
-                if (collider.transform.IsChildOf(transform))
-                    continue;
-
-                var center = collider.bounds.center;
-                var toCenter = center - cameraPosition;
-                var distance = toCenter.magnitude;
-                if (distance < 1e-4f)
-                    continue;
-
-                var cos = Vector3.Dot(toCenter / distance, forward);
-                if (cos <= bestCos || DistanceToBody(collider.ClosestPointOnBounds(eye), feet, eye) > _reach)
+                if (collider.transform.IsChildOf(transform) || DistanceToBody(collider.ClosestPointOnBounds(eye), feet, eye) > _reach)
                     continue;
 
                 var candidate = PickInteractable(collider);
                 if (candidate == null || !candidate.CanInteract(this))
                     continue;
 
-                bestCos = cos;
-                best = candidate;
+                var sticky = ReferenceEquals(candidate, previous) ? _stickyDegrees : 0f;
+                var off = AimMargin.OffDot(cameraPosition, forward, collider, out var lateral, out var nearest);
+                if (Vector3.Dot(nearest - cameraPosition, forward) >= behind &&
+                    AimMargin.Within(off - sticky, lateral, marginAngle, marginRadius) && off - sticky < bestAngle &&
+                    Visible(cameraPosition, nearest, candidate, behind))
+                {
+                    bestAngle = off - sticky;
+                    best = candidate;
+                }
+
+                if (coneAngle <= 0f || best != null)
+                    continue;
+
+                // Body cone (camper): flat angle between the body's facing and the thing, plus a little for distance.
+                var bodyPoint = collider.ClosestPointOnBounds(eye);
+                var flat = bodyPoint - feet;
+                flat.y = 0f;
+                var flatDistance = flat.magnitude;
+                var coneOff = flatDistance > 0.05f ? Vector3.Angle(bodyForward, flat / flatDistance) : 0f;
+                var score = coneOff + _camperBodyConeDistanceWeight * flatDistance - sticky;
+                if (coneOff - sticky > coneAngle || score >= bestCone || !Visible(eye, bodyPoint, candidate, 0f))
+                    continue;
+
+                bestCone = score;
+                bestAhead = candidate;
             }
 
-            return best;
+            return best ?? bestAhead;
+        }
+
+        // Nothing solid between the camera and the point but the player and the target itself (what lies between the camera and the
+        // player, nearer than <behind>, does not count: the exact pass ignores it too).
+        private bool Visible(Vector3 cameraPosition, Vector3 point, IInteractable target, float behind)
+        {
+            var to = point - cameraPosition;
+            var distance = to.magnitude;
+            if (distance < 0.05f)
+                return true;
+
+            var count = Physics.RaycastNonAlloc(cameraPosition, to / distance, FocusHits, distance - 0.05f, _interactionMask, QueryTriggerInteraction.Ignore);
+            for (var i = 0; i < count; i++)
+            {
+                var hit = FocusHits[i].collider;
+                if (FocusHits[i].distance < behind || hit.transform.IsChildOf(transform))
+                    continue;
+                hit.GetComponentsInParent(false, CandidateBuffer);
+                var own = false;
+                for (var k = 0; k < CandidateBuffer.Count; k++)
+                    own |= ReferenceEquals(CandidateBuffer[k], target);
+                if (!own)
+                    return false;
+            }
+
+            return true;
         }
 
         // Distance from a point to the player's body, seen as the segment from the feet to the eyes.

@@ -316,7 +316,7 @@ namespace BetterTogether.EditorTools.V2
 
             // The door opens with the key mushroom on top of the central trunk (AlturasBurrowKey.cs).
             var door = root.gameObject.AddComponent<BurrowDoor>();
-            door.Configure(hinge, -100f);
+            door.Configure(hinge, -100f, AssetDatabase.LoadAssetAtPath<BetterTogether.Audio.SoundCue>(BurrowDoorOpenKeyTools.OpenSfxPath));
             BurrowKeyTrunk(house, door);
         }
 

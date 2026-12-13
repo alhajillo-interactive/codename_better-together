@@ -224,14 +224,28 @@ namespace BetterTogether.UI
                 // A bot offers its hands (replicated BotOffer 1): R asks it to boost us, same predicate its authority checks.
                 text = Loc.T("prompt.subir_manos", GnomeAssist.Local.HandsOfferTarget.GetComponent<PlayerCharacter>().DisplayName);
             }
-            else if (local.Focused == null && carried == null && BalloonThrower.Local is not { HasBalloon: true } and not { CanFill: true }
+            else if (carried == null && BalloonThrower.Local is not { HasBalloon: true } and not { CanFill: true }
                 && GnomeStack.Local != null && GnomeStack.Local.Aimed != null)
             {
+                // Climbing is a click and using is E: with a gnome aimed and something usable in focus (the burrow is full of
+                // both) the two are shown together, the use first; before, the climb hint hid whenever anything was focused.
                 var stack = GnomeStack.Local;
-                text = stack.CanClimbAimed
+                var climb = stack.CanClimbAimed
                     ? Loc.T("prompt.subirte_a", stack.Aimed.GetComponent<PlayerCharacter>().DisplayName)
                     : stack.ClimbBlockReason;
                 _resolvedDenied = !stack.CanClimbAimed;
+                if (local.Focused != null && local.Focused.CanInteract(local))
+                {
+                    var use = local.Focused is IHoldInteractable hold && hold.GetHoldTime(local) > 0f
+                        ? HoldText(local, local.Focused.GetPrompt(local))
+                        : "[E] " + local.Focused.GetPrompt(local);
+                    text = stack.CanClimbAimed ? use + "\n" + climb : use;
+                    _resolvedDenied = false;
+                }
+                else
+                {
+                    text = climb;
+                }
             }
             else if (carried != null && local.EdibleCarried != null)
             {

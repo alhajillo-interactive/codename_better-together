@@ -1,3 +1,4 @@
+using BetterTogether.Audio;
 using BetterTogether.Cinematics;
 using PrimeTween;
 using UnityEngine;
@@ -6,7 +7,8 @@ namespace BetterTogether.Environment
 {
     /// <summary>
     /// The burrow's big round door (presentation only). It never decides anything: <see cref="BurrowKeySlot"/> owns the replicated
-    /// "open" state and calls <see cref="Open"/> from Render (or from its look-dev fallback), so every peer swings the same door.
+    /// "open" state and calls <see cref="Open"/> from Render (or from its look-dev fallback), so every peer swings the same door
+    /// and hears it locally.
     /// A late joiner gets <c>Open(animate: false)</c>: the door is already open and the intro is skipped.
     /// </summary>
     public sealed class BurrowDoor : MonoBehaviour
@@ -26,6 +28,8 @@ namespace BetterTogether.Environment
 
         [Tooltip("Play the door cinematic (BurrowDoorCinematic, added at runtime if missing) when the door opens live.")]
         [SerializeField] private bool _playCinematic = true;
+        [Tooltip("Played at the door when it starts to swing open (not on a late joiner's snap). May stay empty.")]
+        [SerializeField] private SoundCue _openSfx;
 
         private CamperIntro _intro;
         private BurrowDoorCinematic _cinematic;
@@ -46,14 +50,25 @@ namespace BetterTogether.Environment
             _closedCaptured = true;
         }
 
+        /// <summary>Centre of the closed door leaf (world), used for "near the door" checks.</summary>
+        public Vector3 Centre
+        {
+            get
+            {
+                CaptureClosed();
+                return _closedCaptured ? _centre : transform.position;
+            }
+        }
+
         /// <summary>True once the door has been told to open (it stays open).</summary>
         public bool IsOpen { get; private set; }
 
         /// <summary>Editor builder hook.</summary>
-        public void Configure(Transform hinge, float openAngle)
+        public void Configure(Transform hinge, float openAngle, SoundCue openSfx)
         {
             _hinge = hinge;
             _openAngle = openAngle;
+            _openSfx = openSfx;
         }
 
         private void Awake()
@@ -83,6 +98,8 @@ namespace BetterTogether.Environment
             }
 
             Tween.LocalRotation(_hinge, open, _openSeconds, Ease.OutBack, startDelay: _openDelay);
+            if (_openSfx != null)
+                Tween.Delay(this, _openDelay, static door => door._openSfx.PlayAt(door._centre));
             var introAt = _openDelay + _introDelay;
             if (_cinematic != null && _cinematic.Play(_centre, _outward, _openDelay, _openSeconds))
                 introAt = Mathf.Max(introAt, _cinematic.Duration(_openDelay, _openSeconds));

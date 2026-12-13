@@ -1682,7 +1682,7 @@ namespace BetterTogether.Interaction
             switch (_prediction)
             {
                 case PredictionKind.Grab:
-                    return _predictedHolder.TryGetHoldPose(this, true, out position, out rotation);
+                    return _predictedHolder.TryGetHoldPose(this, true, out position, out rotation, true);
                 case PredictionKind.Place:
                     var point = _predictedPinSpot.GetPinPoint(_predictedSlot);
                     if (point == null)
@@ -1723,7 +1723,7 @@ namespace BetterTogether.Interaction
                 return TryGetPinPose(out position, out rotation);
 
             // A lone holder keeps the item in front of the view; two gnomes carry it between their anchors.
-            if (HolderCount == 1 && Holder(0).TryGetHoldPose(this, presentation, out position, out rotation))
+            if (HolderCount == 1 && Holder(0).TryGetHoldPose(this, presentation, out position, out rotation, presentation))
                 return true;
 
             var first = Holder(0).CarryAnchor;

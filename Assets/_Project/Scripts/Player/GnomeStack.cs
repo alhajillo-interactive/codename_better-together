@@ -29,6 +29,11 @@ namespace BetterTogether.Player
         [SerializeField, Min(1)] private int _maxTowerHeight = 3;
         [Tooltip("Metres above a gnome's root where its rider's root sits.")]
         [SerializeField, Min(0f)] private float _seatHeight = 0.62f;
+        [Tooltip("Metres above a gnome's root where its rider's model stands (top of the head, hat squashed). The rider's model is " +
+                 "drawn lower by Seat Height minus this; its root, reach and collisions keep the seat.")]
+        [SerializeField, Min(0f)] private float _visualSeatHeight = 0.33f;
+        [Tooltip("Speed (m/s) at which a rider's model settles onto the head below, or springs back when it gets off.")]
+        [SerializeField, Min(0.1f)] private float _visualSettleSpeed = 4f;
         [Tooltip("Extra room (m) needed above the bodies of a tower before a gnome may climb it (nothing solid there).")]
         [SerializeField, Min(0f)] private float _headroomMargin = 0.1f;
         [Tooltip("Walk and sprint speed multiplier of a gnome for every gnome it carries above it.")]
@@ -41,6 +46,12 @@ namespace BetterTogether.Player
         [SerializeField, Min(0f)] private float _aimBackTolerance = 0.35f;
         [Tooltip("Largest distance between the camera ray and a gnome's body for it to count as aimed.")]
         [SerializeField, Min(0f)] private float _aimRadius = 0.3f;
+        [Tooltip("Margin round the crosshair dot (degrees): when no gnome is exactly under it, the one in reach closest to the dot within this angle counts.")]
+        [SerializeField, Range(0f, 20f)] private float _marginAngle = 8f;
+        [Tooltip("The same margin in metres from the crosshair line, for a gnome right beside you.")]
+        [SerializeField, Min(0f)] private float _marginRadius = 0.2f;
+        [Tooltip("Extra degrees the aimed gnome keeps before the aim jumps to another one (no flicker between two).")]
+        [SerializeField, Min(0f)] private float _stickyDegrees = 3f;
         [Tooltip("Height of a gnome's body above its root; the aim checks the line from the root to this height.")]
         [SerializeField, Min(0f)] private float _bodyHeight = 0.6f;
         [Tooltip("Layers that can block the line of sight to the aimed gnome.")]
@@ -109,6 +120,9 @@ namespace BetterTogether.Player
         private float _climbStartTime;
         private bool _climbing;
         private bool _mountHadMount;
+        private Transform _model;
+        private Vector3 _modelRest;
+        private float _visualDrop;
         private bool _isSpawned;
         private bool _wasTowerFrozen;
         // Authority-local (never replicated): a human rider asked this bot mount to throw it; the throw happens when the timer ends.
@@ -240,6 +254,12 @@ namespace BetterTogether.Player
         /// <summary>Where this gnome's root is posed: on its mount's seat when riding, otherwise where it really is.</summary>
         public Vector3 PosedPosition => Posed(0);
 
+        /// <summary>Presentation: how far below its root this gnome's model is drawn right now (it rides on heads lower than the seat).</summary>
+        public float ModelDrop => _visualDrop;
+
+        /// <summary>Where this gnome's model stands: its posed root, lowered onto the heads below when it rides.</summary>
+        public Vector3 VisualFeet => PosedPosition + Vector3.down * VisualDrop(0);
+
         /// <summary>Metres above this gnome's root where its rider's root sits.</summary>
         public float SeatHeight => _seatHeight;
 
@@ -273,6 +293,12 @@ namespace BetterTogether.Player
             _petrifiable = GetComponent<Petrifiable>();
             _controller = GetComponent<CharacterController>();
             TryGetComponent(out _balloon);
+            var animator = GetComponentInChildren<Animator>(true);
+            _model = _petrifiable != null && _petrifiable.Visual != null ? _petrifiable.Visual : animator != null ? animator.transform : null;
+            if (_model == transform)
+                _model = null; // never move the root itself
+            if (_model != null)
+                _modelRest = _model.localPosition;
         }
 
         public override void Spawned()
@@ -454,10 +480,33 @@ namespace BetterTogether.Player
             {
                 _climbing = false;
                 _lastFreePosition = transform.position;
-                return;
+            }
+            else
+            {
+                transform.position = ClimbBlend(mount.SeatPosition);
             }
 
-            transform.position = ClimbBlend(mount.SeatPosition);
+            SettleModel();
+        }
+
+        // Presentation only: the seat sits higher than a gnome's head (the reach heights of the levels depend on it), so a rider's
+        // model is lowered onto the head below. Derived from the replicated mounts, so every peer (late joiners too) agrees.
+        private void SettleModel()
+        {
+            if (_model == null)
+                return;
+            var target = VisualDrop(0);
+            if (Mathf.Approximately(target, _visualDrop) && target == 0f)
+                return; // at rest: leave the model alone (GnomeCapture moves it while the gnome is carried)
+            _visualDrop = Mathf.MoveTowards(_visualDrop, target, _visualSettleSpeed * Time.deltaTime);
+            _model.localPosition = _modelRest + Vector3.down * _visualDrop;
+        }
+
+        // How far below its root this gnome's model is drawn: one seat-to-head gap for every gnome under it.
+        private float VisualDrop(int depth)
+        {
+            var mount = depth <= _maxTowerHeight ? Mount : null;
+            return mount != null ? mount.VisualDrop(depth + 1) + Mathf.Max(0f, mount._seatHeight - mount._visualSeatHeight) : 0f;
         }
 
         public override void Render()
@@ -523,6 +572,7 @@ namespace BetterTogether.Player
         // Riders have no collider and the base's is thin, so aim by distance from the camera ray to each gnome's body.
         private void UpdateAim()
         {
+            var previous = _aimed;
             _aimed = null;
             var view = FirstPersonCamera.Instance;
             if (view == null || IsRiding || !MatchManager.AllowsInteraction || _character.Role != PlayerRole.Gnome)
@@ -539,7 +589,7 @@ namespace BetterTogether.Player
                 if (other == this || other._character.Role != PlayerRole.Gnome)
                     continue;
 
-                var feet = other.PosedPosition;
+                var feet = other.VisualFeet;
                 var along = ClosestOnRay(origin, direction, feet, feet + Vector3.up * _bodyHeight, _reach + _aimBackTolerance, out var onBody);
                 if (along >= bestAlong || (origin + direction * along - onBody).sqrMagnitude > _aimRadius * _aimRadius)
                     continue;
@@ -551,6 +601,37 @@ namespace BetterTogether.Player
                     bestAlong = along;
                     _aimed = other;
                 }
+            }
+
+            if (_aimed == null)
+                AimInMargin(view.transform.position, origin, direction, eye, previous);
+        }
+
+        // Nothing exactly under the dot: the gnome in reach closest to the dot within the margin (AimMargin, the same rule as the
+        // E interactions), measured from the camera so it matches the screen; the one aimed last frame keeps a few extra degrees.
+        private void AimInMargin(Vector3 camera, Vector3 origin, Vector3 direction, Vector3 eye, GnomeStack previous)
+        {
+            var bestAngle = float.MaxValue;
+            foreach (var other in _all)
+            {
+                if (other == this || other._character.Role != PlayerRole.Gnome)
+                    continue;
+
+                var feet = other.VisualFeet;
+                var off = BetterTogether.Interaction.AimMargin.OffDot(camera, direction, feet, _bodyHeight, out var lateral, out var nearest);
+                if (Vector3.Distance(eye, nearest) > _reach)
+                    continue;
+
+                var sticky = other == previous ? _stickyDegrees : 0f;
+                if (!BetterTogether.Interaction.AimMargin.Within(off - sticky, lateral, _marginAngle, _marginRadius) || off - sticky >= bestAngle)
+                    continue;
+
+                nearest.y = Mathf.Max(nearest.y, feet.y + Mathf.Min(MinSightHeight, _bodyHeight));
+                if (!HasLineOfSight(origin, nearest, other))
+                    continue;
+
+                bestAngle = off - sticky;
+                _aimed = other;
             }
         }
 

@@ -32,6 +32,10 @@ namespace BetterTogether.Player
         [SerializeField] private float _camperHeight = 0.35f;
         [Tooltip("Camper: sideways offset (m) of the aim pivot, to the right, so the body does not cover the crosshair.")]
         [SerializeField] private float _camperShoulder = 0.55f;
+        [Tooltip("Camper: camera distance multiplier when looking fully down, so the ground in front of the feet (items, gnomes) is close and easy to aim at.")]
+        [SerializeField, Range(0.3f, 1f)] private float _camperLookDownDistanceScale = 0.7f;
+        [Tooltip("Camper: shoulder offset multiplier when looking fully down, so the crosshair falls in front of the body instead of beside it.")]
+        [SerializeField, Range(0f, 1f)] private float _camperLookDownShoulderScale = 0.35f;
         [Tooltip("Gnome: distance (m) of the camera behind the aim pivot.")]
         [SerializeField, Min(0f)] private float _gnomeDistance = 1.8f;
         [Tooltip("Gnome: height (m) of the aim pivot above the eye.")]
@@ -101,6 +105,9 @@ namespace BetterTogether.Player
             var forward = transform.forward;
             return origin + forward * Mathf.Max(0f, Vector3.Dot(body - origin, forward) - tolerance);
         }
+
+        /// <summary>0 in first person, 1 in third person (blends while switching).</summary>
+        public float ThirdPersonBlend => _thirdPerson;
 
         public const string ThirdPersonPrefsKey = "gm_cam3p";
 
@@ -288,8 +295,10 @@ namespace BetterTogether.Player
             else if (_targetCharacter != null && _targetCharacter.Role == PlayerRole.Camper)
             {
                 height = _camperHeight;
-                shoulder = _camperShoulder;
-                maxDistance = _camperDistance;
+                // Looking down the camper is reaching for something at its feet: closer and nearer the body's centre line.
+                var lookDown = Mathf.Clamp01(_pitch / Mathf.Max(1f, _maxPitch));
+                shoulder = _camperShoulder * Mathf.Lerp(1f, _camperLookDownShoulderScale, lookDown);
+                maxDistance = _camperDistance * Mathf.Lerp(1f, _camperLookDownDistanceScale, lookDown);
             }
             else
             {
