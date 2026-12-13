@@ -148,6 +148,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: c56f6d2677d0e1c468a757e28c7730ce, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::BetterTogether.Environment.PlantInteractionHub
+  _grassRecoveryTime: 0.85
 --- !u!4 &16771327
 Transform:
   m_ObjectHideFlags: 0
@@ -192,6 +193,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: c56f6d2677d0e1c468a757e28c7730ce, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::BetterTogether.Environment.PlantInteractionHub
+  _grassRecoveryTime: 0.85
 --- !u!4 &96178649
 Transform:
   m_ObjectHideFlags: 0
@@ -572,25 +574,13 @@ PrefabInstance:
       propertyPath: m_Name
       value: MapaAlturas
       objectReference: {fileID: 0}
-    - target: {fileID: 3941890332121486177, guid: e321f15f52a1b2a4e88dd2afed78f5e5, type: 3}
-      propertyPath: m_IsActive
-      value: 0
-      objectReference: {fileID: 0}
     - target: {fileID: 4154879287289791978, guid: e321f15f52a1b2a4e88dd2afed78f5e5, type: 3}
       propertyPath: SortKey
       value: 3401993473
       objectReference: {fileID: 0}
-    - target: {fileID: 5359920362126059113, guid: e321f15f52a1b2a4e88dd2afed78f5e5, type: 3}
-      propertyPath: m_IsActive
-      value: 0
-      objectReference: {fileID: 0}
     - target: {fileID: 6913880117073489270, guid: e321f15f52a1b2a4e88dd2afed78f5e5, type: 3}
       propertyPath: SortKey
       value: 2459385197
-      objectReference: {fileID: 0}
-    - target: {fileID: 9101305738465898196, guid: e321f15f52a1b2a4e88dd2afed78f5e5, type: 3}
-      propertyPath: m_IsActive
-      value: 1
       objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
