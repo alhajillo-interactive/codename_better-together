@@ -114,12 +114,10 @@ namespace BetterTogether.Bot
                 return false;
             }
 
-            // A tyre is reached from the ground beside it (the pump's resting point), never from its centre on the car.
-            var approach = spot.Kind == RepairSpotKind.Tyre ? repair.GetPinPoint(spot.Index).position : spot.Position;
-            if (!MoveNear(approach, now, dt))
+            if (!MoveNear(spot.Position, now, dt))
                 return true;
 
-            // At the spot: wait for the window (the thistle waits for the engine to start), then plant.
+            // At the spot: wait for the window, then plant.
             _navigator.Face(Yaw(spot.Position), dt);
             if (repair.WindowOpen(trap) && now >= _trapNextTry)
             {
@@ -145,9 +143,10 @@ namespace BetterTogether.Bot
                     claimant.DropTrap("stale"); // Stranded (on a parasol, in a fight): the trap goes to another bot.
             }
 
-            // Only the thistle: the honey jar (up on its post) and the exhaust (up on the snorkel) need a tower, which the bots do not
-            // build for a trap yet. Those two are the humans' (tested 2026-12-14: a bot by the hive could not reach the jar).
-            return TryClaim(repair, TrapKind.Thistle);
+            // None yet: the honey jar (up on its post) and the exhaust (up on the snorkel) need a tower, which the bots do not build
+            // for a trap yet (tested 2026-12-14: a bot by the hive could not reach the jar). The thistle, the bots' only trap, left
+            // with the tyres (2026-12-15). Both traps are the humans' until the bots learn towers.
+            return false;
         }
 
         private bool TryClaim(CarRepair repair, TrapKind trap)
@@ -163,38 +162,10 @@ namespace BetterTogether.Bot
             return true;
         }
 
-        // The window is open now or will open later in this repair (the thistle's opens when the engine is back in).
-        private static bool StillPossible(CarRepair repair, TrapKind trap) => trap switch
-        {
-            TrapKind.Honey => repair.WindowOpen(TrapKind.Honey),
-            TrapKind.Thistle => !repair.IsArmed(TrapKind.Thistle) && repair.Step >= RepairStep.Oil,
-            _ => false,
-        };
+        // The window is open now.
+        private static bool StillPossible(CarRepair repair, TrapKind trap) => repair.WindowOpen(trap);
 
-        private RepairSpot SpotFor(CarRepair repair, TrapKind trap)
-        {
-            if (trap == TrapKind.Honey)
-                return repair.EngineSpot;
-
-            // The thistle goes under the nearest tyre that is not burst.
-            RepairSpot best = null;
-            var bestDistance = float.MaxValue;
-            for (var i = 0; i < CarRepair.TyreCount; i++)
-            {
-                if (i == repair.FlatTyreIndex)
-                    continue;
-
-                var tyre = repair.GetTyre(i);
-                var distance = (tyre.Position - _character.transform.position).sqrMagnitude;
-                if (distance < bestDistance)
-                {
-                    bestDistance = distance;
-                    best = tyre;
-                }
-            }
-
-            return best;
-        }
+        private static RepairSpot SpotFor(CarRepair repair, TrapKind trap) => trap == TrapKind.Honey ? repair.EngineSpot : repair.Exhaust;
 
         // Walks towards a point; true once close enough to act on it.
         private bool MoveNear(Vector3 point, float now, float dt)

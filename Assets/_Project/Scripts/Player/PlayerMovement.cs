@@ -706,7 +706,7 @@ namespace BetterTogether.Player
             else if (!isGnome && waterDepth > 0f)
                 waterSpeed = Mathf.Lerp(1f, _wadeSpeedMultiplier, Mathf.Clamp01(waterDepth / _wadeDepth));
 
-            // The bees of the honey trap slow the camper (CarRepair, replicated by the master).
+            // The camper without his trousers is slower (CarRepair, replicated by the master).
             var trapSpeed = BetterTogether.Repair.CarRepair.Current != null && _character != null
                 ? BetterTogether.Repair.CarRepair.Current.SpeedFactorFor(_character.Role) : 1f;
             var speed = (sprinting ? _sprintSpeed : _walkSpeed) * SpeedMultiplier * trapSpeed * LoadMultiplier * PairCarryMultiplier * (crouching ? CrouchSpeed : 1f) * waterSpeed * KickMultiplier;

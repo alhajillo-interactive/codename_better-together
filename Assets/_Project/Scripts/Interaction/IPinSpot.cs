@@ -17,5 +17,8 @@ namespace BetterTogether.Interaction
 
         /// <summary>Per-role version of <see cref="AllowsTakeFromPin"/> (e.g. only the camper takes the pump off a tyre).</summary>
         bool AllowsTakeFromPinBy(PlayerRole role) => AllowsTakeFromPin;
+
+        /// <summary>Per-item version of <see cref="AllowsTakeFromPinBy(PlayerRole)"/> (e.g. the car repair lets the engine go only when its step needs it).</summary>
+        bool AllowsTakeFromPinBy(PlayerRole role, Carryable item) => AllowsTakeFromPinBy(role);
     }
 }

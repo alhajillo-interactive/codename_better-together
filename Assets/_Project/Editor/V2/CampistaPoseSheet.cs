@@ -54,7 +54,7 @@ namespace BetterTogether.EditorTools.V2
             RenderSheets(clips, MixamoOutput);
         }
 
-        private static void RenderSheets(List<(string name, AnimationClip clip)> clips, string output)
+        internal static void RenderSheets(List<(string name, AnimationClip clip)> clips, string output)
         {
             var model = AssetDatabase.LoadAssetAtPath<GameObject>(ModelPath);
             if (model == null)
@@ -140,6 +140,7 @@ namespace BetterTogether.EditorTools.V2
                     if (clip == null)
                         continue;
                     var strip = new Texture2D(Cell * Frames, Cell * 2, TextureFormat.RGB24, false);
+                    var squashCurve = AnimationUtility.GetEditorCurve(clip, EditorCurveBinding.FloatCurve("", typeof(Animator), "Squash"));
                     for (var f = 0; f < Frames; f++)
                     {
                         var t = clip.length * f / (Frames - 1);
@@ -147,6 +148,10 @@ namespace BetterTogether.EditorTools.V2
                         // Keep the body over the origin (sampling may carry root drift); the ground stays at y = 0.
                         var p = instance.transform.position;
                         instance.transform.position = new Vector3(0f, p.y, 0f);
+                        // V2 clips key their squash & stretch (applied at runtime by CampistaV2Animator): show it here too.
+                        var squash = squashCurve != null ? Mathf.Clamp(squashCurve.Evaluate(t), -0.45f, 0.6f) : 0f;
+                        var side = 1f / Mathf.Sqrt(1f + squash);
+                        instance.transform.localScale = new Vector3(side, 1f + squash, side);
                         foreach (var (skin, mesh, proxy) in baked)
                         {
                             skin.BakeMesh(mesh, true);

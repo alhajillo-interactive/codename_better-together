@@ -5,6 +5,7 @@ namespace BetterTogether.Bot
     /// <summary>What the bot is trying to do now.</summary>
     public enum BotGoal : byte
     {
+        /// <summary>The level's job: the car repair (or the old campfire dinner on levels without it).</summary>
         Cook,
         Eat,
         Investigate,
@@ -26,10 +27,16 @@ namespace BetterTogether.Bot
         public float CookProgress;
         public bool InRecovery;
         public bool ChaseOnCooldown;
+        /// <summary>Metres to the gnome it would chase (a large number when none).</summary>
+        public float ChaseDistance;
+        /// <summary>That gnome is next to the job (the engine, the exhaust): it is probably setting a trap.</summary>
+        public bool GnomeAtWork;
+        /// <summary>It carries something heavy (the engine): chasing means dropping it.</summary>
+        public bool HoldingHeavy;
     }
 
     /// <summary>
-    /// Utility AI: gives every goal a score and takes the best. Momentum, a margin and a minimum time keep the bot from dithering,
+    /// Utility AI: gives every goal a score from the weights in <see cref="Settings"/> (Inspector of the bot) and takes the best. Momentum, a margin and a minimum time keep the bot from dithering,
     /// and <see cref="Pressure"/>, a small director inspired by Alien: Isolation, makes it calm down after a burst of action. Master
     /// only; it can be rebuilt from nothing after a master change.
     /// </summary>
@@ -38,12 +45,47 @@ namespace BetterTogether.Bot
         [System.Serializable]
         public class Settings
         {
+            [Header("Weights: the score of each goal (the highest one wins)")]
+            [Tooltip("Score of doing the job (the car repair) when nothing else calls.")]
+            public float WorkBase = 0.45f;
+            [Tooltip("Extra score of the job as it nears the end (times the progress 0..1): close to leaving, he focuses.")]
+            public float WorkProgressWeight = 0.2f;
+            [Tooltip("Score of chasing a gnome he sees, before the bonuses below.")]
+            public float ChaseBase = 0.5f;
+            [Tooltip("Extra score of the chase times the certainty (1 = in plain sight, 0.4 = lost behind something).")]
+            public float ChaseCertaintyWeight = 0.4f;
+            [Tooltip("Extra score of the chase when the gnome is close (full at 0 m, none at Chase Near Distance).")]
+            public float ChaseNearWeight = 0.35f;
+            [Tooltip("Metres under which a gnome counts as close for Chase Near Weight.")]
+            public float ChaseNearDistance = 6f;
+            [Tooltip("Extra score of the chase when the gnome is right by the engine or the exhaust (a trap is coming).")]
+            public float ChaseAtWorkWeight = 0.4f;
+            [Tooltip("Score taken from the chase while he carries the engine (he would have to drop it).")]
+            public float ChaseHeavyPenalty = 0.25f;
+            [Tooltip("Score taken from the chase during the calm after caging a gnome.")]
+            public float ChaseRecoveryPenalty = 0.3f;
+            [Tooltip("How much curiosity (a noise, a half-seen gnome, a new statue) is worth.")]
+            public float InvestigateWeight = 0.7f;
+            [Tooltip("How much less curious he is as the job nears the end (times the progress).")]
+            public float InvestigateHurry = 0.15f;
+            [Tooltip("Score of eating the cooked sausage (levels with the campfire dinner).")]
+            public float EatScore = 1.3f;
+
+            [Header("Priorities: these win over everything below them")]
+            [Tooltip("Score of carrying a caught gnome to the cage.")]
+            public float CarryScore = 0.95f;
+            [Tooltip("Score of getting up after a blast (always first).")]
+            public float RecoverScore = 2f;
+
+            [Header("Stability")]
             [Tooltip("Score added to the current goal, so it is not dropped for a tiny difference.")]
             public float Momentum = 0.15f;
             [Tooltip("How much better another goal must be.")]
             public float SwitchMargin = 0.1f;
             [Tooltip("Seconds a goal lasts at least, unless something urgent appears.")]
             public float MinGoalSeconds = 1f;
+
+            [Header("Pressure (calms him down after a burst of action)")]
             [Tooltip("Pressure gained per second of chase.")]
             public float PressureGain = 0.08f;
             [Tooltip("Pressure lost per second otherwise.")]
@@ -101,20 +143,31 @@ namespace BetterTogether.Bot
 
         private void Score(in BotSituation s)
         {
-            // Finishing the list makes the bot hurry over its dinner; a dinner almost done makes it hurry too.
+            var w = _settings;
+            // Finishing the job makes the bot hurry: less curiosity, more focus.
             var hurry = Mathf.Max(s.ListProgress, s.CookProgress);
-            _scores[(int)BotGoal.Cook] = 0.45f + 0.2f * s.CookProgress;
-            _scores[(int)BotGoal.Eat] = s.SausageReady ? 1.3f : 0f;
-            _scores[(int)BotGoal.Carry] = s.CarryingGnome ? 0.95f : 0f;
-            _scores[(int)BotGoal.Recover] = s.Stunned ? 2f : 0f;
+            _scores[(int)BotGoal.Cook] = w.WorkBase + w.WorkProgressWeight * s.CookProgress;
+            _scores[(int)BotGoal.Eat] = s.SausageReady ? w.EatScore : 0f;
+            _scores[(int)BotGoal.Carry] = s.CarryingGnome ? w.CarryScore : 0f;
+            _scores[(int)BotGoal.Recover] = s.Stunned ? w.RecoverScore : 0f;
 
-            var chase = s.ChaseCertainty > 0f && s.CageFree && !s.ChaseOnCooldown ? 0.5f + 0.4f * s.ChaseCertainty : 0f;
-            chase -= Pressure * _settings.PressureDamping;
-            if (s.InRecovery)
-                chase -= 0.3f;
+            var chase = 0f;
+            if (s.ChaseCertainty > 0f && s.CageFree && !s.ChaseOnCooldown)
+            {
+                chase = w.ChaseBase + w.ChaseCertaintyWeight * s.ChaseCertainty;
+                if (w.ChaseNearDistance > 0f)
+                    chase += w.ChaseNearWeight * Mathf.Clamp01(1f - s.ChaseDistance / w.ChaseNearDistance);
+                if (s.GnomeAtWork)
+                    chase += w.ChaseAtWorkWeight;
+                if (s.HoldingHeavy)
+                    chase -= w.ChaseHeavyPenalty;
+                chase -= Pressure * w.PressureDamping;
+                if (s.InRecovery)
+                    chase -= w.ChaseRecoveryPenalty;
+            }
 
             _scores[(int)BotGoal.Chase] = Mathf.Max(0f, chase);
-            _scores[(int)BotGoal.Investigate] = Mathf.Max(0f, s.InvestigateInterest * (0.7f - 0.15f * hurry));
+            _scores[(int)BotGoal.Investigate] = Mathf.Max(0f, s.InvestigateInterest * (w.InvestigateWeight - w.InvestigateHurry * hurry));
         }
     }
 }

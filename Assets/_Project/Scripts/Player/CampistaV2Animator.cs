@@ -1,0 +1,320 @@
+using UnityEngine;
+
+namespace BetterTogether.Player
+{
+    /// <summary>One-shot (and looping) actions of the V2 camper. The Animator state of each has the same name.</summary>
+    public enum CampistaAccion : byte
+    {
+        Ninguna,
+        Frenar,
+        Patada,
+        Agarrar,
+        AgarrarPesado,
+        Dejar,
+        DejarPesado,
+        Foto,
+        EcharAceite,
+        Reparar,
+        ChorroEnCara,
+        Berrinche1,
+        Berrinche2,
+        Arrancar,
+        Explosion,
+        BerrincheFinal,
+        BerrincheSuelo,
+    }
+
+    /// <summary>What the camper has in his hands: nothing, something heavy in both arms (engine, gnome) or something light in one hand.</summary>
+    public enum CampistaCarga : byte
+    {
+        Nada,
+        Pesada,
+        Ligera,
+    }
+
+    /// <summary>
+    /// Presentation driver of the V2 camper animations (CampistaV2AnimationBuilder): locomotion from the body's real ground speed
+    /// (legs play at the speed that keeps the planted foot still), anger level (0 zany, 1 angry, 2 furious) that swaps the walk
+    /// and idle and adds an erratic wobble, what he carries, and one-shot actions played by name with an optional follow-up
+    /// (a reaction, then its tantrum). Squash and stretch comes from the clips themselves (the Squash curve) and is applied to the
+    /// model's scale, feet as the pivot.
+    /// Presentation only: whoever calls it decides from replicated state (see CampistaBotAnimationV2) or from an offline demo, so
+    /// nothing here is networked and every peer computes the same thing. Late joiners get the current loop state from the caller.
+    /// </summary>
+    [DisallowMultipleComponent]
+    public sealed class CampistaV2Animator : MonoBehaviour
+    {
+        [Tooltip("Humanoid Animator of the model, with the CampistaV2 controller. Empty = the first Animator in the children.")]
+        [SerializeField] private Animator _animator;
+        [Tooltip("Transform whose position is measured for the ground speed. Empty = this transform.")]
+        [SerializeField] private Transform _body;
+
+        [Header("Cadence (written by the builder, measured on the clips)")]
+        [Tooltip("Ground speed (m/s) at which the zany, angry and furious walks keep their planted foot still at speed 1.")]
+        [SerializeField] private Vector3 _walkStrideSpeeds = new(1.6f, 1.9f, 2.2f);
+        [Tooltip("Ground speed (m/s) of the run clip at speed 1.")]
+        [SerializeField, Min(0.1f)] private float _runStrideSpeed = 3.5f;
+        [Tooltip("Ground speed (m/s) of the heavy carry waddle at speed 1.")]
+        [SerializeField, Min(0.1f)] private float _carryStrideSpeed = 1.1f;
+        [Tooltip("Slowest and fastest the legs may play (x natural speed).")]
+        [SerializeField] private Vector2 _cadenceRange = new(0.6f, 2.6f);
+
+        [Header("Feel")]
+        [Tooltip("Crossfade (s) into a one-shot action: short, cartoon actions pop into their first pose.")]
+        [SerializeField, Min(0f)] private float _actionBlend = 0.06f;
+        [Tooltip("Crossfade (s) out of a loop (repair, tantrum on the floor) when Stop is called.")]
+        [SerializeField, Min(0f)] private float _loopExitBlend = 0.15f;
+        [Tooltip("Erratic yaw wobble of the model (degrees) at anger 0, 1 and 2: the crazy, then crazier, walk.")]
+        [SerializeField] private Vector3 _wobbleDegrees = new(4f, 7f, 13f);
+        [Tooltip("How fast the wobble changes (Perlin frequency, 1/s) at anger 0, 1 and 2.")]
+        [SerializeField] private Vector3 _wobbleFrequency = new(0.9f, 1.6f, 2.6f);
+        [Tooltip("Seconds the anger level takes to blend to a new value (the walk changes mood, it does not pop).")]
+        [SerializeField, Min(0.01f)] private float _angerBlend = 0.6f;
+        [Tooltip("Smoothing (s) of the measured ground speed.")]
+        [SerializeField, Min(0.01f)] private float _speedSmoothing = 0.08f;
+        [Tooltip("Seconds the light-item arm pose takes to come in or go out.")]
+        [SerializeField, Min(0.01f)] private float _armBlend = 0.12f;
+
+        private static readonly int SpeedParameter = Animator.StringToHash("Velocidad");
+        private static readonly int CadenceParameter = Animator.StringToHash("Cadencia");
+        private static readonly int AngerParameter = Animator.StringToHash("Enojo");
+        private static readonly int CarryParameter = Animator.StringToHash("Carga");
+        private static readonly int SquashParameter = Animator.StringToHash("Squash");
+        private static readonly int ActionTag = Animator.StringToHash("Accion");
+        private static readonly int LoopTag = Animator.StringToHash("Bucle");
+        private static readonly int[] StateHashes = BuildStateHashes();
+        private const int ArmsLayer = 1;
+
+        private Transform _model;
+        private Vector3 _modelScale;
+        private Quaternion _modelRotation;
+        private Vector3 _lastPosition;
+        private bool _hasLast;
+        private float _speed;
+        private float _anger;
+        private int _angerTarget;
+        private CampistaCarga _carry;
+        private float _armWeight;
+        private CampistaAccion _current;
+        private CampistaAccion _next;
+        private bool _started;
+        private float _seed;
+
+        public Animator Animator => _animator;
+        public CampistaAccion Current => _current;
+        public int Anger => _angerTarget;
+        public CampistaCarga Carry => _carry;
+
+        /// <summary>True while a one-shot action (not a loop) plays or is being blended into.</summary>
+        public bool IsBusy
+        {
+            get
+            {
+                if (_animator == null || _current == CampistaAccion.Ninguna)
+                    return false;
+                if (_animator.IsInTransition(0))
+                    return _animator.GetNextAnimatorStateInfo(0).tagHash == ActionTag || _animator.GetCurrentAnimatorStateInfo(0).tagHash == ActionTag;
+                return _animator.GetCurrentAnimatorStateInfo(0).tagHash == ActionTag;
+            }
+        }
+
+        /// <summary>True while a looping action (repair, tantrum on the floor) plays.</summary>
+        public bool InLoop => _animator != null && !_animator.IsInTransition(0) && _animator.GetCurrentAnimatorStateInfo(0).tagHash == LoopTag;
+
+        private void Awake()
+        {
+            if (_animator == null)
+                _animator = GetComponentInChildren<Animator>();
+            if (_body == null)
+                _body = transform;
+            if (_animator != null)
+            {
+                _model = _animator.transform;
+                _modelScale = _model.localScale;
+                _modelRotation = _model.localRotation;
+            }
+
+            _seed = Random.Range(0f, 100f);
+        }
+
+        private void OnEnable() => _hasLast = false;
+
+        private void OnDisable()
+        {
+            if (_model == null)
+                return;
+            _model.localScale = _modelScale;
+            _model.localRotation = _modelRotation;
+        }
+
+        /// <summary>Anger level: 0 zany, 1 angry (stomping), 2 furious. Blends over a fraction of a second.</summary>
+        public void SetAnger(int level) => _angerTarget = Mathf.Clamp(level, 0, 2);
+
+        /// <summary>What he holds; heavy switches the legs to the waddle, light raises one arm with the item.</summary>
+        public void SetCarry(CampistaCarga carry)
+        {
+            _carry = carry;
+            if (_animator != null)
+                _animator.SetInteger(CarryParameter, (int)carry);
+        }
+
+        /// <summary>Plays an action from its first pose; <paramref name="then"/> plays right after it ends (a take, then its tantrum).</summary>
+        public void Play(CampistaAccion action, CampistaAccion then = CampistaAccion.Ninguna)
+        {
+            if (_animator == null || action == CampistaAccion.Ninguna)
+                return;
+            _current = action;
+            _next = then;
+            _started = false;
+            _animator.CrossFadeInFixedTime(StateHashes[(int)action], _actionBlend, 0, 0f);
+        }
+
+        /// <summary>Jumps straight into an action's state with no blend (a late joiner who finds him already on the floor).</summary>
+        public void Snap(CampistaAccion action)
+        {
+            if (_animator == null || action == CampistaAccion.Ninguna)
+                return;
+            _current = action;
+            _next = CampistaAccion.Ninguna;
+            _started = true;
+            _animator.Play(StateHashes[(int)action], 0, 0f);
+        }
+
+        /// <summary>Ends a loop (or cuts an action) back to locomotion.</summary>
+        public void Stop()
+        {
+            if (_animator == null)
+                return;
+            _current = CampistaAccion.Ninguna;
+            _next = CampistaAccion.Ninguna;
+            _animator.CrossFadeInFixedTime(_carry == CampistaCarga.Pesada ? CarryStateHash : LocomotionStateHash, _loopExitBlend, 0);
+        }
+
+        /// <summary>Where a held item rides: between both hands for heavy loads, the right hand for light ones.</summary>
+        public Vector3 HoldPoint(CampistaCarga carry)
+        {
+            if (_animator == null)
+                return transform.position;
+            var right = _animator.GetBoneTransform(HumanBodyBones.RightHand);
+            if (carry != CampistaCarga.Pesada)
+                return right != null ? right.position : transform.position;
+            var left = _animator.GetBoneTransform(HumanBodyBones.LeftHand);
+            return left != null && right != null ? (left.position + right.position) * 0.5f : transform.position;
+        }
+
+        private void LateUpdate()
+        {
+            if (_animator == null || _animator.runtimeAnimatorController == null)
+                return;
+            var dt = Time.deltaTime;
+            if (dt <= 0f)
+                return;
+
+            // Ground speed measured from the body: the same on every peer, whatever moves it.
+            var position = _body.position;
+            var delta = position - _lastPosition;
+            delta.y = 0f;
+            var measured = _hasLast ? Mathf.Min(delta.magnitude / dt, 12f) : 0f;
+            _lastPosition = position;
+            _hasLast = true;
+            _speed = Mathf.Lerp(_speed, measured, 1f - Mathf.Exp(-dt / _speedSmoothing));
+
+            _anger = Mathf.MoveTowards(_anger, _angerTarget, dt / _angerBlend);
+            _animator.SetFloat(SpeedParameter, _speed);
+            _animator.SetFloat(AngerParameter, _anger);
+            _animator.SetFloat(CadenceParameter, Cadence());
+
+            // Light item: the arm layer holds it up while walking; actions take the arm back.
+            var armTarget = _carry == CampistaCarga.Ligera && !IsBusy ? 1f : 0f;
+            _armWeight = Mathf.MoveTowards(_armWeight, armTarget, dt / _armBlend);
+            if (_animator.layerCount > ArmsLayer)
+                _animator.SetLayerWeight(ArmsLayer, _armWeight);
+
+            TrackAction();
+            Present(dt);
+        }
+
+        private float Cadence()
+        {
+            if (_speed < 0.2f)
+                return 1f;
+            float natural;
+            if (_carry == CampistaCarga.Pesada)
+                natural = _carryStrideSpeed;
+            else
+            {
+                var walk = _anger <= 1f
+                    ? Mathf.Lerp(_walkStrideSpeeds.x, _walkStrideSpeeds.y, _anger)
+                    : Mathf.Lerp(_walkStrideSpeeds.y, _walkStrideSpeeds.z, _anger - 1f);
+                // Above the walk the tree blends into the run (thresholds = the clips' own ground speeds).
+                natural = _speed <= walk ? walk : Mathf.Lerp(walk, _runStrideSpeed, Mathf.InverseLerp(walk, _runStrideSpeed, _speed));
+            }
+
+            return Mathf.Clamp(_speed / Mathf.Max(0.1f, natural), _cadenceRange.x, _cadenceRange.y);
+        }
+
+        // Follow-ups: once the action's own state has started and then left, the queued one plays.
+        private void TrackAction()
+        {
+            if (_current == CampistaAccion.Ninguna)
+                return;
+            var hash = StateHashes[(int)_current];
+            var info = _animator.GetCurrentAnimatorStateInfo(0);
+            var inState = info.shortNameHash == hash || (_animator.IsInTransition(0) && _animator.GetNextAnimatorStateInfo(0).shortNameHash == hash);
+            if (inState)
+            {
+                _started = true;
+                // BerrincheFinal hands over to the floor loop by itself (controller transition).
+                return;
+            }
+
+            if (!_started)
+                return;
+            if (info.shortNameHash == StateHashes[(int)CampistaAccion.BerrincheSuelo])
+            {
+                _current = CampistaAccion.BerrincheSuelo;
+                return;
+            }
+
+            var next = _next;
+            _current = CampistaAccion.Ninguna;
+            _next = CampistaAccion.Ninguna;
+            if (next != CampistaAccion.Ninguna)
+                Play(next);
+        }
+
+        private void Present(float dt)
+        {
+            if (_model == null)
+                return;
+            // Squash & stretch keyed in the clips: volume kept, feet as the pivot (the model's origin).
+            var squash = Mathf.Clamp(_animator.GetFloat(SquashParameter), -0.45f, 0.6f);
+            var side = 1f / Mathf.Sqrt(1f + squash);
+            _model.localScale = Vector3.Scale(_modelScale, new Vector3(side, 1f + squash, side));
+
+            // Erratic heading: a slow Perlin wobble that grows with the anger. Off in actions so their poses read clean.
+            var level = Mathf.Clamp(_anger, 0f, 2f);
+            var amplitude = level <= 1f ? Mathf.Lerp(_wobbleDegrees.x, _wobbleDegrees.y, level) : Mathf.Lerp(_wobbleDegrees.y, _wobbleDegrees.z, level - 1f);
+            var frequency = level <= 1f ? Mathf.Lerp(_wobbleFrequency.x, _wobbleFrequency.y, level) : Mathf.Lerp(_wobbleFrequency.y, _wobbleFrequency.z, level - 1f);
+            var moving = Mathf.Clamp01(_speed / 0.8f) * (_current == CampistaAccion.Ninguna ? 1f : 0f);
+            var yaw = (Mathf.PerlinNoise(_seed, Time.time * frequency) * 2f - 1f) * amplitude * moving;
+            _model.localRotation = _modelRotation * Quaternion.Euler(0f, yaw, 0f);
+        }
+
+        // ---------------------------------------------------------------- state names (shared with the builder)
+
+        public const string LocomotionState = "Locomocion";
+        public const string CarryState = "Cargando";
+        private static readonly int LocomotionStateHash = Animator.StringToHash(LocomotionState);
+        private static readonly int CarryStateHash = Animator.StringToHash(CarryState);
+
+        private static int[] BuildStateHashes()
+        {
+            var names = System.Enum.GetNames(typeof(CampistaAccion));
+            var hashes = new int[names.Length];
+            for (var i = 0; i < names.Length; i++)
+                hashes[i] = Animator.StringToHash(names[i]);
+            return hashes;
+        }
+    }
+}

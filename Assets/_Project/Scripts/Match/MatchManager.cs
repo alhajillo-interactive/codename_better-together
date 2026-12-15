@@ -43,7 +43,10 @@ namespace BetterTogether.Match
 
         [Header("Car repair")]
         [Tooltip("Disasters the gnomes need to win when the level has the car repair.")]
-        [Min(1)] [SerializeField] private int _disastersToWin = 3;
+        [Min(1)] [SerializeField] private int _disastersToWin = 2;
+
+        /// <summary>Disasters the gnomes need to win (the HUD shows it).</summary>
+        public int DisastersToWin => _disastersToWin;
         [Tooltip("Day progress (0-1) the sky reaches when the car repair is done; the sky follows the repair instead of a timer.")]
         [Range(0f, 1f)] [SerializeField] private float _repairSkyEnd = 0.8f;
 
@@ -611,7 +614,7 @@ namespace BetterTogether.Match
 
         private void UpdatePlaying()
         {
-            // The car repair (Docs/diseno-partida.md): no match timer; the camper wins by driving away, the gnomes by three disasters.
+            // The car repair (Docs/diseno-partida.md): no match timer; the camper wins by driving away, the gnomes by enough disasters (_disastersToWin).
             var repair = BetterTogether.Repair.CarRepair.Current;
             if (repair != null && repair.IsReady)
             {

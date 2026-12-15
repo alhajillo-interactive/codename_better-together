@@ -85,26 +85,11 @@ namespace BetterTogether.Repair
             if (soot > 0f)
                 _soot.color = new Color(0.05f, 0.05f, 0.05f, Mathf.Lerp(0f, 0.85f, Mathf.Sqrt(soot)));
 
-            // Wait bar: cooling, settling, warming, or the tyre being inflated.
-            var fill = -1f;
-            if (repair.IsWaiting)
-                fill = 1f - repair.WaitRemaining / Mathf.Max(0.01f, repair.WaitTotal);
-            else if (repair.InflatingTyre >= 0 && repair.InflateRemaining > 0f)
-                fill = 1f - repair.InflateRemaining / repair.InflateSeconds;
-            var barOn = fill >= 0f;
-            if (_barBack.gameObject.activeSelf != barOn)
-                _barBack.gameObject.SetActive(barOn);
-            if (barOn)
-                _barFill.fillAmount = Mathf.Clamp01(fill);
+            if (_barBack.gameObject.activeSelf)
+                _barBack.gameObject.SetActive(false);
 
             string label = null;
             var left = 0f;
-            if (camper && repair.TryGetPressure(out var pressure, out var seconds))
-            {
-                label = pressure;
-                left = seconds;
-            }
-
             UpdateWarning(label, left);
             UpdateBeacon(hasTarget && (camper || gnomeCarries != null), target);
         }
@@ -136,9 +121,6 @@ namespace BetterTogether.Repair
         {
             target = default;
             var carried = camper != null && camper.Role == PlayerRole.Camper ? camper.Carried : null;
-            var carriesOil = Is(carried, RepairItemKind.Oil);
-            var carriesPump = Is(carried, RepairItemKind.Pump);
-            var tyresPending = !repair.AllTyresInflated;
 
             // Without trousers: get them back (a gnome may be running off with them).
             if (repair.NoPants && repair.PantsItem != null && repair.Step < RepairStep.Gone)
@@ -148,7 +130,7 @@ namespace BetterTogether.Repair
                 return true;
             }
 
-            // What a trap broke comes first: the car cannot leave with it.
+            // What a trap broke comes first: the car cannot start with it.
             if (repair.IsClogged && repair.Step < RepairStep.Gone)
             {
                 target = repair.Exhaust.Position;
@@ -156,92 +138,51 @@ namespace BetterTogether.Repair
                 return true;
             }
 
-            var flat = repair.FlatTyreIndex;
-            if (flat >= 0)
-            {
-                var carriesSpare = Is(carried, RepairItemKind.SpareTyre);
-                target = carriesSpare ? repair.GetTyre(flat).Position : repair.SpareItem.transform.position;
-                text = carriesSpare ? Loc.FromSpanish("Cambia la llanta reventada") : Loc.FromSpanish("Trae la llanta de repuesto");
-                return true;
-            }
-
-            if (carriesPump && tyresPending)
-                return TyreGuide(repair, true, out target, out text);
-
             switch (repair.Step)
             {
-                case RepairStep.RemoveEngine:
-                    target = repair.Hood.Position;
-                    text = Loc.FromSpanish("Saca el motor");
+                case RepairStep.TakeEngine:
+                    var carriesEngine = carried != null && carried == repair.EngineItem;
+                    target = carriesEngine ? repair.Bench.Position : repair.EngineItem.transform.position;
+                    text = carriesEngine ? Loc.FromSpanish("Lleva el motor a la mesa") : Loc.FromSpanish("Saca el motor del carro");
                     return true;
-                case RepairStep.Oil:
-                    if (repair.IsSeized)
+                case RepairStep.Repair:
+                    if (carried != null && (carried == repair.OilItem && !repair.OilOnBench || carried == repair.ToolsItem && !repair.ToolsOnBench))
                     {
                         target = repair.Bench.Position;
-                        text = Loc.FromSpanish("Desatasca el motor");
+                        text = Loc.FromSpanish("Déjalo en la mesa");
                         return true;
                     }
 
-                    if (!carriesOil)
+                    if (!repair.OilOnBench)
                     {
                         target = repair.OilItem.transform.position;
-                        text = Loc.FromSpanish("Trae aceite");
+                        text = Loc.FromSpanish("Trae el aceite");
+                        return true;
+                    }
+
+                    if (!repair.ToolsOnBench)
+                    {
+                        target = repair.ToolsItem.transform.position;
+                        text = Loc.FromSpanish("Trae las herramientas");
                         return true;
                     }
 
                     target = repair.Bench.Position;
-                    text = repair.IsWaiting ? Loc.FromSpanish("Espera: el motor se enfría") : Loc.FromSpanish("Echa el aceite");
+                    text = Loc.FromSpanish("Repara el motor");
                     return true;
                 case RepairStep.MountEngine:
-                    if (repair.IsWaiting && tyresPending)
-                        return TyreGuide(repair, false, out target, out text);
-                    target = repair.Bench.Position;
-                    text = repair.IsWaiting ? Loc.FromSpanish("Espera: el aceite se asienta") : Loc.FromSpanish("Monta el motor");
+                    var holdsEngine = carried != null && carried == repair.EngineItem;
+                    target = holdsEngine ? repair.Hood.Position : repair.EngineItem.transform.position;
+                    text = holdsEngine ? Loc.FromSpanish("Monta el motor en el carro") : Loc.FromSpanish("Coge el motor reparado");
                     return true;
                 case RepairStep.Start:
-                    if (tyresPending)
-                        return TyreGuide(repair, carriesPump, out target, out text);
                     target = repair.Door.Position;
                     text = Loc.FromSpanish("Arranca el carro");
-                    return true;
-                case RepairStep.Leave:
-                    if (tyresPending)
-                        return TyreGuide(repair, carriesPump, out target, out text);
-                    target = repair.Door.Position;
-                    text = repair.IsWaiting ? Loc.FromSpanish("Espera: el motor se calienta") : Loc.FromSpanish("¡Sal del bosque!");
                     return true;
                 default:
                     text = Loc.FromSpanish("¡Se va!");
                     return false;
             }
-        }
-
-        private static bool TyreGuide(CarRepair repair, bool carriesPump, out Vector3 target, out string text)
-        {
-            var pump = repair.PumpItem;
-            var inflating = repair.InflatingTyre;
-            if (carriesPump)
-            {
-                for (var i = 0; i < CarRepair.TyreCount; i++)
-                {
-                    if ((repair.Tyres & (1 << i)) != 0 || i == inflating)
-                        continue;
-                    target = repair.GetTyre(i).Position;
-                    text = Loc.FromSpanish("Infla la llanta");
-                    return true;
-                }
-            }
-
-            target = pump.transform.position;
-            if (inflating >= 0)
-            {
-                var full = (repair.Tyres & (1 << inflating)) != 0;
-                text = full ? Loc.FromSpanish("Mueve la bomba") : Loc.FromSpanish("Inflando llanta…");
-                return true;
-            }
-
-            text = Loc.FromSpanish("Trae la bomba");
-            return true;
         }
 
         // Where the ingredient a gnome carries is planted, and whether it is the moment (the trap's window).
@@ -262,10 +203,6 @@ namespace BetterTogether.Repair
                     target = repair.Exhaust.Position;
                     text = repair.WindowOpen(TrapKind.Cone) ? Loc.FromSpanish("Piña al escape: haced torre") : Loc.FromSpanish("Piña: el escape ya está caliente");
                     return true;
-                case RepairItemKind.Thistle:
-                    target = repair.GetTyre(0).Position;
-                    text = repair.WindowOpen(TrapKind.Thistle) ? Loc.FromSpanish("Pon el cardo bajo una llanta") : Loc.FromSpanish("Cardo: espera a que arranque");
-                    return true;
             }
 
             return false;
@@ -277,7 +214,8 @@ namespace BetterTogether.Repair
                 return;
             _lastDisasters = count;
             // Plain digits: the HUD font has no dot glyphs (a fallback glyph would dirty the TMP fallback atlas).
-            _disasters.SetText(Loc.FromSpanish("Desastres") + " {0}/3", Mathf.Clamp(count, 0, 3));
+            var needed = MatchManager.Instance != null ? MatchManager.Instance.DisastersToWin : 2;
+            _disasters.SetText(Loc.FromSpanish("Desastres") + " {0}/{1}", Mathf.Clamp(count, 0, needed), needed);
         }
 
         private static bool Is(Carryable carried, RepairItemKind kind) =>
@@ -402,7 +340,7 @@ namespace BetterTogether.Repair
             _soot.transform.SetAsFirstSibling();
             _soot.enabled = false;
 
-            // Disasters, top right: the gnomes win at three.
+            // Disasters, top right: the gnomes win when they reach the match manager's count.
             _disasters = NewText("Disasters", _root.transform, theme, 32f, _warningColor);
             var disastersRect = _disasters.rectTransform;
             disastersRect.anchorMin = disastersRect.anchorMax = new Vector2(1f, 1f);

@@ -5,31 +5,32 @@ namespace BetterTogether.Repair
     /// <summary>What a repair item is for.</summary>
     public enum RepairItemKind : byte
     {
+        /// <summary>The camper's oil can, for the repair on the bench.</summary>
         Oil,
-        Pump,
-        /// <summary>Gnome ingredient of trap T1: a jar of honey from the hive up a tree (needs a tower).</summary>
+        /// <summary>The camper's tool box, for the repair on the bench.</summary>
+        Tools,
+        /// <summary>The car's engine: heavy, carried in both arms from the car to the bench and back.</summary>
+        Engine,
+        /// <summary>Gnome ingredient of the honey trap: a jar of honey from the hive up a post (needs a tower).</summary>
         Honey,
-        /// <summary>Gnome ingredient of trap T2: a giant pine cone (heavy) for the exhaust.</summary>
+        /// <summary>Gnome ingredient of the exhaust trap: a giant pine cone (heavy).</summary>
         Cone,
-        /// <summary>Gnome ingredient of trap T3: a thistle for under a tyre (it pricks: the carrier yelps).</summary>
-        Thistle,
-        /// <summary>The camper's spare tyre, to replace one burst by a thistle.</summary>
-        SpareTyre,
         /// <summary>The camper's trousers: they fly off when a bullet gnome knocks him down (a molestia, no Disaster).</summary>
         Pants,
     }
 
-    /// <summary>The gnomes' traps (Docs/diseno-partida.md §6). Each one is a bit of CarRepair's armed mask.</summary>
+    /// <summary>The gnomes' traps (Docs/campista-bot-secuencia.md). Each one is a bit of CarRepair's armed mask.</summary>
     public enum TrapKind : byte
     {
+        /// <summary>Honey on the engine: it blows when the engine is repaired (oil in the camper's face).</summary>
         Honey,
+        /// <summary>A pine cone in the exhaust: it blows when the car starts.</summary>
         Cone,
-        Thistle,
     }
 
     /// <summary>
-    /// Marks a scene <c>Carryable</c> as one of the repair items: the camper's (oil drum, air pump, spare tyre) or a gnome's
-    /// trap ingredient (honey, pine cone, thistle). The item itself is the usual
+    /// Marks a scene <c>Carryable</c> as one of the repair items: the camper's (engine, oil can, tool box, trousers) or a gnome's
+    /// trap ingredient (honey, pine cone). The item itself is the usual
     /// networked Carryable (master client object); <see cref="CarRepair"/> reads this marker to know what the camper carries.
     /// </summary>
     public sealed class RepairItem : MonoBehaviour
