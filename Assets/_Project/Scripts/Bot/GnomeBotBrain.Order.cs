@@ -67,6 +67,47 @@ namespace BetterTogether.Bot
             return true;
         }
 
+        /// <summary>True while this bot walks to, or taunts at, the point of a Distrae order.</summary>
+        public bool IsDistracting => _orderActive && _orderKind == BotOrderKind.Distract;
+
+        /// <summary>
+        /// Coordinator: an order of the wheel may take this busy bot (Docs/plan-bots-ia.md: the player's orders come first). True for a bot
+        /// in a joke, a prank, a trap run or a job among bots; never for a stone or caged bot, one in a two-gnome carry, one in a job with a
+        /// human, one with a human on top, or one stunned, frozen or in the air.
+        /// </summary>
+        public bool CanBePreemptedForOrder(float now)
+        {
+            if (_character == null || IsStoneOrCaptured || _carry != null || HasHumanRider())
+                return false;
+
+            if (_job != null && _job.HumanSlot >= 0)
+                return false;
+
+            if (_movement != null && (_movement.IsStunned || _movement.IsFrozen || _movement.IsAirborne))
+                return false;
+
+            return _job != null || _prPhase != PrankPhase.None || _miMode != MischiefMode.None || _trap >= 0
+                   || (_interactor != null && _interactor.Carried != null) || IsFreeForJob(now);
+        }
+
+        /// <summary>Coordinator: frees a busy bot for an order (see <see cref="CanBePreemptedForOrder"/>). The job among bots is cancelled for both.</summary>
+        public void PreemptForOrder(float now)
+        {
+            if (_job != null && _job.HumanSlot < 0)
+            {
+                _job.Cancel("order", now);
+                LeaveJob();
+            }
+
+            if (_prPhase != PrankPhase.None)
+                EndPrank(now, false, _persona.prankFailCooldown);
+
+            DropTrap("order");
+            ClearMischiefLocal();
+            if (_interactor != null && _interactor.Carried != null)
+                _interactor.TryRelease();
+        }
+
         /// <summary>
         /// Coordinator: the bot goes to free the caged or stone gnome nearest to <paramref name="near"/> (within <paramref name="radius"/>),
         /// without the "is the site calm" check of its own rescue (a human asked). False when it is busy or there is nothing to free.

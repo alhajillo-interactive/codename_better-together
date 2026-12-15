@@ -317,6 +317,13 @@ namespace BetterTogether.Bot
             // Interruptions in fixed priority (stone was handled before): threat, then rescue, then the base behaviour.
             var threat = _team != null ? _team.ThreatFor(_character, _stone) : 0f;
             _lastThreat = threat;
+            // An order of the wheel comes first (the human decided, Docs/plan-bots-ia.md): only a high threat cuts it.
+            if (_orderActive && threat < _orderSettings.keepOrderBelowThreat)
+            {
+                DecideOrder(now);
+                return;
+            }
+
             if (UpdateHide(now, threat))
             {
                 CancelSocial();

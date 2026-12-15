@@ -10,7 +10,8 @@ namespace BetterTogether.Bot
     /// - what he does (CampistaBot.Action / ActionSeq): grab, put down, repair (oil, then the tools in a loop), start the car,
     ///   brake and kick when he spots a gnome; Ninguna ends a loop;
     /// - what he carries (CampistaBot.Carry): the engine or a gnome in both arms, the oil or the tools in one hand;
-    /// - anger level = disasters so far (CarRepair.Disasters, capped at 2 for the walk);
+    /// - anger level = the stage of the rage meter (CampistaBot.RageTier: 0 calm, 1 angry, 2 furious);
+    /// - a tantrum when an annoyance takes the rage to a stage edge (CampistaBot.TantrumSeq / TantrumLevel);
     /// - each trap that bursts (CarRepair.Bursts / LastBurstKind): honey → oil in the face, exhaust cone → explosion, followed by
     ///   the tantrum of that disaster, the final one (on the floor) when it is the one that loses the match;
     /// - the camera flash (CampistaBot.FlashSeq) → photo;
@@ -29,6 +30,7 @@ namespace BetterTogether.Bot
         private byte _shownBursts;
         private byte _shownFlash;
         private byte _shownAction;
+        private byte _shownTantrum;
         private bool _shownLost;
 
         private void Awake()
@@ -60,12 +62,13 @@ namespace BetterTogether.Bot
                 _shownBursts = bursts;
                 _shownFlash = _bot.FlashSeq;
                 _shownAction = _bot.ActionSeq;
+                _shownTantrum = _bot.TantrumSeq;
                 _shownLost = lost;
                 if (lost)
                     _animator.Snap(CampistaAccion.BerrincheSuelo);
             }
 
-            _animator.SetAnger(Mathf.Min(disasters, 2));
+            _animator.SetAnger(Mathf.Max(_bot.RageTier, Mathf.Min(disasters, 2)));
             var reacting = _animator.Current is CampistaAccion.Explosion or CampistaAccion.ChorroEnCara or CampistaAccion.Berrinche1
                 or CampistaAccion.Berrinche2 or CampistaAccion.BerrincheFinal or CampistaAccion.BerrincheSuelo;
             if (!lost && !reacting)
@@ -92,6 +95,18 @@ namespace BetterTogether.Bot
                 _animator.Play(reaction, tantrum);
                 _shownAction = _bot.ActionSeq; // A trap's reaction wins over the action that set it off (the repair, the start).
                 return;
+            }
+
+            if (_bot.TantrumSeq != _shownTantrum)
+            {
+                _shownTantrum = _bot.TantrumSeq;
+                if (!lost && !reacting)
+                {
+                    _animator.SetCarry(CampistaCarga.Nada);
+                    _animator.Play(_bot.TantrumLevel >= 2 ? CampistaAccion.Berrinche2 : CampistaAccion.Berrinche1);
+                    _shownAction = _bot.ActionSeq;
+                    return;
+                }
             }
 
             if (_bot.ActionSeq != _shownAction)

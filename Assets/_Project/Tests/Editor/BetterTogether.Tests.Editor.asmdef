@@ -3,7 +3,8 @@
     "rootNamespace": "BetterTogether.Tests",
     "references": [
         "UnityEngine.TestRunner",
-        "UnityEditor.TestRunner"
+        "UnityEditor.TestRunner",
+        "BetterTogether.BotLogic"
     ],
     "includePlatforms": [
         "Editor"

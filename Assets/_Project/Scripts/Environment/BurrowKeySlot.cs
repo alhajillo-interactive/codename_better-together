@@ -106,6 +106,27 @@ namespace BetterTogether.Environment
                 Current = null;
         }
 
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        // Development shortcut in a match: P opens the burrow's door (the master validates it), so the camper's routine can be
+        // tested without the key tower. The look-dev scene keeps its own P (BurrowKeyLookDev, no runner).
+        private void Update()
+        {
+            if (!_isSpawned || Placed || !MatchManager.AllowsInteraction)
+                return;
+
+            var keyboard = UnityEngine.InputSystem.Keyboard.current;
+            if (keyboard != null && keyboard.pKey.wasPressedThisFrame)
+                RPC_DevOpen();
+        }
+
+        [Rpc(RpcSources.All, RpcTargets.StateAuthority)]
+        private void RPC_DevOpen()
+        {
+            if (!Placed && MatchManager.AllowsInteraction)
+                Placed = true;
+        }
+#endif
+
         public override void Render()
         {
             if (!_isSpawned || _shown == Placed)

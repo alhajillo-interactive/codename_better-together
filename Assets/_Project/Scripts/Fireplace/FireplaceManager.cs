@@ -275,6 +275,9 @@ namespace BetterTogether.Fireplace
         /// <summary>Times the fire has been put out this match (replicated).</summary>
         public int Extinguished => _isSpawned ? ExtinguishCount : 0;
 
+        /// <summary>True between Spawned and Despawned (the networked state can be read).</summary>
+        public bool IsReady => _isSpawned;
+
         public int RequiredWood => _requiredWood;
         /// <summary>Whether the camper's comeback bonus (wider gaze) is running.</summary>
         public bool ComebackActive => _isSpawned && Runner != null && !ComebackTimer.ExpiredOrNotRunning(Runner);

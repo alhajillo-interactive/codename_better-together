@@ -1,4 +1,7 @@
+using BetterTogether.Bot.Logic;
 using BetterTogether.Interaction;
+using BetterTogether.Match;
+using BetterTogether.Player;
 using BetterTogether.Repair;
 using UnityEngine;
 
@@ -11,6 +14,10 @@ namespace BetterTogether.Bot
     /// <see cref="CarRepair.CanAct"/>). Only from the base behaviour: a threat, a rescue, an order or a job always go first. The pine cone
     /// needs a tower at the exhaust, which the bots do not build yet: they leave it to the humans. Master-local, nothing networked:
     /// a new master's bots simply look again. No allocation per tick.
+    /// Roles (Docs/plan-bots-ia.md): an ingredient lying free where a bot can walk to it waits a while for a human (<see cref="CarrierHandoff"/>);
+    /// when nobody takes it a bot becomes the carrier and the humans its protectors. The carrier does not walk up to the spot while the
+    /// camper stands by it (<see cref="ApproachGate"/>): it waits at a safe distance and asks another bot to distract him. After planting
+    /// it walks away from the camper before going back to its business.
     /// </summary>
     public sealed partial class GnomeBotBrain
     {
@@ -23,6 +30,28 @@ namespace BetterTogether.Bot
         // Which bot is on which trap (index = TrapKind), so two bots never fetch the same ingredient.
         private static readonly GnomeBotBrain[] TrapClaims = new GnomeBotBrain[3];
 
+        private const float CarrierSafeRadius = 7f;    // The carrier waits while the camper is closer than this to the spot (m).
+        private const float CarrierWaitDistance = 8f;  // How far from the spot it waits, on the side away from the camper (m).
+        private const float BaitRequestInterval = 8f;  // Seconds between two requests for a bait.
+        private const float RetreatSeconds = 5f;       // Seconds it walks away after planting.
+        private const float ReachableHeight = 1.2f;    // An ingredient higher than this over the walkable ground needs a tower.
+
+        // Who should carry each trap's ingredient (index = TrapKind); shared by the bots of this master.
+        private static readonly CarrierHandoff[] Handoffs = { new(), new() };
+        private static float _nextBaitRequest;
+
+        // Fast play mode without a domain reload keeps statics: start every play session clean.
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetTrapStatics()
+        {
+            System.Array.Clear(TrapClaims, 0, TrapClaims.Length);
+            for (var i = 0; i < Handoffs.Length; i++)
+                Handoffs[i].Reset();
+            _nextBaitRequest = 0f;
+        }
+
+        private Vector3 _retreatPoint;
+        private float _retreatUntil = -1f;
         private int _trap = -1;
         private float _trapStart;
         private float _trapNextLook;
@@ -44,6 +73,14 @@ namespace BetterTogether.Bot
             {
                 DropTrap("no_repair");
                 return false;
+            }
+
+            // After planting: a few seconds away from the camper, then back to its business.
+            if (_trap < 0 && now < _retreatUntil)
+            {
+                if (MoveNear(_retreatPoint, now, dt))
+                    _retreatUntil = -1f;
+                return true;
             }
 
             if (_trap < 0)
@@ -76,8 +113,10 @@ namespace BetterTogether.Bot
                 _trapHolding = false;
                 if (_interactor.BotHoldJustCompleted && repair.IsArmed(trap))
                 {
+                    var spotPoint = SpotFor(repair, trap) != null ? SpotFor(repair, trap).Position : _character.transform.position;
                     DropTrap("planted");
-                    return false;
+                    BeginRetreat(spotPoint, now);
+                    return true;
                 }
 
                 return true;
@@ -114,6 +153,13 @@ namespace BetterTogether.Bot
                 return false;
             }
 
+            // The camper by the spot: wait at a safe distance while somebody distracts him.
+            if (!MayApproach(spot.Position, now))
+            {
+                MoveNear(WaitPoint(spot.Position), now, dt);
+                return true;
+            }
+
             if (!MoveNear(spot.Position, now, dt))
                 return true;
 
@@ -143,10 +189,86 @@ namespace BetterTogether.Bot
                     claimant.DropTrap("stale"); // Stranded (on a parasol, in a fight): the trap goes to another bot.
             }
 
-            // None yet: the honey jar (up on its post) and the exhaust (up on the snorkel) need a tower, which the bots do not build
-            // for a trap yet (tested 2026-12-14: a bot by the hive could not reach the jar). The thistle, the bots' only trap, left
-            // with the tyres (2026-12-15). Both traps are the humans' until the bots learn towers.
+            // The honey jar (up on its post) and the exhaust (up on the snorkel) need a tower, which the bots do not build for a trap
+            // yet (tested 2026-12-14: a bot by the hive could not reach the jar). So a bot only carries an ingredient that lies where it
+            // can walk (a human took it down and left it), after the humans had their moment to take it.
+            var anyHuman = AnyHumanGnome();
+            for (var i = 0; i < Handoffs.Length; i++)
+            {
+                var trap = (TrapKind)i;
+                var ingredient = repair.GetIngredient(trap);
+                var available = ingredient != null && !repair.IsArmed(trap) && StillPossible(repair, trap) && TrapClaims[i] == null
+                                && (ingredient.IsHeld || Reachable(ingredient.transform.position));
+                var verdict = Handoffs[i].Tick(now, available, available && HeldByHuman(ingredient), available && HeldByBot(ingredient), anyHuman);
+                if (verdict == CarrierVerdict.WaitForHuman)
+                    _trapNextLook = Mathf.Min(_trapNextLook, now + 1f); // Look again soon: the humans' moment is about to end.
+
+                if (verdict == CarrierVerdict.BotTakes && TryClaim(repair, trap))
+                {
+                    Say(BotBark.Voy);
+                    return true;
+                }
+            }
+
             return false;
+        }
+
+        // The ground right under the point is walkable and close below it (not up on a post or a roof).
+        private bool Reachable(Vector3 point) =>
+            _navigator.TrySample(point, ReachableHeight, out var ground) && point.y - ground.y <= ReachableHeight;
+
+        private static bool HeldByHuman(Carryable item) => item.IsHeld && !HeldByBot(item);
+
+        private static bool HeldByBot(Carryable item)
+        {
+            var holder = item.FirstHolder;
+            return holder != null && holder.TryGetComponent<PlayerCharacter>(out var character) && character.IsBot;
+        }
+
+        private static bool AnyHumanGnome()
+        {
+            var all = PlayerCharacter.All;
+            for (var i = 0; i < all.Count; i++)
+            {
+                var character = all[i];
+                if (character != null && !character.IsBot && character.Role == PlayerRole.Gnome)
+                    return true;
+            }
+
+            return false;
+        }
+
+        // The camper is unknown, or far from the spot, or kept busy by a bait: the carrier may go. Otherwise it asks for a bait.
+        private bool MayApproach(Vector3 spot, float now)
+        {
+            var known = _team != null && _team.CamperKnown;
+            var camperToSpot = known ? Flat(_team.LastKnownPosition - spot).magnitude : float.MaxValue;
+            var coordinator = MatchManager.Instance != null ? MatchManager.Instance.BotCoordinator : null;
+            var baiting = coordinator != null && coordinator.AnyBotDistracting();
+            if (ApproachGate.MayApproach(known, camperToSpot, CarrierSafeRadius, baiting))
+                return true;
+
+            if (!baiting && coordinator != null && now >= _nextBaitRequest)
+            {
+                _nextBaitRequest = now + BaitRequestInterval;
+                coordinator.RequestBait(_team.LastKnownPosition, spot);
+            }
+
+            return false;
+        }
+
+        private Vector3 WaitPoint(Vector3 spot)
+        {
+            var away = _team != null && _team.CamperKnown ? Flat(spot - _team.LastKnownPosition) : Flat(_character.transform.position - spot);
+            if (away.sqrMagnitude < 0.01f)
+                away = Vector3.forward;
+            return spot + away.normalized * CarrierWaitDistance;
+        }
+
+        private void BeginRetreat(Vector3 spot, float now)
+        {
+            _retreatPoint = WaitPoint(spot);
+            _retreatUntil = now + RetreatSeconds;
         }
 
         private bool TryClaim(CarRepair repair, TrapKind trap)

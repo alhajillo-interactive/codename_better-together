@@ -28,7 +28,6 @@ namespace BetterTogether.Bot
         private bool _visible;
         private float _nextRebuild;
         private string _textCache = string.Empty;
-        private string _footerCache = string.Empty;
         private const float FlashSeconds = 4f;
         private string _flash = string.Empty;
         private float _flashUntil;

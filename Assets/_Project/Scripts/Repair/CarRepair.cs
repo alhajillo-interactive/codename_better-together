@@ -82,6 +82,7 @@ namespace BetterTogether.Repair
         [Header("Molestias: no Disaster, they cost the camper time")]
         [SerializeField, Min(0.2f), Tooltip("Hold for a gnome to honk the horn (a false alarm).")] private float _holdHorn = 0.8f;
         [SerializeField, Min(0f), Tooltip("Seconds between two honks.")] private float _hornCooldown = 10f;
+        [SerializeField, Tooltip("The horn can be honked only once per match (a one-shot annoyance of the camper, Docs/plan-bots-ia.md).")] private bool _hornOncePerMatch = true;
         [SerializeField, Range(0.1f, 1f), Tooltip("Speed of the camper without his trousers, until he gets them back.")] private float _noPantsSpeed = 0.8f;
         [Tooltip("The camper's trousers (scene Carryable with RepairItem Pants): hidden until a bullet gnome knocks him down.")]
         [SerializeField] private Carryable _pants;
@@ -108,6 +109,7 @@ namespace BetterTogether.Repair
         // Molestias: the honk sequence, the horn's cooldown and the trousers.
         [Networked] private byte HonkSeq { get; set; }
         [Networked] private TickTimer HornTimer { get; set; }
+        [Networked] private NetworkBool HornHonked { get; set; }
         [Networked] private NetworkBool PantsOff { get; set; }
 
         // Master only: an ingredient someone carried and then left lying around goes back to its source after a while.
@@ -168,6 +170,9 @@ namespace BetterTogether.Repair
         public float SpeedFactorFor(PlayerRole role) => role != PlayerRole.Camper ? 1f : NoPants ? _noPantsSpeed : 1f;
 
         public byte Honks => _isSpawned ? HonkSeq : (byte)0;
+
+        /// <summary>True once the horn was honked this match and it cannot be honked again.</summary>
+        public bool HornUsed => _isSpawned && _hornOncePerMatch && HornHonked;
         public bool NoPants => _isSpawned && PantsOff;
         public Carryable PantsItem => _pants;
 
@@ -260,6 +265,7 @@ namespace BetterTogether.Repair
             Clogged = false;
             SootTimer = default;
             HornTimer = default;
+            HornHonked = false;
             PantsOff = false;
             _pinEngineNextTick = true;
             for (var i = 0; i < _ingredientTouched.Length; i++)
@@ -332,7 +338,7 @@ namespace BetterTogether.Repair
 
         // An empty-handed gnome honks the horn at the door (a false alarm), every so often.
         private bool CanHonk(RepairSpot spot) =>
-            spot.Kind == RepairSpotKind.Door && (!HornTimer.IsRunning || HornTimer.Expired(Runner));
+            spot.Kind == RepairSpotKind.Door && !(_hornOncePerMatch && HornHonked) && (!HornTimer.IsRunning || HornTimer.Expired(Runner));
 
         private enum Cleanup : byte { None, Honey, Cone, Unclog }
 
@@ -543,6 +549,7 @@ namespace BetterTogether.Repair
                 else if (CanHonk(spot))
                 {
                     HornTimer = TickTimer.CreateFromSeconds(Runner, _hornCooldown);
+                    HornHonked = true;
                     HonkSeq++;
                 }
 

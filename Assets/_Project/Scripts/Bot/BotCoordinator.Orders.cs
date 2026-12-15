@@ -57,6 +57,20 @@ namespace BetterTogether.Bot
         {
             var brain = PickFreeBot(point, null, float.MinValue, out _);
             var near = brain != null && FlatDistance(brain, point) <= _orders.maxBotDistance;
+
+            // The player's orders come first (Docs/plan-bots-ia.md): a busy bot much closer than the free one, or the only one in reach,
+            // drops its joke, prank, trap or job among bots and goes.
+            var busy = NearestPreemptable(point, brain);
+            if (busy != null && (!near || FlatDistance(busy, point) + _orders.preemptCloserBy < FlatDistance(brain, point)))
+            {
+                busy.PreemptForOrder(_now);
+                if (busy.TryOrder(kind, point, senderRaw, _orders, _now))
+                {
+                    busy.Say(BotBark.Voy, senderRaw);
+                    return true;
+                }
+            }
+
             if (near && brain.TryOrder(kind, point, senderRaw, _orders, _now))
             {
                 brain.Say(BotBark.Voy, senderRaw);
@@ -65,6 +79,59 @@ namespace BetterTogether.Bot
 
             // Nobody can: the closest bot answers, "No puedo" when a free bot was in reach but the order is unsafe (Distrae) and "No llego" otherwise.
             NearestBrain(point)?.Say(kind == BotOrderKind.Distract && near ? BotBark.NoPuedo : BotBark.NoLlego, senderRaw);
+            return false;
+        }
+
+        // The closest busy bot that an order may take (not the free one already picked), within reach of the point.
+        private GnomeBotBrain NearestPreemptable(Vector3 point, GnomeBotBrain except)
+        {
+            GnomeBotBrain best = null;
+            var bestDistance = _orders.maxBotDistance;
+            for (var seat = 1; seat < _brains.Length; seat++)
+            {
+                var brain = _brains[seat];
+                if (brain == null || brain == except || brain.Character == null || brain.HasOrder || brain.IsFreeForJob(_now)
+                    || !brain.CanBePreemptedForOrder(_now))
+                    continue;
+
+                var distance = FlatDistance(brain, point);
+                if (distance <= bestDistance)
+                {
+                    bestDistance = distance;
+                    best = brain;
+                }
+            }
+
+            return best;
+        }
+
+        /// <summary>
+        /// A bot carrying a trap's ingredient waits while the camper stands by the trap's spot: the best free bot goes to distract him
+        /// from the other side (a Distrae order with no human sender). Master only. True when a bot took it.
+        /// </summary>
+        public bool RequestBait(Vector3 camper, Vector3 spot)
+        {
+            var away = camper - spot;
+            away.y = 0f;
+            if (away.sqrMagnitude < 0.01f)
+                away = Vector3.forward;
+
+            var point = camper + away.normalized * (_orders.distractMinCamperDistance + 1f);
+            var brain = PickFreeBot(point, null, float.MinValue, out _);
+            if (brain == null || FlatDistance(brain, point) > _orders.maxBotDistance || !brain.TryOrder(BotOrderKind.Distract, point, 0, _orders, _now))
+                return false;
+
+            brain.Say(BotBark.Voy);
+            return true;
+        }
+
+        /// <summary>True while some bot distracts the camper (a Distrae order).</summary>
+        public bool AnyBotDistracting()
+        {
+            for (var seat = 1; seat < _brains.Length; seat++)
+                if (_brains[seat] != null && _brains[seat].IsDistracting)
+                    return true;
+
             return false;
         }
 
@@ -138,7 +205,8 @@ namespace BetterTogether.Bot
             for (var seat = 1; seat < _brains.Length; seat++)
             {
                 var brain = _brains[seat];
-                if (brain == null || !brain.HasOrder)
+                // An order the bots gave themselves (a bait for a trap's carrier, sender 0) has no human to wait for.
+                if (brain == null || !brain.HasOrder || brain.OrderSenderRaw == 0)
                     continue;
 
                 var raw = brain.OrderSenderRaw;

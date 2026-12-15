@@ -1,6 +1,7 @@
 using BetterTogether.Localization;
 using System.Collections.Generic;
 using BetterTogether.Audio;
+using BetterTogether.Bot.Logic;
 using BetterTogether.Combat;
 using BetterTogether.Environment;
 using BetterTogether.Fireplace;
@@ -22,7 +23,7 @@ namespace BetterTogether.Bot
     /// Master change: the new master rebuilds its senses from nothing and takes the goal again; held items are released by themselves.
     /// Late joiner: sees the replicated pose, goal and icon. A player who leaves is just a forgotten contact.
     /// </summary>
-    public class CampistaBot : NetworkBehaviour, IMatchResettable, IStateAuthorityChanged
+    public partial class CampistaBot : NetworkBehaviour, IMatchResettable, IStateAuthorityChanged
     {
         private const float DecideSeconds = 0.2f;
         private const float RepathSeconds = 0.4f;
@@ -71,7 +72,7 @@ namespace BetterTogether.Bot
         [SerializeField, Min(0f)] private float _flashRange = 5.5f;
         [Tooltip("Seconds the camera is raised before the flash: the warning for the gnomes.")]
         [SerializeField, Min(0f)] private float _flashWindup = 0.8f;
-        [Tooltip("Seconds to recharge a shot.")]
+        [Tooltip("Seconds before the camera can be raised again after a shot. There is only one photo per match (CampistaBot.Rage), so this only spaces a raise that was cut short.")]
         [SerializeField, Min(0f)] private float _flashCooldown = 10f;
 
         [Tooltip("Metres to look for walkable ground around the bot and its destination.")]
@@ -228,6 +229,7 @@ namespace BetterTogether.Bot
             foreach (var wood in FindObjectsByType<FireplaceWood>(FindObjectsSortMode.None))
                 _wood.Add(wood.GetComponent<Carryable>());
 
+            SpawnedRage();
             RebuildBrain();
         }
 
@@ -255,6 +257,8 @@ namespace BetterTogether.Bot
             _senses.Remember(_ornaments);
             _held = null;
             _target = null;
+            if (HasStateAuthority)
+                RestoreRage();
         }
 
         /// <summary>Authority only: back to the start with empty hands.</summary>
@@ -271,6 +275,7 @@ namespace BetterTogether.Bot
             _kickAt = -1f;
             _kickTarget = null;
             _knockback = Vector3.zero;
+            ResetRage();
             _controller.enabled = false;
             transform.SetPositionAndRotation(_spawnPosition, _spawnRotation);
             if (_network != null)
@@ -298,9 +303,12 @@ namespace BetterTogether.Bot
 
             var match = MatchManager.Instance;
             UpdateCarriedCollision();
-            // The tutorial of the mushroom house holds the camper until the gnomes are out (MatchManager.Tutorial).
-            if (match == null || match.Phase != MatchPhase.Playing || match.TutorialHeld)
+            // The tutorial of the mushroom house holds the camper until the gnomes are out (MatchManager.Tutorial), and his routine
+            // starts only when the gnomes open the burrow's door (P opens it in a development build).
+            if (match == null || !CanWork(match))
             {
+                if (match != null)
+                    KeepFireLit(match);
                 Stop();
                 Move(Runner.DeltaTime);
                 NetSuspicion = SuspicionLevel.Unaware;
@@ -312,6 +320,16 @@ namespace BetterTogether.Bot
                 statues[i].CheckBot(this);
 
             var dt = Runner.DeltaTime;
+            // A tantrum (a stage edge of the rage) or a disaster's reaction: he stands there, then goes on.
+            if (TickRage(dt))
+            {
+                Stop();
+                UpdateKick();
+                Move(dt);
+                Publish();
+                return;
+            }
+
             if (Time.time >= _nextDecide)
             {
                 _nextDecide = Time.time + DecideSeconds;
@@ -425,7 +443,12 @@ namespace BetterTogether.Bot
         {
             switch (_brain.Goal)
             {
-                case BotGoal.Cook: if (_repair != null) DoRepair(); else DoCook(); break;
+                case BotGoal.Cook:
+                    if (_repair == null)
+                        DoCook();
+                    else if (!DoFireErrand())
+                        DoRepair();
+                    break;
                 case BotGoal.Eat: DoEat(); break;
                 case BotGoal.Investigate: DoInvestigate(); break;
                 case BotGoal.Chase: DoChase(); break;
@@ -900,7 +923,7 @@ namespace BetterTogether.Bot
             GoTo(position, _runSpeed);
 
             // A chase that goes nowhere ends: the dinner matters more.
-            if (Time.time - _stepStarted > _chaseGiveUpSeconds)
+            if (Time.time - _stepStarted > _chaseGiveUpSeconds * RagePersistence)
             {
                 LoseTarget();
                 return;
@@ -924,11 +947,30 @@ namespace BetterTogether.Bot
                 return;
             }
 
-            // Close enough: he stops and kicks it first, then the camera.
-            if (TryKick(gnome))
+            // The photo first (only one per match, see CamperStrike), then the kick.
+            if (_kickAt >= 0f)
+            {
+                TryKick(gnome);
                 return;
+            }
 
-            AimCamera(gnome);
+            var distance = FlatDistance(gnome.transform.position);
+            var choice = CamperStrike.Choose(PhotoLeft, !gnome.IsGazeImmune, distance, _flashRange, Time.time >= _kickReady, _kickRange);
+            if (choice == StrikeChoice.Photo || _raiseStarted >= 0f)
+            {
+                AimCamera(gnome);
+                return;
+            }
+
+            if (choice == StrikeChoice.Kick)
+                TryKick(gnome);
+        }
+
+        private float FlatDistance(Vector3 point)
+        {
+            var offset = point - transform.position;
+            offset.y = 0f;
+            return offset.magnitude;
         }
 
         // The kick: stop, wind up (the Patada animation), and the impact a moment later (UpdateKick). True while it kicks.
@@ -972,7 +1014,8 @@ namespace BetterTogether.Bot
             var forward = transform.forward;
             forward.y = 0f;
             var direction = (forward.normalized + toTarget.normalized).normalized;
-            target.Kick(direction * _kickSpeed + Vector3.up * _kickLift, transform.position);
+            var strength = RageKick;
+            target.Kick(direction * (_kickSpeed * strength) + Vector3.up * _kickLift, transform.position);
         }
 
         private void LoseTarget()
@@ -985,7 +1028,7 @@ namespace BetterTogether.Bot
         // The camera is raised first: the gnome hears and sees it coming and can break the line of sight.
         private void AimCamera(Petrifiable gnome)
         {
-            var inRange = Near(gnome.transform.position, _flashRange) && Time.time >= _flashReady && !gnome.IsGazeImmune;
+            var inRange = PhotoLeft && Near(gnome.transform.position, _flashRange) && Time.time >= _flashReady && !gnome.IsGazeImmune;
             if (!inRange)
             {
                 _raiseStarted = -1f;
@@ -1000,6 +1043,7 @@ namespace BetterTogether.Bot
 
             _raiseStarted = -1f;
             _flashReady = Time.time + _flashCooldown;
+            SpendPhoto();
 
             // Decided at the shot, not at the aim: stepping behind cover in time saves the gnome, and the plate is spent all the same.
             if (!_senses.CanSee(gnome.transform.position + Vector3.up * 0.3f))
@@ -1101,7 +1145,7 @@ namespace BetterTogether.Bot
                 if (toCorner.sqrMagnitude > 0.01f)
                 {
                     var direction = toCorner.normalized;
-                    velocity = direction * _currentSpeed;
+                    velocity = direction * (_currentSpeed * RageSpeed);
                     var look = Quaternion.LookRotation(direction);
                     transform.rotation = Quaternion.RotateTowards(transform.rotation, look, _turnSpeed * dt);
                 }

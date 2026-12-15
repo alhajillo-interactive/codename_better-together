@@ -154,7 +154,8 @@ namespace BetterTogether.Bot
                 return;
 
             var holdsKey = brain.Interactor != null && key.IsHeldBy(brain.Interactor);
-            if (!holdsKey && !brain.IsFreeForJob(now))
+            // A bot on an order of the wheel belongs to the human who gave it (the player's orders come first).
+            if (!holdsKey && (!brain.IsFreeForJob(now) || brain.HasOrder))
                 return;
 
             if (_slots[seat].task != Task.None)

@@ -80,7 +80,6 @@ namespace BetterTogether.Bot
         private bool _joinOk;
         private Vector3 _target;
         private bool _hasTarget;
-        private float _guideNextPing;
         private float _farSince = -1f;
         private float _nextRegroup;
         private float _nextOrder;
@@ -207,7 +206,7 @@ namespace BetterTogether.Bot
         {
             var now = _c.Now;
             var match = MatchManager.Instance;
-            if (match == null || !match.TravesurasRunning || match.BotIntent == null)
+            if (match == null || match.Phase != MatchPhase.Playing || match.BotIntent == null)
             {
                 if (_mode != DirectorMode.GoWithFlow || _strategy != DirectorStrategy.None)
                 {
@@ -221,7 +220,12 @@ namespace BetterTogether.Bot
             if (now >= _nextDecide)
             {
                 _nextDecide = now + DecideSeconds;
-                Decide(match, match.BotIntent, now);
+                // The burrow's door does not depend on the pranks: the car-repair match (rama unificado) has its TravesuraLayout
+                // switched off, and gating the whole director on it left the key routine dead (the bots never came to the door).
+                if (match.TravesurasRunning)
+                    Decide(match, match.BotIntent, now);
+                else
+                    DecideKeyOnly(match, match.BotIntent, now);
             }
 
             for (var seat = 1; seat < _slots.Length; seat++)
@@ -236,6 +240,29 @@ namespace BetterTogether.Bot
         }
 
         // ---- Plan (1 Hz) ----
+
+        // A match with no pranks (the car repair): the director only runs the burrow's door (BotDirector.Key); the rest of the plans
+        // (circle, accompany, initiative) are about pranks and stay off. Same focus rules as Decide, so the key routine can call the human.
+        private void DecideKeyOnly(MatchManager match, BotIntentReader intent, float now)
+        {
+            var focus = PickFocus(intent, out _);
+            if (focus != _focus)
+            {
+                _focus = focus;
+                _focusRaw = focus != null ? focus.Participant.Raw : 0;
+                _freeSince = -1f;
+                _farSince = -1f;
+            }
+
+            if (TryKey(match, focus, now))
+                return;
+
+            if (_mode != DirectorMode.GoWithFlow || _strategy != DirectorStrategy.None)
+            {
+                ReleaseAll("no_travesuras");
+                SetPlan(DirectorMode.GoWithFlow, DirectorStrategy.None, "no_travesuras");
+            }
+        }
 
         private void Decide(MatchManager match, BotIntentReader intent, float now)
         {

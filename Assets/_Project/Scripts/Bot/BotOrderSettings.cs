@@ -47,5 +47,9 @@ namespace BetterTogether.Bot
         [Min(0.5f)] public float helpContextRadius = 3f;
         [Tooltip("Farthest (m) a bot may be from the order point to take it. Beyond that the closest bot says 'No llego'.")]
         [Min(1f)] public float maxBotDistance = 45f;
+        [Tooltip("An order is kept while the bot's threat is under this value (0..1); above it the bot hides and forgets the order.")]
+        [Range(0f, 1f)] public float keepOrderBelowThreat = 0.85f;
+        [Tooltip("A busy bot (a joke, a prank, a trap, a job among bots) is taken for an order when it is this many metres closer than the closest free bot, or when no free bot is in reach.")]
+        [Min(0f)] public float preemptCloserBy = 10f;
     }
 }
