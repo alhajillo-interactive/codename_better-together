@@ -129,6 +129,64 @@ namespace BetterTogether.Tests
         }
 
         [Test]
+        public void Mission_ComesBeforeAGnomeFarAway()
+        {
+            Assert.IsFalse(MissionPriority.ChaseAllowed(false, 8f, 3f, false, 2f), "a gnome far away does not pull him off the job");
+            Assert.IsTrue(MissionPriority.ChaseAllowed(false, 2f, 3f, false, 2f), "a gnome in his face does");
+            Assert.IsTrue(MissionPriority.ChaseAllowed(true, 20f, 3f, false, 2f), "a gnome messing with the job does, wherever he is");
+            Assert.IsTrue(MissionPriority.ChaseAllowed(false, 5f, 3f, true, 2f), "a running chase goes on a little farther");
+            Assert.IsFalse(MissionPriority.ChaseAllowed(false, 7f, 3f, true, 2f), "but not forever");
+            Assert.IsFalse(MissionPriority.ChaseAllowed(false, float.MaxValue, 3f, true, 2f), "no gnome: nothing to chase");
+
+            Assert.Less(MissionPriority.Cap(1.25f, 0.45f, false, 0.05f), 0.45f, "a held chase stays under the job");
+            Assert.AreEqual(0.4f, MissionPriority.Cap(1.25f, 0.45f, false, 0.05f), 1e-5f);
+            Assert.AreEqual(1.25f, MissionPriority.Cap(1.25f, 0.45f, true, 0.05f), 1e-5f, "an allowed chase keeps its score");
+            Assert.AreEqual(0.2f, MissionPriority.Cap(0.2f, 0.45f, false, 0.05f), 1e-5f, "a weak distraction is left as it is");
+            Assert.AreEqual(0f, MissionPriority.Cap(0.3f, 0.02f, false, 0.05f), 1e-5f, "never below zero");
+        }
+
+        [Test]
+        public void Flashlight_BeamStopsAtTheGroundAndLeavesAPool()
+        {
+            Assert.AreEqual(1f, FlashlightShape.BeamScale(false, 0f, 7f, 0.15f), 1e-5f, "nothing hit: full length");
+            Assert.AreEqual(0.5f, FlashlightShape.BeamScale(true, 3.5f, 7f, 0.15f), 1e-5f);
+            Assert.AreEqual(1f, FlashlightShape.BeamScale(true, 10f, 7f, 0.15f), 1e-5f, "never longer than the beam");
+            Assert.AreEqual(0.15f, FlashlightShape.BeamScale(true, 0.1f, 7f, 0.15f), 1e-5f, "never vanishes against a wall");
+
+            Assert.AreEqual(0.2f, FlashlightShape.PoolWidth(0f, 15f, 0.2f), 1e-5f);
+            Assert.Greater(FlashlightShape.PoolWidth(6f, 15f, 0.2f), FlashlightShape.PoolWidth(3f, 15f, 0.2f), "farther, wider");
+            Assert.AreEqual(2f * 3f + 0.2f, FlashlightShape.PoolWidth(3f, 45f, 0.2f), 1e-4f);
+
+            Assert.AreEqual(1f, FlashlightShape.Stretch(1f, 3f), 1e-5f, "head on: round");
+            Assert.AreEqual(2f, FlashlightShape.Stretch(-0.5f, 3f), 1e-5f, "on a slant: longer");
+            Assert.AreEqual(3f, FlashlightShape.Stretch(0.05f, 3f), 1e-5f, "grazing: capped");
+
+            Assert.AreEqual(1f, FlashlightShape.PoolFade(2f, 10f), 1e-5f);
+            Assert.AreEqual(0.5f, FlashlightShape.PoolFade(8.5f, 10f), 1e-4f);
+            Assert.AreEqual(0f, FlashlightShape.PoolFade(10f, 10f), 1e-5f);
+
+            Assert.AreEqual(1f, FlashlightShape.RagePulse(0f, 0.25f, 1f), 1e-5f, "calm: steady");
+            Assert.AreEqual(1.25f, FlashlightShape.RagePulse(1f, 0.25f, 1f), 1e-5f);
+            Assert.AreEqual(0.75f, FlashlightShape.RagePulse(1f, 0.25f, -1f), 1e-5f);
+        }
+
+        [Test]
+        public void Routine_CamperWaitsWhileTheDoorIsShut()
+        {
+            Assert.IsTrue(CamperRoutineGate.Waits(true, false, true, false), "playing with the door shut: he waits");
+            Assert.IsFalse(CamperRoutineGate.Waits(true, false, true, true), "the gnomes opened it: he goes");
+            Assert.IsFalse(CamperRoutineGate.Waits(true, false, false, false), "a level without a door never holds him");
+            Assert.IsTrue(CamperRoutineGate.Waits(true, true, false, false), "the tutorial still holds him");
+            Assert.IsFalse(CamperRoutineGate.Waits(false, false, true, false), "before the match plays the phase holds everybody");
+            for (var mask = 0; mask < 8; mask++)
+            {
+                bool held = (mask & 1) != 0, door = (mask & 2) != 0, open = (mask & 4) != 0;
+                Assert.AreNotEqual(CamperRoutineGate.CanWork(true, held, door, open), CamperRoutineGate.Waits(true, held, door, open),
+                    "while playing he either works or waits");
+            }
+        }
+
+        [Test]
         public void Carrier_HumanGetsAGrace_ThenABotTakesIt()
         {
             var handoff = new CarrierHandoff { HumanGraceSeconds = 10f };

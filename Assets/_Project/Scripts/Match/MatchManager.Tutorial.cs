@@ -25,9 +25,39 @@ namespace BetterTogether.Match
         /// <summary>Seconds before the clock starts anyway, while <see cref="TutorialHeld"/>; otherwise 0.</summary>
         public float TutorialTimeRemaining => TutorialHeld ? TutorialTimer.RemainingTime(Runner) ?? 0f : 0f;
 
-        /// <summary>True when <paramref name="character"/> must stay still because of the tutorial (the camper waits outside).</summary>
+        /// <summary>True when <paramref name="character"/> must stay still: the camper waits outside (<see cref="CamperWaits"/>).</summary>
         public static bool HoldsMovement(PlayerCharacter character) =>
-            Instance != null && character != null && character.Role == PlayerRole.Camper && Instance.TutorialHeld;
+            character != null && character.Role == PlayerRole.Camper && CamperWaits;
+
+        /// <summary>
+        /// Every peer: true while the camper (person or bot) may act, i.e. the match plays, the tutorial does not hold him and, in a level
+        /// with a burrow door, the gnomes opened it. Read from replicated state only (the phase, the tutorial hold, the slot's bool).
+        /// </summary>
+        public static bool CamperMayAct
+        {
+            get
+            {
+                var match = Instance;
+                var door = BetterTogether.Environment.BurrowKeySlot.Current;
+                return match != null && BetterTogether.Bot.Logic.CamperRoutineGate.CanWork(match.Phase == MatchPhase.Playing, match.TutorialHeld,
+                    door != null, door != null && door.IsOpen);
+            }
+        }
+
+        /// <summary>
+        /// Every peer: true while the match plays but the camper still waits, shut out until the gnomes open the burrow's door (or the
+        /// tutorial lets them out). He stands still, can't use, kick or raise the camera, and the bot camper does nothing.
+        /// </summary>
+        public static bool CamperWaits
+        {
+            get
+            {
+                var match = Instance;
+                var door = BetterTogether.Environment.BurrowKeySlot.Current;
+                return match != null && BetterTogether.Bot.Logic.CamperRoutineGate.Waits(match.Phase == MatchPhase.Playing, match.TutorialHeld,
+                    door != null, door != null && door.IsOpen);
+            }
+        }
 
         // Authority, at the end of the countdown.
         private void StartMatchClock()

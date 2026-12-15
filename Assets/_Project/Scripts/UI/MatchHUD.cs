@@ -242,6 +242,7 @@ namespace BetterTogether.UI
             UpdateObjectives(playing);
             DetectPhase(match, phase);
             DetectTutorial(match, playing);
+            DetectDoorWait(match, playing);
             DetectNight(match, playing);
             DetectFire(playing);
             DetectSausage(playing);
@@ -599,6 +600,25 @@ namespace BetterTogether.UI
                 Announce(camper ? Loc.T("hud.salen_duendes") : Loc.T("hud.salid"), Theme.roleGnome, true, 4f);
             else if (playing)
                 Announce(Loc.T("hud.todos_fuera"), Theme.leafDark, true);
+        }
+
+        private bool _lastDoorWait;
+
+        // Player camper only: he is shut out until the gnomes open the burrow's door (MatchManager.CamperWaits). Read from replicated
+        // state on his own peer, so a late joiner gets the message of the state it finds. The tutorial hold has its own message.
+        private void DetectDoorWait(MatchManager match, bool playing)
+        {
+            var local = PlayerCharacter.Local;
+            var waiting = playing && match != null && !match.TutorialHeld && local != null && local.Role == PlayerRole.Camper
+                          && MatchManager.CamperWaits;
+            if (waiting == _lastDoorWait)
+                return;
+
+            _lastDoorWait = waiting;
+            if (waiting)
+                Announce(Loc.T("hud.espera_puerta"), Theme.roleGnome, true, 4f);
+            else if (playing)
+                Announce(Loc.T("hud.a_jugar"), Theme.leafDark, true);
         }
 
         private void DetectNight(MatchManager match, bool playing)

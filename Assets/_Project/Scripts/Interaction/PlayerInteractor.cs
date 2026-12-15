@@ -381,8 +381,9 @@ namespace BetterTogether.Interaction
                 return;
             }
 
-            // Stunned or frozen (watched by the camper) players can't pick anything up or drop it.
-            if (_movement != null && (_movement.IsStunned || _movement.IsFrozen))
+            // Stunned or frozen (watched by the camper) players can't pick anything up or drop it, and the camper uses nothing
+            // until the gnomes open the burrow's door.
+            if ((_movement != null && (_movement.IsStunned || _movement.IsFrozen)) || MatchManager.HoldsMovement(_character))
             {
                 Focused = null;
                 return;

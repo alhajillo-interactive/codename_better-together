@@ -124,7 +124,9 @@ namespace BetterTogether.Combat
 
             // ClickIntent gives the left click to the kick only when nothing else claims it (camera raised = shutter, a gnome to
             // catch, something in the hands); it is None while the cursor is free.
-            if (ClickIntent.PrimaryPressed(ClickAction.Kick) && IsReady && (_gaze == null || !_gaze.Focusing))
+            // No kick while he waits for the gnomes to open the burrow's door.
+            if (ClickIntent.PrimaryPressed(ClickAction.Kick) && IsReady && (_gaze == null || !_gaze.Focusing)
+                && !BetterTogether.Match.MatchManager.CamperWaits)
                 Kick();
         }
 

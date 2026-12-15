@@ -9,9 +9,10 @@ namespace BetterTogether.Bot
 {
     /// <summary>
     /// What the players see of the camper's rage and senses (Docs/plan-bots-ia.md), the same on every peer:
-    /// - the yellow flashlight: a torch in his left hand (a simple test model) with a soft beam that fades out, plus a spot light, aimed
-    ///   where he looks, warmer (orange) as he gets angrier. The beam is a mesh because the V2 shaders ignore extra lights, so the spot
-    ///   light alone does not show on the ground or the gnomes;
+    /// - the yellow flashlight: a torch in his left hand (a simple test model) aimed where he looks, warmer (orange) as he gets angrier.
+    ///   Its look is cartoon: a bright core cone inside a wide soft halo, both cut where they hit something, a pool of light with a
+    ///   bright rim on that surface, and a glow on the lens. They are meshes and sprites because the V2 shaders ignore extra lights,
+    ///   so the spot light alone does not show on the ground or the gnomes. At high rage the beam breathes;
     /// - the rage bar over his head, with ticks at the stage edges, that jumps on a tantrum;
     /// - a crossed camera over his head once the only photo of the match is spent;
     /// - an angry face over each one-shot annoyance still available (the horn, the campfire).
@@ -28,19 +29,33 @@ namespace BetterTogether.Bot
         [Tooltip("Colour of the flashlight at full rage.")]
         [SerializeField] private Color _lightFurious = new(1f, 0.45f, 0.15f);
         [Tooltip("Intensity of the flashlight.")]
-        [SerializeField, Min(0f)] private float _lightIntensity = 6f;
+        [SerializeField, Min(0f)] private float _lightIntensity = 9f;
         [Tooltip("Shortest range (m) of the flashlight, whatever his sight is.")]
         [SerializeField, Min(1f)] private float _lightMinRange = 12f;
         [Tooltip("Degrees the flashlight points down from his eyes.")]
         [SerializeField, Range(0f, 45f)] private float _lightPitch = 12f;
         [Tooltip("Shadows of the flashlight (soft shadows cost more).")]
         [SerializeField] private LightShadows _lightShadows = LightShadows.None;
-        [Tooltip("Length (m) of the visible beam.")]
-        [SerializeField, Min(0.5f)] private float _beamLength = 6f;
-        [Tooltip("Half angle (degrees) of the visible beam. Only the look: his sight keeps its own width.")]
-        [SerializeField, Range(3f, 45f)] private float _beamHalfAngle = 14f;
-        [Tooltip("Opacity of the beam at the lens; it fades to nothing at the far end.")]
-        [SerializeField, Range(0f, 1f)] private float _beamOpacity = 0.32f;
+        [Tooltip("Length (m) of the visible beam; it is cut shorter where it hits something.")]
+        [SerializeField, Min(0.5f)] private float _beamLength = 7f;
+        [Tooltip("Half angle (degrees) of the bright core of the beam. Only the look: his sight keeps its own width.")]
+        [SerializeField, Range(2f, 45f)] private float _beamHalfAngle = 8f;
+        [Tooltip("Opacity of the core at the lens; it fades in steps to nothing at the far end.")]
+        [SerializeField, Range(0f, 1f)] private float _beamOpacity = 0.55f;
+        [Tooltip("Half angle (degrees) of the soft halo around the core.")]
+        [SerializeField, Range(3f, 60f)] private float _haloHalfAngle = 17f;
+        [Tooltip("Opacity of the halo at the lens.")]
+        [SerializeField, Range(0f, 1f)] private float _haloOpacity = 0.2f;
+        [Tooltip("Opacity of the pool of light where the beam hits something.")]
+        [SerializeField, Range(0f, 1f)] private float _poolOpacity = 0.5f;
+        [Tooltip("Farthest (m) the pool of light shows, as a multiple of the beam length.")]
+        [SerializeField, Min(1f)] private float _poolReach = 1.6f;
+        [Tooltip("Layers the pool of light lands on (his own colliders and triggers are always skipped).")]
+        [SerializeField] private LayerMask _poolMask = ~0;
+        [Tooltip("Size (m) of the glow on the lens.")]
+        [SerializeField, Min(0f)] private float _flareSize = 0.35f;
+        [Tooltip("How much the beam breathes at full rage (0 = steady).")]
+        [SerializeField, Range(0f, 0.6f)] private float _furiousPulse = 0.25f;
         [Tooltip("Transparent shader with vertex colours for the beam (BetterTogether/Gaze Cone). Empty: found by name, then Sprites/Default.")]
         [SerializeField] private Shader _beamShader;
         [Tooltip("Length and thickness (m) of the torch model in his hand.")]
@@ -72,6 +87,16 @@ namespace BetterTogether.Bot
         private static Sprite _pixelLeft;
         private static Sprite _angryFace;
         private static Sprite _noPhoto;
+        private static Sprite _glow;
+        private static readonly RaycastHit[] Hits = new RaycastHit[8];
+        // Brightness stops along the cones and across the pool (0 at the lens or centre, 1 at the far end or edge): a stepped,
+        // cartoon falloff instead of a smooth gradient, and a bright rim around the pool.
+        private static readonly float[] CoreStops = { 0f, 0.3f, 0.65f, 1f };
+        private static readonly float[] CoreAlpha = { 1f, 0.75f, 0.3f, 0f };
+        private static readonly float[] HaloStops = { 0f, 0.5f, 1f };
+        private static readonly float[] HaloAlpha = { 1f, 0.45f, 0f };
+        private static readonly float[] PoolStops = { 0f, 0.6f, 0.84f, 0.92f, 1f };
+        private static readonly float[] PoolAlpha = { 1f, 0.8f, 0.7f, 1f, 0f };
 
         private CampistaBot _bot;
         private Light _light;
@@ -79,6 +104,13 @@ namespace BetterTogether.Bot
         private Transform _beam;
         private Material _beamMaterial;
         private Mesh _beamMesh;
+        private Transform _halo;
+        private Material _haloMaterial;
+        private Mesh _haloMesh;
+        private Transform _pool;
+        private Material _poolMaterial;
+        private Mesh _poolMesh;
+        private SpriteRenderer _flare;
         private Animator _animator;
         private Transform _leftHand;
         private Transform _barRoot;
@@ -102,7 +134,9 @@ namespace BetterTogether.Bot
             _torch = new GameObject("Linterna").transform;
             _torch.SetParent(transform, false);
             BuildTorchModel(_torch);
-            _beam = BuildBeam(_torch);
+            BuildBeam(_torch);
+            _flare = MakeRenderer("Destello", _torch, _glow, Color.white, 4);
+            _flare.transform.localPosition = Vector3.forward * (_torchSize.x * 0.35f + 0.02f);
 
             var lightObject = new GameObject("Luz");
             lightObject.transform.SetParent(_torch, false);
@@ -129,6 +163,14 @@ namespace BetterTogether.Bot
                 Destroy(_beamMaterial);
             if (_beamMesh != null)
                 Destroy(_beamMesh);
+            if (_haloMaterial != null)
+                Destroy(_haloMaterial);
+            if (_haloMesh != null)
+                Destroy(_haloMesh);
+            if (_poolMaterial != null)
+                Destroy(_poolMaterial);
+            if (_poolMesh != null)
+                Destroy(_poolMesh);
             if (_hornBeacon != null)
                 Destroy(_hornBeacon.gameObject);
             if (_fireBeacon != null)
@@ -168,7 +210,11 @@ namespace BetterTogether.Bot
             _torch.gameObject.SetActive(started);
             _light.enabled = started;
             if (!started)
+            {
+                if (_pool != null)
+                    _pool.gameObject.SetActive(false);
                 return;
+            }
 
             // In the left hand, aimed where he looks; with a heavy load (both hands) it hangs from his eyes, model hidden.
             var eye = _bot.Eye;
@@ -183,7 +229,7 @@ namespace BetterTogether.Bot
             for (var i = 0; i < _torch.childCount; i++)
             {
                 var child = _torch.GetChild(i);
-                if (child != _beam && child != _light.transform)
+                if (child != _beam && child != _halo && child != _flare.transform && child != _light.transform)
                     child.gameObject.SetActive(inHand);
             }
 
@@ -191,13 +237,85 @@ namespace BetterTogether.Bot
             _light.spotAngle = Mathf.Clamp(_bot.SightHalfAngle * 2f, 10f, 170f);
             _light.innerSpotAngle = _light.spotAngle * 0.6f;
             var color = Color.Lerp(_lightCalm, _lightFurious, rage);
+            var pulse = FlashlightShape.RagePulse(rage, _furiousPulse, Mathf.Sin(Time.time * 6f));
             _light.color = color;
-            _light.intensity = _lightIntensity;
-            if (_beamMaterial != null)
+            _light.intensity = _lightIntensity * pulse;
+            Tint(_beamMaterial, color, _beamOpacity * pulse);
+            Tint(_haloMaterial, color, _haloOpacity * pulse);
+
+            // The beam stops where it hits something, and a pool of light lands there.
+            var origin = _torch.position;
+            var direction = _torch.forward;
+            var reach = _beamLength * _poolReach;
+            var hit = CastBeam(origin, direction, reach, out var surface);
+            var scale = Vector3.one * FlashlightShape.BeamScale(hit && surface.distance < _beamLength, surface.distance, _beamLength, 0.15f);
+            if (_beam != null)
+                _beam.localScale = scale;
+            if (_halo != null)
+                _halo.localScale = scale;
+            PlacePool(hit, surface, direction, reach, color, pulse);
+
+            if (_flare != null)
             {
-                color.a = _beamOpacity;
-                _beamMaterial.color = color;
+                var camera = Camera.main;
+                if (camera != null)
+                    _flare.transform.rotation = camera.transform.rotation;
+                _flare.transform.localScale = Vector3.one * (_flareSize * (0.9f + 0.1f * pulse));
+                var flare = Color.Lerp(Color.white, color, 0.35f);
+                flare.a = Mathf.Clamp01(0.85f * pulse);
+                _flare.color = flare;
             }
+        }
+
+        private static void Tint(Material material, Color color, float alpha)
+        {
+            if (material == null)
+                return;
+            color.a = Mathf.Clamp01(alpha);
+            material.color = color;
+        }
+
+        // The nearest solid thing the beam hits, skipping his own colliders and triggers.
+        private bool CastBeam(Vector3 origin, Vector3 direction, float reach, out RaycastHit nearest)
+        {
+            nearest = default;
+            var count = Physics.RaycastNonAlloc(origin, direction, Hits, reach, _poolMask, QueryTriggerInteraction.Ignore);
+            var found = false;
+            for (var i = 0; i < count; i++)
+            {
+                var candidate = Hits[i];
+                if (candidate.collider.transform.IsChildOf(transform) || (found && candidate.distance >= nearest.distance))
+                    continue;
+                nearest = candidate;
+                found = true;
+            }
+
+            return found;
+        }
+
+        // The pool lies on the surface, stretched along the beam on a slant, with its rim drawn by the pool mesh.
+        private void PlacePool(bool hit, RaycastHit surface, Vector3 direction, float reach, Color color, float pulse)
+        {
+            if (_pool == null)
+                return;
+
+            var fade = hit ? FlashlightShape.PoolFade(surface.distance, reach) : 0f;
+            _pool.gameObject.SetActive(fade > 0f);
+            if (fade <= 0f)
+                return;
+
+            var normal = surface.normal;
+            var along = Vector3.ProjectOnPlane(direction, normal);
+            if (along.sqrMagnitude < 1e-4f)
+                along = Vector3.ProjectOnPlane(transform.forward, normal);
+            if (along.sqrMagnitude < 1e-4f)
+                along = Vector3.Cross(normal, Vector3.right);
+
+            var width = FlashlightShape.PoolWidth(surface.distance, _haloHalfAngle * 0.75f, 0.2f);
+            var length = width * FlashlightShape.Stretch(Vector3.Dot(direction, normal), 3f);
+            _pool.SetPositionAndRotation(surface.point + normal * 0.03f, Quaternion.LookRotation(-normal, along));
+            _pool.localScale = new Vector3(width * 0.5f, length * 0.5f, 1f);
+            Tint(_poolMaterial, color, _poolOpacity * fade * pulse);
         }
 
         // The humanoid left hand of the V2 model (found once; the model may come in after Awake).
@@ -257,57 +375,135 @@ namespace BetterTogether.Bot
             return _beamShader;
         }
 
-        private Material BeamMaterial(Shader shader)
-        {
-            if (_beamMaterial == null)
-                _beamMaterial = new Material(shader) { name = "LinternaHaz", color = new Color(1f, 0.9f, 0.5f, _beamOpacity) };
-            return _beamMaterial;
-        }
-
-        // The visible beam: an open cone along +Z whose vertex alpha fades from the lens to the far end (drawn on both sides).
-        private Transform BuildBeam(Transform parent)
+        // The visible beam: a bright core cone inside a wider soft halo, both open cones along +Z from the lens, plus the pool of
+        // light (a disc) that lands where they hit. Their vertex alpha falls off in steps (drawn on both sides, no depth write).
+        private void BuildBeam(Transform parent)
         {
             var shader = BeamShader();
             if (shader == null)
-                return null;
+                return;
 
-            const int sides = 20;
-            var far = _beamLength;
-            var nearRadius = _torchSize.y * 0.6f;
-            var farRadius = Mathf.Tan(_beamHalfAngle * Mathf.Deg2Rad) * far + nearRadius;
             var lensZ = _torchSize.x * 0.35f;
-            var vertices = new Vector3[sides * 2];
-            var colors = new Color[sides * 2];
-            var triangles = new int[sides * 6];
-            for (var i = 0; i < sides; i++)
-            {
-                var angle = i * Mathf.PI * 2f / sides;
-                var dir = new Vector3(Mathf.Cos(angle), Mathf.Sin(angle), 0f);
-                vertices[i] = dir * nearRadius + Vector3.forward * lensZ;
-                vertices[sides + i] = dir * farRadius + Vector3.forward * (lensZ + far);
-                colors[i] = Color.white;
-                colors[sides + i] = new Color(1f, 1f, 1f, 0f);
-                var next = (i + 1) % sides;
-                var t = i * 6;
-                triangles[t] = i;
-                triangles[t + 1] = sides + i;
-                triangles[t + 2] = next;
-                triangles[t + 3] = next;
-                triangles[t + 4] = sides + i;
-                triangles[t + 5] = sides + next;
-            }
+            var nearRadius = _torchSize.y * 0.6f;
+            _beamMesh = BuildCone("LinternaHaz", _beamHalfAngle, nearRadius, lensZ, CoreStops, CoreAlpha);
+            _haloMesh = BuildCone("LinternaHalo", _haloHalfAngle, nearRadius * 1.4f, lensZ, HaloStops, HaloAlpha);
+            _poolMesh = BuildDisc("LinternaCharco", PoolStops, PoolAlpha);
+            _beamMaterial = new Material(shader) { name = "LinternaHaz" };
+            _haloMaterial = new Material(shader) { name = "LinternaHalo" };
+            _poolMaterial = new Material(shader) { name = "LinternaCharco" };
+            _beam = MakeMeshObject("Haz", parent, _beamMesh, _beamMaterial);
+            _halo = MakeMeshObject("Halo", parent, _haloMesh, _haloMaterial);
+            // The pool lives in the world (placed every frame), under the bot so it goes away with him.
+            _pool = MakeMeshObject("Charco", transform, _poolMesh, _poolMaterial);
+            _pool.gameObject.SetActive(false);
+        }
 
-            _beamMesh = new Mesh { name = "LinternaHaz", vertices = vertices, colors = colors, triangles = triangles };
-            _beamMesh.RecalculateBounds();
-
-            var beam = new GameObject("Haz");
-            beam.transform.SetParent(parent, false);
-            beam.AddComponent<MeshFilter>().sharedMesh = _beamMesh;
-            var renderer = beam.AddComponent<MeshRenderer>();
-            renderer.sharedMaterial = BeamMaterial(shader);
+        private static Transform MakeMeshObject(string name, Transform parent, Mesh mesh, Material material)
+        {
+            var child = new GameObject(name);
+            child.transform.SetParent(parent, false);
+            child.AddComponent<MeshFilter>().sharedMesh = mesh;
+            var renderer = child.AddComponent<MeshRenderer>();
+            renderer.sharedMaterial = material;
             renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             renderer.receiveShadows = false;
-            return beam.transform;
+            return child.transform;
+        }
+
+        // An open cone along +Z: one ring of vertices per stop, its alpha from the matching value.
+        private Mesh BuildCone(string name, float halfAngle, float nearRadius, float lensZ, float[] stops, float[] alpha)
+        {
+            const int sides = 24;
+            var rings = stops.Length;
+            var tan = Mathf.Tan(halfAngle * Mathf.Deg2Rad);
+            var vertices = new Vector3[sides * rings];
+            var colors = new Color[sides * rings];
+            var triangles = new int[sides * 6 * (rings - 1)];
+            for (var r = 0; r < rings; r++)
+            {
+                var z = stops[r] * _beamLength;
+                var radius = nearRadius + tan * z;
+                for (var i = 0; i < sides; i++)
+                {
+                    var angle = i * Mathf.PI * 2f / sides;
+                    vertices[r * sides + i] = new Vector3(Mathf.Cos(angle) * radius, Mathf.Sin(angle) * radius, lensZ + z);
+                    colors[r * sides + i] = new Color(1f, 1f, 1f, alpha[r]);
+                }
+            }
+
+            var t = 0;
+            for (var r = 0; r < rings - 1; r++)
+            {
+                for (var i = 0; i < sides; i++)
+                {
+                    var next = (i + 1) % sides;
+                    var a = r * sides + i;
+                    var b = r * sides + next;
+                    var c = (r + 1) * sides + i;
+                    var d = (r + 1) * sides + next;
+                    triangles[t++] = a;
+                    triangles[t++] = c;
+                    triangles[t++] = b;
+                    triangles[t++] = b;
+                    triangles[t++] = c;
+                    triangles[t++] = d;
+                }
+            }
+
+            var mesh = new Mesh { name = name, vertices = vertices, colors = colors, triangles = triangles };
+            mesh.RecalculateBounds();
+            return mesh;
+        }
+
+        // A unit disc in the XY plane: a centre vertex and one ring per stop after the first, alpha from the matching value.
+        private static Mesh BuildDisc(string name, float[] stops, float[] alpha)
+        {
+            const int sides = 32;
+            var rings = stops.Length - 1;
+            var vertices = new Vector3[1 + sides * rings];
+            var colors = new Color[vertices.Length];
+            var triangles = new int[sides * 3 + sides * 6 * (rings - 1)];
+            vertices[0] = Vector3.zero;
+            colors[0] = new Color(1f, 1f, 1f, alpha[0]);
+            for (var r = 0; r < rings; r++)
+            {
+                for (var i = 0; i < sides; i++)
+                {
+                    var angle = i * Mathf.PI * 2f / sides;
+                    vertices[1 + r * sides + i] = new Vector3(Mathf.Cos(angle), Mathf.Sin(angle), 0f) * stops[r + 1];
+                    colors[1 + r * sides + i] = new Color(1f, 1f, 1f, alpha[r + 1]);
+                }
+            }
+
+            var t = 0;
+            for (var i = 0; i < sides; i++)
+            {
+                triangles[t++] = 0;
+                triangles[t++] = 1 + (i + 1) % sides;
+                triangles[t++] = 1 + i;
+            }
+
+            for (var r = 0; r < rings - 1; r++)
+            {
+                for (var i = 0; i < sides; i++)
+                {
+                    var next = (i + 1) % sides;
+                    var a = 1 + r * sides + i;
+                    var b = 1 + r * sides + next;
+                    var c = 1 + (r + 1) * sides + i;
+                    var d = 1 + (r + 1) * sides + next;
+                    triangles[t++] = a;
+                    triangles[t++] = b;
+                    triangles[t++] = c;
+                    triangles[t++] = b;
+                    triangles[t++] = d;
+                    triangles[t++] = c;
+                }
+            }
+
+            var mesh = new Mesh { name = name, vertices = vertices, colors = colors, triangles = triangles };
+            mesh.RecalculateBounds();
+            return mesh;
         }
 
         private void UpdateBar(float rage, bool started, Quaternion facing)
@@ -386,6 +582,8 @@ namespace BetterTogether.Bot
                 _light.enabled = on;
             if (_torch != null)
                 _torch.gameObject.SetActive(on);
+            if (_pool != null && !on)
+                _pool.gameObject.SetActive(false);
             if (_barRoot != null)
                 _barRoot.gameObject.SetActive(on);
             if (_hornBeacon != null)
@@ -423,6 +621,28 @@ namespace BetterTogether.Bot
             _pixelLeft = Sprite.Create(white, new Rect(0, 0, 4, 4), new Vector2(0f, 0.5f), 4f);
             _angryFace = Sprite.Create(DrawAngryFace(64), new Rect(0, 0, 64, 64), new Vector2(0.5f, 0.5f), 64f);
             _noPhoto = Sprite.Create(DrawNoPhoto(64), new Rect(0, 0, 64, 64), new Vector2(0.5f, 0.5f), 64f);
+            _glow = Sprite.Create(DrawGlow(64), new Rect(0, 0, 64, 64), new Vector2(0.5f, 0.5f), 64f);
+        }
+
+        // The lens glow: a solid white core and a soft halo that fades out (tinted at runtime).
+        private static Texture2D DrawGlow(int size)
+        {
+            var tex = new Texture2D(size, size, TextureFormat.RGBA32, false) { name = "TorchGlow" };
+            var c = (size - 1) * 0.5f;
+            for (var y = 0; y < size; y++)
+            {
+                for (var x = 0; x < size; x++)
+                {
+                    var dx = (x - c) / c;
+                    var dy = (y - c) / c;
+                    var d = Mathf.Sqrt(dx * dx + dy * dy);
+                    var a = d <= 0.22f ? 1f : d >= 1f ? 0f : Mathf.Pow(1f - (d - 0.22f) / 0.78f, 2f) * 0.8f;
+                    tex.SetPixel(x, y, new Color(1f, 1f, 1f, a));
+                }
+            }
+
+            tex.Apply();
+            return tex;
         }
 
         private static Texture2D DrawAngryFace(int size)

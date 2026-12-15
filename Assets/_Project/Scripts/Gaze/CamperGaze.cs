@@ -422,7 +422,8 @@ namespace BetterTogether.Gaze
             }
 
             var wantsFocus = PlayerCharacter.IsLocalHumanObject(this) && ClickIntent.SecondaryHeld(ClickAction.Camera);
-            var focusing = wantsFocus && CanRaise;
+            // The camera stays down while he waits for the gnomes to open the burrow's door.
+            var focusing = wantsFocus && CanRaise && !MatchManager.CamperWaits;
             if (focusing != IsFocusing)
                 IsFocusing = focusing;
 

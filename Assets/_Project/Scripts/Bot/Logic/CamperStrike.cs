@@ -48,5 +48,12 @@ namespace BetterTogether.Bot.Logic
         /// </summary>
         public static bool CanWork(bool playing, bool tutorialHeld, bool levelHasDoor, bool doorOpen) =>
             playing && !tutorialHeld && (!levelHasDoor || doorOpen);
+
+        /// <summary>
+        /// The camper (person or bot) stands still and uses nothing: the match plays but his routine may not start yet. Before the
+        /// match plays the phase itself holds everybody, so this is false there.
+        /// </summary>
+        public static bool Waits(bool playing, bool tutorialHeld, bool levelHasDoor, bool doorOpen) =>
+            playing && !CanWork(true, tutorialHeld, levelHasDoor, doorOpen);
     }
 }

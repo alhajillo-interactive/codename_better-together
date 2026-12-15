@@ -157,11 +157,8 @@ namespace BetterTogether.Bot
         }
 
         // The routine waits for the burrow's door (opened by the gnomes, or P in a development build).
-        private static bool CanWork(MatchManager match)
-        {
-            var door = BurrowKeySlot.Current;
-            return CamperRoutineGate.CanWork(match.Phase == MatchPhase.Playing, match.TutorialHeld, door != null, door != null && door.IsOpen);
-        }
+        // The same gate as the player camper's (MatchManager.CamperMayAct), so both start at the same moment.
+        private static bool CanWork(MatchManager match) => match != null && match == MatchManager.Instance && MatchManager.CamperMayAct;
 
         // Authority, while the gnomes are still shut in: the campfire is lit before they come out (it needs its logs).
         private void KeepFireLit(MatchManager match)
@@ -229,7 +226,7 @@ namespace BetterTogether.Bot
         /// </summary>
         public void HitByCan(Vector3 from)
         {
-            if (!_isSpawned || !HasStateAuthority || _rage == null || _annoyances == null)
+            if (!_isSpawned || !HasStateAuthority || _rage == null || _annoyances == null || !CanWork(MatchManager.Instance))
                 return;
 
             var milestone = _rage.Add(_annoyances.Can());

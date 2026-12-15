@@ -1,3 +1,4 @@
+using BetterTogether.Bot.Logic;
 using UnityEngine;
 
 namespace BetterTogether.Bot
@@ -77,6 +78,16 @@ namespace BetterTogether.Bot
             [Tooltip("Score of getting up after a blast (always first).")]
             public float RecoverScore = 2f;
 
+            [Header("Mission first: the job comes before the gnomes")]
+            [Tooltip("On: a gnome only pulls him off the job when it is at the job or within Mission Chase Distance; other gnomes, noises and statues stay just under the job (he notices them and keeps working). Off: the weights above decide alone.")]
+            public bool MissionFirst = true;
+            [Tooltip("Metres: a gnome closer than this may pull him off the job even if it is not touching it.")]
+            public float MissionChaseDistance = 3f;
+            [Tooltip("A chase already running goes on out to Mission Chase Distance times this.")]
+            public float MissionChaseKeep = 2f;
+            [Tooltip("How far under the job a held distraction stays.")]
+            public float MissionMargin = 0.05f;
+
             [Header("Stability")]
             [Tooltip("Score added to the current goal, so it is not dropped for a tiny difference.")]
             public float Momentum = 0.15f;
@@ -98,6 +109,8 @@ namespace BetterTogether.Bot
 
         private readonly Settings _settings;
         private readonly float[] _scores = new float[Goals.Length];
+        // Goals held under the job by Mission First: they get no momentum either, so a chase that is no longer allowed ends.
+        private readonly bool[] _held = new bool[Goals.Length];
         private float _goalSince;
 
         public BotGoal Goal { get; private set; } = BotGoal.Cook;
@@ -123,7 +136,7 @@ namespace BetterTogether.Bot
 
             Score(s);
             var best = Goal;
-            var bestScore = _scores[(int)Goal] + _settings.Momentum;
+            var bestScore = _scores[(int)Goal] + (_held[(int)Goal] ? 0f : _settings.Momentum);
             var urgent = s.Stunned || s.CarryingGnome || s.SausageReady;
             for (var i = 0; i < Goals.Length; i++)
             {
@@ -168,6 +181,24 @@ namespace BetterTogether.Bot
 
             _scores[(int)BotGoal.Chase] = Mathf.Max(0f, chase);
             _scores[(int)BotGoal.Investigate] = Mathf.Max(0f, s.InvestigateInterest * (w.InvestigateWeight - w.InvestigateHurry * hurry));
+
+            // Mission first: the job wins over a gnome that is not at the job nor in his face, and over any curiosity.
+            System.Array.Clear(_held, 0, _held.Length);
+            if (!w.MissionFirst)
+                return;
+
+            var work = _scores[(int)BotGoal.Cook];
+            var chaseAllowed = MissionPriority.ChaseAllowed(s.GnomeAtWork, s.ChaseDistance, w.MissionChaseDistance, Goal == BotGoal.Chase, w.MissionChaseKeep);
+            Hold(BotGoal.Chase, work, chaseAllowed, w.MissionMargin);
+            Hold(BotGoal.Investigate, work, false, w.MissionMargin);
+        }
+
+        private void Hold(BotGoal goal, float work, bool allowed, float margin)
+        {
+            var i = (int)goal;
+            var capped = MissionPriority.Cap(_scores[i], work, allowed, margin);
+            _held[i] = capped < _scores[i] || (!allowed && _scores[i] > 0f);
+            _scores[i] = capped;
         }
     }
 }
