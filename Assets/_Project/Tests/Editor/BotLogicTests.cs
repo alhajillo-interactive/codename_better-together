@@ -3,7 +3,7 @@ using NUnit.Framework;
 
 namespace BetterTogether.Tests
 {
-    /// <summary>Plain logic of the bots (BetterTogether.BotLogic): the camper's rage, his one-shot annoyances, grab, photo or kick, the escape minigames, the stuck watch and the gnome carrier.</summary>
+    /// <summary>Plain logic of the bots (BetterTogether.BotLogic): the camper's rage, his one-shot annoyances, grab, photo or kick, the escape minigames, the stuck watch, the route steering and the gnome carrier.</summary>
     public sealed class BotLogicTests
     {
         [Test]
@@ -235,6 +235,32 @@ namespace BetterTogether.Tests
             Assert.AreEqual(2f, annoyances.Can());
             Assert.AreEqual(2f, annoyances.Can());
             Assert.AreEqual(0, annoyances.UsedMask);
+        }
+
+        [Test]
+        public void Route_WalksOnPastTheEndOfAPartialRoute()
+        {
+            // On top of a prop the route stops at the island's edge: he keeps walking at the destination, off the edge.
+            Assert.AreEqual(SteerTarget.Destination, RouteSteer.Choose(3, 2, true, true, false));
+            // A full route ends at the destination: standing on its last corner he has arrived.
+            Assert.AreEqual(SteerTarget.None, RouteSteer.Choose(3, 2, true, false, false));
+        }
+
+        [Test]
+        public void Route_FollowsCornersAndWalksStraightWithoutRoute()
+        {
+            Assert.AreEqual(SteerTarget.Corner, RouteSteer.Choose(3, 0, false, false, false));
+            Assert.AreEqual(SteerTarget.Corner, RouteSteer.Choose(3, 2, false, true, false)); // Not at the last corner yet.
+            Assert.AreEqual(SteerTarget.Destination, RouteSteer.Choose(0, 0, false, true, false)); // No route yet: straight on.
+            Assert.AreEqual(SteerTarget.None, RouteSteer.Choose(3, 1, false, true, true)); // Arrived.
+        }
+
+        [Test]
+        public void Route_OnAPropOnlyAboveAStep()
+        {
+            Assert.IsTrue(RouteSteer.AboveGround(1.2f, 0f, 0.35f)); // On a mushroom 1.2 m up.
+            Assert.IsFalse(RouteSteer.AboveGround(0.2f, 0f, 0.35f)); // A low step or a slope: still on the ground.
+            Assert.IsFalse(RouteSteer.AboveGround(0f, 0.8f, 0.35f)); // The mesh found is above him (a table): not his ground.
         }
 
         [Test]

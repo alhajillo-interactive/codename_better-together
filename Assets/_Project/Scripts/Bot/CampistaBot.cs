@@ -77,6 +77,8 @@ namespace BetterTogether.Bot
 
         [Tooltip("Metres to look for walkable ground around the bot and its destination.")]
         [SerializeField, Min(0.1f)] private float _meshSearchRadius = 3f;
+        [Tooltip("Metres above the walkable ground at which he counts as standing on a prop (a mushroom, a rock) and routes from the ground below.")]
+        [SerializeField, Min(0.05f)] private float _propStep = 0.35f;
 
         [Header("Pacing")]
         [Tooltip("Seconds a single chase can last before the bot gives up.")]
@@ -92,7 +94,7 @@ namespace BetterTogether.Bot
         [SerializeField, Min(0f)] private float _takeSlack = 0.6f;
 
         [Header("Unstick")]
-        [Tooltip("Seconds walking without moving before the bot steps aside and tries the route again (Bryan saw it stuck by the oil).")]
+        [Tooltip("Seconds walking without moving before the bot steps aside and tries the route again (stuck by the oil, on a prop).")]
         [SerializeField, Min(0.5f)] private float _stuckSeconds = 2.5f;
         [Tooltip("Seconds of the side step when it is stuck.")]
         [SerializeField, Min(0.2f)] private float _detourSeconds = 1.5f;
@@ -184,6 +186,8 @@ namespace BetterTogether.Bot
         private Vector3 _spawnPosition;
         private Quaternion _spawnRotation;
         private Vector3 _destination;
+        // The current route ends short of the destination (partial, or none at all): past its end he walks straight on.
+        private bool _routePartial;
         private Vector3 _investigatePoint;
         private Vector3 _knockback;
         private bool _hasInvestigatePoint;
@@ -364,7 +368,8 @@ namespace BetterTogether.Bot
                 }
             }
 
-            Act();
+            if (!Unstick())
+                Act();
             UpdateKick();
             Move(dt);
             Publish();
@@ -660,9 +665,6 @@ namespace BetterTogether.Bot
                 return;
             }
 
-            if (Unstick(step))
-                return;
-
             // Without trousers he is slower: he gets them back first, unless a gnome runs off with them.
             var pants = _repair.PantsItem;
             if (_repair.NoPants && pants != null && (_held == pants || !pants.IsHeld))
@@ -725,26 +727,18 @@ namespace BetterTogether.Bot
             }
         }
 
-        // ---- Unstick (repair only) ----
+        // ---- Unstick ----
 
         private readonly StuckWatch _stuck = new();
         private float _detourUntil;
         private Vector3 _detourPoint;
-        private RepairStep _stuckStep;
+        private Vector3 _stuckDestination;
         private Carryable _stuckHeld;
 
-        // True while the bot steps aside after getting stuck: the repair waits, then the route is computed again from the new spot.
-        private bool Unstick(RepairStep step)
+        // Any goal: true while he steps aside after walking without moving (furniture, an item in the way, the edge of a prop). The goal
+        // waits; then the route is asked for again from the new spot. Stuck twice on the way to an item, Take reaches further.
+        private bool Unstick()
         {
-            // A new step or something else in hand is a new attempt.
-            if (step != _stuckStep || _held != _stuckHeld)
-            {
-                _stuckStep = step;
-                _stuckHeld = _held;
-                _stuck.Reset();
-                _detourUntil = 0f;
-            }
-
             if (_detourUntil > 0f)
             {
                 if (Time.time < _detourUntil && !Near(_detourPoint, 0.4f))
@@ -757,19 +751,32 @@ namespace BetterTogether.Bot
                 _nextPath = 0f;
             }
 
+            // Somewhere else to go, or something else in hand, is a new attempt.
+            if ((_destination - _stuckDestination).sqrMagnitude > 2.25f || _held != _stuckHeld)
+            {
+                _stuckDestination = _destination;
+                _stuckHeld = _held;
+                _stuck.Reset();
+            }
+
             var position = transform.position;
-            if (!_stuck.Sample(Time.time, position.x, position.z, _movingNow && _performUntil < 0f, 0.5f, 0.15f, _stuckSeconds))
+            var walking = _movingNow && _performUntil < 0f && Time.time >= _stunUntil && !_airborneLatch;
+            if (!_stuck.Sample(Time.time, position.x, position.z, walking, 0.5f, 0.15f, _stuckSeconds))
                 return false;
 
-            // Stuck: a short walk to a free point beside it.
+            // Stuck: a short walk to a free point beside him, on the ground rather than on top of a prop.
             var side = Random.insideUnitCircle.normalized * _detourRadius;
-            if (!NavMesh.SamplePosition(position + new Vector3(side.x, 0f, side.y), out var hit, _detourRadius, NavMesh.AllAreas))
+            var probe = position + new Vector3(side.x, -0.5f, side.y);
+            if (!NavMesh.SamplePosition(probe, out var hit, _detourRadius, NavMesh.AllAreas))
                 return false;
 
+            var keep = _destination;
             _detourPoint = hit.position;
             _detourUntil = Time.time + _detourSeconds;
             _nextPath = 0f;
             GoTo(_detourPoint, WorkSpeed);
+            // The goal's destination stays the one to compare with once the detour ends.
+            _stuckDestination = keep;
             return true;
         }
 
@@ -1185,26 +1192,56 @@ namespace BetterTogether.Bot
             _destination = destination;
             _movingNow = !Near(destination, 0.5f);
             _currentSpeed = speed;
-            if (Time.time < _nextPath)
+            // With no route (after a stop) a new one is asked for at once, except during a hold, which stops him every tick.
+            if (Time.time < _nextPath && (_cornerCount > 0 || _performUntil >= 0f))
                 return;
 
             _nextPath = Time.time + RepathSeconds;
-            // Next to furniture the body stands outside the walkable mesh: the route starts at the nearest walkable point.
-            var routed = NavMesh.SamplePosition(transform.position, out var start, _meshSearchRadius, NavMesh.AllAreas)
-                         && NavMesh.SamplePosition(destination, out var end, _meshSearchRadius, NavMesh.AllAreas)
-                         && NavMesh.CalculatePath(start.position, end.position, NavMesh.AllAreas, _path);
-            if (routed)
-            {
-                _cornerCount = _path.GetCornersNonAlloc(_corners);
-                _cornerIndex = 0;
-                if (_cornerCount > 0)
-                    return;
-            }
+            if (TryRoute(transform.position, destination))
+                return;
 
             // No route at all: it walks straight at the target rather than freeze.
             _corners[0] = destination;
             _cornerCount = 1;
             _cornerIndex = 0;
+            _routePartial = true;
+        }
+
+        // The route is on the gnome's NavMesh (the scene's only one), which keeps the top of every prop he can step onto as an island of
+        // its own. From such a top a route is partial; then the route starts from the ground below and around him instead, and he walks
+        // off the prop to its first corner. A partial route is still used when nothing better exists: he walks on past its end (Move).
+        private bool TryRoute(Vector3 from, Vector3 to)
+        {
+            if (!NavMesh.SamplePosition(to, out var end, _meshSearchRadius, NavMesh.AllAreas))
+                return false;
+
+            // Next to furniture the body stands outside the walkable mesh: the route starts at the nearest walkable point.
+            var found = NavMesh.SamplePosition(from, out var start, _meshSearchRadius, NavMesh.AllAreas)
+                        && NavMesh.CalculatePath(start.position, end.position, NavMesh.AllAreas, _path)
+                        && _path.status != NavMeshPathStatus.PathInvalid;
+            if (found && _path.status == NavMeshPathStatus.PathComplete)
+                return UsePath(false);
+
+            for (var drop = 1f; drop <= 3f; drop += 1f)
+            {
+                if (!NavMesh.SamplePosition(from + Vector3.down * drop, out var ground, _meshSearchRadius, NavMesh.AllAreas)
+                    || !RouteSteer.AboveGround(from.y, ground.position.y, _propStep))
+                    continue;
+
+                if (NavMesh.CalculatePath(ground.position, end.position, NavMesh.AllAreas, _path) && _path.status == NavMeshPathStatus.PathComplete)
+                    return UsePath(false);
+            }
+
+            // Nothing complete: the partial route found from where he stands (recomputed, the loop above may have replaced it).
+            return found && NavMesh.CalculatePath(start.position, end.position, NavMesh.AllAreas, _path) && UsePath(true);
+        }
+
+        private bool UsePath(bool partial)
+        {
+            _cornerCount = _path.GetCornersNonAlloc(_corners);
+            _cornerIndex = 0;
+            _routePartial = partial;
+            return _cornerCount > 0;
         }
 
         private float _currentSpeed;
@@ -1226,12 +1263,16 @@ namespace BetterTogether.Bot
         private void Move(float dt)
         {
             var velocity = Vector3.zero;
-            if (Time.time >= _stunUntil && _movingNow && _cornerCount > 0)
+            if (Time.time >= _stunUntil && _movingNow)
             {
                 while (_cornerIndex < _cornerCount - 1 && Near(_corners[_cornerIndex], 0.3f))
                     _cornerIndex++;
 
-                var toCorner = _corners[_cornerIndex] - transform.position;
+                var atCorner = _cornerCount > 0 && Near(_corners[_cornerIndex], 0.3f);
+                var steer = RouteSteer.Choose(_cornerCount, _cornerIndex, atCorner, _routePartial, false);
+                var toCorner = steer == SteerTarget.Destination ? _destination - transform.position
+                    : steer == SteerTarget.Corner ? _corners[_cornerIndex] - transform.position
+                    : Vector3.zero;
                 toCorner.y = 0f;
                 if (toCorner.sqrMagnitude > 0.01f)
                 {
@@ -1252,7 +1293,12 @@ namespace BetterTogether.Bot
             // Airborne from leaving the ground until landing: thrown up (knockback), or walked off a ledge, once the fall is
             // faster than a step's or a slope's (the threshold only decides whether it starts; it never ends mid-air).
             if (_controller.isGrounded)
+            {
+                // Landed (off a prop, after a kick): the old route started up there, so a new one is asked for at once.
+                if (_airborneLatch)
+                    _nextPath = 0f;
                 _airborneLatch = false;
+            }
             else if (_verticalSpeed > 0f || _verticalSpeed < -_fallAirborneSpeed)
                 _airborneLatch = true;
             NetAirborne = _airborneLatch || Time.time < _stunUntil;
