@@ -4,54 +4,272 @@ using BetterTogether.Environment;
 using BetterTogether.Interaction;
 using BetterTogether.Localization;
 using Fusion;
+using PrimeTween;
+using System.Collections.Generic;
+using System.Threading.Tasks;
 using UnityEngine;
+using UnityEngine.Rendering;
+using UnityEngine.SceneManagement;
+using UnityEngine.EventSystems;
 
 namespace BetterTogether.Networking
 {
-    /// <summary>Playable waiting room. The map and its match systems are loaded only on start.</summary>
-    public class LobbyFlow : NetworkBehaviour
+    /// <summary>Preloads the outside world, opens the house and unloads it after every human has left.</summary>
+    [DefaultExecutionOrder(10000)]
+    public class LobbyFlow : NetworkBehaviour, IPlayerJoined, IPlayerLeft
     {
         [SerializeField] private GameObject _presentation;
+        [SerializeField] private TutorialBurrow _house;
         [SerializeField] private BurrowDoor _door;
+        [SerializeField] private Transform _houseVisual;
+        [SerializeField, Min(0f)] private float _sinkDepth = 2f;
+        private const float ExitDelaySeconds = 3f;
+        private const float HouseDisappearSeconds = 3f;
         [Networked] public NetworkBool Loading { get; private set; }
+        [Networked] public NetworkBool WorldReady { get; private set; }
+        [Networked] public NetworkBool DoorOpened { get; private set; }
+        [Networked] private NetworkBool DoorRequested { get; set; }
+        [Networked] private NetworkBool RegistrationRequested { get; set; }
         [Networked] private TickTimer DoorTimer { get; set; }
+        [Networked] private TickTimer ExitWaitTimer { get; set; }
+        [Networked] private TickTimer HouseDisappearTimer { get; set; }
+        [Networked] private NetworkBool HouseDisappearing { get; set; }
+        [Networked, Capacity(10)] private NetworkDictionary<PlayerRef, int> HouseHidden => default;
         [Networked] private NetworkBool Started { get; set; }
-        [Networked, Capacity(10)] private NetworkDictionary<PlayerRef, NetworkBool> Loaded => default;
+        [Networked] private int RosterVersion { get; set; }
+        [Networked, Capacity(10)] private NetworkDictionary<PlayerRef, int> Loaded => default;
 
         public static LobbyFlow Instance { get; private set; }
         private bool _spawned;
         private bool _prepared;
         private float _nextReady;
-        public bool HasStarted => _spawned && Started;
         private MatchManager _waitingRoom;
+        private Task<bool> _localPreload;
+        private Tween _houseExitTween;
+        private bool _houseExitStarted, _houseExitFinished;
+        private float _nextHouseAck;
+        private Vector3 _houseStartPosition, _houseStartScale, _housePivot;
+        private readonly HashSet<GameObject> _cameraRoots = new();
+        private readonly HashSet<GameObject> _worldUi = new();
+        private readonly List<EventSystem> _lobbyEvents = new();
+        private readonly List<(Light light, float intensity)> _worldLights = new();
+        private readonly List<(Volume volume, float weight)> _worldVolumes = new();
+        private readonly List<(Volume volume, float weight)> _lobbyVolumes = new();
+        private FirstPersonCamera _lobbyView;
+        private Light _lobbySun, _worldSun;
+        private Quaternion _sunRotation;
+        private Color _sunColor;
+        private float _sunIntensity;
+        private bool _sunEnabled, _worldSunEnabled;
+        private bool _lookCaptured, _worldPresentationPrepared, _presentationHandedOff;
+        private bool _worldDrivesAmbient, _worldDrivesFog;
+        private float _blendStart = -1f;
+        private LightingState _lobbyLook, _worldLook;
+        private Vector4 _lobbySunDirection, _lobbyMoonDirection;
+        private Vector3 _lobbyInkLook, _worldInkLook;
+        private Vector4 _lobbyClearing, _worldClearing;
+        private static readonly int SunDirectionId = Shader.PropertyToID("_SunDir");
+        private static readonly int MoonDirectionId = Shader.PropertyToID("_MoonDir");
+        private static readonly int InkStrengthId = Shader.PropertyToID("_GnoInkStrength");
+        private static readonly int InkThicknessId = Shader.PropertyToID("_GnoInkThickness");
+        private static readonly int DappleStrengthId = Shader.PropertyToID("_GnoDappleStrength");
+        private static readonly int DappleClearId = Shader.PropertyToID("_GnoDappleClear");
+
+        private struct LightingState
+        {
+            public Color ambient, sky, equator, ground, fogColor;
+            public float ambientIntensity, density, start, end;
+            public bool fog;
+            public FogMode fogMode;
+            public AmbientMode ambientMode;
+            public Material skybox;
+            public Light sun;
+            public static LightingState Capture() => new()
+            {
+                ambient = RenderSettings.ambientLight, sky = RenderSettings.ambientSkyColor,
+                equator = RenderSettings.ambientEquatorColor, ground = RenderSettings.ambientGroundColor,
+                ambientIntensity = RenderSettings.ambientIntensity, fog = RenderSettings.fog,
+                fogMode = RenderSettings.fogMode, fogColor = RenderSettings.fogColor,
+                density = RenderSettings.fogDensity, start = RenderSettings.fogStartDistance,
+                end = RenderSettings.fogEndDistance, ambientMode = RenderSettings.ambientMode,
+                skybox = RenderSettings.skybox, sun = RenderSettings.sun
+            };
+        }
+
+        private void CaptureLobbyPresentation()
+        {
+            if (_lookCaptured || _presentation == null) return;
+            _lookCaptured = true;
+            _lobbyLook = LightingState.Capture();
+            _lobbySunDirection = Shader.GetGlobalVector(SunDirectionId);
+            _lobbyMoonDirection = Shader.GetGlobalVector(MoonDirectionId);
+            _lobbyInkLook = new Vector3(Shader.GetGlobalFloat(InkStrengthId), Shader.GetGlobalFloat(InkThicknessId), Shader.GetGlobalFloat(DappleStrengthId));
+            _lobbyClearing = Shader.GetGlobalVector(DappleClearId);
+            _lobbyView = _presentation.GetComponentInChildren<FirstPersonCamera>(true);
+            foreach (var camera in _presentation.GetComponentsInChildren<Camera>(true)) _cameraRoots.Add(camera.gameObject);
+            if (_lobbyView != null) _cameraRoots.Add(_lobbyView.gameObject);
+            foreach (var light in _presentation.GetComponentsInChildren<Light>(true))
+                if (light.type == LightType.Directional) { _lobbySun = light; break; }
+            if (_lobbySun != null)
+            {
+                _sunRotation = _lobbySun.transform.rotation;
+                _sunColor = _lobbySun.color;
+                _sunIntensity = _lobbySun.intensity;
+                _sunEnabled = _lobbySun.enabled;
+            }
+            foreach (var volume in _presentation.GetComponentsInChildren<Volume>(true)) _lobbyVolumes.Add((volume, volume.weight));
+            foreach (var events in FindObjectsByType<EventSystem>(FindObjectsSortMode.None))
+                if (events.gameObject.scene == gameObject.scene) _lobbyEvents.Add(events);
+        }
+
+        public void PrepareWorldPresentation(Scene scene)
+        {
+            if (_worldPresentationPrepared) return;
+            CaptureLobbyPresentation();
+            _worldPresentationPrepared = true;
+            var active = SceneManager.GetActiveScene();
+            SceneManager.SetActiveScene(scene);
+            _worldLook = LightingState.Capture();
+            _worldInkLook = new Vector3(Shader.GetGlobalFloat(InkStrengthId), Shader.GetGlobalFloat(InkThicknessId), Shader.GetGlobalFloat(DappleStrengthId));
+            _worldClearing = Shader.GetGlobalVector(DappleClearId);
+            if (active.IsValid()) SceneManager.SetActiveScene(active);
+            foreach (var root in scene.GetRootGameObjects())
+            {
+                foreach (var camera in root.GetComponentsInChildren<Camera>(true)) camera.gameObject.SetActive(false);
+                foreach (var view in root.GetComponentsInChildren<FirstPersonCamera>(true)) view.gameObject.SetActive(false);
+                foreach (var canvas in root.GetComponentsInChildren<Canvas>(true))
+                    if (canvas.isRootCanvas) { _worldUi.Add(canvas.gameObject); canvas.gameObject.SetActive(false); }
+                foreach (var events in root.GetComponentsInChildren<EventSystem>(true))
+                { _worldUi.Add(events.gameObject); events.gameObject.SetActive(false); }
+                foreach (var light in root.GetComponentsInChildren<Light>(true))
+                {
+                    _worldLights.Add((light, light.intensity));
+                    if (light.type == LightType.Directional && _worldSun == null)
+                    { _worldSun = light; _worldSunEnabled = light.enabled; light.enabled = false; }
+                }
+                foreach (var volume in root.GetComponentsInChildren<Volume>(true)) _worldVolumes.Add((volume, volume.weight));
+                _worldDrivesAmbient |= root.GetComponentInChildren<SkyLighting>(true) != null;
+                _worldDrivesFog |= root.GetComponentInChildren<DayNightFeel>(true) != null;
+            }
+            _lobbyView?.MakeActive();
+            ApplyLighting(0f);
+        }
+
+        private void LateUpdate()
+        {
+            if (!_worldPresentationPrepared || _presentationHandedOff) return;
+            _lobbyView?.MakeActive();
+            if (_worldDrivesAmbient) _worldLook.ambient = RenderSettings.ambientLight;
+            if (_worldDrivesFog)
+            {
+                _worldLook.fog = RenderSettings.fog;
+                _worldLook.fogMode = RenderSettings.fogMode;
+                _worldLook.fogColor = RenderSettings.fogColor;
+                _worldLook.density = RenderSettings.fogDensity;
+            }
+            if (DoorOpened && _blendStart < 0f) _blendStart = Time.unscaledTime;
+            var t = _blendStart < 0f ? 0f : Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((Time.unscaledTime - _blendStart) / 1.5f));
+            ApplyLighting(t);
+            if (t < 1f || !_prepared) return;
+            if (_presentation != null)
+                foreach (var canvas in _presentation.GetComponentsInChildren<Canvas>(true))
+                    if (canvas.isRootCanvas) canvas.gameObject.SetActive(false);
+            foreach (var events in _lobbyEvents) if (events != null) events.gameObject.SetActive(false);
+            foreach (var ui in _worldUi) if (ui != null && ui.GetComponent<StartMatchUI>() == null) ui.SetActive(true);
+            if (_lobbySun != null) _lobbySun.enabled = false;
+            if (_worldSun != null) _worldSun.enabled = _worldSunEnabled;
+            RenderSettings.sun = _worldSun;
+            _presentationHandedOff = true;
+        }
+
+        private void ApplyLighting(float t)
+        {
+            RenderSettings.ambientMode = t == 0f ? _lobbyLook.ambientMode : _worldLook.ambientMode;
+            RenderSettings.ambientLight = Color.Lerp(_lobbyLook.ambient, _worldLook.ambient, t);
+            RenderSettings.ambientSkyColor = Color.Lerp(_lobbyLook.sky, _worldLook.sky, t);
+            RenderSettings.ambientEquatorColor = Color.Lerp(_lobbyLook.equator, _worldLook.equator, t);
+            RenderSettings.ambientGroundColor = Color.Lerp(_lobbyLook.ground, _worldLook.ground, t);
+            RenderSettings.ambientIntensity = Mathf.Lerp(_lobbyLook.ambientIntensity, _worldLook.ambientIntensity, t);
+            RenderSettings.skybox = t < 1f ? _lobbyLook.skybox : _worldLook.skybox;
+            RenderSettings.fog = t < 1f ? _lobbyLook.fog || _worldLook.fog : _worldLook.fog;
+            RenderSettings.fogColor = Color.Lerp(_lobbyLook.fogColor, _worldLook.fogColor, t);
+            RenderSettings.fogMode = t < 1f && !_worldLook.fog ? _lobbyLook.fogMode : (t == 0f ? _lobbyLook.fogMode : _worldLook.fogMode);
+            RenderSettings.fogDensity = Mathf.Lerp(_lobbyLook.fog ? _lobbyLook.density : 0f, _worldLook.fog ? _worldLook.density : 0f, t);
+            RenderSettings.fogStartDistance = Mathf.Lerp(_lobbyLook.fog ? _lobbyLook.start : 10000f, _worldLook.fog ? _worldLook.start : 10000f, t);
+            RenderSettings.fogEndDistance = Mathf.Lerp(_lobbyLook.fog ? _lobbyLook.end : 10000f, _worldLook.fog ? _worldLook.end : 10000f, t);
+            foreach (var entry in _worldLights)
+                if (entry.light != null && entry.light != _worldSun) entry.light.intensity = entry.intensity * t;
+            foreach (var entry in _worldVolumes)
+                if (entry.volume != null) entry.volume.weight = (entry.volume.name == "NightVolume" ? entry.volume.weight : entry.weight) * t;
+            foreach (var entry in _lobbyVolumes) if (entry.volume != null) entry.volume.weight = entry.weight * (1f - t);
+            if (_lobbySun != null && _worldSun != null)
+            {
+                _worldSun.enabled = false;
+                _lobbySun.enabled = _sunEnabled;
+                _lobbySun.transform.rotation = Quaternion.Slerp(_sunRotation, _worldSun.transform.rotation, t);
+                _lobbySun.color = Color.Lerp(_sunColor, _worldSun.color, t);
+                _lobbySun.intensity = Mathf.Lerp(_sunIntensity, _worldSun.intensity, t);
+            }
+            RenderSettings.sun = t < 1f ? _lobbySun : _worldSun;
+            Shader.SetGlobalVector(SunDirectionId, Vector4.Lerp(_lobbySunDirection, Shader.GetGlobalVector(SunDirectionId), t));
+            Shader.SetGlobalVector(MoonDirectionId, Vector4.Lerp(_lobbyMoonDirection, Shader.GetGlobalVector(MoonDirectionId), t));
+            var ink = Vector3.Lerp(_lobbyInkLook, _worldInkLook, t);
+            Shader.SetGlobalFloat(InkStrengthId, ink.x);
+            Shader.SetGlobalFloat(InkThicknessId, ink.y);
+            Shader.SetGlobalFloat(DappleStrengthId, ink.z);
+            Shader.SetGlobalVector(DappleClearId, Vector4.Lerp(_lobbyClearing, _worldClearing, t));
+        }
+        public bool HasStarted => _spawned && Started;
         public bool UsesDoor => _door != null && _door.StartArea != null;
-        public int PlayersAtDoor => CountPlayersAtDoor();
+        public int PlayersAtDoor => CountPlayers(false);
+        public int PlayersOutsideHouse => CountPlayers(true);
 
         public bool IsAtDoor(PlayerCharacter character) => character != null && !character.IsBot &&
             character.Runner == Runner && UsesDoor && _door.StartArea.bounds.Contains(character.transform.position);
 
-        private int CountPlayersAtDoor()
+        private PlayerCharacter CharacterFor(PlayerRef player)
+        {
+            foreach (var character in PlayerCharacter.All)
+                if (character != null && character.Runner == Runner && !character.IsBot && character.Object != null &&
+                    character.Object.IsValid && character.Object.StateAuthority == player)
+                    return character;
+            return null;
+        }
+
+        private int CountPlayers(bool outside)
         {
             if (!_spawned) return 0;
             var count = 0;
             foreach (var player in Runner.ActivePlayers)
-                foreach (var character in PlayerCharacter.All)
-                    if (character != null && character.Object != null && character.Object.IsValid &&
-                        character.Object.StateAuthority == player && IsAtDoor(character))
-                    {
-                        count++;
-                        break;
-                    }
+            {
+                var character = CharacterFor(player);
+                if (character != null && (outside ? _house != null && !_house.IsInside(character.transform.position) : IsAtDoor(character)))
+                    count++;
+            }
             return count;
         }
 
-        public bool CanUseDoor(BurrowDoor door, PlayerInteractor who) => _spawned && !Loading && door == _door &&
+        private bool AllClientsAtStage(int stage)
+        {
+            if (!_spawned || !Loading || _waitingRoom == null || _waitingRoom.PlayerCount == 0) return false;
+            var stamp = RosterVersion * 3;
+            foreach (var player in Runner.ActivePlayers)
+                if (!Loaded.TryGet(player, out var value) || value < stamp + stage || value > stamp + 3) return false;
+            return true;
+        }
+
+        public bool CanBeginMatch => AllClientsAtStage(3) && DoorOpened && _house != null &&
+            PlayersOutsideHouse == _waitingRoom.PlayerCount && DoorTimer.Expired(Runner);
+
+        public bool CanUseDoor(BurrowDoor door, PlayerInteractor who) => _spawned && !DoorOpened && door == _door &&
             who != null && who.Runner == Runner && IsAtDoor(who.GetComponent<PlayerCharacter>());
-
         public IInteractable DoorInteraction(PlayerInteractor who) => CanUseDoor(_door, who) ? _door : null;
-
-        public string DoorPrompt => Loc.T(_waitingRoom != null && PlayersAtDoor == _waitingRoom.PlayerCount ? "sala.puerta_abrir" : "sala.puerta_reunirse",
-            PlayersAtDoor, _waitingRoom != null ? _waitingRoom.PlayerCount : 0);
+        public string DoorPrompt => Loading && !WorldReady ? Loc.T(DoorRequested ? "sala.puerta_pendiente" : "hud.cargando_mundo") :
+            Loc.T(_waitingRoom != null && PlayersAtDoor == _waitingRoom.PlayerCount ? "sala.puerta_abrir" : "sala.puerta_reunirse",
+                PlayersAtDoor, _waitingRoom != null ? _waitingRoom.PlayerCount : 0);
+        public string StatusText => DoorOpened
+            ? Loc.T("sala.salir_casa", PlayersOutsideHouse, _waitingRoom != null ? _waitingRoom.PlayerCount : 0)
+            : DoorPrompt;
 
         public void UseDoor(BurrowDoor door, PlayerInteractor who)
         {
@@ -62,26 +280,12 @@ namespace BetterTogether.Networking
         private void RPC_UseDoor(NetworkBehaviourId interactorId, RpcInfo info = default)
         {
             if (!Runner.TryFindBehaviour(interactorId, out PlayerInteractor who) || !CanUseDoor(_door, who) ||
-                _waitingRoom == null || _waitingRoom.PlayerCount < _waitingRoom.MinPlayers ||
-                PlayersAtDoor != _waitingRoom.PlayerCount)
+                _waitingRoom == null || _waitingRoom.PlayerCount < _waitingRoom.MinPlayers || PlayersAtDoor != _waitingRoom.PlayerCount)
                 return;
             var owner = who.Object.StateAuthority;
             if (info.Source != owner && !(info.Source == PlayerRef.None && Runner.LocalPlayer == owner)) return;
-            Loading = true;
-            DoorTimer = TickTimer.CreateFromSeconds(Runner, _door.OpenDuration);
-        }
-
-        public bool CanBeginMatch
-        {
-            get
-            {
-                if (!_spawned || !Loading)
-                    return false;
-                foreach (var player in Runner.ActivePlayers)
-                    if (!Loaded.TryGet(player, out var ready) || !ready)
-                        return false;
-                return true;
-            }
+            // A click during loading is remembered; the door still waits for every peer to finish.
+            DoorRequested = true;
         }
 
         public override void Spawned()
@@ -89,96 +293,217 @@ namespace BetterTogether.Networking
             _spawned = true;
             Instance = this;
             foreach (var match in FindObjectsByType<MatchManager>(FindObjectsInactive.Include, FindObjectsSortMode.None))
-                if (match.IsWaitingRoom && match.gameObject.scene == gameObject.scene)
-                    _waitingRoom = match;
-            if (Loading && _door != null) _door.Open(false);
+                if (match.IsWaitingRoom && match.gameObject.scene == gameObject.scene) _waitingRoom = match;
+            if (HasStateAuthority && RosterVersion == 0) RosterVersion = 1;
+            if (DoorOpened && _door != null) _door.Open(false);
+        }
+
+        public void PlayerJoined(PlayerRef player)
+        {
+            if (_spawned && HasStateAuthority) RosterVersion++;
+        }
+
+        public void PlayerLeft(PlayerRef player)
+        {
+            if (_spawned && HasStateAuthority) RosterVersion++;
         }
 
         public override void Render()
         {
-            if (Loading && _door != null && !_door.IsOpen) _door.Open(true);
+            if (DoorOpened && _door != null && !_door.IsOpen) _door.Open(true);
+            if (HouseDisappearing && !_houseExitStarted) AnimateHouseExit();
+        }
+
+        private void AnimateHouseExit()
+        {
+            _houseExitStarted = true;
+            if (_houseVisual == null || _house == null)
+            {
+                _houseExitFinished = true;
+                return;
+            }
+            _houseStartPosition = _houseVisual.position;
+            _houseStartScale = _houseVisual.localScale;
+            _housePivot = _house.Centre;
+            // Players and cameras already belong to the world. The disappearing house no longer supplies physics.
+            if (_presentation != null)
+            {
+                foreach (var collider in _presentation.GetComponentsInChildren<Collider>(true)) collider.enabled = false;
+                foreach (var body in _presentation.GetComponentsInChildren<Rigidbody>(true)) body.isKinematic = true;
+                foreach (var obj in _presentation.GetComponentsInChildren<NetworkObject>(true))
+                {
+                    if (!obj.IsValid) continue;
+                    if (obj.HasStateAuthority) Runner.SetIsSimulated(obj, false);
+                    // Practice props must not be held at their old world pose by NetworkTransform during the shrink.
+                    foreach (var renderer in obj.GetComponentsInChildren<Renderer>(true)) renderer.enabled = false;
+                }
+            }
+            _houseExitTween = Tween.Custom(this, 0f, 1f, HouseDisappearSeconds,
+                    static (self, progress) => self.ApplyHouseExit(progress), Ease.InOutSine, useUnscaledTime: true)
+                .OnComplete(this, static self => self._houseExitFinished = true);
+            // Joining late or changing master continues the same replicated timeline instead of restarting it.
+            _houseExitTween.elapsedTime = Mathf.Clamp(HouseDisappearSeconds - (HouseDisappearTimer.RemainingTime(Runner) ?? 0f), 0f, HouseDisappearSeconds);
+        }
+
+        private void ApplyHouseExit(float progress)
+        {
+            if (_houseVisual == null) return;
+            var scale = 1f - progress;
+            _houseVisual.localScale = _houseStartScale * scale;
+            _houseVisual.position = _housePivot + (_houseStartPosition - _housePivot) * scale + Vector3.down * (_sinkDepth * progress);
+        }
+
+        private void OnDestroy()
+        {
+            if (_houseExitTween.isAlive) _houseExitTween.Stop();
         }
 
         public override void Despawned(NetworkRunner runner, bool hasState)
         {
             _spawned = false;
+            if (_houseExitTween.isAlive) _houseExitTween.Stop();
             if (Instance == this) Instance = null;
         }
 
         private void Update()
         {
-            if (!_spawned) return;
-            if (!Loading) return;
-
-            var spawner = PlayerSpawner.Instance;
+            if (!_spawned || !Loading) return;
+            if (HouseDisappearing && _houseExitFinished &&
+                (!HouseHidden.TryGet(Runner.LocalPlayer, out var version) || version != RosterVersion) && Time.unscaledTime >= _nextHouseAck)
+            {
+                _nextHouseAck = Time.unscaledTime + 0.5f;
+                RPC_HouseHidden(RosterVersion);
+            }
+            var connection = ConnectionManager.Instance;
+            if (connection == null) return;
+            if (_localPreload == null)
+            {
+                CaptureLobbyPresentation();
+                _localPreload = connection.PreloadGameplayLocal();
+            }
+            if (!_localPreload.IsCompleted || _localPreload.IsFaulted || !_localPreload.Result) return;
+            var stage = 1;
             var match = MatchManager.Instance;
-            if (Runner.SceneManager.IsBusy || spawner == null || spawner.IsLobbySpawner || match == null ||
-                match.IsWaitingRoom || match.Object == null || !match.Object.IsValid || PlayerCharacter.Local == null)
-                return;
-
-            if (!_prepared)
+            var spawner = PlayerSpawner.Instance;
+            if (RegistrationRequested && !Runner.SceneManager.IsBusy && match != null && !match.IsWaitingRoom &&
+                match.Object != null && match.Object.IsValid && spawner != null && !spawner.IsLobbySpawner && PlayerCharacter.Local != null)
             {
-                // Keep the network lobby loaded, but remove its floor, light and cameras from gameplay.
-                if (_presentation != null)
+                if (!_prepared)
                 {
-                    // Retire the practice key/socket so the map's bots cannot select the hidden lobby props.
-                    foreach (var prop in _presentation.GetComponentsInChildren<NetworkObject>(true))
-                        if (prop != null && prop.IsValid && prop.HasStateAuthority)
-                            Runner.Despawn(prop);
-                    _presentation.SetActive(false);
+                    var camerasMoved = true;
+                    foreach (var camera in _cameraRoots)
+                    {
+                        camera.transform.SetParent(null, true);
+                        if (!connection.MoveToGameplayScene(camera)) camerasMoved = false;
+                    }
+                    _lobbyView?.MakeActive();
+                    _prepared = camerasMoved;
                 }
-                spawner.RespawnLocal(PlayerRole.Gnome);
-                PlayerCharacter.Local.GetComponent<LocalPlayerView>()?.BindCamera();
-                _prepared = true;
+                var moved = _prepared;
+                var alreadyMoved = Loaded.TryGet(Runner.LocalPlayer, out var current) && current >= RosterVersion * 3 + 2;
+                if (!alreadyMoved)
+                    foreach (var obj in Runner.GetAllNetworkObjects())
+                    {
+                        if (obj == null || !obj.IsValid || obj.NetworkTypeId.IsSceneObject) continue;
+                        if (obj.transform.parent != null && obj.transform.parent.GetComponentInParent<NetworkObject>() != null) continue;
+                        if (!connection.MoveToGameplayScene(obj.gameObject)) moved = false;
+                    }
+                foreach (var player in Runner.ActivePlayers)
+                    if (CharacterFor(player) == null) moved = false;
+                if (moved) stage = _presentationHandedOff ? 3 : 2;
             }
-
-            if ((!Loaded.TryGet(Runner.LocalPlayer, out var ready) || !ready) && Time.unscaledTime >= _nextReady)
-            {
-                _nextReady = Time.unscaledTime + 1f;
-                RPC_MapLoaded();
-            }
+            if (Loaded.TryGet(Runner.LocalPlayer, out var acknowledged) && acknowledged == RosterVersion * 3 + stage) return;
+            if (Time.unscaledTime < _nextReady) return;
+            _nextReady = Time.unscaledTime + 0.5f;
+            RPC_MapLoaded(RosterVersion, stage);
         }
 
         public override void FixedUpdateNetwork()
         {
-            if (!HasStateAuthority || !Loading || Started) return;
-            if (DoorTimer.IsRunning)
+            if (!HasStateAuthority || Started) return;
+            var connection = ConnectionManager.Instance;
+            if (!Loading)
             {
-                if (DoorTimer.Expired(Runner) && Runner.IsSceneAuthority && ConnectionManager.Instance != null &&
-                    ConnectionManager.Instance.LoadGameplayAdditive())
-                    DoorTimer = default;
+                // Entering the area starts the additive load while players are still in the house.
+                if (PlayersAtDoor > 0) Loading = true;
                 return;
             }
+            if (!RegistrationRequested && AllClientsAtStage(1) && connection != null && connection.LoadGameplayAdditive())
+                RegistrationRequested = true;
+            WorldReady = RegistrationRequested && AllClientsAtStage(2);
+            if (WorldReady && DoorRequested && !DoorOpened && _waitingRoom != null && PlayersAtDoor == _waitingRoom.PlayerCount)
+            {
+                DoorOpened = true;
+                DoorTimer = TickTimer.CreateFromSeconds(Runner, _door.OpenDuration);
+            }
+            if (HouseDisappearing)
+            {
+                if (!HouseDisappearTimer.Expired(Runner) || !AllClientsAtStage(3)) return;
+                foreach (var player in Runner.ActivePlayers)
+                    if (!HouseHidden.TryGet(player, out var version) || version != RosterVersion) return;
+                if (connection != null && connection.UnloadLobby()) Started = true;
+                return;
+            }
+            if (!CanBeginMatch)
+            {
+                // Returning to the house resets the three-second wait.
+                ExitWaitTimer = default;
+                return;
+            }
+            if (!ExitWaitTimer.IsRunning)
+            {
+                ExitWaitTimer = TickTimer.CreateFromSeconds(Runner, ExitDelaySeconds);
+                return;
+            }
+            if (!ExitWaitTimer.Expired(Runner) || Runner.SceneManager.IsBusy || !Runner.IsSceneAuthority || connection == null) return;
             var match = MatchManager.Instance;
-            if (match == null || match.IsWaitingRoom || match.Object == null || !match.Object.IsValid) return;
-            if (match.Phase == MatchPhase.Playing || match.Phase == MatchPhase.Ended)
-            {
-                Started = true;
-                return;
-            }
-            if (match.Phase == MatchPhase.Waiting && CanBeginMatch && match.HasStateAuthority)
+            if (match == null || match.IsWaitingRoom || !match.HasStateAuthority) return;
+            if (match.Phase == MatchPhase.Waiting)
             {
                 if (_waitingRoom != null) match.SetBotDifficulty(_waitingRoom.BotDifficultyLevel);
                 match.StartMatch();
             }
+            if (match.Phase != MatchPhase.Waiting)
+            {
+                HouseDisappearing = true;
+                HouseDisappearTimer = TickTimer.CreateFromSeconds(Runner, HouseDisappearSeconds);
+            }
         }
 
         [Rpc(RpcSources.All, RpcTargets.StateAuthority)]
-        private void RPC_MapLoaded(RpcInfo info = default)
+        private void RPC_HouseHidden(int version, RpcInfo info = default)
         {
-            if (!Loading) return;
-            // Remove departed peers so repeated joins cannot exhaust the dictionary.
+            if (!HouseDisappearing || version != RosterVersion) return;
+            var player = info.Source == PlayerRef.None ? Runner.LocalPlayer : info.Source;
+            foreach (var active in Runner.ActivePlayers)
+                if (active == player)
+                {
+                    HouseHidden.Set(player, version);
+                    return;
+                }
+        }
+
+        [Rpc(RpcSources.All, RpcTargets.StateAuthority)]
+        private void RPC_MapLoaded(int version, int stage, RpcInfo info = default)
+        {
+            if (!Loading || version != RosterVersion || stage < 1 || stage > 3 ||
+                (stage >= 2 && !RegistrationRequested) || (stage == 3 && !DoorOpened)) return;
+            var player = info.Source == PlayerRef.None ? Runner.LocalPlayer : info.Source;
+            var active = false;
+            foreach (var other in Runner.ActivePlayers)
+                if (other == player) { active = true; break; }
+            if (!active) return;
             var departed = new System.Collections.Generic.List<PlayerRef>();
             foreach (var entry in Loaded)
             {
-                var active = false;
-                foreach (var player in Runner.ActivePlayers)
-                    if (entry.Key == player) { active = true; break; }
-                if (!active) departed.Add(entry.Key);
+                var present = false;
+                foreach (var other in Runner.ActivePlayers)
+                    if (entry.Key == other) { present = true; break; }
+                if (!present) departed.Add(entry.Key);
             }
-            foreach (var player in departed) Loaded.Remove(player);
-            Loaded.Set(info.Source, true);
+            foreach (var other in departed) Loaded.Remove(other);
+            var value = version * 3 + stage;
+            if (!Loaded.TryGet(player, out var current) || current < value) Loaded.Set(player, value);
         }
-
     }
 }

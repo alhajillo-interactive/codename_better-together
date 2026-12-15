@@ -814,11 +814,9 @@ namespace BetterTogether.UI
             if (!show)
                 return;
 
-            if (match.IsWaitingRoom && LobbyFlow.Instance != null && LobbyFlow.Instance.UsesDoor)
+            if (LobbyFlow.Instance != null && LobbyFlow.Instance.UsesDoor)
             {
-                _waiting.text = LobbyFlow.Instance.Loading
-                    ? Loc.T("hud.cargando_mundo")
-                    : Loc.T("sala.puerta_reunirse", LobbyFlow.Instance.PlayersAtDoor, match.PlayerCount);
+                _waiting.text = LobbyFlow.Instance.StatusText;
                 return;
             }
 

@@ -106373,6 +106373,7 @@ Transform:
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children:
+  - {fileID: 2039585561}
   - {fileID: 1200547252}
   - {fileID: 753014543}
   - {fileID: 1398178650}
@@ -179493,7 +179494,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 5815272859348726942, guid: 8d3a1e68bf789ddcaa22018563a38ef4, type: 3}
       propertyPath: _botCamper
-      value: 0
+      value: 1
       objectReference: {fileID: 0}
     - target: {fileID: 5815272859348726942, guid: 8d3a1e68bf789ddcaa22018563a38ef4, type: 3}
       propertyPath: _fillWithBots
@@ -179533,6 +179534,10 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 5815272859348726942, guid: 8d3a1e68bf789ddcaa22018563a38ef4, type: 3}
       propertyPath: _playableLobby
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 5815272859348726942, guid: 8d3a1e68bf789ddcaa22018563a38ef4, type: 3}
+      propertyPath: _keepGnomesInPlace
       value: 1
       objectReference: {fileID: 0}
     m_RemovedComponents: []
@@ -181173,6 +181178,9 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::BetterTogether.Networking.LobbyFlow
   _presentation: {fileID: 1000}
   _door: {fileID: 1674040385}
+  _house: {fileID: 2039585560}
+  _houseVisual: {fileID: 54126806}
+  _sinkDepth: 2
 --- !u!1 &1200547251
 GameObject:
   m_ObjectHideFlags: 0
@@ -181457,6 +181465,68 @@ PrefabInstance:
     m_AddedGameObjects: []
     m_AddedComponents: []
   m_SourcePrefab: {fileID: 100100000, guid: f5dd7df173964c80bc18d4edd4841d01, type: 3}
+--- !u!1 &2039585559
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 2039585561}
+  - component: {fileID: 2039585560}
+  m_Layer: 0
+  m_Name: TutorialMadriguera
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!114 &2039585560
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2039585559}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 966eba89e0ab7994ea6cdf91df849782, type: 3}
+  m_Name:
+  m_EditorClassIdentifier: Assembly-CSharp::BetterTogether.Match.TutorialBurrow
+  _centre: {x: -16, y: 0, z: -5.2}
+  _wallRadius: 5.0299997
+  _capRadius: 6.5
+  _capHeight: 0.9
+  _maxHoldSeconds: 180
+  _stations:
+  - kind: 0
+    foot: {x: -17.797003, y: 9.242607e-18, z: -4.1625}
+    top: {x: -18.663029, y: 0.3, z: -3.6624997}
+  - kind: 1
+    foot: {x: -15.477823, y: 5.947468e-18, z: -2.6785014}
+    top: {x: -15.285175, y: 0.85, z: -1.7482395}
+  - kind: 2
+    foot: {x: -14.039391, y: 7.995751e-18, z: -3.600966}
+    top: {x: -13.326442, y: 1.2, z: -3.0194988}
+  - kind: 3
+    foot: {x: -17.223516, y: 0.25000003, z: -5.7705345}
+    top: {x: -16, y: 1.25, z: -5.2}
+--- !u!4 &2039585561
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2039585559}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: -16, y: 0, z: -5.2}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 271446159}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1660057539 &9223372036854775807
 SceneRoots:
   m_ObjectHideFlags: 0

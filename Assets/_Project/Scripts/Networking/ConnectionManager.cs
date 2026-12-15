@@ -46,6 +46,8 @@ namespace BetterTogether.Networking
         private NetworkRunner _runner;
         private bool _wasConnected;
         private bool _leaving;
+        private Task<bool> _preloadTask;
+        private bool _holdsPreloadBudget;
 
         // Public rooms: only the Shared master client publishes the phase; late join stays allowed.
         private bool _isPublic;
@@ -101,6 +103,8 @@ namespace BetterTogether.Networking
         {
             if (Instance != this)
                 return;
+
+            ReleasePreloadBudget();
 
             MatchManager.OnGameStarted -= OnMatchStarted;
             MatchManager.OnLobby -= OnMatchLobby;
@@ -207,6 +211,8 @@ namespace BetterTogether.Networking
             await StopBrowsing();
 
             // A runner can't be reused after shutdown, so each session gets its own GameObject.
+            if (_preloadTask != null && !_preloadTask.IsCompleted) await _preloadTask;
+            _preloadTask = null;
             var runnerObject = new GameObject("NetworkRunner");
             DontDestroyOnLoad(runnerObject);
             _runner = runnerObject.AddComponent<NetworkRunner>();
@@ -305,6 +311,85 @@ namespace BetterTogether.Networking
                 return false;
             }
             _runner.LoadScene(sceneRef, LoadSceneMode.Additive);
+            return true;
+        }
+
+        public Task<bool> PreloadGameplayLocal() => _preloadTask ??= PreloadGameplayCore();
+
+        private async Task<bool> PreloadGameplayCore()
+        {
+            if (!IsConnected || !TryGetSceneRef(_gameplayScene, out _, out _)) return false;
+            // Multi-peer runners share one process; let Fusion manage their isolated scenes.
+            if (_runner.Config.PeerMode == NetworkProjectConfig.PeerModes.Multiple) return true;
+            var existing = SceneManager.GetSceneByPath(_gameplayScene.Path);
+            if (existing.IsValid() && existing.isLoaded)
+            {
+                LobbyFlow.Instance?.PrepareWorldPresentation(existing);
+                return true;
+            }
+            var runner = _runner;
+            var path = _gameplayScene.Path;
+            Scene loaded = default;
+            void OnLoaded(Scene scene, LoadSceneMode mode)
+            {
+                if (scene.path != path) return;
+                loaded = scene;
+                if (runner != null && _runner == runner && runner.IsRunning)
+                    LobbyFlow.Instance?.PrepareWorldPresentation(scene);
+                else
+                    foreach (var root in scene.GetRootGameObjects()) root.SetActive(false);
+            }
+            SceneManager.sceneLoaded += OnLoaded;
+            PathSceneManager.BeginLocalLoad();
+            _holdsPreloadBudget = true;
+            try
+            {
+                var operation = SceneManager.LoadSceneAsync(path, LoadSceneMode.Additive);
+                if (operation == null) return false;
+                operation.priority = -10;
+                while (!operation.isDone)
+                {
+                    if (this == null) return false;
+                    await Task.Yield();
+                }
+                if (runner == null || _runner != runner || !runner.IsRunning)
+                {
+                    if (loaded.IsValid() && loaded.isLoaded) SceneManager.UnloadSceneAsync(loaded);
+                    return false;
+                }
+                return loaded.IsValid() && loaded.isLoaded;
+            }
+            catch (Exception error)
+            {
+                Debug.LogError($"[ConnectionManager] Local world preload failed: {error.Message}", this);
+                return false;
+            }
+            finally
+            {
+                SceneManager.sceneLoaded -= OnLoaded;
+                ReleasePreloadBudget();
+            }
+        }
+
+        private void ReleasePreloadBudget()
+        {
+            if (!_holdsPreloadBudget) return;
+            _holdsPreloadBudget = false;
+            PathSceneManager.EndLocalLoad();
+        }
+
+        public bool MoveToGameplayScene(GameObject target)
+        {
+            return IsConnected && TryGetSceneRef(_gameplayScene, out var sceneRef, out _) &&
+                   _runner.MoveGameObjectToScene(target, sceneRef);
+        }
+
+        public bool UnloadLobby()
+        {
+            if (!IsConnected || !_runner.IsSceneAuthority || _runner.SceneManager.IsBusy ||
+                !TryGetSceneRef(_lobbyScene, out var sceneRef, out _))
+                return false;
+            _runner.UnloadScene(sceneRef);
             return true;
         }
 

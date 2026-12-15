@@ -28,6 +28,8 @@ namespace BetterTogether.Match
 
         [Tooltip("The game plays the camper and everybody is a gnome. Needs a CampistaBot in the scene.")]
         [SerializeField] private bool _botCamper;
+        [Tooltip("Human gnomes keep their current position when the match starts, including after leaving the additive lobby.")]
+        [SerializeField] private bool _keepGnomesInPlace;
 
         [Tooltip("Each rematch the next player (by PlayerId) becomes the camper; off picks a random player every time.")]
         [SerializeField] private bool _rotateCamper = true;
@@ -137,7 +139,8 @@ namespace BetterTogether.Match
 
         /// <summary>True when there is no match system (free play) or the match is running.</summary>
         public static bool AllowsInteraction => Instance == null || Instance.Phase == MatchPhase.Playing ||
-                                                (Instance._waitingRoom && Instance.Phase == MatchPhase.Waiting);
+                                                (Instance.Phase == MatchPhase.Waiting &&
+                                                 (Instance._waitingRoom || LobbyFlow.Instance != null));
 
         /// <summary>Players can't move in the lobby or during the countdown, i.e. until <see cref="OnGameStarted"/>.</summary>
         public static bool AllowsMovement => Instance == null || Instance.Phase == MatchPhase.Playing || Instance.Phase == MatchPhase.Ended ||
@@ -792,6 +795,9 @@ namespace BetterTogether.Match
 
             _roleApplied = true;
             var role = Runner.LocalPlayer == camper ? PlayerRole.Camper : PlayerRole.Gnome;
+            if (role == PlayerRole.Gnome && _keepGnomesInPlace && PlayerCharacter.Local != null &&
+                PlayerCharacter.Local.Runner == Runner && PlayerCharacter.Local.Role == PlayerRole.Gnome)
+                return;
             spawner.RespawnLocal(role);
         }
     }
