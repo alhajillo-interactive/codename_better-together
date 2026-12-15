@@ -31,7 +31,10 @@ namespace BetterTogether.Player
             intent.Move = _move != null ? _move.ReadValue<Vector2>() : Vector2.zero;
             intent.Sprint = _sprint != null && _sprint.IsPressed();
             intent.Crouch = _crouch != null && _crouch.IsPressed();
-            intent.Dance = _dance != null && _dance.IsPressed();
+            // Walking stops a dance picked on the emote wheel; holding the dance key still dances as before.
+            if (intent.Move.sqrMagnitude > 0.04f)
+                _movement.DanceLatched = false;
+            intent.Dance = (_dance != null && _dance.IsPressed()) || _movement.DanceLatched;
         }
     }
 }

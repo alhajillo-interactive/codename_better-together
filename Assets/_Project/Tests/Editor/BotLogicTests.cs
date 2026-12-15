@@ -3,7 +3,7 @@ using NUnit.Framework;
 
 namespace BetterTogether.Tests
 {
-    /// <summary>Plain logic of the bots (BetterTogether.BotLogic): the camper's rage, his one-shot annoyances, photo then kick, and the gnome carrier.</summary>
+    /// <summary>Plain logic of the bots (BetterTogether.BotLogic): the camper's rage, his one-shot annoyances, grab, photo or kick, the escape minigames, the stuck watch and the gnome carrier.</summary>
     public sealed class BotLogicTests
     {
         [Test]
@@ -165,6 +165,106 @@ namespace BetterTogether.Tests
             Assert.IsFalse(ApproachGate.MayApproach(true, 5f, 7f, false));
             Assert.IsTrue(ApproachGate.MayApproach(true, 5f, 7f, true), "a bait keeps him busy");
             Assert.IsFalse(ApproachGate.MayApproach(true, 2f, 7f, true), "too close even with a bait");
+        }
+
+        [Test]
+        public void Strike_GrabsWithinReach_BeforeThePhotoAndTheKick()
+        {
+            Assert.AreEqual(StrikeChoice.Grab, CamperStrike.Choose(true, true, 1.2f, 5.5f, true, 1.6f, true, 1.4f), "in reach: straight to the cage");
+            Assert.AreEqual(StrikeChoice.Photo, CamperStrike.Choose(true, true, 3f, 5.5f, true, 1.6f, true, 1.4f), "out of reach: the photo");
+            Assert.AreEqual(StrikeChoice.Kick, CamperStrike.Choose(false, true, 1.2f, 5.5f, false, 1.6f, true, 1.4f), "cage full or just freed: the kick");
+            Assert.AreEqual(StrikeChoice.Approach, CamperStrike.Choose(false, true, 3f, 5.5f, true, 1.6f, true, 1.4f));
+        }
+
+        [Test]
+        public void Needle_HitInTheGreen_MovesTheGreenAway_MissSpeedsUp()
+        {
+            var gauge = new NeedleGauge();
+            gauge.Reset(0.5f);
+            gauge.Tick(0.5f, 1f, 0.2f); // Half a sweep: the needle is in the middle, on the green.
+            Assert.AreEqual(0.5f, gauge.Needle, 0.001f);
+            Assert.IsTrue(gauge.Press(0.2f, 0f));
+            Assert.AreEqual(1, gauge.Hits);
+            Assert.IsFalse(gauge.InGreen(0.2f), "the green never stays under the needle");
+            Assert.IsTrue(gauge.GreenCenter >= 0.1f && gauge.GreenCenter <= 0.9f, "the green stays whole on the bar");
+
+            Assert.IsFalse(gauge.Press(0.2f, 0f));
+            Assert.AreEqual(1, gauge.Misses);
+            var before = gauge.Needle;
+            gauge.Tick(0.1f, 1f, 0.5f);
+            Assert.AreEqual(0.15f, gauge.Needle - before, 0.001f, "one miss: 50 % faster");
+        }
+
+        [Test]
+        public void Needle_BouncesAtTheEnds()
+        {
+            var gauge = new NeedleGauge();
+            gauge.Reset();
+            gauge.Tick(1.2f, 1f, 0f);
+            Assert.AreEqual(1f, gauge.Needle, 0.001f);
+            gauge.Tick(0.3f, 1f, 0f);
+            Assert.AreEqual(0.7f, gauge.Needle, 0.001f);
+        }
+
+        [Test]
+        public void Struggle_FillsOnlyWithQuickMashing()
+        {
+            var meter = new StruggleMeter();
+            for (var i = 0; i < 20; i++)
+            {
+                meter.Tick(1f, 0.3f); // One press a second does not beat the drain.
+                Assert.IsFalse(meter.Press(0.1f));
+            }
+
+            meter.Reset();
+            var free = false;
+            for (var i = 0; i < 20 && !free; i++)
+            {
+                meter.Tick(0.1f, 0.3f); // Ten presses a second.
+                free = meter.Press(0.1f);
+            }
+
+            Assert.IsTrue(free);
+            Assert.AreEqual(1f, meter.Progress, 0.001f);
+        }
+
+        [Test]
+        public void Annoyance_CanNeverRunsOut()
+        {
+            var annoyances = new CamperAnnoyances();
+            Assert.AreEqual(2f, annoyances.Can());
+            Assert.AreEqual(2f, annoyances.Can());
+            Assert.AreEqual(0, annoyances.UsedMask);
+        }
+
+        [Test]
+        public void Stuck_ReportsAfterStandingStillWhileWalking()
+        {
+            var watch = new StuckWatch();
+            var reported = 0;
+            for (var t = 0f; t < 3.1f; t += 0.1f)
+            {
+                if (watch.Sample(t, 0f, 0f, true, 0.5f, 0.15f, 2.5f))
+                    reported++;
+            }
+
+            Assert.AreEqual(1, reported);
+            Assert.AreEqual(1, watch.Strikes);
+        }
+
+        [Test]
+        public void Stuck_NeverWhileMovingOrStoppedOnPurpose()
+        {
+            var watch = new StuckWatch();
+            for (var t = 0f; t < 10f; t += 0.1f)
+            {
+                Assert.IsFalse(watch.Sample(t, t * 3f, 0f, true, 0.5f, 0.15f, 2.5f)); // Walking at 3 m/s.
+                Assert.IsFalse(watch.Sample(t, 0f, 0f, false, 0.5f, 0.15f, 2.5f)); // Standing on purpose.
+            }
+
+            Assert.AreEqual(0, watch.Strikes);
+            watch.Reset();
+            Assert.AreEqual(0, watch.Strikes);
         }
     }
 }

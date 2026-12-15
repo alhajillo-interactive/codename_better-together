@@ -36,3 +36,12 @@ Pedido de Bryan (15 dic, voz). Rama base `unificado` (3750d93). Todo sin probar 
 
 - Lógica pura en `Assets/_Project/Scripts/Bot/Logic` (asmdef sin motor) con pruebas NUnit en `Tests/Editor/BotLogicTests.cs`. Se corren también fuera de Unity con `dotnet test` (proyecto en `Tools/BotLogicTests`).
 - En Unity (pendiente de alguien con el editor): compilar, EditMode, y una partida en AlturasRed: P abre → el campista arranca; bocina → +10 y la carita desaparece; apagar fuego → +8 y lo vuelve a prender; bailar en la linterna → sube; a 35 berrinche; foto una vez y luego patadas; orden "Ven" a un bot en broma → obedece.
+
+## 5. Controles, jaula y emotes (2026-12-15, segunda ronda)
+
+- **Controles**: E usa, agarra, suelta y sube a la torre (`ClickIntent.Use`); clic izquierdo patea o toma la foto (campista); clic derecho cámara (campista) o movimientos de torre y lanzar lata (gnomo); Space salta y juega los minijuegos.
+- **Captura**: si el campista bot alcanza a un gnomo que persigue (1,5 m) y la jaula está libre, lo agarra (`Petrifiable.RPC_BotGrab`), lo carga y lo mete a la jaula. Cargado, machacar Space lo suelta (`StruggleMeter`). En la jaula, aguja: 3 Space en lo verde abren la jaula (`NeedleGauge`, `GnomeCage.RPC_RequestSelfFree`). Un gnomo bot enjaulado sale solo a los 15 s.
+- **Rueda de emotes** (clic central, F o cruceta arriba): Ayuda, Ven aquí, Cuidado, Distrae, Reír, Bailar, Torre aquí. Toque corto la deja abierta; se elige con la misma tecla, E o clic. Las órdenes se apagan sin bots o sin apuntar. Bailar queda puesto hasta que te mueves. Funciona en el lobby.
+- **Campista atorado**: si camina 2,5 s sin moverse en la reparación, da un paso a un lado y recalcula; atorado dos veces, alcanza el objeto desde más lejos (`StuckWatch`).
+- **Latas de prueba**: clic derecho con la lata y el campista en la mira (9 m): cae a sus pies, +2 de furia y va a ver de dónde vino.
+- **Probar en Unity**: E sobre cubeta, troncos y motor; machacar cargado; aguja en la jaula; rueda con y sin bots; bailar y moverse; reír; campista junto al aceite; lata al campista; linterna en la mano; caminar y correr del campista tras regenerar animaciones.

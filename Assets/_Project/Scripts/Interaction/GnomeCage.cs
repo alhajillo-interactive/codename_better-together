@@ -16,8 +16,9 @@ namespace BetterTogether.Interaction
     /// validates caging and freeing with the same predicates the clients use for the prompt (<see cref="CanCage"/>,
     /// <see cref="CanFree"/>) and is the only writer of <see cref="Caged"/> and <see cref="CageTimer"/>.
     /// The caged gnome (its own authority) reads the id and places itself inside, then outside when it is cleared.
-    /// Holds one gnome. Only a free teammate frees it, by holding the interact key; the cage never opens by time alone.
-    /// Safety net: if the caged gnome is the only gnome left in the match, the authority opens the cage after the wait.
+    /// Holds one gnome. A free teammate frees it by holding the interact key, or the caged gnome gets itself out with the needle
+    /// minigame (Petrifiable; a bot gnome after a while), through <see cref="RPC_RequestSelfFree"/>. The cage never opens by time
+    /// alone. Safety net: if the caged gnome is the only gnome left in the match, the authority opens the cage after the wait.
     /// </summary>
     public class GnomeCage : NetworkBehaviour, IInteractable, IHoldInteractable, IMatchResettable
     {
@@ -172,6 +173,10 @@ namespace BetterTogether.Interaction
             return InReach(who);
         }
 
+        /// <summary>The gnome with this id is the one locked in, in play: it may open the cage from inside (its minigame is won).</summary>
+        public bool CanSelfFree(NetworkId gnome) =>
+            _isSpawned && Caged.IsValid && Caged == gnome && MatchManager.AllowsInteraction;
+
         private bool InReach(PlayerInteractor who)
         {
             var eye = who.EyePosition;
@@ -212,6 +217,18 @@ namespace BetterTogether.Interaction
                 MatchManager.Instance.Award(PlayerCharacter.ParticipantOf(who), MatchManager.ScoreReason.FreeTeammate);
             if (Telemetry.Enabled)
                 Telemetry.Begin("gnome_freed", who).Str("by", "teammate").Int("gnome", GnomeOwnerId(gnome)).Send();
+        }
+
+        /// <summary>The caged gnome's owner won the cage's minigame (or a bot gnome waited it out): the cage opens.</summary>
+        [Rpc(RpcSources.All, RpcTargets.StateAuthority)]
+        public void RPC_RequestSelfFree(NetworkId gnome)
+        {
+            if (!CanSelfFree(gnome))
+                return;
+
+            Open();
+            if (Telemetry.Enabled)
+                Telemetry.Begin("gnome_freed").Str("by", "self").Int("gnome", GnomeOwnerId(gnome)).Send();
         }
 
         // The cage opens when the gnome is gone, between matches, or as a safety net when no other gnome is left to free it

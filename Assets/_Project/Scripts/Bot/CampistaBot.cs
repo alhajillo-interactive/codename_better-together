@@ -91,6 +91,22 @@ namespace BetterTogether.Bot
         [Tooltip("Extra distance over the reach at which the bot can still pick an item up (m).")]
         [SerializeField, Min(0f)] private float _takeSlack = 0.6f;
 
+        [Header("Unstick")]
+        [Tooltip("Seconds walking without moving before the bot steps aside and tries the route again (Bryan saw it stuck by the oil).")]
+        [SerializeField, Min(0.5f)] private float _stuckSeconds = 2.5f;
+        [Tooltip("Seconds of the side step when it is stuck.")]
+        [SerializeField, Min(0.2f)] private float _detourSeconds = 1.5f;
+        [Tooltip("Metres to the free spot it steps to when it is stuck.")]
+        [SerializeField, Min(0.5f)] private float _detourRadius = 2f;
+        [Tooltip("Extra reach (m) to pick an item up after getting stuck twice on the way to it (the item sits behind furniture).")]
+        [SerializeField, Min(0f)] private float _stuckReachBonus = 1.4f;
+
+        [Header("Grab")]
+        [Tooltip("Metres at which the bot grabs a gnome it is chasing to take it to the cage (Bryan: if he sees you, he tries to cage you).")]
+        [SerializeField, Min(0f)] private float _grabRange = 1.5f;
+        [Tooltip("Seconds between two grab attempts (the gnome's owner decides; a refused grab is tried again after this).")]
+        [SerializeField, Min(0.1f)] private float _grabCooldown = 0.75f;
+
         [Header("Kick")]
         [Tooltip("Metres at which the bot stops to kick a gnome it is chasing (before photographing it).")]
         [SerializeField, Min(0f)] private float _kickRange = 1.4f;
@@ -187,6 +203,7 @@ namespace BetterTogether.Bot
         private float _recoveryUntil;
         private float _chaseBlockedUntil;
         private float _kickReady;
+        private float _grabReady;
         private float _kickAt = -1f;
         private Kickable _kickTarget;
         private BotGoal _lastGoal;
@@ -643,6 +660,9 @@ namespace BetterTogether.Bot
                 return;
             }
 
+            if (Unstick(step))
+                return;
+
             // Without trousers he is slower: he gets them back first, unless a gnome runs off with them.
             var pants = _repair.PantsItem;
             if (_repair.NoPants && pants != null && (_held == pants || !pants.IsHeld))
@@ -703,6 +723,54 @@ namespace BetterTogether.Bot
                     UseSpotEmptyHanded(_repair.Door);
                     return;
             }
+        }
+
+        // ---- Unstick (repair only) ----
+
+        private readonly StuckWatch _stuck = new();
+        private float _detourUntil;
+        private Vector3 _detourPoint;
+        private RepairStep _stuckStep;
+        private Carryable _stuckHeld;
+
+        // True while the bot steps aside after getting stuck: the repair waits, then the route is computed again from the new spot.
+        private bool Unstick(RepairStep step)
+        {
+            // A new step or something else in hand is a new attempt.
+            if (step != _stuckStep || _held != _stuckHeld)
+            {
+                _stuckStep = step;
+                _stuckHeld = _held;
+                _stuck.Reset();
+                _detourUntil = 0f;
+            }
+
+            if (_detourUntil > 0f)
+            {
+                if (Time.time < _detourUntil && !Near(_detourPoint, 0.4f))
+                {
+                    GoTo(_detourPoint, WorkSpeed);
+                    return true;
+                }
+
+                _detourUntil = 0f;
+                _nextPath = 0f;
+            }
+
+            var position = transform.position;
+            if (!_stuck.Sample(Time.time, position.x, position.z, _movingNow && _performUntil < 0f, 0.5f, 0.15f, _stuckSeconds))
+                return false;
+
+            // Stuck: a short walk to a free point beside it.
+            var side = Random.insideUnitCircle.normalized * _detourRadius;
+            if (!NavMesh.SamplePosition(position + new Vector3(side.x, 0f, side.y), out var hit, _detourRadius, NavMesh.AllAreas))
+                return false;
+
+            _detourPoint = hit.position;
+            _detourUntil = Time.time + _detourSeconds;
+            _nextPath = 0f;
+            GoTo(_detourPoint, WorkSpeed);
+            return true;
         }
 
         // Fetches the item (putting down anything else) and leaves it on the spot.
@@ -789,9 +857,11 @@ namespace BetterTogether.Bot
                 return;
             }
 
-            // A little slack over the hand's reach: the route may stop short behind another item (the oil next to the tools).
+            // A little slack over the hand's reach: the route may stop short behind another item (the oil next to the tools). Stuck twice on
+            // the way, it reaches further rather than walk into the furniture forever.
             GoTo(item.transform.position, _walkSpeed);
-            if (Near(item.transform.position, _reach + _takeSlack)
+            var reach = _reach + _takeSlack + (_stuck.Strikes >= 2 ? _stuckReachBonus : 0f);
+            if (Near(item.transform.position, reach)
                 && Perform(_useSeconds, IsHeavy(item) ? CampistaAccion.AgarrarPesado : CampistaAccion.Agarrar))
             {
                 item.BotHold(_hand);
@@ -947,7 +1017,7 @@ namespace BetterTogether.Bot
                 return;
             }
 
-            // The photo first (only one per match, see CamperStrike), then the kick.
+            // In reach: the grab, to the cage. Further: the photo (only one per match), then the kick (see CamperStrike).
             if (_kickAt >= 0f)
             {
                 TryKick(gnome);
@@ -955,7 +1025,16 @@ namespace BetterTogether.Bot
             }
 
             var distance = FlatDistance(gnome.transform.position);
-            var choice = CamperStrike.Choose(PhotoLeft, !gnome.IsGazeImmune, distance, _flashRange, Time.time >= _kickReady, _kickRange);
+            var grabAllowed = Time.time >= _grabReady && gnome.CanBeGrabbed && _cage != null && _cage.Occupant == null
+                              && gnome.TryGetComponent<GnomeCapture>(out _);
+            var choice = CamperStrike.Choose(PhotoLeft, !gnome.IsGazeImmune, distance, _flashRange, grabAllowed, _grabRange,
+                Time.time >= _kickReady, _kickRange);
+            if (choice == StrikeChoice.Grab)
+            {
+                Grab(gnome);
+                return;
+            }
+
             if (choice == StrikeChoice.Photo || _raiseStarted >= 0f)
             {
                 AimCamera(gnome);
@@ -964,6 +1043,18 @@ namespace BetterTogether.Bot
 
             if (choice == StrikeChoice.Kick)
                 TryKick(gnome);
+        }
+
+        // The grab: he stops, reaches out and asks the gnome's owner (RPC_BotGrab). Once it is held still (stone), the chase picks
+        // it up the next tick and the carry takes it to the cage; the gnome mashes Space to break free.
+        private void Grab(Petrifiable gnome)
+        {
+            Stop();
+            Face(gnome.transform.position);
+            _raiseStarted = -1f;
+            _grabReady = Time.time + _grabCooldown;
+            Animate(CampistaAccion.Agarrar);
+            gnome.RPC_BotGrab();
         }
 
         private float FlatDistance(Vector3 point)

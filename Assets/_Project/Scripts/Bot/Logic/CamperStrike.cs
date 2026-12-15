@@ -9,16 +9,26 @@ namespace BetterTogether.Bot.Logic
         Photo,
         /// <summary>Kick it.</summary>
         Kick,
+        /// <summary>Grab it with his hands and carry it to the cage.</summary>
+        Grab,
     }
 
     /// <summary>
-    /// The photo comes first and there is only one; after it, the kick (plain C#, unit tested). Doors to the photo: the camera is
-    /// loaded, the gnome is in range and the camera is not blocked (gaze immune gnomes). Otherwise kick when close and ready.
+    /// What he does to a gnome he chases (plain C#, unit tested). Within arm's reach he grabs it to take it to the cage, when he
+    /// may (the cage is free, the gnome is not just freed or in a tower). Further away the photo, the only one of the match, when
+    /// the camera is loaded and not blocked (gaze immune gnomes). Otherwise the kick when close and ready.
     /// </summary>
     public static class CamperStrike
     {
-        public static StrikeChoice Choose(bool photoLeft, bool photoAllowed, float distance, float photoRange, bool kickReady, float kickRange)
+        public static StrikeChoice Choose(bool photoLeft, bool photoAllowed, float distance, float photoRange, bool kickReady, float kickRange) =>
+            Choose(photoLeft, photoAllowed, distance, photoRange, false, 0f, kickReady, kickRange);
+
+        public static StrikeChoice Choose(bool photoLeft, bool photoAllowed, float distance, float photoRange, bool grabAllowed, float grabRange,
+            bool kickReady, float kickRange)
         {
+            if (grabAllowed && distance <= grabRange)
+                return StrikeChoice.Grab;
+
             if (photoLeft && photoAllowed && distance <= photoRange)
                 return StrikeChoice.Photo;
 

@@ -228,12 +228,14 @@ namespace BetterTogether.UI
         {
             var local = PlayerCharacter.Local;
             var match = MatchManager.Instance;
-            var active = local != null && local.Role == PlayerRole.Gnome && match != null && match.Phase == MatchPhase.Playing;
+            var gnome = local != null && local.Role == PlayerRole.Gnome;
+            var active = gnome && match != null && match.Phase == MatchPhase.Playing;
 
             // The counters are followed even while the HUD is hidden, so showing it later never replays a line.
             PollBarks(active);
 
-            HudSupport.SetActive(_root.gameObject, active);
+            // The emote wheel also opens in the lobby: the HUD root stays on for it, with nothing else shown.
+            HudSupport.SetActive(_root.gameObject, active || (gnome && Wheel != null && Wheel.IsOpen));
             var camera = Camera.main;
             if (!active || camera == null)
             {

@@ -170,17 +170,18 @@ namespace BetterTogether.EditorTools.V2
 
         private static IEnumerable<Spec> Specs()
         {
-            // ---- Locomotion (in place, loops). Cycle length = four steps.
-            yield return Walk("Caminar", 1.25f, reach: 0.34f, lift: 0.62f, slam: 0f, lean: 0.14f, armSwing: 0.75f, squash: 0.09f, angry: false, furious: false);
-            yield return Walk("CaminarEnojado", 1.15f, reach: 0.38f, lift: 0.7f, slam: 0.9f, lean: 0.32f, armSwing: 0.55f, squash: 0.15f, angry: true, furious: false);
-            yield return Walk("CaminarFurioso", 1.0f, reach: 0.42f, lift: 0.85f, slam: 1f, lean: 0.4f, armSwing: 0.5f, squash: 0.2f, angry: true, furious: true);
+            // ---- Locomotion (in place, loops). Cycle length = four steps. Cadence: about 2.2 steps/s walking and 4 running at
+            // speed 1 (the runtime plays them at most 1.4x faster), with longer strides so the big model covers ground.
+            yield return Walk("Caminar", 1.8f, reach: 0.5f, lift: 0.62f, slam: 0f, lean: 0.14f, armSwing: 0.75f, squash: 0.09f, angry: false, furious: false);
+            yield return Walk("CaminarEnojado", 1.65f, reach: 0.52f, lift: 0.7f, slam: 0.9f, lean: 0.32f, armSwing: 0.55f, squash: 0.15f, angry: true, furious: false);
+            yield return Walk("CaminarFurioso", 1.45f, reach: 0.55f, lift: 0.85f, slam: 1f, lean: 0.4f, armSwing: 0.5f, squash: 0.2f, angry: true, furious: true);
 
             // Cartoon dash: leaning far ahead, knees wheeling, both feet off the ground between steps, elbows pumping.
-            yield return Cycle("Correr", 0.72f, ph =>
+            yield return Cycle("Correr", 1f, ph =>
             {
                 var pose = St().Lean(0.45f, 0f, -0.12f * Wave(ph * 2f, 0.25f)).Head(0.28f).Jaw(0.35f).Fists(0.9f);
-                Stride(pose, Left, Mathf.Repeat(ph * 2f, 1f), 0.55f, 0.9f, 0f, 0.4f);
-                Stride(pose, Right, Mathf.Repeat(ph * 2f + 0.5f, 1f), 0.55f, 0.9f, 0f, 0.4f);
+                Stride(pose, Left, Mathf.Repeat(ph * 2f, 1f), 0.62f, 0.9f, 0f, 0.4f);
+                Stride(pose, Right, Mathf.Repeat(ph * 2f + 0.5f, 1f), 0.62f, 0.9f, 0f, 0.4f);
                 var c = Mathf.Cos(ph * 2f * Mathf.PI * 2f);
                 pose.Arm(Right, -0.35f + 0.5f * Mathf.Max(0f, c), 0.25f + 0.7f * c, -0.75f).Arm(Left, -0.35f + 0.5f * Mathf.Max(0f, -c), 0.25f - 0.7f * c, -0.75f);
                 var flight = Mathf.Max(0f, Mathf.Sin(ph * 4f * Mathf.PI * 2f - 0.6f));
@@ -188,7 +189,7 @@ namespace BetterTogether.EditorTools.V2
             }, locomotion: true);
 
             // Heavy waddle with the engine: short wide steps, the body rolling side to side, arms trembling.
-            yield return Cycle("CaminarCargando", 0.85f, ph =>
+            yield return Cycle("CaminarCargando", 1.2f, ph =>
             {
                 var pose = Heavy().Lean(0f, 0.2f * Wave(ph * 2f, 0.25f), 0f);
                 Stride(pose, Left, Mathf.Repeat(ph * 2f, 1f), 0.3f, 0.25f, 0f, 0.15f);

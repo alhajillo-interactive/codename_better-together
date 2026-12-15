@@ -98,6 +98,12 @@ namespace BetterTogether.Bot
         public Transform Eye => _eye != null ? _eye : transform;
 
         private float RageSpeed => RageEffects.SpeedFactor(Rage01, _rageSpeedBoost);
+
+        // The speeds he moves at now (rage included), for the legs to show the right gait (CampistaV2Animator.SetGait).
+        // Rage01 is replicated, so every peer computes the same.
+        public float GaitWalkSpeed => _walkSpeed * RageSpeed;
+        public float GaitRunSpeed => _runSpeed * RageSpeed;
+        public float GaitCarrySpeed => _carrySpeed * RageSpeed;
         private float RageKick => RageEffects.KickFactor(Rage01, _rageKickBoost);
         private float RagePersistence => RageEffects.PersistenceFactor(Rage01);
 
@@ -215,6 +221,28 @@ namespace BetterTogether.Bot
             NetRageMilestones = (byte)_rage.MilestoneMask;
             NetAnnoyancesUsed = _annoyances.UsedMask;
             return Time.time < _tantrumUntil;
+        }
+
+        /// <summary>
+        /// Authority: a gnome hit him with a tin can thrown from <paramref name="from"/> (<see cref="Interaction.TinCan"/>). Adds the can's rage,
+        /// with the usual short tantrum at a stage edge, and he goes to look where it came from.
+        /// </summary>
+        public void HitByCan(Vector3 from)
+        {
+            if (!_isSpawned || !HasStateAuthority || _rage == null || _annoyances == null)
+                return;
+
+            var milestone = _rage.Add(_annoyances.Can());
+            if (milestone > 0 && milestone < 3)
+            {
+                NetTantrumLevel = (byte)milestone;
+                NetTantrumSeq = (byte)(NetTantrumSeq + 1);
+                StopFor(_tantrumSeconds);
+            }
+
+            NetRage = (byte)Mathf.Clamp(Mathf.RoundToInt(_rage.Value), 0, 100);
+            NetRageMilestones = (byte)_rage.MilestoneMask;
+            SetInvestigatePoint(from);
         }
 
         // He stops where he is: whatever he did starts again after (a hold restarts, light items are put down).

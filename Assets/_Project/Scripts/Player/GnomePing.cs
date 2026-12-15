@@ -17,10 +17,14 @@ namespace BetterTogether.Player
     /// Silent coordination for gnomes: pressing Ping marks the world point the gnome looks at, and only gnomes see
     /// the marker for a few seconds. The ping is a stateless presentation event (no networked state), so a late
     /// joiner simply misses past pings, a master change does not matter and a gnome that leaves just stops pinging.
-    /// With bots in the match (B2.5) holding the key for <see cref="BotBarkTable.holdSeconds"/> opens the ping wheel
-    /// (¡Ayuda!, Ven, Distrae, Torre aquí): releasing on an option sends <see cref="MatchManager.RequestBotOrder"/> to the master. A short press stays
-    /// the normal ping and never moves a bot. Repeating a ping on the marker of the last order cancels it. Markers carry one glyph per kind
-    /// (eye, arrow down, hand, raised hand) so colour is not the only cue.
+    /// With bots in the match (B2.5) holding the key for <see cref="BotBarkTable.holdSeconds"/> opens the ping wheel. Repeating a ping on the
+    /// marker of the last order cancels it. Markers carry one glyph per kind (eye, arrow down, hand, raised hand) so colour is not the only cue.
+    /// <para>
+    /// The emote wheel (Player/Emote: middle mouse button, F, d-pad up) is the same wheel with every option (<see cref="PingWheelView"/>): the orders
+    /// to the bot gnomes (¡Ayuda!, Ven aquí, Distrae, Torre aquí), the camper warning (¡Cuidado!) and the emotes (Bailar, Reír). Hold the key, move
+    /// the mouse or stick to an option and release; a quick tap leaves the wheel open until the key, E or a click picks the option under the dot.
+    /// Emotes work in the lobby and with no bot; an order needs a bot gnome, a running match and an aimed spot, otherwise its plate is dimmed.
+    /// </para>
     /// </summary>
     public class GnomePing : NetworkBehaviour
     {
@@ -68,11 +72,21 @@ namespace BetterTogether.Player
         private int[] _shownMeters;
         private int _next;
         private InputAction _ping;
+        private InputAction _emote;
+        private InputAction _use;
+        private InputAction _primary;
         private InputAction _look;
         private float _readyTime;
         private bool _isSpawned;
 
+        // A tap shorter than this leaves the emote wheel open (sticky) instead of picking on release.
+        private const float StickyTapSeconds = 0.3f;
+
         // Ping wheel (B2.5), local human only.
+        private InputAction _wheelKey;
+        private float _openedAt;
+        private bool _sticky;
+        private PlayerMovement _movement;
         private bool _holding;
         private float _pressTime;
         private bool _wheelOpen;
@@ -93,8 +107,12 @@ namespace BetterTogether.Player
             if (PlayerCharacter.IsLocalHumanObject(this))
             {
                 _ping = InputSystem.actions.FindAction("Player/Ping");
+                _emote = InputSystem.actions.FindAction("Player/Emote");
+                _use = InputSystem.actions.FindAction("Player/Interact");
+                _primary = InputSystem.actions.FindAction("Player/Primary");
                 _look = InputSystem.actions.FindAction("Player/Look");
                 TryGetComponent(out _character);
+                TryGetComponent(out _movement);
                 BotFeedbackHUD.EnsureExists();
             }
 
@@ -112,6 +130,10 @@ namespace BetterTogether.Player
 
             _isSpawned = false;
             _ping = null;
+            _emote = null;
+            _use = null;
+            _primary = null;
+            _wheelKey = null;
             _look = null;
             if (_markers == null)
                 return;
@@ -166,9 +188,18 @@ namespace BetterTogether.Player
             }
         }
 
+        /// <summary>True while the local gnome has the ping or emote wheel open: the buttons pick an option instead of acting.</summary>
+        public static bool WheelOpen { get; private set; }
+
+        /// <summary>Frame the wheel last closed: the press that picked an option must not also act that frame.</summary>
+        public static int WheelClosedFrame { get; private set; } = -1;
+
+        /// <summary>True while the wheel is open or closed this very frame.</summary>
+        public static bool WheelBusy => WheelOpen || WheelClosedFrame == Time.frameCount;
+
         private void Update()
         {
-            if (!_isSpawned || _ping == null)
+            if (!_isSpawned || (_ping == null && _emote == null))
                 return;
 
             if (_wheelOpen)
@@ -176,6 +207,17 @@ namespace BetterTogether.Player
                 UpdateWheel();
                 return;
             }
+
+            // The emote wheel opens at once (no hold): emotes need neither bots nor a running match.
+            if (_emote != null && _emote.WasPressedThisFrame() && CanOpenEmoteWheel())
+            {
+                _holding = false;
+                OpenWheel(_emote);
+                return;
+            }
+
+            if (_ping == null)
+                return;
 
             if (_holding)
             {
@@ -188,7 +230,7 @@ namespace BetterTogether.Player
                 else if (Time.unscaledTime - _pressTime >= BotBarkTable.Current.holdSeconds)
                 {
                     _holding = false;
-                    OpenWheel();
+                    OpenWheel(_ping);
                 }
 
                 return;
@@ -215,6 +257,14 @@ namespace BetterTogether.Player
             TrySendPing();
         }
 
+        // A free gnome with the cursor locked, in the lobby or in a match.
+        private bool CanOpenEmoteWheel()
+        {
+            return Cursor.lockState == CursorLockMode.Locked && !FirstPersonCamera.IsTyping && _character != null
+                && _character.Role == PlayerRole.Gnome && BotFeedbackHUD.Instance != null
+                && Petrifiable.Local is not ({ IsStone: true } or { IsLockedInCage: true });
+        }
+
         private bool HasBotGnomes()
         {
             var all = PlayerCharacter.All;
@@ -230,13 +280,17 @@ namespace BetterTogether.Player
 
         // ---- Ping wheel (local human only) ----
 
-        private void OpenWheel()
+        private void OpenWheel(InputAction key)
         {
             var hud = BotFeedbackHUD.Instance;
-            if (hud == null)
+            if (hud == null || hud.Wheel == null)
                 return;
 
             _wheelOpen = true;
+            WheelOpen = true;
+            _wheelKey = key;
+            _openedAt = Time.unscaledTime;
+            _sticky = false;
             _selection = Vector2.zero;
             // The wheel reads the same look input as the camera: the camera is held still while it is open (its own lock, not SensitivityScale,
             // which CameraFocus rewrites every frame) and given back after.
@@ -254,9 +308,8 @@ namespace BetterTogether.Player
         {
             var table = BotBarkTable.Current;
             var hud = BotFeedbackHUD.Instance;
-            var match = MatchManager.Instance;
-            var alive = hud != null && hud.Wheel.IsOpen && Cursor.lockState == CursorLockMode.Locked && !FirstPersonCamera.IsTyping
-                && match != null && match.Phase == MatchPhase.Playing;
+            var alive = hud != null && hud.Wheel != null && hud.Wheel.IsOpen && _wheelKey != null && Cursor.lockState == CursorLockMode.Locked
+                && !FirstPersonCamera.IsTyping && _character != null && _character.Role == PlayerRole.Gnome;
             if (!alive)
             {
                 CloseWheel(false);
@@ -282,16 +335,47 @@ namespace BetterTogether.Player
             }
 
             UpdateAim(table);
+            var orders = HasBotGnomes() && MatchManager.CanGiveBotOrder(_character) && Time.time >= _readyTime;
+            var wheel = hud.Wheel;
+            for (var i = 0; i < PingWheelView.Options; i++)
+            {
+                var action = PingWheelView.ActionOf(i);
+                wheel.SetUsable(i, action != WheelAction.Order || (orders && _aimed));
+            }
+
+            wheel.SetDancing(_movement != null && _movement.DanceLatched);
             var option = PingWheelView.OptionAt(_selection, deadZone);
-            hud.Wheel.SetSelection(_selection, option, _aimed, deadZone);
-            if (_ping.IsPressed())
+            wheel.SetSelection(_selection, option, deadZone);
+
+            bool pick;
+            if (_sticky)
+            {
+                // Sticky (opened with a tap): the key again, E or a click picks; the dead zone cancels.
+                pick = _wheelKey.WasPressedThisFrame() || (_use != null && _use.WasPressedThisFrame()) || (_primary != null && _primary.WasPressedThisFrame());
+            }
+            else if (_wheelKey.IsPressed())
+            {
+                return;
+            }
+            else if (option < 0 && _wheelKey == _emote && Time.unscaledTime - _openedAt < StickyTapSeconds)
+            {
+                // A quick tap of the emote key: keep the wheel open and let the next press pick.
+                _sticky = true;
+                return;
+            }
+            else
+            {
+                pick = true;
+            }
+
+            if (!pick)
                 return;
 
-            // Released: the option under the dot is the order; inside the dead zone, or with nothing aimed at, it is a cancel.
-            var send = option >= 0 && _aimed;
+            // The option under the dot runs if it can; inside the dead zone, or on a dimmed plate, it is a cancel.
+            var send = option >= 0 && (PingWheelView.ActionOf(option) != WheelAction.Order || (orders && _aimed));
             CloseWheel(send);
             if (send)
-                SendOrder(PingWheelView.KindOf(option));
+                RunOption(option);
         }
 
         // Where the order would land, with a ghost marker (raised hand at half opacity) while the wheel is open.
@@ -337,6 +421,11 @@ namespace BetterTogether.Player
 
             var wasOpen = _wheelOpen;
             _wheelOpen = false;
+            if (WheelOpen)
+                WheelClosedFrame = Time.frameCount;
+            WheelOpen = false;
+            _wheelKey = null;
+            _sticky = false;
             _holding = false;
             var hud = BotFeedbackHUD.Instance;
             if (hud != null && hud.Wheel != null)
@@ -349,6 +438,46 @@ namespace BetterTogether.Player
         private void OnDisable()
         {
             CloseWheel(false);
+        }
+
+        // Runs the option picked on the wheel.
+        private void RunOption(int option)
+        {
+            switch (PingWheelView.ActionOf(option))
+            {
+                case WheelAction.Order:
+                    SendOrder(PingWheelView.KindOf(option));
+                    break;
+                case WheelAction.Warn:
+                    SendWarning();
+                    break;
+                case WheelAction.Dance:
+                    if (_movement != null)
+                        _movement.DanceLatched = !_movement.DanceLatched;
+                    break;
+                case WheelAction.Laugh:
+                    if (_movement != null)
+                    {
+                        _movement.DanceLatched = false;
+                        _movement.PlayCoopGesture(PlayerMovement.CoopGesture.Laugh);
+                    }
+
+                    break;
+            }
+
+            if (Telemetry.Enabled) Telemetry.Begin("emote_wheel").Int("option", option).Send();
+        }
+
+        // "¡Cuidado!": a camper marker where the gnome looks, or at its feet when it looks at nothing (the bots read it like any camper ping).
+        private void SendWarning()
+        {
+            var cam = FirstPersonCamera.Instance;
+            var point = transform.position;
+            if (cam != null && Physics.Raycast(cam.transform.position, cam.transform.forward, out var hit, _range, _mask, QueryTriggerInteraction.Ignore))
+                point = hit.point;
+
+            _readyTime = Time.time + _cooldown;
+            RPC_Ping(point, KindCamper);
         }
 
         // Aims like a ping, shows the raised-hand marker to every gnome and asks the master to give the order.
@@ -489,6 +618,8 @@ namespace BetterTogether.Player
         private static void ResetStatics()
         {
             PingSerial = 0;
+            WheelOpen = false;
+            WheelClosedFrame = -1;
             LastPingSender = null;
             LastPingKind = 0;
             LastPingTime = float.NegativeInfinity;

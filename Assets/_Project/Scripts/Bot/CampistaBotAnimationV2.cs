@@ -68,6 +68,7 @@ namespace BetterTogether.Bot
                     _animator.Snap(CampistaAccion.BerrincheSuelo);
             }
 
+            _animator.SetGait(_bot.GaitWalkSpeed, _bot.GaitRunSpeed, _bot.GaitCarrySpeed);
             _animator.SetAnger(Mathf.Max(_bot.RageTier, Mathf.Min(disasters, 2)));
             var reacting = _animator.Current is CampistaAccion.Explosion or CampistaAccion.ChorroEnCara or CampistaAccion.Berrinche1
                 or CampistaAccion.Berrinche2 or CampistaAccion.BerrincheFinal or CampistaAccion.BerrincheSuelo;

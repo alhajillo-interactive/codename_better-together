@@ -6,67 +6,92 @@ using UnityEngine.UI;
 
 namespace BetterTogether.UI
 {
+    /// <summary>What an option of the emote wheel does.</summary>
+    public enum WheelAction : byte
+    {
+        /// <summary>An order to the bot gnomes (<see cref="PingWheelView.KindOf"/> gives its <see cref="BotOrderKind"/>). Needs bots and an aimed spot.</summary>
+        Order,
+        /// <summary>A camper warning ping ("¡Cuidado!") where the gnome looks, or at its feet when it looks at nothing.</summary>
+        Warn,
+        /// <summary>Starts or stops dancing (the dance stays on until the gnome moves).</summary>
+        Dance,
+        /// <summary>A laugh every player sees.</summary>
+        Laugh,
+    }
+
     /// <summary>
-    /// The ping wheel (B2.5): four option plates around the centre of the screen and a dot that follows the mouse (or stick) travel. Pure view:
-    /// <see cref="BetterTogether.Player.GnomePing"/> reads the input, moves the selection and sends the order. Built at run time under the
-    /// canvas of <see cref="BotFeedbackHUD"/> (1920x1080 reference): a dark disc of 440 px at 40 % opacity, plates of 230x84 px 150 px from the
-    /// centre (up ¡Ayuda!, right Ven, down Distrae, left Torre aquí) each with a 32 px glyph and LilitaOne 34 px; the chosen plate turns ember with
-    /// ink text and grows 8 %. The dot sits at selection x 150 px (it reaches the plate centres) and a ring marks the dead zone (52 px for the mouse).
-    /// With nothing aimed at the plates drop to 40 % and the centre reads "Apunta a un sitio".
+    /// The emote wheel: seven option plates on a circle around the centre of the screen and a dot that follows the mouse (or stick) travel.
+    /// Pure view: <see cref="BetterTogether.Player.GnomePing"/> reads the input, moves the selection and runs the option. Built at run time under
+    /// the canvas of <see cref="BotFeedbackHUD"/> (1920x1080 reference). Clockwise from the top: ¡Ayuda!, Ven aquí, ¡Cuidado!, Distrae, Reír, Bailar,
+    /// Torre aquí. The chosen plate turns ember with ink text and grows 8 %. A plate that cannot be used right now (an order with no bot gnome, or
+    /// with nothing aimed at) drops to <see cref="BotBarkTable.wheelInvalidAlpha"/>, and the centre reads "Apunta a un sitio" while such an order is
+    /// under the dot.
     /// </summary>
     public sealed class PingWheelView
     {
         /// <summary>Number of options.</summary>
-        public const int Options = 4;
+        public const int Options = 7;
 
-        private static readonly string[] Labels = { "ping.ayuda", "ping.ven", "ping.distrae", "ping.torre" };
-        private static readonly PingGlyph[] Glyphs = { PingGlyph.RaisedHand, PingGlyph.ArrowDown, PingGlyph.Eye, PingGlyph.Hand };
-        private static readonly byte[] OrderKinds = { BotOrderKind.Help, BotOrderKind.Come, BotOrderKind.Distract, BotOrderKind.Tower };
-        private static readonly Vector2[] Directions = { Vector2.up, Vector2.right, Vector2.down, Vector2.left };
+        // The wheel was built for four plates; seven need a wider circle and slightly smaller plates.
+        private const float MinRadius = 250f;
+        private const float PlateScale = 0.82f;
+
+        private static readonly string[] Labels = { "ping.ayuda", "ping.ven", "ping.cuidado", "ping.distrae", "emote.reir", "emote.bailar", "ping.torre" };
+        private static readonly PingGlyph[] Glyphs =
+            { PingGlyph.RaisedHand, PingGlyph.ArrowDown, PingGlyph.Eye, PingGlyph.Eye, PingGlyph.Hand, PingGlyph.Hand, PingGlyph.Hand };
+        private static readonly WheelAction[] Actions =
+            { WheelAction.Order, WheelAction.Order, WheelAction.Warn, WheelAction.Order, WheelAction.Laugh, WheelAction.Dance, WheelAction.Order };
+        private static readonly byte[] OrderKinds =
+            { BotOrderKind.Help, BotOrderKind.Come, BotOrderKind.Cancel, BotOrderKind.Distract, BotOrderKind.Cancel, BotOrderKind.Cancel, BotOrderKind.Tower };
 
         private readonly GameObject _root;
         private readonly Image[] _plates = new Image[Options];
         private readonly Image[] _glyphImages = new Image[Options];
         private readonly TMP_Text[] _labels = new TMP_Text[Options];
         private readonly RectTransform[] _plateRects = new RectTransform[Options];
+        private readonly bool[] _usable = new bool[Options];
         private readonly RectTransform _dot;
         private readonly RectTransform _ring;
         private readonly TMP_Text _hint;
         private readonly float _radius;
         private readonly float _invalidAlpha;
         private int _selected = -2;
-        private int _valid = -1;
+        private bool _dirty = true;
+        private bool _dancing;
         private float _ringDeadZone = -1f;
 
         public PingWheelView(RectTransform parent, BotBarkTable table, UiTheme theme)
         {
-            _radius = table.wheelRadius;
+            _radius = Mathf.Max(table.wheelRadius, MinRadius);
             _invalidAlpha = table.wheelInvalidAlpha;
             _root = new GameObject("PingWheel", typeof(RectTransform));
             var rootRect = (RectTransform)_root.transform;
             rootRect.SetParent(parent, false);
             Center(rootRect, Vector2.zero);
 
+            var plateSize = table.wheelPlateSize * PlateScale;
+            var glyphSize = table.wheelGlyphSize * PlateScale;
             var disc = NewImage("Disc", rootRect, theme.knob, UiTheme.WithAlpha(theme.shade, table.wheelDiscAlpha), false);
-            disc.rectTransform.sizeDelta = Vector2.one * table.wheelDiscSize;
+            disc.rectTransform.sizeDelta = Vector2.one * Mathf.Max(table.wheelDiscSize, _radius * 2f + plateSize.y * 2f);
 
             for (var i = 0; i < Options; i++)
             {
                 var plate = NewImage("Option" + i, rootRect, theme.pill, theme.night80, true);
-                plate.rectTransform.sizeDelta = table.wheelPlateSize;
-                plate.rectTransform.anchoredPosition = Directions[i] * _radius;
+                plate.rectTransform.sizeDelta = plateSize;
+                plate.rectTransform.anchoredPosition = Direction(i) * _radius;
                 _plates[i] = plate;
                 _plateRects[i] = plate.rectTransform;
+                _usable[i] = true;
 
                 var glyph = NewImage("Glyph", plate.rectTransform, PingGlyphs.Get(Glyphs[i]), theme.cream, false);
-                glyph.rectTransform.sizeDelta = Vector2.one * table.wheelGlyphSize;
-                glyph.rectTransform.anchoredPosition = new Vector2(-table.wheelPlateSize.x * 0.5f + table.wheelGlyphSize * 0.5f + 16f, 0f);
+                glyph.rectTransform.sizeDelta = Vector2.one * glyphSize;
+                glyph.rectTransform.anchoredPosition = new Vector2(-plateSize.x * 0.5f + glyphSize * 0.5f + 12f, 0f);
                 _glyphImages[i] = glyph;
 
-                var label = BotFeedbackHUD.MakeText(plate.rectTransform, "Label", table.wheelFontSize, theme.cream, theme);
+                var label = BotFeedbackHUD.MakeText(plate.rectTransform, "Label", table.wheelFontSize * PlateScale, theme.cream, theme);
                 label.rectTransform.anchorMin = Vector2.zero;
                 label.rectTransform.anchorMax = Vector2.one;
-                label.rectTransform.offsetMin = new Vector2(table.wheelGlyphSize + 20f, 0f);
+                label.rectTransform.offsetMin = new Vector2(glyphSize + 16f, 0f);
                 label.rectTransform.offsetMax = Vector2.zero;
                 label.SetText(Loc.T(Labels[i]));
                 _labels[i] = label;
@@ -89,7 +114,10 @@ namespace BetterTogether.UI
 
         public bool IsOpen => _root != null && _root.activeSelf;
 
-        /// <summary>The order kind (<see cref="BotOrderKind"/>) of an option.</summary>
+        /// <summary>What <paramref name="option"/> does.</summary>
+        public static WheelAction ActionOf(int option) => Actions[option];
+
+        /// <summary>The order kind (<see cref="BotOrderKind"/>) of an <see cref="WheelAction.Order"/> option.</summary>
         public static byte KindOf(int option) => OrderKinds[option];
 
         /// <summary>The option the selection points at, or -1 inside the dead zone (releasing there cancels).</summary>
@@ -98,7 +126,18 @@ namespace BetterTogether.UI
             if (selection.sqrMagnitude < deadZone * deadZone)
                 return -1;
 
-            return Mathf.Abs(selection.x) > Mathf.Abs(selection.y) ? (selection.x > 0f ? 1 : 3) : (selection.y > 0f ? 0 : 2);
+            // Clockwise angle from the top, shifted by half a sector so each plate owns the slice centred on it.
+            var sector = 360f / Options;
+            var angle = Mathf.Atan2(selection.x, selection.y) * Mathf.Rad2Deg;
+            angle = Mathf.Repeat(angle + sector * 0.5f, 360f);
+            return Mathf.Min((int)(angle / sector), Options - 1);
+        }
+
+        // Plate i sits clockwise from the top.
+        private static Vector2 Direction(int option)
+        {
+            var radians = option * (360f / Options) * Mathf.Deg2Rad;
+            return new Vector2(Mathf.Sin(radians), Mathf.Cos(radians));
         }
 
         public void Show(bool visible)
@@ -109,16 +148,40 @@ namespace BetterTogether.UI
             if (visible)
             {
                 _selected = -2;
-                _valid = -1;
-                SetSelection(Vector2.zero, -1, true, 0.35f);
+                _dirty = true;
+                SetSelection(Vector2.zero, -1, 0.35f);
+            }
+        }
+
+        /// <summary>Marks which options can be used right now; unusable plates are dimmed. Cheap when nothing changed.</summary>
+        public void SetUsable(int option, bool usable)
+        {
+            if (_usable[option] == usable)
+                return;
+
+            _usable[option] = usable;
+            _dirty = true;
+        }
+
+        /// <summary>The dance plate reads "Parar baile" while the gnome dances.</summary>
+        public void SetDancing(bool dancing)
+        {
+            if (_dancing == dancing)
+                return;
+
+            _dancing = dancing;
+            for (var i = 0; i < Options; i++)
+            {
+                if (Actions[i] == WheelAction.Dance)
+                    _labels[i].SetText(Loc.T(dancing ? "emote.parar" : "emote.bailar"));
             }
         }
 
         /// <summary>
-        /// Moves the dot to <paramref name="selection"/> (length 0..1, x 150 px), highlights <paramref name="option"/> (-1 for none), draws the
-        /// dead-zone ring and dims the plates when nothing <paramref name="aimed"/> at.
+        /// Moves the dot to <paramref name="selection"/> (length 0..1), highlights <paramref name="option"/> (-1 for none) and draws the dead-zone
+        /// ring.
         /// </summary>
-        public void SetSelection(Vector2 selection, int option, bool aimed, float deadZone)
+        public void SetSelection(Vector2 selection, int option, float deadZone)
         {
             _dot.anchoredPosition = selection * _radius;
             if (!Mathf.Approximately(deadZone, _ringDeadZone))
@@ -127,29 +190,28 @@ namespace BetterTogether.UI
                 _ring.sizeDelta = Vector2.one * (deadZone * _radius * 2f);
             }
 
-            var valid = aimed ? 1 : 0;
-            if (option != _selected || valid != _valid)
-            {
-                _valid = valid;
-                Select(option, aimed, UiTheme.Safe);
-            }
+            if (option != _selected || _dirty)
+                Select(option, UiTheme.Safe);
         }
 
-        private void Select(int option, bool aimed, UiTheme theme)
+        private void Select(int option, UiTheme theme)
         {
             _selected = option;
-            var alpha = aimed ? 1f : _invalidAlpha;
+            _dirty = false;
             for (var i = 0; i < Options; i++)
             {
-                var on = i == option && aimed;
+                var alpha = _usable[i] ? 1f : _invalidAlpha;
+                var on = i == option && _usable[i];
                 _plates[i].color = UiTheme.WithAlpha(on ? theme.ember : theme.night80, (on ? theme.ember.a : theme.night80.a) * alpha);
                 _labels[i].color = UiTheme.WithAlpha(on ? theme.ink : theme.cream, alpha);
                 _glyphImages[i].color = UiTheme.WithAlpha(on ? theme.ink : theme.cream, alpha);
                 _plateRects[i].localScale = on ? Vector3.one * 1.08f : Vector3.one;
             }
 
-            if (_hint.gameObject.activeSelf == aimed)
-                _hint.gameObject.SetActive(!aimed);
+            // The hint only matters when the dot is on an order that waits for an aimed spot.
+            var needsAim = option >= 0 && !_usable[option] && Actions[option] == WheelAction.Order;
+            if (_hint.gameObject.activeSelf != needsAim)
+                _hint.gameObject.SetActive(needsAim);
         }
 
         private static void Center(RectTransform rect, Vector2 position)

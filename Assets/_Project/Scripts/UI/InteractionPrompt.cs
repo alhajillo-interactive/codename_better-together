@@ -57,6 +57,7 @@ namespace BetterTogether.UI
         private bool _lastConfirmed;
         private int _lastHoldStep = -1;
         private ClickAction _lastPrimary;
+        private ClickAction _lastUse;
         private ClickAction _lastSecondary;
 
         private bool _valid;
@@ -142,6 +143,7 @@ namespace BetterTogether.UI
             var holdStep = local.HoldProgress > 0f ? local.HoldPercentStep : -1;
             var primary = ClickIntent.Primary;
             var secondary = ClickIntent.Secondary;
+            var use = ClickIntent.Use;
 
             var changed = holdStep != _lastHoldStep
                           || !ReferenceEquals(focused, _lastFocused)
@@ -156,6 +158,7 @@ namespace BetterTogether.UI
                           || kickReady != _lastKickReady
                           || confirmed != _lastConfirmed
                           || primary != _lastPrimary
+                          || use != _lastUse
                           || secondary != _lastSecondary;
 
             _lastFocused = focused;
@@ -171,6 +174,7 @@ namespace BetterTogether.UI
             _lastConfirmed = confirmed;
             _lastHoldStep = holdStep;
             _lastPrimary = primary;
+            _lastUse = use;
             _lastSecondary = secondary;
             return changed;
         }
@@ -204,8 +208,8 @@ namespace BetterTogether.UI
             if (Telemetry.Enabled && _resolvedDenied) Telemetry.Begin("prompt_denied").Str("text", text).Send();
         }
 
-        // Reduced controls (Docs/diseno-partida.md §9): one line for what the left click does and one for the right click, both
-        // read from ClickIntent, the same arbiter the components obey, so the prompt never promises what the click won't do.
+        // Reduced controls (Docs/diseno-partida.md §9): one line for the use key (E), one for the left click and one for the right
+        // click, all read from ClickIntent, the same arbiter the components obey, so the prompt never promises what a press won't do.
         private static string ResolveText(PlayerInteractor local)
         {
             _resolvedDenied = false;
@@ -222,18 +226,25 @@ namespace BetterTogether.UI
             if (carried != null)
                 AddLine(lines, CarriedStatus(local, carried));
 
-            AddLine(lines, PrimaryLine(local, carried));
+            AddLine(lines, UseLine(local, carried));
+            AddLine(lines, PrimaryLine());
             AddLine(lines, SecondaryLine(local, carried));
             return lines.Count == 0 ? null : string.Join("\n", lines);
         }
 
-        private static string PrimaryLine(PlayerInteractor local, Carryable carried)
+        private static string PrimaryLine()
         {
-            switch (ClickIntent.Primary)
+            // A kick at the air is allowed but not advertised; shutter and minigame have their own widgets (GazeFeedbackHUD,
+            // the stone gauge).
+            return ClickIntent.Primary == ClickAction.Kick && CamperKick.Local is { HasTargetInRange: true, IsReady: true }
+                ? Loc.T("prompt.patear")
+                : null;
+        }
+
+        private static string UseLine(PlayerInteractor local, Carryable carried)
+        {
+            switch (ClickIntent.Use)
             {
-                case ClickAction.Kick:
-                    // A kick at the air is allowed but not advertised.
-                    return CamperKick.Local is { HasTargetInRange: true, IsReady: true } ? Loc.T("prompt.patear") : null;
                 case ClickAction.Interact:
                     var focused = local.Focused;
                     if (focused == null)
@@ -261,7 +272,6 @@ namespace BetterTogether.UI
 
                     return null;
                 default:
-                    // Shutter and minigame have their own widgets (GazeFeedbackHUD, the stone gauge).
                     return null;
             }
         }
@@ -279,6 +289,8 @@ namespace BetterTogether.UI
                            ?? PassLine(local, carried, stack.Mount, Loc.T("prompt.clic_der"), Loc.T("prompt.abajo"));
                 case ClickAction.Dismount:
                     return Loc.T("prompt.bajarte");
+                case ClickAction.ThrowCan:
+                    return Loc.T("prompt.lanzar_lata");
                 case ClickAction.AskThrow:
                     return Loc.T("prompt.pedir_lanzamiento");
                 case ClickAction.ThrowRider:

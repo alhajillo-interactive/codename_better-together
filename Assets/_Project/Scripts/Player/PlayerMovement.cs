@@ -224,7 +224,13 @@ namespace BetterTogether.Player
         /// Giddyup only plays while riding another gnome (GnomeStack.IsRiding). PullUp (the gnome on the ledge) and PulledUp (the
         /// one below) share their yank moment (GnomeAnimationTimings.PullUpYank) and are not cut short by moving.
         /// </summary>
-        public enum CoopGesture : byte { Boost, Throw, Thrown, Taunt, HighFive, NodPoint, CoverFace, ShakeFist, Stiff, WagFinger, Shrug, Giddyup, PullUp, PulledUp }
+        public enum CoopGesture : byte { Boost, Throw, Thrown, Taunt, HighFive, NodPoint, CoverFace, ShakeFist, Stiff, WagFinger, Shrug, Giddyup, PullUp, PulledUp, Laugh }
+
+        /// <summary>
+        /// Local owner only: the dance picked on the emote wheel stays on until the gnome moves (read by <see cref="HumanMoveIntent"/>). Not
+        /// networked: the dance itself replicates through the animation state.
+        /// </summary>
+        public bool DanceLatched { get; set; }
 
         [Networked] private float AnimationMovement { get; set; }
         [Networked] private NetworkBool AnimationJump { get; set; }
@@ -236,6 +242,7 @@ namespace BetterTogether.Player
         [Networked] private NetworkBool Crouching { get; set; }
 
         private PlayerInteractor _interactor;
+        private GnomeCartoonCues _cartoonCues;
         private CamperKick _camperKick;
         private CamperAnimationCues _animationCues;
         private GardenDisguise _disguise;
@@ -1079,6 +1086,16 @@ namespace BetterTogether.Player
         private void RPC_PlayCoopGesture(CoopGesture gesture)
         {
             GestureSeen?.Invoke(this, gesture);
+            // The laugh is the gnome's own "Carcajada" cue (it only plays standing still on the ground).
+            if (gesture == CoopGesture.Laugh)
+            {
+                if (_cartoonCues == null)
+                    _cartoonCues = GetComponentInChildren<GnomeCartoonCues>();
+                if (_cartoonCues != null)
+                    _cartoonCues.QueueLaugh(0f);
+                return;
+            }
+
             if (!CanAnimate || !HasGestureParameter(gesture))
                 return;
             // The giddy-up belongs on top of a tower; a stale trigger would fire on the next climb.

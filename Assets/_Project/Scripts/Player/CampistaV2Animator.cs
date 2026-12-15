@@ -58,6 +58,12 @@ namespace BetterTogether.Player
         [SerializeField, Min(0.1f)] private float _carryStrideSpeed = 1.1f;
         [Tooltip("Slowest and fastest the legs may play (x natural speed).")]
         [SerializeField] private Vector2 _cadenceRange = new(0.6f, 2.6f);
+        [Tooltip("Hard cap on how fast the legs play (x natural speed), on top of the range above. Above it the feet glide a little "
+            + "instead of the legs turning into a blur.")]
+        [SerializeField, Min(0.5f)] private float _maxCadence = 1.4f;
+        [Tooltip("Scale of the model when the builder measured the stride speeds (its rig instance is unscaled). The real model's "
+            + "scale converts them to world metres.")]
+        [SerializeField, Min(0.01f)] private float _measuredAtScale = 1f;
 
         [Header("Feel")]
         [Tooltip("Crossfade (s) into a one-shot action: short, cartoon actions pop into their first pose.")]
@@ -87,6 +93,10 @@ namespace BetterTogether.Player
 
         private Transform _model;
         private Vector3 _modelScale;
+        private float _worldScale = 1f;
+        private float _gaitWalk;
+        private float _gaitRun;
+        private float _gaitCarry;
         private Quaternion _modelRotation;
         private Vector3 _lastPosition;
         private bool _hasLast;
@@ -132,6 +142,9 @@ namespace BetterTogether.Player
                 _model = _animator.transform;
                 _modelScale = _model.localScale;
                 _modelRotation = _model.localRotation;
+                // Read once: the squash changes the model's scale every frame.
+                var parentScale = _model.parent != null ? Mathf.Abs(_model.parent.lossyScale.y) : 1f;
+                _worldScale = Mathf.Max(0.01f, parentScale * Mathf.Abs(_modelScale.y) / _measuredAtScale);
             }
 
             _seed = Random.Range(0f, 100f);
@@ -145,6 +158,17 @@ namespace BetterTogether.Player
                 return;
             _model.localScale = _modelScale;
             _model.localRotation = _modelRotation;
+        }
+
+        /// <summary>
+        /// The ground speeds (m/s) at which whoever moves him walks, runs and carries. With them the legs show the walk while he
+        /// walks and the run only while he runs, whatever the model's size; without them (0) the clips' own speeds decide.
+        /// </summary>
+        public void SetGait(float walk, float run, float carry)
+        {
+            _gaitWalk = walk;
+            _gaitRun = run;
+            _gaitCarry = carry;
         }
 
         /// <summary>Anger level: 0 zany, 1 angry (stomping), 2 furious. Blends over a fraction of a second.</summary>
@@ -220,9 +244,10 @@ namespace BetterTogether.Player
             _speed = Mathf.Lerp(_speed, measured, 1f - Mathf.Exp(-dt / _speedSmoothing));
 
             _anger = Mathf.MoveTowards(_anger, _angerTarget, dt / _angerBlend);
-            _animator.SetFloat(SpeedParameter, _speed);
+            var blend = BlendSpeed(out var natural);
+            _animator.SetFloat(SpeedParameter, blend);
             _animator.SetFloat(AngerParameter, _anger);
-            _animator.SetFloat(CadenceParameter, Cadence());
+            _animator.SetFloat(CadenceParameter, Cadence(natural));
 
             // Light item: the arm layer holds it up while walking; actions take the arm back.
             var armTarget = _carry == CampistaCarga.Ligera && !IsBusy ? 1f : 0f;
@@ -234,23 +259,53 @@ namespace BetterTogether.Player
             Present(dt);
         }
 
-        private float Cadence()
+        // The blend trees' thresholds are the clips' own ground speeds at the scale they were measured (see the builder):
+        // idle at 0, walk at 0.75 x the zany walk, run at the run's speed; the waddle at 0.6 x its speed.
+        private float WalkStride => _anger <= 1f
+            ? Mathf.Lerp(_walkStrideSpeeds.x, _walkStrideSpeeds.y, _anger)
+            : Mathf.Lerp(_walkStrideSpeeds.y, _walkStrideSpeeds.z, _anger - 1f);
+
+        /// <summary>
+        /// The value for the speed trees (clip space) and the world speed at which the shown gait keeps its feet still.
+        /// The body's world speed is taken back to the clips' scale; with a gait set, the walk fills the speeds up to his walking
+        /// speed and the run only appears between his walking and running speeds.
+        /// </summary>
+        private float BlendSpeed(out float natural)
+        {
+            var clipSpeed = _speed / _worldScale;
+            if (_carry == CampistaCarga.Pesada)
+            {
+                natural = _carryStrideSpeed * _worldScale;
+                var full = _carryStrideSpeed * 0.6f;
+                return _gaitCarry > 0.1f ? full * Mathf.Clamp01(_speed / (_gaitCarry * 0.5f)) : clipSpeed;
+            }
+
+            var walkThreshold = _walkStrideSpeeds.x * 0.75f;
+            var runThreshold = Mathf.Max(walkThreshold + 0.01f, _runStrideSpeed);
+            var walkNatural = WalkStride * _worldScale;
+            var runNatural = _runStrideSpeed * _worldScale;
+            float value;
+            if (_gaitWalk > 0.1f && _gaitRun > _gaitWalk)
+            {
+                // Walk up to a little over his walking speed, then the run takes over by his running speed.
+                var walkTop = _gaitWalk * 1.1f;
+                value = _speed <= walkTop
+                    ? walkThreshold * Mathf.Clamp01(_speed / (_gaitWalk * 0.5f))
+                    : Mathf.Lerp(walkThreshold, runThreshold, Mathf.InverseLerp(walkTop, _gaitRun, _speed));
+            }
+            else
+                value = clipSpeed;
+
+            natural = value <= walkThreshold ? walkNatural : Mathf.Lerp(walkNatural, runNatural, Mathf.InverseLerp(walkThreshold, runThreshold, value));
+            return value;
+        }
+
+        private float Cadence(float natural)
         {
             if (_speed < 0.2f)
                 return 1f;
-            float natural;
-            if (_carry == CampistaCarga.Pesada)
-                natural = _carryStrideSpeed;
-            else
-            {
-                var walk = _anger <= 1f
-                    ? Mathf.Lerp(_walkStrideSpeeds.x, _walkStrideSpeeds.y, _anger)
-                    : Mathf.Lerp(_walkStrideSpeeds.y, _walkStrideSpeeds.z, _anger - 1f);
-                // Above the walk the tree blends into the run (thresholds = the clips' own ground speeds).
-                natural = _speed <= walk ? walk : Mathf.Lerp(walk, _runStrideSpeed, Mathf.InverseLerp(walk, _runStrideSpeed, _speed));
-            }
-
-            return Mathf.Clamp(_speed / Mathf.Max(0.1f, natural), _cadenceRange.x, _cadenceRange.y);
+            var top = Mathf.Min(_cadenceRange.y, _maxCadence);
+            return Mathf.Clamp(_speed / Mathf.Max(0.1f, natural), Mathf.Min(_cadenceRange.x, top), top);
         }
 
         // Follow-ups: once the action's own state has started and then left, the queued one plays.

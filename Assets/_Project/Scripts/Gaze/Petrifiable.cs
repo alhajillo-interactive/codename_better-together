@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using BetterTogether.Audio;
+using BetterTogether.Bot.Logic;
 using BetterTogether.Diagnostics;
 using BetterTogether.Interaction;
 using BetterTogether.Match;
@@ -11,14 +12,17 @@ using UnityEngine;
 namespace BetterTogether.Gaze
 {
     /// <summary>
-    /// A player that freezes while a camper keeps it locked (see <see cref="CamperGaze"/>). The camper decides who is
-    /// locked; the owner of this player freezes it once the lock is full, publishes <see cref="IsPetrified"/> and lets
-    /// the player break free by mashing the interact key. Once petrified the player stays stone, even if the camper
-    /// looks away, until it mashes the interact key or is kicked free (and never between matches).
+    /// A player that freezes while a camper keeps it locked (see <see cref="CamperGaze"/>), or when the bot camper photographs
+    /// or grabs it. The camper decides who is locked; the owner of this player freezes it once the lock is full and publishes
+    /// <see cref="IsPetrified"/>. Once petrified the player stays stone, even if the camper looks away, until it breaks free,
+    /// is kicked free or the stone breaks by itself (and never between matches). Ways out, all played by the owner:
+    /// - on the ground: the needle minigame, Space (or the left click) with the needle in the green;
+    /// - in the camper's hands: mashing Space fills a meter that drains by itself; full = free, hopping out to his side;
+    /// - in the cage (no longer stone): the needle minigame again, harder; the cage opens through GnomeCage.RPC_RequestSelfFree.
+    ///   A bot gnome walks out after a while.
     /// Every client tints a petrified player like stone.
-    /// The key press that frees the gnome doesn't also pick something up: the press is only counted here in Update
-    /// (while still stone), and the release happens in a later FixedUpdateNetwork, in a frame where
-    /// WasPressedThisFrame is already false for the interactor.
+    /// The press that frees the gnome doesn't also do something else: the press is only counted here in Update (while still
+    /// stone), and the release happens in a later FixedUpdateNetwork, in a frame where WasPressedThisFrame is already false.
     /// </summary>
     [RequireComponent(typeof(PlayerMovement))]
     [DefaultExecutionOrder(100)]
@@ -47,8 +51,25 @@ namespace BetterTogether.Gaze
         [SerializeField, Range(0f, 0.5f)] private float _helpWidth = 0.12f;
         [Tooltip("Widest the green zone gets with help (fraction of the bar).")]
         [SerializeField, Range(0.1f, 1f)] private float _maxGreenWidth = 0.5f;
+        [Tooltip("Meter filled by one press while the camper carries this gnome (mash Space to break free).")]
+        [SerializeField, Range(0.01f, 1f)] private float _strugglePerPress = 0.09f;
+        [Tooltip("How much of the struggle meter drains each second: only quick, steady mashing fills it.")]
+        [SerializeField, Min(0f)] private float _struggleDrain = 0.35f;
         [Tooltip("Seconds between two counted hits of a bot gnome (a skilled player needs about 3-4 s for three).")]
         [SerializeField, Min(0.1f)] private float _botHitInterval = 1.2f;
+        [Header("Escape from the cage")]
+        [Tooltip("Hits in the green needed to open the cage from inside.")]
+        [SerializeField, Range(1, 9)] private int _cageHitsToEscape = 3;
+        [Tooltip("Width of the green zone in the cage, as a fraction of the bar (narrower than the stone's).")]
+        [SerializeField, Range(0.05f, 0.9f)] private float _cageGreenWidth = 0.16f;
+        [Tooltip("Sweeps per second of the needle in the cage.")]
+        [SerializeField, Min(0.1f)] private float _cageNeedleSpeed = 1.1f;
+        [Tooltip("Seconds in the cage before the minigame starts (the camper gets to walk away).")]
+        [SerializeField, Min(0f)] private float _cageWarmup = 2f;
+        [Tooltip("Seconds a bot gnome stays in the cage before it gets itself out (its teammates may free it sooner).")]
+        [SerializeField, Min(1f)] private float _botCageSeconds = 15f;
+
+        [Header("Release")]
         [Tooltip("Seconds the camper can't lock this player after it broke free.")]
         [SerializeField] private float _releaseImmunity = 2.5f;
         [Tooltip("Forward speed of the hop when released.")]
@@ -102,11 +123,15 @@ namespace BetterTogether.Gaze
         private float _overlayAmount;
         private int _pendingHits;
         private float _nextBotHit;
-        // Owner only, presentation of the minigame: the needle and the green zone are local (only the hits are replicated).
-        private float _needle;
-        private float _needleDirection = 1f;
-        private int _misses;
-        private float _greenCenter = 0.5f;
+        // Owner only, presentation of the minigames: the needles, the green zones and the struggle meter are local (only the
+        // stone's hits and the cage's opening are replicated).
+        private readonly NeedleGauge _stoneGauge = new();
+        private readonly NeedleGauge _cageGauge = new();
+        private readonly StruggleMeter _struggle = new();
+        private float _cagedSince = -1f;
+        private float _cageRequestedAt = -1f;
+        private float _botCagedSince = -1f;
+        private float _botCageRequestedAt = -1f;
         // Owner only: extra green width from teammates' help in this stone.
         private float _helpBonus;
         private bool _wasLocked;
@@ -146,24 +171,33 @@ namespace BetterTogether.Gaze
         /// <summary>True while a cage holds this player: it has no time limit, so it stays out of reach of the camera until freed.</summary>
         public bool IsLockedInCage => _isSpawned && GnomeCage.IsCaged(Object.Id);
 
-        /// <summary>Cracks so far in the current stone (0 when not stone).</summary>
-        public int StoneHits => IsStone ? Hits : 0;
+        /// <summary>Cracks so far in the current stone, or hits in the cage's minigame while caged (0 otherwise).</summary>
+        public int StoneHits => IsLockedInCage ? _cageGauge.Hits : IsStone ? Hits : 0;
 
-        /// <summary>Cracks needed to break free.</summary>
-        public int HitsToBreak => _hitsToBreak;
+        /// <summary>Cracks needed to break free (hits needed to open the cage while caged).</summary>
+        public int HitsToBreak => IsLockedInCage ? _cageHitsToEscape : _hitsToBreak;
 
-        /// <summary>0..1 progress toward breaking free.</summary>
-        public float BreakFraction => IsStone ? Mathf.Clamp01((float)Hits / _hitsToBreak) : 0f;
+        /// <summary>0..1 progress toward breaking free (the struggle meter while carried, the cage's hits while caged).</summary>
+        public float BreakFraction => IsLockedInCage ? Mathf.Clamp01((float)_cageGauge.Hits / _cageHitsToEscape)
+            : !IsStone ? 0f
+            : IsStruggling ? Mathf.Max(_struggle.Progress, (float)Hits / _hitsToBreak)
+            : Mathf.Clamp01((float)Hits / _hitsToBreak);
 
         /// <summary>Seconds until the stone breaks by itself (0 when not stone).</summary>
         public float StoneRemaining => IsStone ? StoneTimer.RemainingTime(Runner) ?? 0f : 0f;
 
+        /// <summary>Stone in the camper's hands: mashing Space breaks free (no needle).</summary>
+        public bool IsStruggling => IsStone && _capture != null && _capture.IsCarried;
+
+        /// <summary>Owner presentation: caged and the cage's minigame has started (after a short wait).</summary>
+        public bool CageMinigameReady => IsLockedInCage && _cagedSince >= 0f && Time.time - _cagedSince >= _cageWarmup;
+
         /// <summary>Owner presentation: where the needle is on the bar (0..1).</summary>
-        public float Needle => _needle;
+        public float Needle => IsLockedInCage ? _cageGauge.Needle : _stoneGauge.Needle;
 
         /// <summary>Owner presentation: centre and width of the green zone on the bar (0..1).</summary>
-        public float GreenCenter => _greenCenter;
-        public float GreenWidth => Mathf.Min(_maxGreenWidth, _greenWidth + _helpBonus);
+        public float GreenCenter => IsLockedInCage ? _cageGauge.GreenCenter : _stoneGauge.GreenCenter;
+        public float GreenWidth => IsLockedInCage ? _cageGreenWidth : Mathf.Min(_maxGreenWidth, _greenWidth + _helpBonus);
 
         /// <summary>Owner only: misses in this stone, for HUD feedback (a miss speeds the needle up).</summary>
         public int MissCount { get; private set; }
@@ -298,6 +332,32 @@ namespace BetterTogether.Gaze
         }
 
         /// <summary>
+        /// The bot camper grabs this gnome to take it to the cage. Its owner decides, like the photo: in play, not caged, not just
+        /// freed (immune) and not part of a tower. The grab holds it still (stone) for the carry; mashing Space breaks free.
+        /// </summary>
+        [Rpc(RpcSources.All, RpcTargets.StateAuthority)]
+        public void RPC_BotGrab()
+        {
+            if (!CanBeGrabbed)
+                return;
+
+            BeginFreeze();
+            _movement.IsFrozen = true;
+        }
+
+        /// <summary>Mirror of <see cref="RPC_BotGrab"/>'s rule, for the camper's decision. Safe to read at any time.</summary>
+        public bool CanBeGrabbed
+        {
+            get
+            {
+                var match = MatchManager.Instance;
+                if (!_isSpawned || IsPetrified || IsGazeImmune || match == null || match.Phase != MatchPhase.Playing)
+                    return false;
+                return _stack == null || (!_stack.IsRiding && _stack.RidersAbove == 0);
+            }
+        }
+
+        /// <summary>
         /// A teammate helps (Docs/diseno-partida.md §8): the green zone of the minigame gets wider. Its owner, who plays the minigame,
         /// decides: stone, not caged. A bot owner (no minigame to widen) gets a crack instead.
         /// </summary>
@@ -369,12 +429,31 @@ namespace BetterTogether.Gaze
             _wasLocked = locked;
             IsLockTarget = locked;
 
-            if (IsPetrified && !GnomeCage.IsCaged(Object.Id))
-                TickMinigame(Time.deltaTime);
+            var dt = Time.deltaTime;
+            var caged = GnomeCage.IsCaged(Object.Id);
+            if (IsPetrified && !caged)
+            {
+                if (IsStruggling)
+                    TickStruggle(dt);
+                else
+                {
+                    _struggle.Reset();
+                    TickMinigame(dt);
+                }
+            }
             else
             {
-                _misses = 0;
+                _stoneGauge.Reset(_stoneGauge.GreenCenter);
+                _struggle.Reset();
                 _helpBonus = 0f;
+            }
+
+            if (caged)
+                TickCage(dt);
+            else
+            {
+                _cagedSince = -1f;
+                _cageRequestedAt = -1f;
             }
 
             _movement.IsFrozen = HoldsStill || _movement.IsCaptured;
@@ -411,7 +490,34 @@ namespace BetterTogether.Gaze
                 UpdateBreaking(hits);
             }
 
+            TickBotCage();
             _movement.IsFrozen = HoldsStill || _movement.IsCaptured;
+        }
+
+        // Authority of a bot gnome: after a while in the cage it gets itself out (its teammates may free it sooner).
+        private void TickBotCage()
+        {
+            if (!GnomeCage.IsCaged(Object.Id) || !TryGetComponent<PlayerCharacter>(out var character) || !character.IsBotSimulated)
+            {
+                _botCagedSince = -1f;
+                _botCageRequestedAt = -1f;
+                return;
+            }
+
+            if (_botCagedSince < 0f)
+                _botCagedSince = Time.time;
+            if (Time.time - _botCagedSince < _botCageSeconds || Time.time - _botCageRequestedAt < 1f)
+                return;
+
+            _botCageRequestedAt = Time.time;
+            RequestCageOpen();
+        }
+
+        private void RequestCageOpen()
+        {
+            var cage = GnomeCage.FindHolding(Object.Id);
+            if (cage != null && cage.CanSelfFree(Object.Id))
+                cage.RPC_RequestSelfFree(Object.Id);
         }
 
         private void BeginFreeze()
@@ -435,32 +541,75 @@ namespace BetterTogether.Gaze
                 Release(_releaseImmunity, true);
         }
 
-        // Owner only, every frame while stone: the needle sweeps; a click in the green is a crack, a miss speeds it up.
+        // Owner only, every frame while stone on the ground: the needle sweeps; a press in the green is a crack, a miss speeds it up.
         private void TickMinigame(float dt)
         {
-            var speed = _needleSpeed * (1f + _missSpeedUp * _misses);
-            _needle += _needleDirection * speed * dt;
-            if (_needle >= 1f) { _needle = 1f; _needleDirection = -1f; }
-            else if (_needle <= 0f) { _needle = 0f; _needleDirection = 1f; }
-
+            _stoneGauge.Tick(dt, _needleSpeed, _missSpeedUp);
             if (Local != this || !ClickIntent.PrimaryPressed(ClickAction.Minigame))
                 return;
 
-            var width = GreenWidth;
-            if (Mathf.Abs(_needle - _greenCenter) <= width * 0.5f)
+            if (_stoneGauge.Press(GreenWidth, Random.value))
             {
                 _pendingHits++;
                 PressCount++;
                 _pressSfx.Play();
-                // The next crack is somewhere else on the bar, never under the needle.
-                _greenCenter = Mathf.Repeat(_greenCenter + 0.35f + Random.value * 0.3f, 1f);
-                _greenCenter = Mathf.Clamp(_greenCenter, width * 0.5f, 1f - width * 0.5f);
             }
             else
-            {
-                _misses++;
                 MissCount++;
+        }
+
+        // Owner only, every frame while the camper carries this stone: every press fills the meter, which drains by itself;
+        // full = all the cracks at once (FixedUpdateNetwork releases it with the hop out of his hands).
+        private void TickStruggle(float dt)
+        {
+            _struggle.Tick(dt, _struggleDrain);
+            if (Local != this || !ClickIntent.PrimaryPressed(ClickAction.Minigame))
+                return;
+
+            PressCount++;
+            _pressSfx.Play();
+            if (_struggle.Press(_strugglePerPress))
+            {
+                _pendingHits += _hitsToBreak;
+                _struggle.Reset();
             }
+        }
+
+        // Owner only, every frame in the cage: after a short wait the needle sweeps; enough hits in the green open the cage.
+        private void TickCage(float dt)
+        {
+            if (_cagedSince < 0f)
+            {
+                _cagedSince = Time.time;
+                _cageGauge.Reset(0.25f + Random.value * 0.5f);
+            }
+
+            if (!CageMinigameReady)
+                return;
+
+            _cageGauge.Tick(dt, _cageNeedleSpeed, _missSpeedUp);
+            // Enough hits: ask the cage to open (asked again every second until it does, in case a request was lost or refused).
+            if (_cageGauge.Hits >= _cageHitsToEscape)
+            {
+                if (Time.time - _cageRequestedAt >= 1f)
+                {
+                    _cageRequestedAt = Time.time;
+                    RequestCageOpen();
+                }
+
+                return;
+            }
+
+            if (!ClickIntent.PrimaryPressed(ClickAction.Minigame))
+                return;
+
+            if (_cageGauge.Press(_cageGreenWidth, Random.value))
+            {
+                PressCount++;
+                _pressSfx.Play();
+            }
+            else
+                MissCount++;
         }
 
         private void Release(float immunitySeconds, bool hop)

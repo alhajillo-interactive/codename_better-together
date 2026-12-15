@@ -130,20 +130,21 @@ rol.gnomo_titulo	Eres un GNOMO	You are a GNOME	Você é um GNOMO
 rol.gnomo_objetivo	Roba, esconde y apaga la fogata	Steal, hide and put out the campfire	Roube, esconda e apague a fogueira
 prompt.aturdido	¡Aturdido!	Stunned!	Atordoado!
 prompt.bajarte	[Clic der.] Bajarte	[Right click] Get down	[Clique dir.] Descer
+prompt.lanzar_lata	[Clic der.] Lanzar la lata al campista	[Right click] Throw the can at the camper	[Clique dir.] Jogar a lata no campista
 prompt.pedir_lanzamiento	[Clic der.] Pedir lanzamiento	[Right click] Ask for a throw	[Clique dir.] Pedir lançamento
 prompt.lanzar_a	[Clic der.] Lanzar a {0}	[Right click] Throw {0}	[Clique dir.] Lançar {0}
 prompt.aupar_a	[Clic der.] Aupar a {0}	[Right click] Boost {0}	[Clique dir.] Impulsionar {0}
 prompt.subir_a	[Clic der.] Subir a {0}	[Right click] Lift {0} up	[Clique dir.] Levantar {0}
 prompt.que_te_suba	[Clic der.] Que {0} te suba	[Right click] Ask {0} to lift you	[Clique dir.] Pedir para {0} te levantar
 prompt.subir_manos	[Clic der.] Subir a las manos de {0}	[Right click] Climb into {0}'s hands	[Clique dir.] Subir nas mãos de {0}
-prompt.subirte_a	[Clic] Subirte a {0}	[Click] Climb on {0}	[Clique] Subir em {0}
-prompt.soltar_a	[Clic] Soltar a {0}	[Click] Drop {0}	[Clique] Soltar {0}
+prompt.subirte_a	[E] Subirte a {0}	[E] Climb on {0}	[E] Subir em {0}
+prompt.soltar_a	[E] Soltar a {0}	[E] Drop {0}	[E] Soltar {0}
 prompt.lanzar_bomba	[Clic] Lanzar bomba	[Click] Throw balloon	[Clique] Jogar balão
 prompt.llenar_bomba	[Clic] Llenar bomba	[Click] Fill balloon	[Clique] Encher balão
 prompt.patear	[Clic] Patear	[Click] Kick	[Clique] Chutar
 prompt.tomando	Tomando {0}...	Picking up {0}...	Pegando {0}...
-prompt.manten_progreso	[Mantén clic] {0}… {1} %	[Hold click] {0}… {1}%	[Segure clique] {0}… {1}%
-prompt.manten	[Mantén clic] {0}	[Hold click] {0}	[Segure clique] {0}
+prompt.manten_progreso	[Mantén E] {0}… {1} %	[Hold E] {0}… {1}%	[Segure E] {0}… {1}%
+prompt.manten	[Mantén E] {0}	[Hold E] {0}	[Segure E] {0}
 prompt.salchicha	Salchicha: {0}	Sausage: {0}	Salsicha: {0}
 prompt.faltan_lenos	Faltan {0} leños	{0} logs to go	Faltam {0} lenhas
 prompt.cubeta_llena	Cubeta: llena	Bucket: full	Balde: cheio
@@ -151,11 +152,11 @@ prompt.cubeta_vacia	Cubeta: vacía	Bucket: empty	Balde: vazio
 prompt.arriba	arriba	up	para cima
 prompt.abajo	abajo	down	para baixo
 prompt.clic_der	[Clic der.]	[Right click]	[Clique dir.]
-prompt.colocar	[Clic] Colocar {0} ({1}/{2})	[Click] Place {0} ({1}/{2})	[Clique] Colocar {0} ({1}/{2})
-prompt.llenar_cubeta	[Clic] Llenar cubeta	[Click] Fill bucket	[Clique] Encher balde
-prompt.apagar_fogata	[Clic] ¡Apagar fogata!	[Click] Put out the fire!	[Clique] Apagar a fogueira!
-prompt.comer_salchicha	[Clic] Comer salchicha	[Click] Eat sausage	[Clique] Comer salsicha
-prompt.soltar	[Clic] Soltar	[Click] Drop	[Clique] Soltar
+prompt.colocar	[E] Colocar {0} ({1}/{2})	[E] Place {0} ({1}/{2})	[E] Colocar {0} ({1}/{2})
+prompt.llenar_cubeta	[E] Llenar cubeta	[E] Fill bucket	[E] Encher balde
+prompt.apagar_fogata	[E] ¡Apagar fogata!	[E] Put out the fire!	[E] Apagar a fogueira!
+prompt.comer_salchicha	[E] Comer salchicha	[E] Eat sausage	[E] Comer salsicha
+prompt.soltar	[E] Soltar	[E] Drop	[E] Soltar
 prompt.pasar	{0} Pasar {1} {2}	{0} Pass {1} {2}	{0} Passar {1} {2}
 manual.campista_titulo	Manual del Campista	Camper's Handbook	Manual do Campista
 manual.campista_objetivo	Tu objetivo: <b>comerte la salchicha</b> antes de que los gnomos completen {0} travesuras.	Your goal: <b>eat the sausage</b> before the gnomes pull off {0} pranks.	Seu objetivo: <b>comer a salsicha</b> antes que os gnomos completem {0} travessuras.
@@ -163,10 +164,10 @@ manual.campista_lenos	Lleva {0} leños a la fogata ({1} de {0})	Bring {0} logs t
 manual.campista_fosforos	Coge los fósforos y enciende el fuego	Grab the matches and light the fire	Pegue os fósforos e acenda o fogo
 manual.campista_parrilla	Pon la salchicha en la parrilla	Put the sausage on the grill	Coloque a salsicha na grelha
 manual.campista_comer	Cómetela cuando esté lista, antes de que se queme	Eat it when it is ready, before it burns	Coma quando estiver pronta, antes que queime
-manual.campista_ayuda	Haz clic derecho para levantar la cámara y paraliza a los gnomos.\nCarga al gnomo paralizado hasta la jaula. Con las manos llenas no hay cámara.\nCuidado: algunas estatuas explotan.	Right click to raise the camera and freeze the gnomes.\nCarry a frozen gnome to the cage. With your hands full there is no camera.\nCareful: some statues explode.	Clique com o botão direito para erguer a câmera e paralisar os gnomos.\nLeve o gnomo paralisado até a jaula. Com as mãos ocupadas não há câmera.\nCuidado: algumas estátuas explodem.
+manual.campista_ayuda	Clic derecho levanta la cámara y paraliza a los gnomos; clic izquierdo patea.\n<b>E</b> agarra al gnomo y lo suelta. Llévalo a la jaula. Con las manos llenas no hay cámara.\nCuidado: algunas estatuas explotan.	Right click raises the camera and freezes the gnomes; left click kicks.\n<b>E</b> grabs a gnome and drops it. Carry it to the cage. With your hands full there is no camera.\nCareful: some statues explode.	Clique direito ergue a câmera e paralisa os gnomos; clique esquerdo chuta.\n<b>E</b> agarra o gnomo e o solta. Leve-o até a jaula. Com as mãos ocupadas não há câmera.\nCuidado: algumas estátuas explodem.
 manual.gnomo_titulo	Manual del Gnomo	Gnome's Handbook	Manual do Gnomo
 manual.gnomo_objetivo	Vuestro objetivo: <b>completar {0} travesuras</b> antes de que el campista cene.	Your goal: <b>pull off {0} pranks</b> before the camper has dinner.	Seu objetivo: <b>completar {0} travessuras</b> antes que o campista jante.
-manual.gnomo_cuerpo	Solo hay una travesura activa. Al principio solo la lee el Jefe: ¡hablad!\nCada una necesita a dos gnomos distintos.\n\n<b>G</b>  Dejar una estatua tuya\n<b>H</b>  Dejar una estatua explosiva\n<b>C</b>  Agachado en la hierba alta no te ven; quieto, eres un adorno\n<b>Q</b>  Bailar y burlarte\n<b>F</b>  Marcar un lugar\n<b>E</b>  Saltar por un hueco, con las manos vacías\nSubid a un compañero para hacer una torre y llegar alto.\nMantén <b>E</b> sobre un compañero en piedra para liberarlo. Si está enjaulado, id a la jaula.	Only one prank is active at a time. At first only the Boss can read it: talk!\nEach one needs two different gnomes.\n\n<b>G</b>  Leave a statue of yourself\n<b>H</b>  Leave an exploding statue\n<b>C</b>  Crouched in tall grass you are hidden; standing still, you are an ornament\n<b>Q</b>  Dance and taunt\n<b>F</b>  Mark a spot\n<b>E</b>  Jump through a gap, empty-handed\nLift a teammate to build a tower and reach high places.\nHold <b>E</b> on a teammate turned to stone to free them. If they are caged, go to the cage.	Só há uma travessura ativa por vez. No início só o Chefe consegue ler: conversem!\nCada uma precisa de dois gnomos diferentes.\n\n<b>G</b>  Deixar uma estátua sua\n<b>H</b>  Deixar uma estátua explosiva\n<b>C</b>  Agachado na grama alta ninguém te vê; parado, você é um enfeite\n<b>Q</b>  Dançar e provocar\n<b>F</b>  Marcar um lugar\n<b>E</b>  Pular por um buraco, de mãos vazias\nLevante um colega para formar uma torre e chegar alto.\nSegure <b>E</b> sobre um colega em pedra para libertá-lo. Se estiver enjaulado, vá até a jaula.
+manual.gnomo_cuerpo	Solo hay una travesura activa. Al principio solo la lee el Jefe: ¡hablad!\nCada una necesita a dos gnomos distintos.\n\n<b>E</b>  Usar, agarrar, soltar y subirte a un compañero\n<b>Clic der.</b>  Aupar, lanzar y bajarte de la torre\n<b>F</b> o <b>clic central</b>  Emotes y órdenes: bailar, reír, ayuda, cuidado, ven aquí, torre\n<b>Espacio</b>  Saltar; en piedra, páralo en lo verde\nSi el campista te lleva, machaca <b>Espacio</b> para soltarte. En la jaula, para la aguja en lo verde con <b>Espacio</b>.\nMantén <b>E</b> sobre un compañero en piedra para liberarlo.	Only one prank is active at a time. At first only the Boss can read it: talk!\nEach one needs two different gnomes.\n\n<b>E</b>  Use, grab, drop and climb on a teammate\n<b>Right click</b>  Boost, throw and get down from the tower\n<b>F</b> or <b>middle click</b>  Emotes and orders: dance, laugh, help, careful, come here, tower\n<b>Space</b>  Jump; as stone, stop it in the green\nIf the camper carries you, mash <b>Space</b> to break free. In the cage, stop the needle in the green with <b>Space</b>.\nHold <b>E</b> on a teammate turned to stone to free them.	Só há uma travessura ativa por vez. No início só o Chefe consegue ler: conversem!\nCada uma precisa de dois gnomos diferentes.\n\n<b>E</b>  Usar, pegar, soltar e subir num colega\n<b>Clique dir.</b>  Impulsionar, lançar e descer da torre\n<b>F</b> ou <b>clique central</b>  Emotes e ordens: dançar, rir, ajuda, cuidado, vem aqui, torre\n<b>Espaço</b>  Pular; em pedra, pare no verde\nSe o campista te carregar, aperte <b>Espaço</b> várias vezes para escapar. Na jaula, pare a agulha no verde com <b>Espaço</b>.\nSegure <b>E</b> sobre um colega em pedra para libertá-lo.
 mision.gnomos_llevan	Los gnomos llevan {0} de {1}	The gnomes have {0} of {1}	Os gnomos têm {0} de {1}
 mision.lista	Lista de Travesuras: {0} / {1}	Prank list: {0} / {1}	Lista de Travessuras: {0} / {1}
 mision.disfruta	Disfruta de tu cena mientras puedas	Enjoy your dinner while you can	Aproveite seu jantar enquanto pode
@@ -185,7 +186,7 @@ mision.enjambre_campista	¡Enjambre! Las mariposas tapan tu cámara	Swarm! Butte
 mision.enjambre_gnomos	¡Enjambre sobre la cámara del campista!	Swarm over the camper's camera!	Enxame sobre a câmera do campista!
 mision.album_campista	¡Álbum completo! Los gnomos salen en tu plano	Album complete! The gnomes show up in your shot	Álbum completo! Os gnomos aparecem na sua foto
 mision.album_gnomos	¡Cuidado! El campista os ve en su plano	Careful! The camper sees you in his shot	Cuidado! O campista vê vocês na foto dele
-prompt.clic	[Clic]	[Click]	[Clique]
+prompt.clic	[E]	[E]	[E]
 comun.duende	Duende	Gnome	Duende
 comun.petrificado	(petrificado)	(petrified)	(petrificado)
 obj.ayudar_cargar	Ayudar a cargar {0}	Help carry {0}	Ajudar a carregar {0}
@@ -247,14 +248,18 @@ torre.sin_sitio	No hay sitio encima	No room on top	Não há espaço em cima
 camara.sin_placas	Sin placas	No plates	Sem chapas
 camara.disparar_una	{0} · Disparar  ·  {1} placa	{0} · Shoot  ·  {1} plate	{0} · Disparar  ·  {1} chapa
 camara.disparar	{0} · Disparar  ·  {1} placas	{0} · Shoot  ·  {1} plates	{0} · Disparar  ·  {1} chapas
-camara.enjaulado	Enjaulado · espera a tus compañeros	Caged · wait for your teammates	Enjaulado · espere seus colegas
+camara.enjaulado	Enjaulado · prepárate para escapar	Caged · get ready to escape	Enjaulado · prepare-se para escapar
 hud.micro_abierto	Micro abierto · M	Mic on · M	Microfone ligado · M
 hud.micro_apagado	Micro apagado · M	Mic off · M	Microfone desligado · M
 ping.ayuda	¡Ayuda!	Help!	Socorro!
-ping.ven	Ven	Come	Vem
+ping.ven	Ven aquí	Come here	Vem aqui
 ping.distrae	Distrae	Distract	Distraia
 ping.torre	Torre aquí	Tower here	Torre aqui
 ping.apunta	Apunta a un sitio	Aim at a spot	Mire em um lugar
+ping.cuidado	¡Cuidado!	Watch out!	Cuidado!
+emote.bailar	Bailar	Dance	Dançar
+emote.reir	Reír	Laugh	Rir
+emote.parar	Parar baile	Stop dancing	Parar dança
 bots.facil	Fácil	Easy	Fácil
 bots.normal	Normal	Normal	Normal
 bots.dificil	Difícil	Hard	Difícil
@@ -343,10 +348,12 @@ ladrido.tira_de_mi	¡Tira de mí desde arriba!	Pull me up from above!	Me puxa l�
 ladrido.fuera	¡Fuera todos!	Everybody out!	Todos para fora!
 ladrido.al_tronco	¡El champiñón, al tronco!	The mushroom, to the trunk!	O cogumelo, no tronco!
 ladrido.sube_arriba	¡Súbete arriba del todo!	Climb right to the top!	Sobe lá no topo!
-ladrido.ponlo	¡Ponlo en el tronco con clic!	Put it in the trunk with a click!	Coloque no tronco com um clique!
+ladrido.ponlo	¡Ponlo en el tronco con la E!	Put it in the trunk with E!	Coloque no tronco com o E!
 ladrido.quieto	¡Quieto ahí, que subimos!	Stay there, we're climbing!	Fica aí, vamos subir!
 ladrido.abierta	¡Abierta! ¡Afuera!	It's open! Out!	Aberta! Pra fora!
-hud.sacudete	¡Clic en el verde!	Click in the green!	Clique no verde!
+hud.sacudete	¡Espacio en el verde!	Space in the green!	Espaço no verde!
+hud.machaca	¡Machaca Espacio para soltarte!	Mash Space to break free!	Aperte Espaço várias vezes para escapar!
+hud.jaula_escapa	¡Espacio en el verde para escapar!	Space in the green to escape!	Espaço no verde para escapar!
 hud.enfocado	¡Enfocado!	In focus!	Focado!
 hud.te_mira	¡El campista te está mirando! No te muevas	The camper is looking at you! Don't move	O campista está olhando para você! Não se mexa
 sala.esperando_empiece	Esperando a que empiece la partida…	Waiting for the game to start…	Esperando a partida começar…

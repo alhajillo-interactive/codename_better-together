@@ -28,11 +28,13 @@ namespace BetterTogether.UI
             }
         }
 
-        // Reduced controls (Docs/diseno-partida.md §9): mouse + WASD + Shift + Space. What each click does depends on the state
-        // and the aim (ClickIntent); the crosshair prompt says it, so the role card only lists the keys.
+        // Reduced controls (Docs/diseno-partida.md §9): WASD + Shift + Space, E to use / grab / drop, the clicks, and F or the
+        // middle click for the emote wheel. What each button does depends on the state and the aim (ClickIntent); the crosshair
+        // prompt says it, so the role card only lists the keys.
         private static readonly Entry[] CamperEntries =
         {
-            new("primary", "patear / usar / foto", "Player/Primary"),
+            new("primary", "patear / foto", "Player/Primary"),
+            new("interact", "usar / agarrar / soltar", "Player/Interact"),
             new("secondary", "cámara", "Player/Secondary"),
             new("jump", "saltar", "Player/Jump"),
             new("sprint", "correr", "Player/Sprint"),
@@ -40,8 +42,9 @@ namespace BetterTogether.UI
 
         private static readonly Entry[] GnomeEntries =
         {
-            new("primary", "usar / subirte", "Player/Primary"),
+            new("interact", "usar / agarrar / subirte", "Player/Interact"),
             new("secondary", "lanzar / aupar", "Player/Secondary"),
+            new("emote", "emotes y órdenes", "Player/Emote"),
             new("jump", "saltar", "Player/Jump"),
             new("sprint", "correr", "Player/Sprint"),
         };
@@ -53,7 +56,7 @@ namespace BetterTogether.UI
         public static string FireKeyText() => KeyText(CamperEntries[0]);
 
         /// <summary>The longest list of any role (how many lines the HUD needs).</summary>
-        public static int MaxEntries => GnomeEntries.Length;
+        public static int MaxEntries => System.Math.Max(GnomeEntries.Length, CamperEntries.Length);
 
         public static Entry[] For(PlayerRole role) => role == PlayerRole.Camper ? CamperEntries : GnomeEntries;
 

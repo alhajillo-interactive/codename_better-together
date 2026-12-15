@@ -187,7 +187,9 @@ namespace BetterTogether.UI
         private Tween _ringPulse;
         private GnomeCapture _capture;
         private Petrifiable _captureOwner;
-        private bool _cagedShown;
+        // What the frozen view shows (written on change only): 0 stone on the ground, 1 struggling in the camper's hands,
+        // 2 caged and waiting, 3 caged with the minigame on. -1 = nothing yet.
+        private int _frozenMode = -1;
 
         // Album.
         private Tween _albumTween;
@@ -724,42 +726,40 @@ namespace BetterTogether.UI
                 _capture = gnome.GetComponent<GnomeCapture>();
             }
 
-            // Locked in the cage: mashing does nothing, so the ring gives way to a waiting message (written on change only).
             var caged = _capture != null && _capture.IsCaged;
-            if (caged != _cagedShown)
+            if (caged || gnome.IsStone)
             {
-                _cagedShown = caged;
-                _shakeLabel.text = Loc.T(caged ? "camara.enjaulado" : "hud.sacudete");
-                _ringRoot.gameObject.SetActive(!caged);
-                _frozenFrame.gameObject.SetActive(!caged); // Not a photo any more: the sepia frame stays for the stone.
-            }
+                // Stone on the ground: the needle. In the camper's hands: the ring fills while mashing Space. In the cage: a short
+                // wait, then the needle again (harder) to get out.
+                var mode = caged ? (gnome.CageMinigameReady ? 3 : 2) : gnome.IsStruggling ? 1 : 0;
+                if (mode != _frozenMode)
+                {
+                    _frozenMode = mode;
+                    _shakeLabel.text = Loc.T(mode switch { 1 => "hud.machaca", 2 => "camara.enjaulado", 3 => "hud.jaula_escapa", _ => "hud.sacudete" });
+                    _ringRoot.gameObject.SetActive(mode <= 1);
+                    _frozenFrame.gameObject.SetActive(!caged); // Not a photo any more: the sepia frame stays for the stone.
+                    _lastRingFill = -1f;
+                    _shownHits = -1;
+                }
 
-            if (caged)
-            {
-                _lastThreatLevel = 3;
-                HudSupport.SetEnabled(_threatGlint, false);
-                HudSupport.SetActive(_frozenRoot, true);
-                HudSupport.SetActive(_needleBar, false);
-                _lastRingFill = -1f;
-                return;
-            }
-
-            if (gnome.IsStone)
-            {
                 _lastThreatLevel = 3;
                 HudSupport.SetEnabled(_threatGlint, false);
                 HudSupport.SetActive(_frozenRoot, true);
                 var fill = gnome.BreakFraction;
-                if (!Mathf.Approximately(fill, _lastRingFill))
+                if (mode <= 1 && !Mathf.Approximately(fill, _lastRingFill))
                 {
                     _lastRingFill = fill;
                     _ringImage.fillAmount = fill;
                 }
 
-                UpdateNeedleBar(gnome);
+                if (mode == 0 || mode == 3)
+                    UpdateNeedleBar(gnome);
+                else
+                    HudSupport.SetActive(_needleBar, false);
                 return;
             }
 
+            _frozenMode = -1;
             HudSupport.SetActive(_frozenRoot, false);
             _lastRingFill = -1f;
             UpdateThreat(gnome, size);

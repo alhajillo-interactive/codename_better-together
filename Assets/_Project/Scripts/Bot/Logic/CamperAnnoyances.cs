@@ -21,6 +21,8 @@ namespace BetterTogether.Bot.Logic
     {
         public float HornRage = 10f;
         public float CampfireRage = 8f;
+        /// <summary>Rage of every tin can that hits him (not a one-shot: any can, any number of times).</summary>
+        public float CanRage = 2f;
         /// <summary>Rage per second for each gnome dancing in his sight (at most <see cref="MaxDancers"/> count).</summary>
         public float DanceRagePerSecond = 3f;
         public int MaxDancers = 2;
@@ -43,6 +45,9 @@ namespace BetterTogether.Bot.Logic
                 _ => 0f,
             };
         }
+
+        /// <summary>Rage of one tin can hitting him (it never runs out).</summary>
+        public float Can() => CanRage;
 
         /// <summary>Rage earned by <paramref name="dancers"/> gnomes dancing in sight during <paramref name="seconds"/>.</summary>
         public float Dance(int dancers, float seconds)
