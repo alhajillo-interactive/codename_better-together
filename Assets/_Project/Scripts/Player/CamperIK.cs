@@ -34,6 +34,9 @@ namespace BetterTogether.Player
         [Header("Feet")]
         [Tooltip("Layers the feet stand on. Empty = Environment.")]
         [SerializeField] private LayerMask _groundMask;
+
+        [Tooltip("Foot IK and the after-Animator ground floor / pinning. Off: the legs play the clips as authored (their feet are already grounded); arms and look IK keep working.")]
+        [SerializeField] private bool _legIK;
         [Tooltip("How far above the character's base the ground probe starts (m): the highest step a foot is raised onto.")]
         [SerializeField, Min(0f)] private float _probeUp = 0.45f;
         [Tooltip("How far below the character's base a foot can reach (m).")]
@@ -423,7 +426,8 @@ namespace BetterTogether.Player
             if (layer == 0)
             {
                 _frameDelta = DeltaTime;
-                Feet(_frameDelta);
+                if (_legIK)
+                    Feet(_frameDelta);
             }
             else
             {
@@ -508,7 +512,7 @@ namespace BetterTogether.Player
                 TrackShoulders(DeltaTime);
                 GripHands();
             }
-            if (_left == null || _right == null)
+            if (!_legIK || _left == null || _right == null)
                 return;
             if (_ragdoll != null && _ragdoll.IsActive)
             {

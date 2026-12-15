@@ -34,6 +34,10 @@ namespace BetterTogether.Player
         private string _getUpBackState = "LevantarseEspalda";
         [SerializeField, Tooltip("Animator state played when the body lies face down.")]
         private string _getUpFrontState = "LevantarseBarriga";
+        [SerializeField, Tooltip("Upper-body layer put back in its rest state when the Animator comes back after the ragdoll (empty = none).")]
+        private string _armsLayer = "Brazos";
+        [SerializeField, Tooltip("Rest state of that layer (no motion: the body layer shows through).")]
+        private string _armsRestState = "Libre";
         [SerializeField, Tooltip("Spin (rad/s) given to the torso by a hit, for a cartoon tumble.")]
         private float _tumble = 8f;
         [SerializeField, Tooltip("Random extra speed (m/s) thrown into each limb by a hit, so arms and legs flail.")]
@@ -81,6 +85,12 @@ namespace BetterTogether.Player
         private Quaternion _modelRestInRoot;
         private float _modelYaw;
         private bool _hasGetUpClip;
+        // Animator parameters cleared when it is switched back on (see ResetAnimatorParameters).
+        private int[] _triggers = System.Array.Empty<int>();
+        private bool _hasJumpParameter;
+        private int _armsLayerIndex = -1;
+        private int _armsRestHash;
+        private static readonly int JumpParameter = Animator.StringToHash("IsJump");
 
         private Phase _phase;
         private float _phaseStart;
@@ -188,6 +198,7 @@ namespace BetterTogether.Player
             _modelRestInRoot = Quaternion.Inverse(transform.rotation) * _model.rotation;
             _hasGetUpClip = _animator.runtimeAnimatorController != null
                 && _animator.HasState(0, Animator.StringToHash(_getUpBackState)) && _animator.HasState(0, Animator.StringToHash(_getUpFrontState));
+            CacheAnimatorParameters();
             _built = true;
         }
 
@@ -381,10 +392,57 @@ namespace BetterTogether.Player
             Reattach();
 
             _animator.enabled = true;
+            ResetAnimatorParameters();
             if (_hasGetUpClip)
                 _animator.Play(onBack ? _getUpBackState : _getUpFrontState, 0, 0f);
             _phase = Phase.GettingUp;
             _phaseStart = Time.time;
+        }
+
+        // Once, on Build (the parameter list allocates).
+        private void CacheAnimatorParameters()
+        {
+            if (_animator.runtimeAnimatorController == null)
+                return;
+
+            var parameters = _animator.parameters;
+            var count = 0;
+            foreach (var parameter in parameters)
+            {
+                if (parameter.type == AnimatorControllerParameterType.Trigger)
+                    count++;
+                _hasJumpParameter |= parameter.nameHash == JumpParameter;
+            }
+
+            _triggers = new int[count];
+            count = 0;
+            foreach (var parameter in parameters)
+            {
+                if (parameter.type == AnimatorControllerParameterType.Trigger)
+                    _triggers[count++] = parameter.nameHash;
+            }
+
+            _armsLayerIndex = string.IsNullOrEmpty(_armsLayer) ? -1 : _animator.GetLayerIndex(_armsLayer);
+            _armsRestHash = Animator.StringToHash(_armsRestState);
+            if (_armsLayerIndex >= 0 && !_animator.HasState(_armsLayerIndex, _armsRestHash))
+                _armsLayerIndex = -1;
+        }
+
+        // The Animator comes back from the ragdoll with whatever was set before the hit or while it was off: a kick, lift or
+        // reaction trigger would cut the get-up, and an IsJump left on would send it to the jump in 1-2 frames. Triggers are
+        // cleared, IsJump starts false (the movement writes the real value on its next Render: the camper is stunned and not
+        // jumping while getting up) and the arms layer starts from its rest state, so nothing it held before the hit plays.
+        private void ResetAnimatorParameters()
+        {
+            if (!_animator.isActiveAndEnabled || _animator.runtimeAnimatorController == null)
+                return;
+
+            for (var i = 0; i < _triggers.Length; i++)
+                _animator.ResetTrigger(_triggers[i]);
+            if (_hasJumpParameter)
+                _animator.SetBool(JumpParameter, false);
+            if (_armsLayerIndex >= 0)
+                _animator.Play(_armsRestHash, _armsLayerIndex, 0f);
         }
 
         private void Reattach()
@@ -449,7 +507,10 @@ namespace BetterTogether.Player
             if (_model != null && _model != transform)
                 _model.rotation = transform.rotation * _modelRestInRoot;
             if (_animator != null)
+            {
                 _animator.enabled = true;
+                ResetAnimatorParameters();
+            }
             _phase = Phase.Off;
         }
     }

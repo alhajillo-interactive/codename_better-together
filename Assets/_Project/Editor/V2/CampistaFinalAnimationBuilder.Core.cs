@@ -1,4 +1,4 @@
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 using UnityEditor;
 using UnityEditor.Animations;
 using UnityEngine;
@@ -19,17 +19,21 @@ namespace BetterTogether.EditorTools.V2
         private const float SampleRate = 30f;
 
         // ---------------------------------------------------------------- transition tempo
-        // One duration scale for every transition of the camper (seconds, fixed duration):
-        // - Snap (0.03-0.06): an action or impact that must read on the next frame (landing, kick, dash, skid, shutter,
-        //   interact). Always shorter than the destination clip's first snap/step, so the blend never covers it.
-        // - Reaction (0.08-0.12): an input that changes the pose a lot (take-off, re-jump, lift) and every hand-off between
-        //   two poses that already match (a clip ending on the next one's first pose).
+        // One duration scale for every transition of the camper (seconds, fixed duration). The quality manual asks for
+        // 0.1-0.25 s blends:
+        // - Snap (0.05): the only blends under 0.1 s, two documented exceptions bound to approved clip timing: the kick's
+        //   strike (8 % of its clip) and the photo's recoil step (55 ms). A 0.1 s blend would swallow both.
+        // - Reaction (0.1): landing, take-off, re-jump, interact, and every hand-off between two poses that already match
+        //   (a clip ending on the next one's first pose). The jump's arm snap (90 ms) still reads at 90 % weight.
+        // - Brace (0.15): into a pose far from the run or the idle that must still read early: the dash's coil, the skid's
+        //   brake, the lift's squat (0.05-0.08 s blends popped the feet 27-40 cm, QA 2026-12-15_0952).
         // - Recovery (0.15-0.25): back to a hub from a pose that does not match it (moving again mid-reaction, the kick's
         //   last stance, lowering the camera, dropping the load), and the slow drifts: apex, stumble, idle flourish,
         //   raising the camera.
         // Exceptions carry a one-line reason where they are used.
         private const float Snap = 0.05f;
-        private const float Reaction = 0.08f;
+        private const float Reaction = 0.1f;
+        private const float Brace = 0.15f;
         private const float Recovery = 0.2f;
 
         // Landing on the move: normalized time when the impact (snap into the squat) has read and the legs may run again.
@@ -526,7 +530,7 @@ namespace BetterTogether.EditorTools.V2
 
         // ---------------------------------------------------------------- assets
 
-        private static AnimationClip Write(string name, AnimationClip clip)
+        private static AnimationClip Write(string name, AnimationClip clip, bool endOnIdleFeet = false, int startOnIdleFoot = -2)
         {
             var path = OutputFolder + name + ".anim";
             clip.name = name;
@@ -536,6 +540,13 @@ namespace BetterTogether.EditorTools.V2
                 var locomotion = name is "Campista_Caminar" or "Campista_Trote" or "Campista_Correr";
                 PlantFeet(clip, locomotion && GroundSpeeds.TryGetValue(name, out var speed) ? speed : 0f, locomotion);
             }
+
+            // Clips handed back to the idle: their last frame's feet where the idle's first frame has them; or, for a clip
+            // entered from the idle, its first frame's support foot (startOnIdleFoot: 0 left, 1 right) (Feet part).
+            if (endOnIdleFeet)
+                AlignFeet(clip, _groundIdle, true, -1);
+            else if (startOnIdleFoot >= 0)
+                AlignFeet(clip, _groundIdle, false, startOnIdleFoot);
 
             // Per-foot IK weight from the finished clip's own footing (the Feet part).
             WriteFootCurves(clip, name);
@@ -699,50 +710,62 @@ namespace BetterTogether.EditorTools.V2
             offLedge.AddCondition(AnimatorConditionMode.Less, -1f, "VerticalSpeed");
             // Take-off: the body is launched on the press, so the blend is the push-off (the clip's first snap comes after it).
             Cut(Go(locomotion, jumpUp, Reaction)).AddCondition(AnimatorConditionMode.If, 0, "IsJump");
+            // The kick is the player's input: after the jump, ahead of the ground reactions.
+            KickFrom(locomotion, kickState);
             // The apex: a slow drift into the flail (the landing can cut it).
             Cut(Go(jumpUp, fall, Recovery)).AddCondition(AnimatorConditionMode.Less, -0.5f, "VerticalSpeed");
-            Go(jumpUp, land, Snap).AddCondition(AnimatorConditionMode.IfNot, 0, "IsJump");
-            Go(fall, land, Snap).AddCondition(AnimatorConditionMode.IfNot, 0, "IsJump");
+            Go(jumpUp, land, Reaction).AddCondition(AnimatorConditionMode.IfNot, 0, "IsJump");
+            Go(fall, land, Reaction).AddCondition(AnimatorConditionMode.IfNot, 0, "IsJump");
             // Re-jump from the landing crouch: the crouch is the anticipation.
             Go(land, jumpUp, Reaction).AddCondition(AnimatorConditionMode.If, 0, "IsJump");
             // Landing on the move: once the impact has read, the legs go back to the run (they would skate in the squat).
             CancelFrom(land, locomotion, LandImpactEnd, Recovery, "Movement", 0.3f);
             // The landing ends on the idle pose: a hand-off timed to finish with the clip.
-            Cut(ExitAtEnd(land, locomotion, Reaction));
+            // Brace, not Reaction: the landing's last squat and the idle are 7.5 cm apart at the feet (3.2x pop at 0.1 s, QA no-IK).
+            KeepFromKick(ExitAtEnd(land, locomotion, Brace));
 
             // Ground reactions: only from locomotion. The trip goes before the skid: when both fire together the gag plays
             // straight away instead of flashing a frame of skid. A stumble is a loss of balance: it eases in over a recovery
             // (its first snap, the fall, comes 0.7 s later), which also keeps the running feet from jumping into its stance.
-            Go(locomotion, trip, Recovery).AddCondition(AnimatorConditionMode.If, 0, "Trip");
-            Go(locomotion, dash, Snap).AddCondition(AnimatorConditionMode.If, 0, "Dash");
-            Go(locomotion, skid, Snap).AddCondition(AnimatorConditionMode.If, 0, "Skid");
+            // All of them can be cut by the destination's own transitions (Cut): a real jump during the blend takes off at once
+            // (Tropezon / Arranque / Derrape -> Salto) instead of waiting for the blend to finish.
+            Cut(Go(locomotion, trip, Recovery)).AddCondition(AnimatorConditionMode.If, 0, "Trip");
+            Cut(Go(locomotion, dash, Brace)).AddCondition(AnimatorConditionMode.If, 0, "Dash");
+            Cut(Go(locomotion, skid, Brace)).AddCondition(AnimatorConditionMode.If, 0, "Skid");
             Cut(Go(locomotion, fidget, Recovery)).AddCondition(AnimatorConditionMode.If, 0, "Fidget");
-            Go(skid, trip, Recovery).AddCondition(AnimatorConditionMode.If, 0, "Trip");
-            // Jumping cuts any reaction short (listed first: it wins over the exits below).
+            // Jumping cuts any reaction short (listed first: it wins over the kick and the exits below).
             foreach (var reaction in new[] { dash, skid, fidget, trip, kickState, liftState, upBack, upFront })
                 Go(reaction, jumpUp, Reaction).AddCondition(AnimatorConditionMode.If, 0, "IsJump");
+            // The kick cuts the standing reactions (dash, skid, fidget, lift), never the landing, the stumble or a get-up:
+            // there the body is not on its feet and a kick would snap it out of the gag. Listed explicitly instead of from
+            // Any State, so those states simply have no way in (the trigger expires unused, see CamperAnimationCues).
+            foreach (var standing in new[] { dash, skid, fidget, liftState })
+                KickFrom(standing, kickState);
+            // The skid's stumble after the jump and the kick: a real input wins over the gag's roll.
+            Cut(Go(skid, trip, Recovery)).AddCondition(AnimatorConditionMode.If, 0, "Trip");
             // Clips that end on the idle / run pose hand over as they end; moving again cancels the slower ones.
             Cut(ExitAtEnd(dash, locomotion, Reaction));
             Cut(ExitAtEnd(skid, locomotion, Reaction));
             Cut(Go(skid, locomotion, Recovery)).AddCondition(AnimatorConditionMode.Greater, 0.6f, "Movement");
             Cut(ExitAtEnd(fidget, locomotion, Reaction));
             Cut(Go(fidget, locomotion, Recovery)).AddCondition(AnimatorConditionMode.Greater, 0.05f, "Movement");
-            Cut(ExitAtEnd(trip, locomotion, Reaction));
+            KeepFromKick(ExitAtEnd(trip, locomotion, Reaction));
             // The gag plays out: moving again only cuts it once he is getting up (a 0.2 s blend from lying flat to the run
             // would drag the body through the ground).
             CancelFrom(trip, locomotion, TripUpFrom, Recovery, "Movement", 0.4f);
-            Cut(ExitAtEnd(upBack, locomotion, Reaction));
-            Cut(ExitAtEnd(upFront, locomotion, Reaction));
+            KeepFromKick(ExitAtEnd(upBack, locomotion, Reaction));
+            KeepFromKick(ExitAtEnd(upFront, locomotion, Reaction));
 
-            Any(baseSm, kickState, Snap).AddCondition(AnimatorConditionMode.If, 0, "Kick");
-            // The kick steps back to the stance inside the clip: a hand-off timed to finish with it.
-            Cut(ExitAtEnd(kickState, locomotion, Reaction));
+            // The kick steps back to the stance inside the clip: a hand-off timed to finish with it. Brace: the kicking leg
+            // lands a little off the idle's stance (4-10x pops at 0.1 s, QA no-IK).
+            Cut(ExitAtEnd(kickState, locomotion, Brace));
             // The full-body lift only from a standstill: on the move the legs keep walking and only the arms lift.
-            var toLift = Any(baseSm, liftState, Reaction);
+            var toLift = Any(baseSm, liftState, Brace);
             toLift.AddCondition(AnimatorConditionMode.If, 0, "Lift");
             toLift.AddCondition(AnimatorConditionMode.Less, 0.2f, "Movement");
             toLift.AddCondition(AnimatorConditionMode.IfNot, 0, "IsJump");
-            Cut(ExitAtEnd(liftState, locomotion, Reaction));
+            // Brace: what is left of the stance difference after the feet alignment (3.7x at 0.1 s, QA no-IK).
+            Cut(ExitAtEnd(liftState, locomotion, Brace));
             Cut(Go(liftState, locomotion, Recovery)).AddCondition(AnimatorConditionMode.Greater, 0.3f, "Movement");
 
             // ----- Upper-body layer: carry, camera, interact. "Libre" (no motion) = the base layer shows through.
@@ -770,7 +793,7 @@ namespace BetterTogether.EditorTools.V2
             var poke = State(sm, "Interactuar", c.Interact, 300, 200);
 
             // The arms' lift starts with the body's (same clip, same blend), so both halves stay in step.
-            Go(empty, liftArms, Reaction).AddCondition(AnimatorConditionMode.If, 0, "Carry");
+            Go(empty, liftArms, Brace).AddCondition(AnimatorConditionMode.If, 0, "Carry");
             // The lift ends in the carry's arms.
             Cut(ExitAtEnd(liftArms, carrying, Reaction));
             Cut(Go(liftArms, empty, Recovery)).AddCondition(AnimatorConditionMode.IfNot, 0, "Carry");
@@ -780,20 +803,20 @@ namespace BetterTogether.EditorTools.V2
             toAim.AddCondition(AnimatorConditionMode.IfNot, 0, "Carry");
             Cut(Go(aiming, empty, Recovery)).AddCondition(AnimatorConditionMode.IfNot, 0, "Aim");
             // Picking something up while aiming: the carry wins (the camera lowers into the lift).
-            Go(aiming, liftArms, Reaction).AddCondition(AnimatorConditionMode.If, 0, "Carry");
+            Go(aiming, liftArms, Brace).AddCondition(AnimatorConditionMode.If, 0, "Carry");
             // The shutter: the photo starts on the aim pose and jolts on its first step, which the blend must not reach.
             Go(aiming, shot, Snap).AddCondition(AnimatorConditionMode.If, 0, "Photo");
             var quickShot = Go(empty, shot, Snap);
             quickShot.AddCondition(AnimatorConditionMode.If, 0, "Photo");
             quickShot.AddCondition(AnimatorConditionMode.IfNot, 0, "Carry");
-            Go(shot, liftArms, Reaction).AddCondition(AnimatorConditionMode.If, 0, "Carry");
+            Go(shot, liftArms, Brace).AddCondition(AnimatorConditionMode.If, 0, "Carry");
             // The photo ends on the aim pose: back to aiming as it ends, or lowered like any release of the aim.
             Cut(ExitAtEnd(shot, aiming, Reaction)).AddCondition(AnimatorConditionMode.If, 0, "Aim");
             Cut(Exit(shot, empty, 1f, Recovery)).AddCondition(AnimatorConditionMode.IfNot, 0, "Aim");
-            Go(empty, poke, Snap).AddCondition(AnimatorConditionMode.If, 0, "Interact");
-            Go(aiming, poke, Snap).AddCondition(AnimatorConditionMode.If, 0, "Interact");
+            Go(empty, poke, Reaction).AddCondition(AnimatorConditionMode.If, 0, "Interact");
+            Go(aiming, poke, Reaction).AddCondition(AnimatorConditionMode.If, 0, "Interact");
             // Interacting picked something up: go straight to the carry instead of finishing the jab.
-            Go(poke, liftArms, Reaction).AddCondition(AnimatorConditionMode.If, 0, "Carry");
+            Go(poke, liftArms, Brace).AddCondition(AnimatorConditionMode.If, 0, "Carry");
             Cut(ExitAtEnd(poke, empty, Reaction));
 
             EditorUtility.SetDirty(controller);
@@ -835,11 +858,12 @@ namespace BetterTogether.EditorTools.V2
         /// </summary>
         private static void CancelFrom(AnimatorState from, AnimatorState to, float start, float duration, string parameter, float threshold)
         {
+            // Hand-backs from a landing, a stumble or a get-up: only the source can cut them (a jump), not Locomocion's kick.
             var length = from.motion is AnimationClip clip ? clip.length : 1f;
             var end = Mathf.Clamp01(1f - Reaction / length);
             var step = Mathf.Max(Reaction / length, 0.01f);
             for (var exit = start; exit < end - 1e-4f; exit += step)
-                Cut(Exit(from, to, exit, duration)).AddCondition(AnimatorConditionMode.Greater, threshold, parameter);
+                KeepFromKick(Exit(from, to, exit, duration)).AddCondition(AnimatorConditionMode.Greater, threshold, parameter);
         }
 
         private static AnimatorStateTransition ExitAtEnd(AnimatorState from, AnimatorState to, float duration)
@@ -858,6 +882,30 @@ namespace BetterTogether.EditorTools.V2
             t.interruptionSource = TransitionInterruptionSource.Destination;
             t.orderedInterruption = true;
             return t;
+        }
+
+        /// <summary>
+        /// A hand-back to Locomocion from a landing, a stumble or a get-up. A Cut would let Locomocion's transitions (the
+        /// kick) start during the blend, a back door into the kick from those states. Here only the source's own earlier
+        /// transitions (ordered: the jump, listed first) can cut it.
+        /// </summary>
+        private static AnimatorStateTransition KeepFromKick(AnimatorStateTransition t)
+        {
+            t.interruptionSource = TransitionInterruptionSource.Source;
+            t.orderedInterruption = true;
+            return t;
+        }
+
+        /// <summary>
+        /// The kick from one grounded state: the Kick trigger with IsJump false (a kick asked for in the air, or on the tick
+        /// the jump starts, has no way in and expires). Reaction (0.1 s), not Snap: at 0.05 s the support foot hopped on entry;
+        /// the strike (0.08 s into the clip) still reads at ~80 % weight.
+        /// </summary>
+        private static void KickFrom(AnimatorState from, AnimatorState kick)
+        {
+            var t = Go(from, kick, Reaction);
+            t.AddCondition(AnimatorConditionMode.If, 0, "Kick");
+            t.AddCondition(AnimatorConditionMode.IfNot, 0, "IsJump");
         }
 
         private static AnimatorStateTransition Any(AnimatorStateMachine sm, AnimatorState to, float duration)

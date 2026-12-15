@@ -40,6 +40,13 @@ namespace BetterTogether.Bot
         [Tooltip("Legs play at the body's real speed so planted feet don't skate (needs the PasoVelocidad parameter).")]
         [SerializeField] private LocomotionCadence _cadence = LocomotionCadence.Default;
         private bool _hasCadenceParameter;
+        [Tooltip("Falling speed (m/s, positive) that decides whether walking off the ground counts as a fall (fall and landing animations). Only starts the airborne flag: once on, it stays until the bot lands. Starting from the ground push (-1 m/s) with gravity 20 m/s², 4 m/s is about half a metre of drop: steps and slopes stay in locomotion.")]
+        [SerializeField, Min(1f)] private float _fallAirborneSpeed = 4f;
+        [Tooltip("Smoothing time (s) of the vertical speed the Animator gets (presentation only, measured from the shown position).")]
+        [SerializeField, Min(0.001f)] private float _verticalSpeedSmoothing = 0.1f;
+        private bool _hasVerticalSpeedParameter;
+        private bool _hasPresentedY;
+        private float _presentedY, _presentedVerticalSpeed;
         [Tooltip("Text floating over the head: ?, ! and short comments.")]
         [SerializeField] private TMP_Text _bark;
         [Tooltip("Flash of the camera.")]
@@ -133,6 +140,8 @@ namespace BetterTogether.Bot
         private int _cornerCount;
         private int _cornerIndex;
         private float _verticalSpeed;
+        // Authority only: airborne since leaving the ground (going up, or a fall past _fallAirborneSpeed) until landing.
+        private bool _airborneLatch;
         private float _nextDecide;
         private float _nextPath;
         private float _stepStarted;
@@ -156,10 +165,16 @@ namespace BetterTogether.Bot
             _isSpawned = true;
             Instance = this;
             _hasCadenceParameter = false;
+            _hasVerticalSpeedParameter = false;
+            _hasPresentedY = false;
+            _presentedVerticalSpeed = 0f;
             if (_animator != null && _animator.runtimeAnimatorController != null)
             {
                 foreach (var parameter in _animator.parameters)
+                {
                     _hasCadenceParameter |= parameter.nameHash == LocomotionCadence.SpeedParameter;
+                    _hasVerticalSpeedParameter |= parameter.nameHash == VerticalSpeedParameter;
+                }
             }
             _spawnPosition = transform.position;
             _spawnRotation = transform.rotation;
@@ -1051,7 +1066,13 @@ namespace BetterTogether.Bot
             var speed = velocity.magnitude;
             var movement = speed <= _walkSpeed ? 0.5f * speed / _walkSpeed : Mathf.Lerp(0.5f, 1f, Mathf.InverseLerp(_walkSpeed, _runSpeed, speed));
             NetMovement = Mathf.Round(movement * 20f) / 20f;
-            NetAirborne = !_controller.isGrounded && _verticalSpeed > 0f || Time.time < _stunUntil;
+            // Airborne from leaving the ground until landing: thrown up (knockback), or walked off a ledge, once the fall is
+            // faster than a step's or a slope's (the threshold only decides whether it starts; it never ends mid-air).
+            if (_controller.isGrounded)
+                _airborneLatch = false;
+            else if (_verticalSpeed > 0f || _verticalSpeed < -_fallAirborneSpeed)
+                _airborneLatch = true;
+            NetAirborne = _airborneLatch || Time.time < _stunUntil;
         }
 
         // ---- Presentation: replicated state, shown by everyone ----
@@ -1073,6 +1094,8 @@ namespace BetterTogether.Bot
                 _animator.SetFloat(MovementParameter, NetMovement, 0.1f, Time.deltaTime);
                 _cadence.Present(_animator, _hasCadenceParameter, transform.position, _animator.GetFloat(MovementParameter), Time.deltaTime);
                 _animator.SetBool(JumpParameter, NetAirborne);
+                if (_hasVerticalSpeedParameter)
+                    _animator.SetFloat(VerticalSpeedParameter, PresentVerticalSpeed());
             }
 
             if (_feedbackReady)
@@ -1131,6 +1154,32 @@ namespace BetterTogether.Bot
 
         private static readonly int MovementParameter = Animator.StringToHash("Movement");
         private static readonly int JumpParameter = Animator.StringToHash("IsJump");
+        private static readonly int VerticalSpeedParameter = Animator.StringToHash("VerticalSpeed");
+        // A presented Y step bigger than this in one frame is a teleport (respawn), not a fall.
+        private const float MaxFrameYStep = 1.5f;
+
+        // Render, every peer: the vertical speed from the presented position, smoothed like the player camper's
+        // (PlayerMovement). Nothing replicated: proxies and late joiners measure it from the NetworkTransform they show.
+        private float PresentVerticalSpeed()
+        {
+            var y = transform.position.y;
+            var dt = Time.deltaTime;
+            if (!_hasPresentedY)
+            {
+                _hasPresentedY = true;
+                _presentedY = y;
+                return _presentedVerticalSpeed = 0f;
+            }
+
+            if (dt <= 0f)
+                return _presentedVerticalSpeed;
+            var delta = y - _presentedY;
+            _presentedY = y;
+            if (Mathf.Abs(delta) > MaxFrameYStep)
+                return _presentedVerticalSpeed = 0f;
+            _presentedVerticalSpeed = Mathf.Lerp(_presentedVerticalSpeed, delta / dt, 1f - Mathf.Exp(-dt / _verticalSpeedSmoothing));
+            return _presentedVerticalSpeed;
+        }
 
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
         private bool _showDebug;

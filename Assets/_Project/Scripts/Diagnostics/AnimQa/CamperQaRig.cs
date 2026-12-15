@@ -76,6 +76,8 @@ namespace BetterTogether.Diagnostics.AnimQa
                     DashWindow = Get<float>(c, "_dashWindow"),
                     FidgetDelay = Get<float>(c, "_fidgetDelay"),
                     FidgetRepeat = Get<Vector2>(c, "_fidgetRepeat"),
+                    FidgetQuietTime = Get<float>(c, "_fidgetQuietTime"),
+                    KickTriggerLifetime = Get<float>(c, "_kickTriggerLifetime"),
                     TripChance = Get<float>(c, "_tripChance"),
                     ArmsYieldTime = Get<float>(c, "_armsYieldTime"),
                     SquashStiffness = Get<float>(c, "_squashStiffness"),
@@ -161,6 +163,9 @@ namespace BetterTogether.Diagnostics.AnimQa
             rig.OriginalCulling = rig.Animator.cullingMode;
             rig.Animator.cullingMode = AnimatorCullingMode.AlwaysAnimate;
             rig.IK = withIK ? root.GetComponent<CamperIK>() : null;
+            // Tools/anim-qa.ps1 -NoIK: keep CamperIK on the rig but disabled, to tell Animator blend pops from IK pops.
+            if (rig.IK != null && System.Environment.GetEnvironmentVariable("ANIM_QA_NOIK") == "1")
+                rig.IK.enabled = false;
             rig.Probe = root.AddComponent<CamperFootProbe>();
             rig.Probe.SetCapacity(probeCapacity);
             rig.Probe.SetSolePoints(leftSole, rightSole);

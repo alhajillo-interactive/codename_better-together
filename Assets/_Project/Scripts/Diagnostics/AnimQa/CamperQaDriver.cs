@@ -34,6 +34,7 @@ namespace BetterTogether.Diagnostics.AnimQa
         public struct CueSettings
         {
             public float RunMovement, StopMovement, SkidWindow, DashRest, DashWindow, FidgetDelay, TripChance, ArmsYieldTime;
+            public float FidgetQuietTime, KickTriggerLifetime;
             public Vector2 FidgetRepeat, LandSquash;
             public float SquashStiffness, SquashDamping, TakeoffStretch, LandSquashPerMeter, LiftSquash, SkidSquash, DashStretch, PhotoSquash;
             public bool FaceMovement;
@@ -56,6 +57,8 @@ namespace BetterTogether.Diagnostics.AnimQa
         private static readonly int TripState = Animator.StringToHash("Tropezon");
         private static readonly int GetUpBackState = Animator.StringToHash("LevantarseEspalda");
         private static readonly int GetUpFrontState = Animator.StringToHash("LevantarseBarriga");
+        private static readonly int LocomotionState = Animator.StringToHash("Locomocion");
+        private static readonly int ArmsRestState = Animator.StringToHash("Libre");
         private const float MaxFrameYStep = 1.5f;
 
         // ---- inputs (the test scenario writes these)
@@ -94,7 +97,7 @@ namespace BetterTogether.Diagnostics.AnimQa
         private bool _primed, _wasCarrying, _wasAirborne;
         private byte _shot, _lastShot;
         private bool _interactPressed, _kickPressed;
-        private float _lastMovement, _sinceRunning = 100f, _restTime, _idleTime, _nextFidget, _leftRestAt = -1f;
+        private float _lastMovement, _sinceRunning = 100f, _restTime, _idleTime, _nextFidget, _leftRestAt = -1f, _settledTime;
         private bool _skidArmed;
         private uint _skids;
         private float _peakY, _lastY;
@@ -103,8 +106,9 @@ namespace BetterTogether.Diagnostics.AnimQa
         private Vector3 _lastPosition, _planarVelocity;
         private bool _hasLastPosition;
         private float _squash, _squashVelocity;
-        private readonly int[] _pendingTrigger = new int[8];
-        private readonly float[] _pendingUntil = new float[8];
+        // Like CamperAnimationCues: room for every trigger of the controller (8) with headroom.
+        private readonly int[] _pendingTrigger = new int[16];
+        private readonly float[] _pendingUntil = new float[16];
 
         public Animator Animator => _animator;
         public bool Grounded => _controller != null && _controller.isGrounded;
@@ -144,8 +148,23 @@ namespace BetterTogether.Diagnostics.AnimQa
         /// <summary>Forces the stumble the skid rolls for (CamperAnimationCues fires Trip on a skid with _tripChance).</summary>
         public void ForceTrip() => Fire(TripParameter, 0.3f);
 
-        /// <summary>CamperRagdoll puts the body back on its feet with Animator.Play of a get-up state.</summary>
-        public void PlayGetUp(bool onBack) => _animator.Play(onBack ? GetUpBackState : GetUpFrontState, 0, 0f);
+        /// <summary>
+        /// CamperRagdoll puts the body back on its feet with Animator.Play of a get-up state, after clearing the triggers,
+        /// IsJump and the arms layer (CamperRagdoll.ResetAnimatorParameters).
+        /// </summary>
+        public void PlayGetUp(bool onBack)
+        {
+            foreach (var p in _animator.parameters)
+            {
+                if (p.type == AnimatorControllerParameterType.Trigger)
+                    _animator.ResetTrigger(p.nameHash);
+            }
+
+            _animator.SetBool(JumpParameter, false);
+            if (_armsLayer >= 0 && _animator.HasState(_armsLayer, ArmsRestState))
+                _animator.Play(ArmsRestState, _armsLayer, 0f);
+            _animator.Play(onBack ? GetUpBackState : GetUpFrontState, 0, 0f);
+        }
 
         /// <summary>Like CamperAnimationCues.OnDisable: the model's scale and turn go back to rest.</summary>
         private void OnDisable()
@@ -217,10 +236,10 @@ namespace BetterTogether.Diagnostics.AnimQa
 
             if (_kickPressed)
             {
-                // PlayerMovement.PlayKickAnimation: slow-down timer, then the Kick trigger on every client.
+                // PlayerMovement.PlayKickAnimation: slow-down timer, then the Kick trigger on every client, with the
+                // lifetime of CamperAnimationCues.PlayKick.
                 _kickSlowTimer = _m.KickSlowTime + _m.KickRecoverTime;
-                _animator.ResetTrigger(KickParameter);
-                _animator.SetTrigger(KickParameter);
+                Fire(KickParameter, _c.KickTriggerLifetime);
                 _kickPressed = false;
             }
         }
@@ -362,9 +381,11 @@ namespace BetterTogether.Diagnostics.AnimQa
             }
 
             _restTime = startMovement < 0.03f ? _restTime + dt : 0f;
+            var settled = !_animator.IsInTransition(0) && _animator.GetCurrentAnimatorStateInfo(0).shortNameHash == LocomotionState;
+            _settledTime = settled ? _settledTime + dt : 0f;
             var idle = grounded && !busyArms && movement < 0.02f;
             _idleTime = idle ? _idleTime + dt : 0f;
-            if (_idleTime > _nextFidget)
+            if (_idleTime > _nextFidget && _settledTime >= _c.FidgetQuietTime)
             {
                 _idleTime = 0f;
                 _nextFidget = Mathf.Lerp(_c.FidgetRepeat.x, _c.FidgetRepeat.y, (float)_random.NextDouble());

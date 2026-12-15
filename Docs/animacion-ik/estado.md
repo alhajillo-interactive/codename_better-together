@@ -3,6 +3,14 @@
 Fecha: 2026-12-15. Rama: `claude/campista-ik-calidad` (worktree `unruffled-goodall-882c52`, sin push).
 Guía: [manual-calidad.md](manual-calidad.md) (copia del Claude Doc de Bryan). Cada fase la hace un subagente de su área; un QA distinto mide y aprueba o devuelve; el líder hace un commit por fase aprobada.
 
+## Decisión de Bryan (2026-12-15, 11:30): solución simple, se cierra el trabajo de animación
+
+Tras probar en el editor, Bryan pidió la solución más simple y no seguir con las fases 6-9. Hecho:
+- `CamperIK._legIK` (nuevo, **apagado**): sin IK de pies, sin suelo de 7 puntos ni pinning en `LateUpdate`. Las piernas reproducen los clips de la fase 4, que ya apoyan los pies. Brazos (agarre) y mirada siguen igual. Volver a encenderlo devuelve el IK viejo (no reescrito).
+- Entrada a la patada: mezcla de 0,05 → 0,1 s (quita la saltadita del pie de apoyo; el golpe se lee al ~80 %).
+- Fase 5 guardada con los saltos de pose que quedan (fin de patada y de alzar gnomo, 3,4–7× sin IK) aceptados como excepción.
+- Fases 6-9 canceladas. Consecuencia conocida: en pendientes y escalones los pies no se adaptan al suelo (pueden flotar o hundirse unos cm).
+
 ## Resumen
 
 | Fase | Área | Estado | Commit |
@@ -10,8 +18,8 @@ Guía: [manual-calidad.md](manual-calidad.md) (copia del Claude Doc de Bryan). C
 | 1. Preparación | Líder + inventario | Aprobada | `b5caf28` |
 | 2. Instrumentación y diagnóstico | QA | Aprobada (el líder verificó las tiras) | `b5caf28` |
 | 3. Rig e importación | Rigger | Aprobada con una decisión pendiente para Bryan | `37501a3` |
-| 4. Clips | Animador de gameplay | **Devuelta por QA, intento 2 de 3 en curso** | — |
-| 5. Animator | Animador técnico | Pendiente | — |
+| 4. Clips | Animador de gameplay | Guardada por decisión de Bryan con fallos pendientes para las fases 6 y 8 | `7b76cfa` |
+| 5. Animator | Animador técnico | Guardada con excepciones (decisión de Bryan). Antes: **Devuelta por QA dos veces (pops de mezcla; corridas `0952` y `1007` + control sin IK). Intento 3 de 3 entregado (corrida `1046_noik`): Aterrizaje resuelto; quedan sin IK entrada a Patada en el pie de apoyo 5×, Patada→Locomocion 3,4–7×, AlzarGnomo→Locomocion 3,45× (umbral 3×). Parado: pregunta a Bryan (excepción de estilo o retocar el clip de la patada).** Medir la etapa 5 con `Tools/anim-qa.ps1 -NoIK` | — |
 | 6. IK (solo pies, peso = estado × curva × contacto) | Animador técnico | Pendiente | — |
 | 7. Integración (squash, cadencia, ciclo de actualización) | Programación | Pendiente | — |
 | 8. QA final + video para Bryan | QA | Pendiente | — |

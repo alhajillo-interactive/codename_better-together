@@ -237,6 +237,7 @@ namespace BetterTogether.Player
 
         private PlayerInteractor _interactor;
         private CamperKick _camperKick;
+        private CamperAnimationCues _animationCues;
         private GardenDisguise _disguise;
         private Carryable _heldItem;
 
@@ -250,6 +251,7 @@ namespace BetterTogether.Player
             TryGetComponent(out _stack);
             TryGetComponent(out _interactor);
             TryGetComponent(out _camperKick);
+            TryGetComponent(out _animationCues);
             TryGetComponent(out _disguise);
             _standHeight = _controller.height;
             _standRadius = _controller.radius;
@@ -1127,6 +1129,9 @@ namespace BetterTogether.Player
             _kickSwingSfx.PlayAt(transform.position);
             if (_camperKick != null)
                 _camperKick.NotifyDecoys();
+            // The camper's cues own the trigger's lifetime (a kick that can't start now is dropped, not queued).
+            if (_animationCues != null && _animationCues.PlayKick())
+                return;
             if (!CanAnimate)
                 return;
 

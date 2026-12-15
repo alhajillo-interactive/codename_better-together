@@ -589,6 +589,46 @@ namespace BetterTogether.EditorTools.V2
             return result;
         }
 
+        /// <summary>
+        /// A standing clip entered from or handed back to the idle: the body (RootT.x/z, baked) is moved by one constant so a
+        /// heel (<paramref name="side"/> 0 left, 1 right, -1 the mid-point of both) on the first or last frame lands where the
+        /// idle's first frame has it. PlantXZ centres the first frame's centre of mass over the root instead, which left the
+        /// lift's feet 30 cm behind the idle's and the kick's support foot 24 cm ahead, and popped those blends. A constant
+        /// shift changes no pose and adds no slide.
+        /// </summary>
+        private static void AlignFeet(AnimationClip clip, AnimationClip idle, bool atEnd, int side)
+        {
+            EditorCurveBinding? bx = null, bz = null;
+            foreach (var binding in AnimationUtility.GetCurveBindings(clip))
+            {
+                if (binding.propertyName == "RootT.x")
+                    bx = binding;
+                else if (binding.propertyName == "RootT.z")
+                    bz = binding;
+            }
+
+            if (bx == null || bz == null || idle == null)
+                return;
+            using var rig = new FootRig();
+            Vector3 Heels(Footing f, int i) => side >= 0 ? f.Points[side][i][0] : (f.Points[0][i][0] + f.Points[1][i][0]) * 0.5f;
+            var reference = Heels(Measure(rig, idle), 0);
+            var cx = AnimationUtility.GetEditorCurve(clip, bx.Value);
+            var cz = AnimationUtility.GetEditorCurve(clip, bz.Value);
+            var before = Measure(rig, clip);
+            AnimationUtility.SetEditorCurve(clip, bx.Value, Shifted(cx, 0.1f));
+            var shifted = Measure(rig, clip);
+            AnimationUtility.SetEditorCurve(clip, bx.Value, cx);
+            var frame = atEnd ? before.Frames : 0;
+            var perUnit = (Heels(shifted, frame).x - Heels(before, frame).x) / 0.1f;
+            if (Mathf.Abs(perUnit) < 1e-4f)
+                return;
+
+            var error = Heels(before, frame) - reference;
+            AnimationUtility.SetEditorCurve(clip, bx.Value, Shifted(cx, -error.x / perUnit));
+            AnimationUtility.SetEditorCurve(clip, bz.Value, Shifted(cz, -error.z / perUnit));
+            Debug.Log($"[CampistaFinal] {clip.name}: {(atEnd ? "last" : "first")} frame's feet aligned to the idle's ({error.x * 100f:0.0}, {error.z * 100f:0.0}) cm");
+        }
+
         /// <summary>A standing clip: sway baked into the pose, planted feet held where they landed.</summary>
         private static AnimationClip Stand(AnimationClip clip)
         {

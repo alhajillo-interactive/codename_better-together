@@ -53,8 +53,14 @@ namespace BetterTogether.Player
         [SerializeField, Min(0.5f)] private float _fidgetDelay = 5f;
         [Tooltip("Random wait (s) between later fidgets while still standing.")]
         [SerializeField] private Vector2 _fidgetRepeat = new(7f, 11f);
+        [Tooltip("Seconds the body must have been settled in locomotion (no kick, landing, dash, skid, stumble, lift or get-up) before a fidget may play: no impatience right after an action.")]
+        [SerializeField, Min(0f)] private float _fidgetQuietTime = 2f;
         [Tooltip("Chance (0-1) that a skid ends in the stumble-and-somersault gag (Tropezon). Presentation only: rolled from the object id and the skid count, so peers that saw the same skids agree.")]
         [SerializeField, Range(0f, 1f)] private float _tripChance = 0.15f;
+
+        [Header("Kick")]
+        [Tooltip("Seconds a kick request waits for a state the kick can start from (not in the air, landing, stumbling or getting up). Past it the request is dropped, never queued: a kick asked for mid-landing does not pop out when the landing ends.")]
+        [SerializeField, Min(0.02f)] private float _kickTriggerLifetime = 0.1f;
 
         [Header("Arms layer")]
         [Tooltip("Seconds the arms layer takes to fade out for a full-body gag (trip, get-up) and back in after it.")]
@@ -80,6 +86,7 @@ namespace BetterTogether.Player
         [Tooltip("Squash of the camera's recoil on a photo.")]
         [SerializeField, Range(0f, 0.4f)] private float _photoSquash = 0.07f;
 
+        private static readonly int KickParameter = Animator.StringToHash("Kick");
         private static readonly int LiftParameter = Animator.StringToHash("Lift");
         private static readonly int CarryParameter = Animator.StringToHash("Carry");
         private static readonly int AimParameter = Animator.StringToHash("Aim");
@@ -91,6 +98,8 @@ namespace BetterTogether.Player
         private static readonly int TripParameter = Animator.StringToHash("Trip");
         private static readonly int MovementParameter = Animator.StringToHash("Movement");
         private static readonly int JumpParameter = Animator.StringToHash("IsJump");
+        // The hub every reaction hands back to.
+        private static readonly int LocomotionState = Animator.StringToHash("Locomocion");
         // Full-body states the arms layer yields to.
         private static readonly int TripState = Animator.StringToHash("Tropezon");
         private static readonly int GetUpBackState = Animator.StringToHash("LevantarseEspalda");
@@ -120,7 +129,7 @@ namespace BetterTogether.Player
         private bool _hasTrip;
         private uint _skids;
 
-        private float _lastMovement, _sinceRunning = 100f, _restTime, _idleTime, _nextFidget, _leftRestAt = -1f;
+        private float _lastMovement, _sinceRunning = 100f, _restTime, _idleTime, _nextFidget, _leftRestAt = -1f, _settledTime;
         private bool _skidArmed;
         private float _peakY, _lastY;
 
@@ -139,8 +148,10 @@ namespace BetterTogether.Player
         private int _upAxis = 1;
         private float _squash, _squashVelocity;
 
-        private readonly int[] _pendingTrigger = new int[8];
-        private readonly float[] _pendingUntil = new float[8];
+        // One slot per trigger of the controller (sized in UsableAnimator; 16 until then, the controller has 8).
+        private int[] _pendingTrigger = new int[16];
+        private float[] _pendingUntil = new float[16];
+        private bool _warnedPendingFull;
 
         private void Awake()
         {
@@ -253,6 +264,22 @@ namespace BetterTogether.Player
             _lastY = y;
         }
 
+        /// <summary>
+        /// Every peer (from PlayerMovement's kick RPC): asks the body layer for the kick. Expires like the other triggers, so
+        /// a kick asked for where it can't start (air, landing, stumble, get-up) is lost instead of playing late.
+        /// Returns false when this camper's Animator can't take it (no camper controller, or disabled by the ragdoll).
+        /// </summary>
+        public bool PlayKick()
+        {
+            if (!_isSpawned)
+                return false;
+            var animator = UsableAnimator();
+            if (animator == null)
+                return false;
+            Fire(animator, KickParameter, _kickTriggerLifetime);
+            return true;
+        }
+
         /// <summary>Owner only: plays the interact jab on every client (stateless presentation, like the kick).</summary>
         public void PlayInteract()
         {
@@ -311,9 +338,13 @@ namespace BetterTogether.Player
 
             _restTime = startMovement < 0.03f ? _restTime + dt : 0f;
 
+            // Time settled in locomotion: any kick, landing, reaction, lift or get-up (or a blend into one) restarts it.
+            var settled = !animator.IsInTransition(0) && animator.GetCurrentAnimatorStateInfo(0).shortNameHash == LocomotionState;
+            _settledTime = settled ? _settledTime + dt : 0f;
+
             var idle = grounded && !busyArms && movement < 0.02f;
             _idleTime = idle ? _idleTime + dt : 0f;
-            if (_idleTime > _nextFidget)
+            if (_idleTime > _nextFidget && _settledTime >= _fidgetQuietTime)
             {
                 _idleTime = 0f;
                 _nextFidget = Random.Range(_fidgetRepeat.x, _fidgetRepeat.y);
@@ -443,6 +474,13 @@ namespace BetterTogether.Player
                     return;
                 }
             }
+
+            // No slot: this trigger would never expire. Can't happen while the slots match the controller's triggers.
+            if (!_warnedPendingFull)
+            {
+                _warnedPendingFull = true;
+                Debug.LogWarning($"[CamperAnimationCues] {name}: no free slot to expire trigger {trigger}; it will stay set until consumed.", this);
+            }
         }
 
         private void ExpireTriggers(Animator animator)
@@ -471,14 +509,24 @@ namespace BetterTogether.Player
                 _hasParameters = false;
                 _hasReactions = false;
                 _hasTrip = false;
+                var triggers = 0;
                 foreach (var parameter in animator.parameters)
                 {
+                    if (parameter.type == AnimatorControllerParameterType.Trigger)
+                        triggers++;
                     if (parameter.nameHash == CarryParameter)
                         _hasParameters = true;
                     if (parameter.nameHash == SkidParameter)
                         _hasReactions = true;
                     if (parameter.nameHash == TripParameter)
                         _hasTrip = true;
+                }
+
+                // Once per Animator, never per frame: room for every trigger, plus headroom.
+                if (_pendingTrigger.Length < triggers)
+                {
+                    _pendingTrigger = new int[triggers + 4];
+                    _pendingUntil = new float[triggers + 4];
                 }
 
                 for (var i = 0; i < _pendingTrigger.Length; i++)

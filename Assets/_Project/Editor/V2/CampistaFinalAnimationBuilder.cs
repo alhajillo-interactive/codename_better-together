@@ -166,14 +166,17 @@ namespace BetterTogether.EditorTools.V2
                     ["Right Lower Leg Stretch"] = new[] { k(0, 0), k(0.65f, 0), k(0.75f, -0.45f), k(0.85f, 0), k(1, 0) },
                 },
                 toward: Span("reposo", 0f, 0f), towardWeight: new[] { k(0, 0), k(0.65f, 0), k(0.9f, 1), k(1, 1) },
-                towardFilter: muscle => muscle.Contains("Leg") || muscle.Contains("Foot") || muscle.Contains("Toes"))))));
+                towardFilter: muscle => muscle.Contains("Leg") || muscle.Contains("Foot") || muscle.Contains("Toes"))))),
+                // The clip is placed so its support (right) foot starts where the idle's stands: the 0.05 s entry blend
+                // popped that foot 7-8 cm in one frame (QA no-IK, phase 5). The strike (the left leg) keeps its timing.
+                startOnIdleFoot: 1);
 
             // ---- Lift: the Mixamo squat to grab something off the floor (fast down, strain), then the same squat played
             // backwards as an explosive stand-up, ending in the carry clip's arms (so the hand-off to Cargando doesn't pop).
             var cLift = Write("Campista_AlzarGnomo", GroundMesh(GroundFeet(Stand(Resample(
                 Warp("alzar", 1.15f, k(0, 0.5f), snap(0.15f, 1.6f), k(0.55f, 2.4f), snap(0.66f, 0.9f), k(1, 0.5f)), 1.3f, false,
                 add: LiftOverlay(), pose: GripHands(),
-                toward: Span("cargar", 0f, 0f), towardWeight: new[] { k(0, 0), k(0.55f, 0), snap(0.68f, 1), k(1, 1) }, towardFilter: IsUpperBody)))));
+                toward: Span("cargar", 0f, 0f), towardWeight: new[] { k(0, 0), k(0.55f, 0), snap(0.68f, 1), k(1, 1) }, towardFilter: IsUpperBody)))), endOnIdleFeet: true);
             // Carry: the Mixamo carry (body leaning back, arms out front), with a rubbery out-of-phase wobble. The hands are
             // placed on the load at runtime by CamperIK.
             // One heavy sag per cycle: the load drops, he holds it there, then hauls it back up with a jerk.

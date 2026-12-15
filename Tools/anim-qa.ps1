@@ -1,13 +1,15 @@
-# QA de animación del campista (Docs/animacion-ik/manual-calidad.md, pruebas 1-13 de la sección 2.4).
+﻿# QA de animación del campista (Docs/animacion-ik/manual-calidad.md, pruebas 1-13 de la sección 2.4).
 # Lanza Unity en batchmode sobre este proyecto: primero la prueba 1 (EditMode, importación) y después las pruebas 2-13 en
 # Play mode (escena creada en runtime, nada se guarda). No corre si el editor tiene el proyecto abierto (Temp/UnityLockfile).
 # Salidas: Logs/anim-qa/<fecha_hora>/ (CSV por prueba, .md por prueba, resumen.md, tiras/*.png, resultados XML y logs).
-# Uso: pwsh Tools/anim-qa.ps1 [-Filter T04] [-NoGraphics] [-SkipEditMode] [-UnityPath "..."]
+# Uso: pwsh Tools/anim-qa.ps1 [-Filter T04] [-NoGraphics] [-SkipEditMode] [-NoIK] [-UnityPath "..."]
+# -NoIK: CamperIK queda desactivado en el rig (separa los pops de mezcla del Animator de los del IK); salida con sufijo _noik.
 param(
     [string]$UnityPath = "C:\Program Files\Unity\Hub\Editor\6000.3.15f1\Editor\Unity.exe",
     [string]$Filter = "",
     [switch]$NoGraphics,
-    [switch]$SkipEditMode
+    [switch]$SkipEditMode,
+    [switch]$NoIK
 )
 
 $project = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
@@ -21,9 +23,10 @@ if (-not (Test-Path $UnityPath)) {
     exit 2
 }
 
-$out = Join-Path $project ("Logs\anim-qa\" + (Get-Date -Format "yyyy-MM-dd_HHmm"))
+$out = Join-Path $project ("Logs\anim-qa\" + (Get-Date -Format "yyyy-MM-dd_HHmm") + $(if ($NoIK) { "_noik" } else { "" }))
 New-Item -ItemType Directory -Force $out | Out-Null
 $env:ANIM_QA_OUT = $out
+$env:ANIM_QA_NOIK = $(if ($NoIK) { "1" } else { "0" })
 $graphics = @()
 if ($NoGraphics) { $graphics = @("-nographics") }   # sin -nographics se generan las tiras PNG
 
