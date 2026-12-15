@@ -1,3 +1,4 @@
+using BetterTogether.Localization;
 using System.Collections.Generic;
 using BetterTogether.Audio;
 using BetterTogether.Combat;
@@ -46,6 +47,9 @@ namespace BetterTogether.Interaction
 
         /// <summary>Earliest moment the safety net may open the cage. Written only by the state authority.</summary>
         [Networked] private TickTimer CageTimer { get; set; }
+
+        /// <summary>Every spawned cage (read-only; bots look for an occupied one).</summary>
+        public static IReadOnlyList<GnomeCage> All => AllCages;
 
         public float CageSeconds => _cageSeconds;
         public Transform InsidePoint => _inside != null ? _inside : transform;
@@ -97,11 +101,11 @@ namespace BetterTogether.Interaction
             if (interactor.Role == PlayerRole.Camper)
             {
                 var carried = interactor.TryGetComponent<GnomeCarrier>(out var carrier) ? carrier.Carried : null;
-                return carried != null ? $"Encerrar a {carried.DisplayName}" : "Encerrar";
+                return carried != null ? Loc.T("obj.encerrar_a", carried.DisplayName) : Loc.T("obj.encerrar");
             }
 
             var occupant = Occupant;
-            return occupant != null ? $"Liberar a {occupant.DisplayName}" : "Liberar";
+            return occupant != null ? Loc.T("obj.liberar_a", occupant.DisplayName) : Loc.T("obj.liberar");
         }
 
         public bool CanInteract(PlayerInteractor interactor) =>
@@ -205,7 +209,7 @@ namespace BetterTogether.Interaction
             var gnome = Caged;
             Open();
             if (MatchManager.Instance != null)
-                MatchManager.Instance.Award(who.Object.StateAuthority, MatchManager.ScoreReason.FreeTeammate);
+                MatchManager.Instance.Award(PlayerCharacter.ParticipantOf(who), MatchManager.ScoreReason.FreeTeammate);
             if (Telemetry.Enabled)
                 Telemetry.Begin("gnome_freed", who).Str("by", "teammate").Int("gnome", GnomeOwnerId(gnome)).Send();
         }

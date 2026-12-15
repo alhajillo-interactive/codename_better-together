@@ -1,3 +1,4 @@
+using BetterTogether.Localization;
 using BetterTogether.Audio;
 using BetterTogether.Gaze;
 using BetterTogether.Interaction;
@@ -186,7 +187,6 @@ namespace BetterTogether.UI
         private Tween _ringPulse;
         private GnomeCapture _capture;
         private Petrifiable _captureOwner;
-        private string _shakeText;
         private bool _cagedShown;
 
         // Album.
@@ -244,6 +244,7 @@ namespace BetterTogether.UI
             _platesRow.gameObject.SetActive(false);
             _albumRoot.gameObject.SetActive(false);
             _threatGlint.enabled = false;
+            BuildNeedleBar();
             _frozenRoot.SetActive(false);
             _bracketRoot.gameObject.SetActive(false);
             _focusedLabel.gameObject.SetActive(false);
@@ -635,9 +636,9 @@ namespace BetterTogether.UI
                 _shootTextsMax = max;
                 _keyText ??= ControlLabels.FireKeyText();
                 _shootTexts = new string[max + 1];
-                _shootTexts[0] = "Sin placas";
+                _shootTexts[0] = Loc.T("camara.sin_placas");
                 for (var n = 1; n <= max; n++)
-                    _shootTexts[n] = $"{_keyText} · Disparar  ·  {n} {(n == 1 ? "placa" : "placas")}";
+                    _shootTexts[n] = Loc.T(n == 1 ? "camara.disparar_una" : "camara.disparar", _keyText, n);
                 _lastShootIndex = -1;
             }
 
@@ -728,8 +729,7 @@ namespace BetterTogether.UI
             if (caged != _cagedShown)
             {
                 _cagedShown = caged;
-                _shakeText ??= _shakeLabel.text;
-                _shakeLabel.text = caged ? "Enjaulado · espera a tus compañeros" : _shakeText;
+                _shakeLabel.text = Loc.T(caged ? "camara.enjaulado" : "hud.sacudete");
                 _ringRoot.gameObject.SetActive(!caged);
                 _frozenFrame.gameObject.SetActive(!caged); // Not a photo any more: the sepia frame stays for the stone.
             }
@@ -739,6 +739,7 @@ namespace BetterTogether.UI
                 _lastThreatLevel = 3;
                 HudSupport.SetEnabled(_threatGlint, false);
                 HudSupport.SetActive(_frozenRoot, true);
+                HudSupport.SetActive(_needleBar, false);
                 _lastRingFill = -1f;
                 return;
             }
@@ -755,12 +756,92 @@ namespace BetterTogether.UI
                     _ringImage.fillAmount = fill;
                 }
 
+                UpdateNeedleBar(gnome);
                 return;
             }
 
             HudSupport.SetActive(_frozenRoot, false);
             _lastRingFill = -1f;
             UpdateThreat(gnome, size);
+        }
+
+        // ---- The stone minigame (Docs/diseno-partida.md §8): a needle sweeps a bar; click when it is in the green ----
+
+        [Header("Stone minigame")]
+        [Tooltip("Size of the needle bar (px at 1080p), under the ring.")]
+        [SerializeField] private Vector2 _needleBarSize = new(420f, 30f);
+        [Tooltip("Vertical position of the needle bar from the screen centre (px at 1080p).")]
+        [SerializeField] private float _needleBarY = -170f;
+
+        private GameObject _needleBar;
+        private RectTransform _needleBarRect;
+        private RectTransform _greenZone;
+        private RectTransform _needleMark;
+        private Image[] _crackDots;
+        private int _shownHits = -1;
+
+        private void BuildNeedleBar()
+        {
+            var theme = UiTheme.Safe;
+            _needleBar = new GameObject("NeedleBar", typeof(RectTransform), typeof(Image));
+            _needleBarRect = (RectTransform)_needleBar.transform;
+            _needleBarRect.SetParent(_frozenRoot.transform, false);
+            _needleBarRect.anchorMin = _needleBarRect.anchorMax = new Vector2(0.5f, 0.5f);
+            _needleBarRect.sizeDelta = _needleBarSize;
+            _needleBarRect.anchoredPosition = new Vector2(0f, _needleBarY);
+            _needleBar.GetComponent<Image>().color = UiTheme.WithAlpha(theme.ink, 0.8f);
+
+            _greenZone = NewBarPart("Verde", new Color(0.35f, 0.8f, 0.35f, 0.95f)); // ui-color-ok: the green zone of the minigame
+            _needleMark = NewBarPart("Aguja", theme.cream);
+            _needleMark.sizeDelta = new Vector2(8f, _needleBarSize.y + 14f);
+
+            _crackDots = new Image[3];
+            for (var i = 0; i < _crackDots.Length; i++)
+            {
+                var dot = new GameObject("Grieta" + i, typeof(RectTransform), typeof(Image));
+                var rect = (RectTransform)dot.transform;
+                rect.SetParent(_needleBarRect, false);
+                rect.anchorMin = rect.anchorMax = new Vector2(0.5f, 0f);
+                rect.sizeDelta = new Vector2(22f, 22f);
+                rect.anchoredPosition = new Vector2((i - 1) * 34f, -26f);
+                _crackDots[i] = dot.GetComponent<Image>();
+            }
+        }
+
+        private RectTransform NewBarPart(string name, Color color)
+        {
+            var go = new GameObject(name, typeof(RectTransform), typeof(Image));
+            var rect = (RectTransform)go.transform;
+            rect.SetParent(_needleBarRect, false);
+            rect.anchorMin = rect.anchorMax = new Vector2(0f, 0.5f);
+            rect.sizeDelta = new Vector2(10f, _needleBarSize.y);
+            go.GetComponent<Image>().color = color;
+            go.GetComponent<Image>().raycastTarget = false;
+            return rect;
+        }
+
+        private void UpdateNeedleBar(Petrifiable gnome)
+        {
+            if (_needleBar == null)
+                return;
+
+            HudSupport.SetActive(_needleBar, true);
+            var width = _needleBarSize.x;
+            _greenZone.sizeDelta = new Vector2(gnome.GreenWidth * width, _needleBarSize.y);
+            _greenZone.anchoredPosition = new Vector2(gnome.GreenCenter * width, 0f);
+            _needleMark.anchoredPosition = new Vector2(gnome.Needle * width, 0f);
+
+            var hits = gnome.StoneHits;
+            if (hits == _shownHits)
+                return;
+
+            _shownHits = hits;
+            var theme = UiTheme.Safe;
+            for (var i = 0; i < _crackDots.Length; i++)
+            {
+                _crackDots[i].gameObject.SetActive(i < gnome.HitsToBreak);
+                _crackDots[i].color = i < hits ? theme.cream : UiTheme.WithAlpha(theme.ink, 0.5f);
+            }
         }
 
         // Level 1: inside a cone. Level 2: locked (the glint grows and turns ember, pulsing once per second). Level 3 is the

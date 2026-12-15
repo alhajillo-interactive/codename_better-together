@@ -1,3 +1,4 @@
+using BetterTogether.Localization;
 // Requires Photon Fusion 2. The FUSION_WEAVER define is added automatically when the SDK is imported,
 // so this file compiles to nothing until then.
 #if FUSION_WEAVER
@@ -113,7 +114,7 @@ namespace BetterTogether.Networking
             {
                 // The runner stopped without us asking (kicked, network drop, session closed).
                 _wasConnected = false;
-                _ = ReturnToMenu("Se perdió la conexión con la sala.");
+                _ = ReturnToMenu(Loc.T("red.perdida"));
             }
         }
 
@@ -132,7 +133,7 @@ namespace BetterTogether.Networking
 
         private Task<bool> CreatePublicAs(string mode)
         {
-            return StartSession(mode, $"Campamento {UnityEngine.Random.Range(1000, 10000)}", true, PublicProps(PhaseLobby));
+            return StartSession(mode, Loc.T("red.campamento_n", UnityEngine.Random.Range(1000, 10000)), true, PublicProps(PhaseLobby));
         }
 
         /// <summary>Joins a room picked from <see cref="Sessions"/>.</summary>
@@ -140,13 +141,13 @@ namespace BetterTogether.Networking
         {
             if (session == null || !session.IsValid)
             {
-                LastError = "La sala ya no existe";
+                LastError = Loc.T("red.no_existe");
                 return Task.FromResult(false);
             }
 
             if (session.PlayerCount >= session.MaxPlayers)
             {
-                LastError = "La sala está llena";
+                LastError = Loc.T("red.llena");
                 return Task.FromResult(false);
             }
 
@@ -186,7 +187,7 @@ namespace BetterTogether.Networking
             if (!TryGetSceneRef(_gameplayScene, out var gameplaySceneRef, out var sceneError))
             {
                 Debug.LogError($"[ConnectionManager] Gameplay Scene: {sceneError}", this);
-                LastError = $"Escena de juego no válida: {sceneError}";
+                LastError = Loc.T("red.escena_invalida", sceneError);
                 return false;
             }
 
@@ -227,7 +228,7 @@ namespace BetterTogether.Networking
             if (finished != startTask)
             {
                 Debug.LogError($"[ConnectionManager] Timed out after {_connectTimeout:0}s starting the session.");
-                LastError = "La conexión tardó demasiado.";
+                LastError = Loc.T("red.tardo");
                 // The abandoned start call fails once the runner shuts down; observe it so it isn't reported as unobserved.
                 _ = startTask.ContinueWith(t => _ = t.Exception, TaskContinuationOptions.OnlyOnFaulted);
                 IsConnecting = false;
@@ -244,9 +245,9 @@ namespace BetterTogether.Networking
                 _lastFailure = result.ShutdownReason;
                 LastError = result.ShutdownReason switch
                 {
-                    ShutdownReason.GameIsFull => "La sala está llena",
-                    ShutdownReason.GameNotFound => "La sala ya no existe",
-                    _ => $"No se pudo conectar ({result.ShutdownReason})",
+                    ShutdownReason.GameIsFull => Loc.T("red.llena"),
+                    ShutdownReason.GameNotFound => Loc.T("red.no_existe"),
+                    _ => Loc.T("red.fallo_motivo", result.ShutdownReason),
                 };
                 await Disconnect();
                 return false;
@@ -369,7 +370,7 @@ namespace BetterTogether.Networking
 
             if (!ok)
             {
-                LastError = "No se pudo cargar la lista de partidas";
+                LastError = Loc.T("publicas.lista_fallo");
                 await StopBrowsing();
             }
 

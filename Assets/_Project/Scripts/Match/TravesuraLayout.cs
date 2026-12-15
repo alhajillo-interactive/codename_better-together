@@ -6,7 +6,7 @@ namespace BetterTogether.Match
 {
     /// <summary>
     /// The list of pranks of one level. Scene component without networking; progress lives in <see cref="MatchManager"/>.
-    /// A level without it plays as before. It also shows the lasting result of each finished prank. Built by AbrazoLevelBuilder.
+    /// A level without it plays as before. It also shows the lasting result of each finished prank. Built by AlturasTravesurasBuilder.
     /// </summary>
     public class TravesuraLayout : MonoBehaviour
     {

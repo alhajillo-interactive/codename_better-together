@@ -8,7 +8,6 @@ using BetterTogether.Player;
 using BetterTogether.Diagnostics;
 using Fusion;
 using UnityEngine;
-using UnityEngine.InputSystem;
 
 namespace BetterTogether.Gaze
 {
@@ -76,11 +75,11 @@ namespace BetterTogether.Gaze
         [Header("Plates and shutter")]
         [Tooltip("Plates a full camera holds; every shot spends one.")]
         [Min(1)]
-        [SerializeField] private int _maxPlates = 3;
+        [SerializeField] private int _maxPlates = 1;
         [Tooltip("Seconds to recharge one plate.")]
-        [SerializeField] private float _plateRechargeSeconds = 4f;
+        [SerializeField] private float _plateRechargeSeconds = 15f;
         [Tooltip("Seconds after a shot before plates start recharging.")]
-        [SerializeField] private float _plateRegenDelay = 1f;
+        [SerializeField] private float _plateRegenDelay = 0f;
         [Tooltip("Minimum seconds between two shots (max 3 flashes per second at 0.4).")]
         [SerializeField] private float _minShotInterval = 0.4f;
         [Tooltip("Shutter mode the camper starts with: Click = variant B (default), Auto = variant A.")]
@@ -106,8 +105,6 @@ namespace BetterTogether.Gaze
         private bool _isSpawned;
         private PlayerMovement _movement;
         private PlayerInteractor _interactor;
-        private InputAction _focus;
-        private InputAction _attack;
 
         // Authority only: a shot click read in Update, consumed in FixedUpdateNetwork, and the click kept until the focus completes.
         private bool _attackQueued;
@@ -299,15 +296,15 @@ namespace BetterTogether.Gaze
             if (!HasStateAuthority)
                 return;
 
-            Local = this;
+            var localHuman = PlayerCharacter.IsLocalHumanObject(this);
+            if (localHuman)
+                Local = this;
             IsGazeEnabled = _enabledOnSpawn;
             LockFull = false;
             FillPlates(Runner.Tick.Raw);
             NetLastShotTick = Runner.Tick.Raw - NoShotTicks;
             NetMode = _defaultMode;
             IsFocusing = false;
-            _focus = InputSystem.actions.FindAction("Player/Focus");
-            _attack = InputSystem.actions.FindAction("Player/Attack");
             MatchManager.OnGameStarted += HandleGameStarted;
         }
 
@@ -331,11 +328,11 @@ namespace BetterTogether.Gaze
         // Reads the shot click here (input is per frame); only the flag is kept, FixedUpdateNetwork decides and writes.
         private void Update()
         {
-            if (!_isSpawned || !HasStateAuthority || _attack == null)
+            if (!_isSpawned || !HasStateAuthority || !PlayerCharacter.IsLocalHumanObject(this))
                 return;
 
-            // Left click also re-locks the cursor (FirstPersonCamera), so ignore it while the cursor is free.
-            if (IsFocusing && Cursor.lockState == CursorLockMode.Locked && _attack.WasPressedThisFrame())
+            // ClickIntent: with the camera held up the left click is the shutter (None while the cursor is free).
+            if (IsFocusing && ClickIntent.PrimaryPressed(ClickAction.Shutter))
                 _attackQueued = true;
         }
 
@@ -424,7 +421,7 @@ namespace BetterTogether.Gaze
                 FillPlates(Runner.Tick.Raw);
             }
 
-            var wantsFocus = _focus != null && _focus.IsPressed() && Cursor.lockState == CursorLockMode.Locked;
+            var wantsFocus = PlayerCharacter.IsLocalHumanObject(this) && ClickIntent.SecondaryHeld(ClickAction.Camera);
             var focusing = wantsFocus && CanRaise;
             if (focusing != IsFocusing)
                 IsFocusing = focusing;

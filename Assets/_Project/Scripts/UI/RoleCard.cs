@@ -1,3 +1,4 @@
+using BetterTogether.Localization;
 using System.Text;
 using BetterTogether.Diagnostics;
 using BetterTogether.Match;
@@ -39,11 +40,7 @@ namespace BetterTogether.UI
         [Tooltip("Scale the card pops in from.")]
         [SerializeField] private float _enterScale = 0.85f;
 
-        [Header("Texts (shown to the player)")]
-        [SerializeField] private string _camperTitle = "Eres el CAMPISTA";
-        [SerializeField] private string _camperObjective = "1 Leños → 2 Fósforos → 3 Salchicha";
-        [SerializeField] private string _gnomeTitle = "Eres un GNOMO";
-        [SerializeField] private string _gnomeObjective = "Roba, esconde y apaga la fogata";
+        // Texts shown to the player live in Resources/Textos.txt (keys rol.*), in every language.
 
         private readonly StringBuilder _builder = new();
 
@@ -168,10 +165,10 @@ namespace BetterTogether.UI
             _builtRole = role;
             var camper = role == PlayerRole.Camper;
             if (_title != null)
-                _title.text = camper ? _camperTitle : _gnomeTitle;
+                _title.text = Loc.T(camper ? "rol.campista_titulo" : "rol.gnomo_titulo");
 
             if (_objective != null)
-                _objective.text = camper ? _camperObjective : _gnomeObjective;
+                _objective.text = Loc.T(camper ? "rol.campista_objetivo" : "rol.gnomo_objetivo");
 
             if (_controls != null)
             {

@@ -1,3 +1,4 @@
+using BetterTogether.Localization;
 using System.Threading.Tasks;
 using BetterTogether.Networking;
 using BetterTogether.Player;
@@ -47,6 +48,8 @@ namespace BetterTogether.UI
         [SerializeField] TMP_InputField playerName;
         [Tooltip("Label for validation, progress and connection errors. Created at runtime next to the join button if left empty.")]
         [SerializeField] TMP_Text _status;
+        [Tooltip("Optional: 'Back' button of the connect screen (Esc does the same).")]
+        [SerializeField] Button backBTN;
 
         private bool _busy;
 
@@ -58,6 +61,8 @@ namespace BetterTogether.UI
             exitBTN.onClick.AddListener(ExitGame);
             joinBTN.onClick.AddListener(OnSubmitClicked);
             creditsCloseBTN.onClick.AddListener(CreditClose);
+            if (backBTN != null)
+                backBTN.onClick.AddListener(BackToMainMenu);
             if (settingsBTN != null)
                 settingsBTN.onClick.AddListener(OpenSettings);
             if (publicBTN != null)
@@ -98,6 +103,8 @@ namespace BetterTogether.UI
             exitBTN.onClick.RemoveListener(ExitGame);
             joinBTN.onClick.RemoveListener(OnSubmitClicked);
             creditsCloseBTN.onClick.RemoveListener(CreditClose);
+            if (backBTN != null)
+                backBTN.onClick.RemoveListener(BackToMainMenu);
             if (settingsBTN != null)
                 settingsBTN.onClick.RemoveListener(OpenSettings);
             if (publicBTN != null)
@@ -174,6 +181,10 @@ namespace BetterTogether.UI
 
             roomName.text = mode == JoinMode.Create ? GenerateRoomCode() : PlayerPrefs.GetString(LastRoomKey, "");
             playerName.text = LocalPlayerProfile.Name;
+            // The confirm button says what it does: create a room or join one (shared mode joins or creates the same way).
+            var joinLabel = joinBTN.GetComponentInChildren<TMP_Text>(true);
+            if (joinLabel != null)
+                joinLabel.text = Loc.T(mode == JoinMode.Create ? "menu.crear" : "menu.unirse");
             SetStatus(null);
             SetInteractable(true);
         }
@@ -203,20 +214,20 @@ namespace BetterTogether.UI
             var code = roomName.text.Trim().ToUpperInvariant();
             if (code.Length < MinRoomCodeLength)
             {
-                SetStatus("Escribe el código de la sala", true);
+                SetStatus(Loc.T("conexion.codigo_falta"), true);
                 return;
             }
 
             var manager = ConnectionManager.Instance != null ? ConnectionManager.Instance : FindAnyObjectByType<ConnectionManager>();
             if (manager == null)
             {
-                SetStatus("No se encontró el gestor de conexión", true);
+                SetStatus(Loc.T("conexion.sin_gestor"), true);
                 return;
             }
 
             var chosenName = LocalPlayerProfile.Sanitize(playerName.text);
             if (string.IsNullOrEmpty(chosenName))
-                chosenName = $"Duende {Random.Range(1000, 10000)}";
+                chosenName = Loc.T("conexion.nombre_azar", Random.Range(1000, 10000));
             LocalPlayerProfile.Name = chosenName;
             playerName.SetTextWithoutNotify(LocalPlayerProfile.Name);
 
@@ -225,7 +236,7 @@ namespace BetterTogether.UI
 
             _busy = true;
             SetInteractable(false);
-            SetStatus("Conectando…");
+            SetStatus(Loc.T("conexion.conectando"));
 
             var ok = false;
             try
@@ -243,7 +254,7 @@ namespace BetterTogether.UI
 
             _busy = false;
             SetInteractable(true);
-            SetStatus(string.IsNullOrEmpty(manager.LastError) ? "No se pudo conectar" : manager.LastError, true);
+            SetStatus(string.IsNullOrEmpty(manager.LastError) ? Loc.T("conexion.fallo") : manager.LastError, true);
         }
 
         private void SetInteractable(bool value)

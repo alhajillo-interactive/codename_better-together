@@ -1,5 +1,5 @@
 // C6.2a lint: the UI scripts must not paint hard-coded colours. Text and UI colours come from UiTheme (tokens of the
-// semantic palette, Docs/plan/fase-6/plan-ux-ui.md section 3); a hard-coded colour is what made the objective lines
+// semantic palette, Docs/plan/v1/fase-6/plan-ux-ui.md section 3); a hard-coded colour is what made the objective lines
 // unreadable on paper. A line that really needs one (a screen flash, a world gizmo) ends with "// ui-color-ok: <reason>".
 // Reads the .cs files from disk, so it needs no reference to the game assembly (which an asmdef cannot reference).
 using System.Collections.Generic;

@@ -1,3 +1,4 @@
+using BetterTogether.Localization;
 using System.Collections.Generic;
 using BetterTogether.Audio;
 using BetterTogether.Combat;
@@ -28,14 +29,29 @@ namespace BetterTogether.Player
         [SerializeField, Min(1)] private int _maxTowerHeight = 3;
         [Tooltip("Metres above a gnome's root where its rider's root sits.")]
         [SerializeField, Min(0f)] private float _seatHeight = 0.62f;
+        [Tooltip("Metres above a gnome's root where its rider's model stands (top of the head, hat squashed). The rider's model is " +
+                 "drawn lower by Seat Height minus this; its root, reach and collisions keep the seat.")]
+        [SerializeField, Min(0f)] private float _visualSeatHeight = 0.33f;
+        [Tooltip("Speed (m/s) at which a rider's model settles onto the head below, or springs back when it gets off.")]
+        [SerializeField, Min(0.1f)] private float _visualSettleSpeed = 4f;
+        [Tooltip("Extra room (m) needed above the bodies of a tower before a gnome may climb it (nothing solid there).")]
+        [SerializeField, Min(0f)] private float _headroomMargin = 0.1f;
         [Tooltip("Walk and sprint speed multiplier of a gnome for every gnome it carries above it.")]
         [SerializeField, Range(0.1f, 1f)] private float _speedPerRider = 0.85f;
 
         [Header("Climbing")]
-        [Tooltip("How far from the camera a gnome can be to climb on it.")]
+        [Tooltip("How far from this gnome's eyes (along the crosshair) a gnome can be to climb on it.")]
         [SerializeField, Min(0f)] private float _reach = 1.6f;
+        [Tooltip("Metres behind the eyes (towards the camera) where the aim starts, so a gnome right beside you still counts.")]
+        [SerializeField, Min(0f)] private float _aimBackTolerance = 0.35f;
         [Tooltip("Largest distance between the camera ray and a gnome's body for it to count as aimed.")]
         [SerializeField, Min(0f)] private float _aimRadius = 0.3f;
+        [Tooltip("Margin round the crosshair dot (degrees): when no gnome is exactly under it, the one in reach closest to the dot within this angle counts.")]
+        [SerializeField, Range(0f, 20f)] private float _marginAngle = 8f;
+        [Tooltip("The same margin in metres from the crosshair line, for a gnome right beside you.")]
+        [SerializeField, Min(0f)] private float _marginRadius = 0.2f;
+        [Tooltip("Extra degrees the aimed gnome keeps before the aim jumps to another one (no flicker between two).")]
+        [SerializeField, Min(0f)] private float _stickyDegrees = 3f;
         [Tooltip("Height of a gnome's body above its root; the aim checks the line from the root to this height.")]
         [SerializeField, Min(0f)] private float _bodyHeight = 0.6f;
         [Tooltip("Layers that can block the line of sight to the aimed gnome.")]
@@ -58,6 +74,20 @@ namespace BetterTogether.Player
         [Header("Passing items")]
         [Tooltip("Seconds after passing an item before this gnome can pass another one.")]
         [SerializeField, Min(0f)] private float _handOffCooldown = 0.35f;
+
+        [Header("Throw (V2)")]
+        [Tooltip("Apex of a thrown rider above the seat it leaves (m).")]
+        [SerializeField, Min(0f)] private float _throwHeight = 2.5f;
+        [Tooltip("Horizontal distance a thrown rider covers before coming back to seat height (m).")]
+        [SerializeField, Min(0f)] private float _throwDistance = 5f;
+
+        [Tooltip("Speed (m/s) at which a thrown gnome that hits the camper bounces back off it.")]
+        [SerializeField, Min(0f)] private float _bulletBounceBack = 2f;
+        [Tooltip("Apex (m) of the little hop a thrown gnome makes when it bounces off the camper.")]
+        [SerializeField, Min(0f)] private float _bulletBounceHeight = 0.8f;
+
+        [Tooltip("Seconds a bot waits (A la de tres) between a human rider asking to be thrown and the throw (B2.3).")]
+        [SerializeField, Min(0f)] private float _throwCountdownSeconds = 0.9f;
 
         [Header("Feedback")]
         [Tooltip("Field of view added for a moment on the local camera when climbing.")]
@@ -82,9 +112,7 @@ namespace BetterTogether.Player
         private Petrifiable _petrifiable;
         private BalloonThrower _balloon;
         private CharacterController _controller;
-        private InputAction _attack;
         private InputAction _jump;
-        private InputAction _focus;
         private float _nextHandOffTime;
         private GnomeStack _aimed;
         private float _nextClimbTime;
@@ -95,8 +123,19 @@ namespace BetterTogether.Player
         private float _climbStartTime;
         private bool _climbing;
         private bool _mountHadMount;
+        private Transform _model;
+        private Vector3 _modelRest;
+        private float _visualDrop;
         private bool _isSpawned;
         private bool _wasTowerFrozen;
+        // Authority-local (never replicated): a human rider asked this bot mount to throw it; the throw happens when the timer ends.
+        private TickTimer _throwTimer;
+        private Vector3 _throwDirection;
+        private GnomeStack _throwRider;
+        // Authority-local (never replicated): while thrown, this gnome is a "bullet" that knocks the camper down on contact.
+        private float _bulletUntil;
+        private float _bulletSince;
+        private Vector3 _bulletDirection;
 
         [Networked] private GnomeStack MountRef { get; set; }
 
@@ -222,6 +261,12 @@ namespace BetterTogether.Player
         /// <summary>Where this gnome's root is posed: on its mount's seat when riding, otherwise where it really is.</summary>
         public Vector3 PosedPosition => Posed(0);
 
+        /// <summary>Presentation: how far below its root this gnome's model is drawn right now (it rides on heads lower than the seat).</summary>
+        public float ModelDrop => _visualDrop;
+
+        /// <summary>Where this gnome's model stands: its posed root, lowered onto the heads below when it rides.</summary>
+        public Vector3 VisualFeet => PosedPosition + Vector3.down * VisualDrop(0);
+
         /// <summary>Metres above this gnome's root where its rider's root sits.</summary>
         public float SeatHeight => _seatHeight;
 
@@ -255,6 +300,12 @@ namespace BetterTogether.Player
             _petrifiable = GetComponent<Petrifiable>();
             _controller = GetComponent<CharacterController>();
             TryGetComponent(out _balloon);
+            var animator = GetComponentInChildren<Animator>(true);
+            _model = _petrifiable != null && _petrifiable.Visual != null ? _petrifiable.Visual : animator != null ? animator.transform : null;
+            if (_model == transform)
+                _model = null; // never move the root itself
+            if (_model != null)
+                _modelRest = _model.localPosition;
         }
 
         public override void Spawned()
@@ -267,16 +318,19 @@ namespace BetterTogether.Player
             if (!HasStateAuthority)
                 return;
 
-            Local = this;
             _movement.Teleported += HandleTeleported;
-            _attack = InputSystem.actions.FindAction("Player/Attack");
+            if (!PlayerCharacter.IsLocalHumanObject(this))
+                return;
+
+            Local = this;
             _jump = InputSystem.actions.FindAction("Player/Jump");
-            _focus = InputSystem.actions.FindAction("Player/Focus");
         }
 
         public override void Despawned(NetworkRunner runner, bool hasState)
         {
             _isSpawned = false;
+            _throwTimer = default;
+            _throwRider = null;
             _all.Remove(this);
             _movement.Teleported -= HandleTeleported;
             if (Local == this)
@@ -291,40 +345,34 @@ namespace BetterTogether.Player
             UpdateAim();
 
             // The hop itself runs in LateUpdate, after PlayerMovement.Update has seen (and ignored) this same press.
-            if (IsRiding && _jump != null && _jump.WasPressedThisFrame() && !_movement.IsFrozen && !IsTowerFrozen)
+            // Space, or the right click while riding (ClickIntent: Dismount), hops off.
+            if (IsRiding && ((_jump != null && _jump.WasPressedThisFrame()) || ClickIntent.SecondaryPressed(ClickAction.Dismount))
+                && !_movement.IsFrozen && !IsTowerFrozen)
                 _dismountRequested = true;
 
-            // Holding something while next to another gnome in a tower: the clicks pass it on (climbing needs empty hands).
+            // Holding something in a tower: the right click passes it on (climbing needs empty hands).
             if (TryHandOff() || IsRiding)
                 return;
 
-            // Left click also re-locks the cursor (FirstPersonCamera), so ignore it while the cursor is free.
             // With a water balloon in the hands the click throws it instead (BalloonThrower).
             if (_balloon != null && _balloon.HasBalloon)
                 return;
 
-            if (_attack != null && _attack.WasPressedThisFrame() && Cursor.lockState == CursorLockMode.Locked)
+            if (ClickIntent.PrimaryPressed(ClickAction.Climb))
                 TryClimb();
         }
 
-        // Attack passes the item to the rider above, Focus (right click) to the mount below.
+        // The right click (ClickIntent: PassCarried) passes the item to the rider above, or to the mount below when there is none.
         private bool TryHandOff()
         {
-            if (_interactor == null || Time.time < _nextHandOffTime || Cursor.lockState != CursorLockMode.Locked || IsTowerFrozen)
+            if (_interactor == null || Time.time < _nextHandOffTime || IsTowerFrozen || !ClickIntent.SecondaryPressed(ClickAction.PassCarried))
                 return false;
 
             var carried = _interactor.Carried;
             if (carried == null)
                 return false;
 
-            GnomeStack target;
-            if (_attack != null && _attack.WasPressedThisFrame())
-                target = Rider;
-            else if (_focus != null && _focus.WasPressedThisFrame())
-                target = Mount;
-            else
-                return false;
-
+            var target = Rider != null && Rider._interactor != null && carried.CanHandOff(_interactor, Rider._interactor, out _) ? Rider : Mount;
             if (target == null || target._interactor == null)
                 return false;
 
@@ -343,6 +391,8 @@ namespace BetterTogether.Player
                 return;
 
             _movement.LoadMultiplier = Mathf.Pow(_speedPerRider, RidersAbove);
+            TickThrowRequest();
+            TickBullet();
 
             var towerFrozen = IsTowerFrozen;
             if (towerFrozen && !_wasTowerFrozen && Telemetry.Enabled)
@@ -430,14 +480,41 @@ namespace BetterTogether.Player
             {
                 _climbing = false;
                 _lastFreePosition = transform.position;
-                return;
+            }
+            else
+            {
+                transform.position = ClimbBlend(mount.SeatPosition);
             }
 
-            transform.position = ClimbBlend(mount.SeatPosition);
+            SettleModel();
+        }
+
+        // Presentation only: the seat sits higher than a gnome's head (the reach heights of the levels depend on it), so a rider's
+        // model is lowered onto the head below. Derived from the replicated mounts, so every peer (late joiners too) agrees.
+        private void SettleModel()
+        {
+            if (_model == null)
+                return;
+            var target = VisualDrop(0);
+            if (Mathf.Approximately(target, _visualDrop) && target == 0f)
+                return; // at rest: leave the model alone (GnomeCapture moves it while the gnome is carried)
+            _visualDrop = Mathf.MoveTowards(_visualDrop, target, _visualSettleSpeed * Time.deltaTime);
+            _model.localPosition = _modelRest + Vector3.down * _visualDrop;
+        }
+
+        // How far below its root this gnome's model is drawn: one seat-to-head gap for every gnome under it.
+        private float VisualDrop(int depth)
+        {
+            var mount = depth <= _maxTowerHeight ? Mount : null;
+            return mount != null ? mount.VisualDrop(depth + 1) + Mathf.Max(0f, mount._seatHeight - mount._visualSeatHeight) : 0f;
         }
 
         public override void Render()
         {
+            // Tower poses follow the replicated mounts on every peer (late joiners included); a gnome in the middle carries.
+            var rider = Rider;
+            _movement.PresentTower(rider != null, rider == null && IsRiding, rider != null ? RidersAbove : 0);
+
             // The mount is networked, so this runs on every client: everyone hears the climb and the hop.
             foreach (var change in _changes.DetectChanges(this))
             {
@@ -495,12 +572,16 @@ namespace BetterTogether.Player
         // Riders have no collider and the base's is thin, so aim by distance from the camera ray to each gnome's body.
         private void UpdateAim()
         {
+            var previous = _aimed;
             _aimed = null;
             var view = FirstPersonCamera.Instance;
             if (view == null || IsRiding || !MatchManager.AllowsInteraction || _character.Role != PlayerRole.Gnome)
                 return;
 
-            var origin = view.transform.position;
+            // The crosshair line, started level with this gnome's eyes: in third person the camera is metres behind, and the
+            // reach along the ray must count from the gnome, not from the camera (it used to leave almost no reach at all).
+            var eye = _interactor != null ? _interactor.EyePosition : transform.position + Vector3.up * _bodyHeight;
+            var origin = view.AimStartNear(eye, _aimBackTolerance);
             var direction = view.transform.forward;
             var bestAlong = float.MaxValue;
             foreach (var other in _all)
@@ -508,8 +589,8 @@ namespace BetterTogether.Player
                 if (other == this || other._character.Role != PlayerRole.Gnome)
                     continue;
 
-                var feet = other.PosedPosition;
-                var along = ClosestOnRay(origin, direction, feet, feet + Vector3.up * _bodyHeight, out var onBody);
+                var feet = other.VisualFeet;
+                var along = ClosestOnRay(origin, direction, feet, feet + Vector3.up * _bodyHeight, _reach + _aimBackTolerance, out var onBody);
                 if (along >= bestAlong || (origin + direction * along - onBody).sqrMagnitude > _aimRadius * _aimRadius)
                     continue;
 
@@ -521,10 +602,41 @@ namespace BetterTogether.Player
                     _aimed = other;
                 }
             }
+
+            if (_aimed == null)
+                AimInMargin(view.transform.position, origin, direction, eye, previous);
+        }
+
+        // Nothing exactly under the dot: the gnome in reach closest to the dot within the margin (AimMargin, the same rule as the
+        // E interactions), measured from the camera so it matches the screen; the one aimed last frame keeps a few extra degrees.
+        private void AimInMargin(Vector3 camera, Vector3 origin, Vector3 direction, Vector3 eye, GnomeStack previous)
+        {
+            var bestAngle = float.MaxValue;
+            foreach (var other in _all)
+            {
+                if (other == this || other._character.Role != PlayerRole.Gnome)
+                    continue;
+
+                var feet = other.VisualFeet;
+                var off = BetterTogether.Interaction.AimMargin.OffDot(camera, direction, feet, _bodyHeight, out var lateral, out var nearest);
+                if (Vector3.Distance(eye, nearest) > _reach)
+                    continue;
+
+                var sticky = other == previous ? _stickyDegrees : 0f;
+                if (!BetterTogether.Interaction.AimMargin.Within(off - sticky, lateral, _marginAngle, _marginRadius) || off - sticky >= bestAngle)
+                    continue;
+
+                nearest.y = Mathf.Max(nearest.y, feet.y + Mathf.Min(MinSightHeight, _bodyHeight));
+                if (!HasLineOfSight(origin, nearest, other))
+                    continue;
+
+                bestAngle = off - sticky;
+                _aimed = other;
+            }
         }
 
         // Closest point of the segment a-b to the ray segment [origin, origin + direction * reach]; returns the distance along the ray.
-        private float ClosestOnRay(Vector3 origin, Vector3 direction, Vector3 a, Vector3 b, out Vector3 onSegment)
+        private static float ClosestOnRay(Vector3 origin, Vector3 direction, Vector3 a, Vector3 b, float reach, out Vector3 onSegment)
         {
             var segment = b - a;
             var offset = origin - a;
@@ -535,9 +647,9 @@ namespace BetterTogether.Player
             var denominator = segmentSqr - bDot * bDot;
 
             // Closest points of two lines (the ray has unit length per unit of s), then clamped to both segments.
-            var s = denominator > 1e-6f ? Mathf.Clamp((bDot * f - c * segmentSqr) / denominator, 0f, _reach) : 0f;
+            var s = denominator > 1e-6f ? Mathf.Clamp((bDot * f - c * segmentSqr) / denominator, 0f, reach) : 0f;
             var t = segmentSqr > 1e-6f ? Mathf.Clamp01((bDot * s + f) / segmentSqr) : 0f;
-            s = Mathf.Clamp(bDot * t - c, 0f, _reach);
+            s = Mathf.Clamp(bDot * t - c, 0f, reach);
 
             onSegment = a + segment * t;
             return s;
@@ -575,36 +687,58 @@ namespace BetterTogether.Player
                 return false;
 
             if (TryGetComponent<GnomeCapture>(out var own) && own.IsCaptured)
-                reason = "Estás atrapado";
+                reason = Loc.T("torre.atrapado");
             else if (_movement.IsFrozen)
-                reason = "Estás petrificado";
+                reason = Loc.T("torre.petrificado");
             else if (TowerHasStone(aimed))
-                reason = "La torre está petrificada";
+                reason = Loc.T("torre.torre_petrificada");
             else if (aimed.TryGetComponent<GnomeCapture>(out var capture) && capture.IsCaptured)
-                reason = "Ese duende está atrapado";
+                reason = Loc.T("torre.otro_atrapado");
             else if (_movement.IsStunned)
-                reason = "Estás aturdido";
+                reason = Loc.T("torre.aturdido");
             else if (_movement.IsCrouching)
-                reason = "Estás agachado";
+                reason = Loc.T("torre.agachado");
             else if (TowerHasCrouching(aimed))
-                reason = "Ese duende está agachado";
+                reason = Loc.T("torre.otro_agachado");
             else if (_interactor != null && _interactor.Carried != null)
-                reason = "Tienes las manos ocupadas";
+                reason = Loc.T("torre.manos_ocupadas");
             else if (aimed.Base == this)
-                reason = "Es tu propia torre";
+                reason = Loc.T("torre.propia");
             else if (TowerHasStunned(aimed))
-                reason = "Ese duende está aturdido";
+                reason = Loc.T("torre.otro_aturdido");
             else
             {
                 var height = aimed.TowerHeight;
                 var total = height + 1 + RidersAbove;
                 if (height >= _maxTowerHeight)
-                    reason = $"Torre llena ({height}/{_maxTowerHeight})";
+                    reason = Loc.T("torre.llena", height, _maxTowerHeight);
                 else if (total > _maxTowerHeight)
-                    reason = $"No caben todos ({total}/{_maxTowerHeight})";
+                    reason = Loc.T("torre.no_caben", total, _maxTowerHeight);
+                else if (!HasHeadroom(aimed))
+                    reason = Loc.T("torre.sin_sitio");
             }
 
             return reason == null;
+        }
+
+        private static int _headroomMask;
+
+        // Room above the top of the tower for this gnome and the ones riding it: nothing solid (a ledge, a cap, a beam) where their
+        // bodies would be, so nobody climbs into a ceiling and gets stuck or bumped. A capsule as wide as the gnome, from the seat up.
+        private bool HasHeadroom(GnomeStack aimed)
+        {
+            if (_controller == null)
+                return true;
+
+            if (_headroomMask == 0)
+                _headroomMask = LayerMask.GetMask("Environment");
+
+            var seat = aimed.Top.SeatPosition;
+            var radius = _controller.radius * 0.9f;
+            var height = _controller.height * (1 + RidersAbove) + _headroomMargin;
+            var bottom = seat + Vector3.up * (radius + 0.05f);
+            var top = seat + Vector3.up * Mathf.Max(radius + 0.05f, height - radius);
+            return !Physics.CheckCapsule(bottom, top, radius, _headroomMask, QueryTriggerInteraction.Ignore);
         }
 
         private void TryClimb()
@@ -624,12 +758,295 @@ namespace BetterTogether.Player
         private void Dismount()
         {
             var view = FirstPersonCamera.Instance;
-            var forward = Vector3.ProjectOnPlane(view != null ? view.transform.forward : transform.forward, Vector3.up);
+            DismountJump(view != null ? view.transform.forward : transform.forward);
+        }
+
+        // Shared by the human (camera forward) and the bot (RequestDismount): the same hop, same height, same stun.
+        private void DismountJump(Vector3 direction)
+        {
+            var forward = Vector3.ProjectOnPlane(direction, Vector3.up);
             forward = forward.sqrMagnitude > 0.0001f ? forward.normalized : transform.forward;
 
             ClearMount();
             _movement.ApplyKnockback(forward * _dismountForward + Vector3.up * _movement.JumpSpeedForHeight(_towerJumpHeight), _dismountStun);
         }
+
+        // ---------------- Bot verbs (B2.1): same predicates as the human, no camera or keys ----------------
+
+        /// <summary>
+        /// Bot verb (owner of a bot only): climb onto <paramref name="target"/>'s tower. Same predicate as the prompt
+        /// (<see cref="EvaluateClimb"/>, empty hands included) plus the human's reach: the target's body centre within
+        /// <see cref="_reach"/> of this gnome's eyes with a clear line of sight (<see cref="_aimMask"/>).
+        /// </summary>
+        public bool TryClimbOnto(GnomeStack target)
+        {
+            var ok = TryClimbOntoInternal(target);
+            if (Telemetry.Enabled)
+                Telemetry.Begin("bot_verb", _character).Str("verb", "climb").Int("ok", ok ? 1 : 0).Send();
+            return ok;
+        }
+
+        private bool TryClimbOntoInternal(GnomeStack target)
+        {
+            if (_character == null || !_character.IsBotSimulated)
+                return false;
+
+            return ClimbOntoCore(target, true);
+        }
+
+        // Shared by the bot verb and the test hook. A target that left is a Unity-null: refused.
+        private bool ClimbOntoCore(GnomeStack target, bool requireReach)
+        {
+            if (target == null || !_isSpawned || !target._isSpawned || IsRiding)
+                return false;
+
+            if (!EvaluateClimb(target, out _))
+                return false;
+
+            // The human's own gates (cooldown, phase, roles, reach); the test hook keeps its old, laxer behaviour.
+            if (requireReach)
+            {
+                if (Time.time < _nextClimbTime || !MatchManager.AllowsInteraction || _character.Role != PlayerRole.Gnome ||
+                    target._character.Role != PlayerRole.Gnome || (_balloon != null && _balloon.HasBalloon))
+                    return false;
+
+                var eye = _interactor != null ? _interactor.EyePosition : transform.position + Vector3.up * _bodyHeight;
+                var center = target.PosedPosition + Vector3.up * (_bodyHeight * 0.5f);
+                if ((center - eye).sqrMagnitude > _reach * _reach || !HasLineOfSight(eye, center, target))
+                    return false;
+            }
+
+            // The camera FOV punch of the human climb is local presentation of the human's own view: not for a bot.
+            BeginClimbBlend(transform.position);
+            SetMount(target.Top);
+            SetRidingBody(true);
+            return true;
+        }
+
+        /// <summary>
+        /// Bot verb (owner of a bot only): pass the carried item to the rider above (<paramref name="up"/>) or the mount below, as the
+        /// human's click / right click. Same mirror predicate (<see cref="Carryable.CanHandOff"/>), cooldown and RPC.
+        /// </summary>
+        public bool TryPassCarried(bool up)
+        {
+            var ok = false;
+            if (_isSpawned && _character != null && _character.IsBotSimulated && _interactor != null && Time.time >= _nextHandOffTime && !IsTowerFrozen)
+            {
+                var carried = _interactor.Carried;
+                var target = up ? Rider : Mount;
+                if (carried != null && target != null && target._interactor != null && carried.CanHandOff(_interactor, target._interactor, out _))
+                {
+                    carried.RequestHandOff(_interactor, target._interactor);
+                    _nextHandOffTime = Time.time + _handOffCooldown;
+                    ok = true;
+                }
+            }
+
+            if (Telemetry.Enabled)
+                Telemetry.Begin("bot_verb", _character).Str("verb", "pass").Int("ok", ok ? 1 : 0).Send();
+            return ok;
+        }
+
+        /// <summary>
+        /// Bot verb (owner of a bot only): get off the tower. With <paramref name="jump"/> it is the human hop
+        /// (<see cref="_towerJumpHeight"/>) towards <paramref name="direction"/>; without it, just step off.
+        /// Refused when not riding, frozen or the tower is frozen.
+        /// </summary>
+        public bool RequestDismount(bool jump, Vector3 direction)
+        {
+            var ok = _isSpawned && _character != null && _character.IsBotSimulated && IsRiding && !_movement.IsFrozen && !IsTowerFrozen;
+            if (ok)
+            {
+                if (jump)
+                    DismountJump(direction);
+                else
+                    ClearMount();
+            }
+
+            if (Telemetry.Enabled)
+                Telemetry.Begin("bot_verb", _character).Str("verb", "dismount").Int("ok", ok ? 1 : 0).Send();
+            return ok;
+        }
+
+        // ---------------- Throw (V2): the gnome below launches its rider ----------------
+
+        /// <summary>
+        /// Mirror predicate of <see cref="RPC_Thrown"/>: this gnome (any level of a tower) has a rider and both can act.
+        /// The thrower checks it to show the prompt; the rider's authority checks it again before flying.
+        /// </summary>
+        public bool CanThrowRider(out GnomeStack rider)
+        {
+            rider = _isSpawned ? Rider : null;
+            return rider != null && rider._isSpawned && MatchManager.AllowsInteraction && !IsTowerFrozen && !_movement.IsStunned &&
+                !_movement.IsFrozen && !rider._movement.IsStunned && !rider._movement.IsFrozen;
+        }
+
+        /// <summary>Owner of the thrower: asks the rider's authority to leave the seat flying along <paramref name="direction"/>.</summary>
+        public bool ThrowRider(Vector3 direction)
+        {
+            if (!HasStateAuthority || !CanThrowRider(out var rider))
+            {
+                if (Telemetry.Enabled && _character != null && _character.IsBotSimulated)
+                    Telemetry.Begin("bot_verb", _character).Str("verb", "throw").Int("ok", 0).Send();
+                return false;
+            }
+
+            rider.RPC_Thrown(Id, direction);
+            _movement.PlayCoopGesture(PlayerMovement.CoopGesture.Throw);
+            if (Telemetry.Enabled && _character != null && _character.IsBotSimulated)
+                Telemetry.Begin("bot_verb", _character).Str("verb", "throw").Int("ok", 1).Send();
+            return true;
+        }
+
+        // ---- Contract with humans (B2.3): a human riding a bot asks for the throw; the bot never throws a human on its own ----
+
+        /// <summary>True when the gnome below is a bot (a human rider may ask it to throw).</summary>
+        private bool MountIsBot => Mount != null && Mount._character != null && Mount._character.IsBot;
+
+        /// <summary>Local human: T would ask the bot below to throw this gnome (same predicate its authority checks).</summary>
+        public bool CanRequestThrow
+        {
+            get
+            {
+                if (!_isSpawned || !MountIsBot)
+                    return false;
+
+                return Mount.CanThrowRider(out var rider) && rider == this;
+            }
+        }
+
+        /// <summary>Local human, riding a bot: asks it to throw this gnome along <paramref name="direction"/> after its countdown.</summary>
+        public bool RequestThrowFromMount(Vector3 direction)
+        {
+            if (!CanRequestThrow)
+                return false;
+
+            Mount.RPC_RequestThrow(direction);
+            return true;
+        }
+
+        /// <summary>
+        /// Runs on the bot mount's authority. Accepts only from the rider's own client, with the mirror predicate
+        /// (<see cref="CanThrowRider"/>), then counts down and throws if it still holds.
+        /// </summary>
+        [Rpc(RpcSources.All, RpcTargets.StateAuthority)]
+        private void RPC_RequestThrow(Vector3 direction, RpcInfo info = default)
+        {
+            if (!_isSpawned || _character == null || !_character.IsBotSimulated || _throwTimer.IsRunning || !CanThrowRider(out var rider))
+                return;
+            // Only the rider's own client may ask in its name. A call made on this very peer carries no remote source.
+            var owner = rider.Object.StateAuthority;
+            if (rider.Mount != this || (info.Source != owner && !(info.Source == PlayerRef.None && Runner.LocalPlayer == owner)))
+                return;
+
+            _throwRider = rider;
+            _throwDirection = direction;
+            _throwTimer = TickTimer.CreateFromSeconds(Runner, _throwCountdownSeconds);
+            if (Telemetry.Enabled)
+                Telemetry.Begin("bot_verb", _character).Str("verb", "throw_request").Int("ok", 1).Send();
+        }
+
+        /// <summary>Bot mount, authority only: a request is waiting for its countdown (A la de tres). Not replicated.</summary>
+        public bool ThrowCountdownRunning => _throwTimer.IsRunning;
+
+        // Authority only, in FixedUpdateNetwork.
+        private void TickThrowRequest()
+        {
+            if (!_throwTimer.IsRunning || !_throwTimer.Expired(Runner))
+                return;
+
+            _throwTimer = default;
+            var rider = _throwRider;
+            _throwRider = null;
+            // Still valid: the same rider is on us and both can act. Otherwise the request just lapses.
+            if (rider != null && _character != null && _character.IsBotSimulated && CanThrowRider(out var current) && current == rider)
+                ThrowRider(_throwDirection);
+        }
+
+        [Rpc(RpcSources.All, RpcTargets.StateAuthority)]
+        private void RPC_Thrown(NetworkBehaviourId throwerId, Vector3 direction, RpcInfo info = default)
+        {
+            // Same predicate as the thrower, evaluated on this rider's authority with its own up-to-date mount.
+            if (!_isSpawned || !Runner.TryFindBehaviour(throwerId, out GnomeStack thrower) || Mount != thrower || !thrower.CanThrowRider(out var rider) || rider != this)
+                return;
+            // Only the gnome underneath may throw: a call made on this very peer carries no remote source.
+            // Note: the thrower's stun timer is not replicated, so a stunned thrower is only stopped by its own client's check.
+            if (info.Source != thrower.Object.StateAuthority && !(info.Source == PlayerRef.None && Runner.LocalPlayer == thrower.Object.StateAuthority))
+                return;
+
+            var flat = Vector3.ProjectOnPlane(direction, Vector3.up);
+            flat = flat.sqrMagnitude > 0.0001f ? flat.normalized : thrower.transform.forward;
+            var up = _movement.LaunchSpeedForApex(_throwHeight);
+            var flight = 2f * up / Mathf.Max(_movement.Gravity, 0.01f);
+            ClearMount();
+            _movement.ApplyKnockback(flat * _movement.KnockbackSpeedForDistance(_throwDistance, flight) + Vector3.up * up, 0f);
+            _movement.PlayCoopGesture(PlayerMovement.CoopGesture.Thrown);
+            BecomeBullet(flat, flight);
+            if (Telemetry.Enabled)
+                Telemetry.Begin("gnome_thrown").Send();
+        }
+
+        // Authority only: for one flight this gnome knocks down the camper it touches.
+        private void BecomeBullet(Vector3 flatDirection, float flight)
+        {
+            _bulletDirection = flatDirection;
+            _bulletSince = Time.time;
+            // Until it lands; the cap only covers a flight that never touches ground (e.g. stuck on a wall).
+            _bulletUntil = Time.time + flight * 2f + 0.5f;
+        }
+
+        // Authority only, every tick of a flight: the first camper touched is knocked down (validated again by its authority)
+        // and the bullet bounces back off it.
+        private void TickBullet()
+        {
+            if (_bulletUntil <= 0f)
+                return;
+            // A bullet lasts until the gnome is back on the ground (the first ticks still touch the thrower's head).
+            if (Time.time > _bulletUntil || (Time.time > _bulletSince + 0.2f && _controller != null && _controller.isGrounded))
+            {
+                _bulletUntil = 0f;
+                return;
+            }
+
+            var campers = CamperKnockdown.All;
+            for (var i = 0; i < campers.Count; i++)
+            {
+                var camper = campers[i];
+                if (!camper.CanBeHitFrom(transform.position))
+                    continue;
+
+                camper.RPC_Hit(Id, _bulletDirection);
+                _bulletUntil = 0f;
+                _movement.ApplyKnockback(-_bulletDirection * _bulletBounceBack + Vector3.up * _movement.LaunchSpeedForApex(_bulletBounceHeight), 0.3f);
+                if (Telemetry.Enabled)
+                    Telemetry.Begin("bullet_gnome_hit").Send();
+                return;
+            }
+        }
+
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        /// <summary>Test hook: launch this gnome (authority) as if thrown, toward <paramref name="target"/>.</summary>
+        public void TestThrowAt(Vector3 target)
+        {
+            if (!HasStateAuthority)
+                return;
+
+            var flat = Vector3.ProjectOnPlane(target - transform.position, Vector3.up);
+            var distance = flat.magnitude;
+            flat = distance > 0.01f ? flat / distance : transform.forward;
+            var up = _movement.LaunchSpeedForApex(1.2f);
+            var flight = 2f * up / Mathf.Max(_movement.Gravity, 0.01f);
+            _movement.ApplyKnockback(flat * _movement.KnockbackSpeedForDistance(distance + 1f, flight) + Vector3.up * up, 0f);
+            _movement.PlayCoopGesture(PlayerMovement.CoopGesture.Thrown);
+            BecomeBullet(flat, flight);
+        }
+
+        /// <summary>Test hook (multi-peer smoke test): climb onto a gnome as if it were aimed and clicked.</summary>
+        public bool TestClimbOnto(GnomeStack target)
+        {
+            return HasStateAuthority && ClimbOntoCore(target, false);
+        }
+#endif
 
         private void SetMount(GnomeStack mount)
         {

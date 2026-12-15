@@ -32,6 +32,13 @@ namespace BetterTogether.Player
         [SerializeField, Min(0f)] private float _slideOffSpeed = 2.5f;
         [Tooltip("Speed multiplier while this player and another gnome carry a heavy item together.")]
         [SerializeField, Range(0.1f, 1f)] private float _pairCarrySpeedMultiplier = 0.7f;
+        [Header("Kick")]
+        [Tooltip("Speed multiplier during the camper's kick: 0 = he plants himself (wind-up and strike) instead of sliding on the planted foot.")]
+        [SerializeField, Range(0f, 1f)] private float _kickSpeedMultiplier = 0f;
+        [Tooltip("Seconds the kick keeps the camper planted: wind-up and strike of the kick clip (Campista_Patada: strike at 0.12 s, extreme pose held to ~0.45 s).")]
+        [SerializeField, Min(0f)] private float _kickSlowTime = 0.7f;
+        [Tooltip("Seconds to ease back to full speed after the planted part of the kick (the step back of the clip).")]
+        [SerializeField, Min(0.01f)] private float _kickRecoverTime = 0.15f;
         [Header("Crouch")]
         [Tooltip("Camper: CharacterController height while crouched (m, world units).")]
         [SerializeField, Min(0.1f)] private float _camperCrouchHeight = 1f;
@@ -50,6 +57,10 @@ namespace BetterTogether.Player
         [Header("Animation")]
         [Tooltip("Animator on the visual child (Mesh). Leave empty to find it automatically.")]
         [SerializeField] private Animator _animator;
+        [Tooltip("Seconds the Movement parameter takes to follow a speed-up (smooths walk into run).")]
+        [SerializeField, Min(0f)] private float _movementDampUp = 0.1f;
+        [Tooltip("Seconds the Movement parameter takes to follow a slow-down. Short, so stopping reads at once.")]
+        [SerializeField, Min(0f)] private float _movementDampDown = 0.04f;
         [Header("Landing")]
         [Tooltip("Local player only: fall speed (m/s) at touchdown above which the camera gets a landing bump.")]
         [SerializeField, Min(0f)] private float _landPunchMinSpeed = 5.5f;
@@ -110,10 +121,8 @@ namespace BetterTogether.Player
         private NetworkTransform _networkTransform;
         private Vector3 _knockback;
         private float _stunTimer;
-        private InputAction _move;
+        private float _kickSlowTimer; // Owner only: counts down from _kickSlowTime + _kickRecoverTime when the camper kicks.
         private InputAction _jump;
-        private InputAction _sprint;
-        private InputAction _dance;
         private Kickable _kickable;
         private Petrifiable _petrifiable;
         private float _verticalVelocity;
@@ -123,6 +132,8 @@ namespace BetterTogether.Player
         // Set from OnControllerColliderHit during Move: standing on another player's capsule instead of real ground.
         private bool _onPlayerThisMove;
         private bool _onPlayerLastMove;
+        // Owner only, set during Move: the launch pad landed on this tick.
+        private LaunchPad _landedPad;
         // Same, for real ground (anything but another player) under the feet: only slide when the other player is the sole support.
         private bool _groundThisMove;
         private bool _groundLastMove;
@@ -133,13 +144,16 @@ namespace BetterTogether.Player
         // Owner only, local simulation state: floating gnome, and the jump that leaves the surface (gravity stays normal until it falls back).
         private bool _floating;
         private bool _swimJumped;
-        private InputAction _crouch;
         private GnomeStack _stack;
         private float _standHeight;
         private float _standRadius;
         private Vector3 _standCenter;
         private bool _appliedCrouch;
         private bool _hasCrouchParameter;
+        private bool _hasCadenceParameter;
+
+        [Tooltip("Camper locomotion: legs play at the body's real speed so planted feet don't skate (needs PasoVelocidad).")]
+        [SerializeField] private LocomotionCadence _cadence = LocomotionCadence.Default;
         private bool _hasLandingParameters;
         // Presentation only (every peer, never networked): vertical speed derived from the presented position.
         private bool _hasPresentedY;
@@ -177,10 +191,47 @@ namespace BetterTogether.Player
         private static readonly int VerticalSpeedParameter = Animator.StringToHash("VerticalSpeed");
         private static readonly int KickParameter = Animator.StringToHash("Kick");
         private static readonly int CrouchParameter = Animator.StringToHash("Crouch");
+        private static readonly int BoostParameter = Animator.StringToHash("Boost");
+        private static readonly int ThrowParameter = Animator.StringToHash("Throw");
+        private static readonly int ThrownParameter = Animator.StringToHash("Thrown");
+        private static readonly int TowerBaseParameter = Animator.StringToHash("TowerBase");
+        private static readonly int TowerTopParameter = Animator.StringToHash("TowerTop");
+        private static readonly int TauntParameter = Animator.StringToHash("Taunt");
+        private static readonly int TauntMirrorParameter = Animator.StringToHash("TauntMirror");
+        private static readonly int TowerLoadParameter = Animator.StringToHash("TowerLoad");
+        // Social gestures (B4.3), indexed by CoopGesture - FirstSocialGesture.
+        private static readonly int[] SocialGestureParameters =
+        {
+            Animator.StringToHash("HighFive"), Animator.StringToHash("NodPoint"), Animator.StringToHash("CoverFace"),
+            Animator.StringToHash("ShakeFist"), Animator.StringToHash("Stiff"), Animator.StringToHash("WagFinger"),
+            Animator.StringToHash("Shrug"), Animator.StringToHash("Giddyup"), Animator.StringToHash("PullUp"),
+            Animator.StringToHash("PulledUp"),
+        };
+        private const CoopGesture FirstSocialGesture = CoopGesture.HighFive;
+        private uint _socialGestureMask; // bit i set when the animator has SocialGestureParameters[i]
+        private bool _hasTauntMirrorParameter;
+        private bool _hasTowerLoadParameter;
+        private bool _hasCoopParameters;
+        private bool _hasTauntParameter;
+        private float _thrownPoseUntil;
+        private const float ThrownPoseMinimum = 0.35f;
+
+        /// <summary>Raised on every peer at the start of a cooperative gesture RPC (the master's bot intent reader listens). Presentation unaffected.</summary>
+        public static event System.Action<PlayerMovement, CoopGesture> GestureSeen;
+
+        /// <summary>
+        /// One-shot gestures of the gnome (V2): played on every client, no state. Append only (the byte goes over the wire).
+        /// Giddyup only plays while riding another gnome (GnomeStack.IsRiding). PullUp (the gnome on the ledge) and PulledUp (the
+        /// one below) share their yank moment (GnomeAnimationTimings.PullUpYank) and are not cut short by moving.
+        /// </summary>
+        public enum CoopGesture : byte { Boost, Throw, Thrown, Taunt, HighFive, NodPoint, CoverFace, ShakeFist, Stiff, WagFinger, Shrug, Giddyup, PullUp, PulledUp }
 
         [Networked] private float AnimationMovement { get; set; }
         [Networked] private NetworkBool AnimationJump { get; set; }
         [Networked] private NetworkBool AnimationDancing { get; set; }
+
+        /// <summary>Replicated: this gnome is dancing (read-only, for the bots' intent reader).</summary>
+        public bool IsDancing => _isSpawned && AnimationDancing;
         // Written only by the owner in FixedUpdateNetwork; everyone reads it through IsCrouching.
         [Networked] private NetworkBool Crouching { get; set; }
 
@@ -192,6 +243,7 @@ namespace BetterTogether.Player
         private void Awake()
         {
             _controller = GetComponent<CharacterController>();
+            _character = GetComponent<PlayerCharacter>();
             _networkTransform = GetComponent<NetworkTransform>();
             _kickable = GetComponent<Kickable>();
             _petrifiable = GetComponent<Petrifiable>();
@@ -219,18 +271,52 @@ namespace BetterTogether.Player
             _peakFallSpeed = 0f;
             _wasAirborne = false;
             _hasCrouchParameter = HasAnimatorParameter(CrouchParameter);
+            _hasCadenceParameter = HasAnimatorParameter(LocomotionCadence.SpeedParameter, AnimatorControllerParameterType.Float);
             _hasLandingParameters = HasAnimatorParameter(VerticalSpeedParameter, AnimatorControllerParameterType.Float);
+            _hasCoopParameters = HasAnimatorParameter(TowerBaseParameter) && HasAnimatorParameter(TowerTopParameter) &&
+                HasAnimatorParameter(BoostParameter, AnimatorControllerParameterType.Trigger) &&
+                HasAnimatorParameter(ThrowParameter, AnimatorControllerParameterType.Trigger) &&
+                HasAnimatorParameter(ThrownParameter, AnimatorControllerParameterType.Trigger);
+            _hasTauntParameter = HasAnimatorParameter(TauntParameter, AnimatorControllerParameterType.Trigger);
+            _hasTauntMirrorParameter = HasAnimatorParameter(TauntMirrorParameter, AnimatorControllerParameterType.Trigger);
+            _hasTowerLoadParameter = HasAnimatorParameter(TowerLoadParameter, AnimatorControllerParameterType.Float);
+            _socialGestureMask = 0u;
+            for (var i = 0; i < SocialGestureParameters.Length; i++)
+            {
+                if (HasAnimatorParameter(SocialGestureParameters[i], AnimatorControllerParameterType.Trigger))
+                    _socialGestureMask |= 1u << i;
+            }
+
             ApplyCrouchShape(Crouching);
 
             if (!HasStateAuthority)
                 return;
 
-            var actions = InputSystem.actions;
-            _move = actions.FindAction("Player/Move");
-            _jump = actions.FindAction("Player/Jump");
-            _sprint = actions.FindAction("Player/Sprint");
-            _dance = actions.FindAction("Player/Dance");
-            _crouch = actions.FindAction("Player/Crouch");
+            if (_character != null && _character.IsLocalHuman)
+            {
+                var actions = InputSystem.actions;
+                _jump = actions.FindAction("Player/Jump");
+                IntentSource = new HumanMoveIntent(this, actions.FindAction("Player/Move"), actions.FindAction("Player/Sprint"),
+                    actions.FindAction("Player/Crouch"), actions.FindAction("Player/Dance"));
+            }
+            else
+            {
+                // A bot: no keyboard, no camera. Its spawner (or brain) may replace this empty source.
+                IntentSource ??= new BetterTogether.Bot.BotMoveIntent();
+            }
+        }
+
+        /// <summary>Owner only: where the movement intent comes from. A person's keyboard, or a bot's brain.</summary>
+        public IMoveIntentSource IntentSource { get; set; }
+
+        private PlayerCharacter _character;
+
+        // Owner only, once per tick: the continuous intent (pre-filled with the current yaw; the source overrides what it knows).
+        private MoveIntent ReadIntent()
+        {
+            var intent = new MoveIntent { Yaw = transform.eulerAngles.y };
+            IntentSource?.Read(ref intent);
+            return intent;
         }
 
         public override void Despawned(NetworkRunner runner, bool hasState)
@@ -314,12 +400,12 @@ namespace BetterTogether.Player
         }
 
         // Owner only, in FixedUpdateNetwork: hold Crouch to crouch; on release stand only if there is room.
-        private void TickCrouch(bool blocked)
+        private void TickCrouch(bool blocked, bool wantsCrouch)
         {
             var crouching = Crouching;
             var hasRiders = _stack != null && _stack.RidersAbove > 0;
             // Blocked (stunned, frozen, match locked) keeps the current state, so a statue doesn't stand up by itself.
-            bool wants = blocked ? (bool)crouching : _crouch != null && _crouch.IsPressed();
+            bool wants = blocked ? (bool)crouching : wantsCrouch;
             if (hasRiders)
                 wants = false;
             if (!crouching && wants && (_stack == null || !_stack.IsRiding))
@@ -413,6 +499,18 @@ namespace BetterTogether.Player
             AnimationDancing = false;
         }
 
+        /// <summary>
+        /// Replaces the horizontal part of the knockback and keeps the vertical speed (the second half of a pull-up: up first, then over
+        /// the edge). State authority only.
+        /// </summary>
+        public void PushHorizontal(Vector3 velocity)
+        {
+            if (!HasStateAuthority)
+                return;
+
+            _knockback = new Vector3(velocity.x, 0f, velocity.z);
+        }
+
         /// <summary>Raised on the owner at the end of <see cref="Teleport"/>, so systems tied to the old position (e.g. riding another gnome) can let go.</summary>
         public event System.Action Teleported;
 
@@ -437,7 +535,7 @@ namespace BetterTogether.Player
             if (_networkTransform != null)
                 _networkTransform.Teleport(position, rotation);
 
-            if (FirstPersonCamera.Instance != null)
+            if (FirstPersonCamera.Instance != null && _character != null && _character.IsLocalHuman)
                 FirstPersonCamera.Instance.SetYaw(rotation.eulerAngles.y);
 
             Teleported?.Invoke();
@@ -461,6 +559,9 @@ namespace BetterTogether.Player
             if (!(other is CharacterController) || (_standUpPlayersMask & (1 << other.gameObject.layer)) == 0)
             {
                 _groundThisMove = true;
+                // Landing on a puffball, leaf see-saw or pitcher: launched after this Move (state authority only moves).
+                if (hit.normal.y > 0.5f && _verticalVelocity <= 0f && other.TryGetComponent<LaunchPad>(out var pad))
+                    _landedPad = pad;
                 return;
             }
 
@@ -495,19 +596,53 @@ namespace BetterTogether.Player
         /// <summary>Upward speed that reaches the given jump height with this player's gravity.</summary>
         public float JumpSpeedForHeight(float height) => Mathf.Sqrt(2f * Mathf.Max(0f, height) * -_gravity);
 
+        /// <summary>Downward acceleration as a positive number (m/s²).</summary>
+        public float Gravity => -_gravity;
+
+        /// <summary>
+        /// Upward speed whose apex, simulated tick by tick (gravity applied before each move), lands at <paramref name="height"/>:
+        /// solves h = v²/2g − v·dt/2, so designed launch heights match what players actually reach.
+        /// </summary>
+        public float LaunchSpeedForApex(float height)
+        {
+            var g = -_gravity;
+            var halfStep = g * (Runner != null ? Runner.DeltaTime : Time.fixedDeltaTime) * 0.5f;
+            return halfStep + Mathf.Sqrt(halfStep * halfStep + 2f * g * Mathf.Max(0f, height));
+        }
+
+        /// <summary>
+        /// Horizontal speed that covers <paramref name="distance"/> in <paramref name="flightTime"/> seconds despite the airborne
+        /// knockback drag (it decays linearly: d = v·t − drag·t²/2).
+        /// </summary>
+        public float KnockbackSpeedForDistance(float distance, float flightTime) =>
+            flightTime <= 0f ? 0f : (distance + 0.5f * _knockbackAirDrag * flightTime * flightTime) / flightTime;
+
+        // Owner only: slowed during the kick, then eased back to full speed (1 at the end of the recovery).
+        private float KickMultiplier =>
+            _kickSlowTimer <= 0f ? 1f : Mathf.Lerp(_kickSpeedMultiplier, 1f, Mathf.SmoothStep(0f, 1f, 1f - Mathf.Min(_kickSlowTimer, _kickRecoverTime) / _kickRecoverTime));
+
         // Owner only: slowed while carrying an item together with another gnome (item looked up once per tick in TickHeavyCarry).
         private float PairCarryMultiplier
         {
             get
             {
-                return _heldItem != null && _heldItem.IsPairCarry ? _pairCarrySpeedMultiplier : 1f;
+                var pair = _heldItem != null && _heldItem.IsPairCarry ? _pairCarrySpeedMultiplier : 1f;
+                // A heavy repair item (the gnomes' giant pine cone) slows its carrier too.
+                return _heldItem != null && _heldItem.TryGetComponent<BetterTogether.Repair.RepairItem>(out var repairItem) ? pair * repairItem.CarrySpeed : pair;
             }
         }
+
+        // Owner only: a heavy repair item cannot be carried while jumping.
+        private bool HeldBlocksJump => _heldItem != null && _heldItem.TryGetComponent<BetterTogether.Repair.RepairItem>(out var repairItem) && repairItem.BlocksJump;
 
         public override void FixedUpdateNetwork()
         {
             if (!HasStateAuthority)
                 return;
+
+            // After a master migration the new master never runs Spawned for the bot it inherits: give it its intent source here (once).
+            if (IntentSource == null && _character != null && _character.IsBot)
+                IntentSource = new BetterTogether.Bot.BotMoveIntent();
 
             if (IsCaptured)
             {
@@ -521,6 +656,13 @@ namespace BetterTogether.Player
                 return;
             }
 
+            // In Shared mode NetworkTransform interpolates the state authority in Render and restores the simulated Transform
+            // before each tick, but with auto sync off PhysX keeps the interpolated pose once a physics step has synced it
+            // (one tick behind). CharacterController.Move starts from the PhysX pose, so without this sync the first tick
+            // after each such frame lost up to a tick of movement: frame-rate dependent jumps (boost apex 0.99 m instead of
+            // 1.31 m) and slower walking. Only the owner's moving player calls it, once per tick; no allocation.
+            Physics.SyncTransforms();
+
             var touching = _controller.isGrounded;
             // Resting on another player's head is not ground: no jump, no coyote time, and we slide off.
             var onPlayer = touching && _onPlayerLastMove && !_groundLastMove;
@@ -530,13 +672,19 @@ namespace BetterTogether.Player
 
             var dt = Runner.DeltaTime;
             var stunned = IsStunned || IsFrozen;
-            var locked = !MatchManager.AllowsMovement || FirstPersonCamera.IsTyping;
+            var intent = ReadIntent();
+            // A person types in chat; a bot never does.
+            var locked = !MatchManager.AllowsMovement || MatchManager.HoldsMovement(_character) || ((FirstPersonCamera.IsTyping || FirstPersonCamera.CinematicHolds > 0) && _character != null && _character.IsLocalHuman);
             _stunTimer = Mathf.Max(0f, _stunTimer - dt);
 
-            var yaw = FirstPersonCamera.Instance != null && !IsFrozen ? FirstPersonCamera.Instance.Yaw : transform.eulerAngles.y;
-            var move = stunned || locked ? Vector2.zero : _move.ReadValue<Vector2>();
+            // A bot's jump request starts the same buffer a person's key press does (the person's is buffered in Update).
+            if (intent.Jump)
+                _jumpBufferTimer = Mathf.Max(_jumpBuffer, 0.001f);
+
+            var yaw = intent.Yaw;
+            var move = stunned || locked ? Vector2.zero : intent.Move;
             var direction = Vector3.ClampMagnitude(Quaternion.Euler(0f, yaw, 0f) * new Vector3(move.x, 0f, move.y), 1f);
-            TickCrouch(stunned || locked);
+            TickCrouch(stunned || locked, intent.Crouch);
             TickHeavyCarry(move, yaw, stunned || locked, dt);
             var crouching = Crouching;
             var waterDepth = WaterDepthUnderFeet;
@@ -549,16 +697,20 @@ namespace BetterTogether.Player
             if (!_floating && (_verticalVelocity <= 0f || waterDepth <= 0f))
                 _swimJumped = false;
 
-            var sprinting = !locked && !crouching && !_floating && _sprint.IsPressed();
+            var sprinting = !locked && !crouching && !_floating && intent.Sprint;
             var waterSpeed = 1f;
             if (_floating)
                 waterSpeed = _swimSpeedMultiplier;
             else if (!isGnome && waterDepth > 0f)
                 waterSpeed = Mathf.Lerp(1f, _wadeSpeedMultiplier, Mathf.Clamp01(waterDepth / _wadeDepth));
 
-            var speed = (sprinting ? _sprintSpeed : _walkSpeed) * SpeedMultiplier * LoadMultiplier * PairCarryMultiplier * (crouching ? CrouchSpeed : 1f) * waterSpeed;
+            // The bees of the honey trap slow the camper (CarRepair, replicated by the master).
+            var trapSpeed = BetterTogether.Repair.CarRepair.Current != null && _character != null
+                ? BetterTogether.Repair.CarRepair.Current.SpeedFactorFor(_character.Role) : 1f;
+            var speed = (sprinting ? _sprintSpeed : _walkSpeed) * SpeedMultiplier * trapSpeed * LoadMultiplier * PairCarryMultiplier * (crouching ? CrouchSpeed : 1f) * waterSpeed * KickMultiplier;
+            _kickSlowTimer = Mathf.Max(0f, _kickSlowTimer - dt);
 
-            var jumpBlocked = stunned || locked || crouching;
+            var jumpBlocked = stunned || locked || crouching || HeldBlocksJump;
             if (grounded || _floating)
                 _coyoteTimer = _coyoteTime;
             else if (onPlayer)
@@ -610,6 +762,13 @@ namespace BetterTogether.Player
             _controller.Move((PlanarVelocity(direction * speed) + _knockback + slide + Vector3.up * _verticalVelocity) * dt);
             _onPlayerLastMove = _onPlayerThisMove;
             _groundLastMove = _groundThisMove;
+            if (_landedPad != null)
+            {
+                // Values live on the pad, so every peer launches the same; the squash is local to the owner for now.
+                ApplyKnockback(_landedPad.Push + Vector3.up * LaunchSpeedForApex(_landedPad.Height), 0f);
+                _landedPad.Pop();
+                _landedPad = null;
+            }
 
             // A garden ornament doesn't turn when its player looks around (the camera orbits in third person meanwhile).
             if (_disguise == null || !_disguise.IsDisguised)
@@ -621,7 +780,7 @@ namespace BetterTogether.Player
             // quantization is what saves bandwidth (analogue noise no longer changes the value every tick).
             AnimationMovement = Mathf.Round(Mathf.Clamp01(move.magnitude) * movementScale * 20f) / 20f;
             AnimationJump = !stunned && (jumped || (!_controller.isGrounded && !_floating));
-            AnimationDancing = _petrifiable != null && _dance != null && _dance.IsPressed() && !stunned && !locked &&
+            AnimationDancing = _petrifiable != null && intent.Dance && !stunned && !locked &&
                 _controller.isGrounded && move.sqrMagnitude < 0.01f && _knockback.sqrMagnitude < 0.01f;
         }
 
@@ -771,8 +930,7 @@ namespace BetterTogether.Player
             _stunTimer = Mathf.Max(0f, _stunTimer - Runner.DeltaTime);
             ClearJump();
 
-            var yaw = FirstPersonCamera.Instance != null && !IsFrozen ? FirstPersonCamera.Instance.Yaw : transform.eulerAngles.y;
-            transform.rotation = Quaternion.Euler(0f, yaw, 0f);
+            transform.rotation = Quaternion.Euler(0f, ReadIntent().Yaw, 0f);
 
             AnimationMovement = 0f;
             AnimationJump = false;
@@ -793,6 +951,15 @@ namespace BetterTogether.Player
 
         private bool CanAnimate => _animator != null && _animator.isActiveAndEnabled && _animator.runtimeAnimatorController != null;
 
+        /// <summary>The Animator this player presents with (the active model's), for presentation-only helpers.</summary>
+        public Animator VisualAnimator => _animator;
+
+        /// <summary>
+        /// Presentation: the Movement value the Animator is heading to (replicated, not damped), 0 while stunned, stone or
+        /// dancing. Lets cues react the frame the player stops instead of waiting for the damped parameter. 0 before Spawned.
+        /// </summary>
+        public float MovementTarget { get; private set; }
+
         public override void Render()
         {
             if (!_isSpawned)
@@ -804,15 +971,18 @@ namespace BetterTogether.Player
             var isGnome = _petrifiable != null;
             var isStunned = isGnome && _kickable != null && _kickable.IsStunned;
             var isStatue = isGnome && !isStunned && _petrifiable.IsStone;
-            var airborne = AnimationJump && !isStunned && !isStatue;
+            // A thrown gnome's gesture RPC can arrive before its replicated airborne flag: hold the flight pose a moment.
+            var airborne = (AnimationJump || Time.time < _thrownPoseUntil) && !isStunned && !isStatue;
             TrackVerticalMotion(airborne);
 
             if (!CanAnimate)
                 return;
 
             var isDancing = isGnome && AnimationDancing && !isStunned && !isStatue;
-            _animator.SetFloat(MovementParameter, isStunned || isStatue || isDancing ? 0f : AnimationMovement,
-                0.1f, Time.deltaTime);
+            MovementTarget = isStunned || isStatue || isDancing ? 0f : AnimationMovement;
+            var damp = MovementTarget < _animator.GetFloat(MovementParameter) ? _movementDampDown : _movementDampUp;
+            _animator.SetFloat(MovementParameter, MovementTarget, damp, Time.deltaTime);
+            _cadence.Present(_animator, _hasCadenceParameter, transform.position, _animator.GetFloat(MovementParameter), Time.deltaTime);
             _animator.SetBool(JumpParameter, airborne);
             if (_hasLandingParameters)
                 _animator.SetFloat(VerticalSpeedParameter, _presentedVerticalSpeed);
@@ -881,11 +1051,74 @@ namespace BetterTogether.Player
             }
         }
 
+        /// <summary>
+        /// Presentation of the tower (V2): holds the pose of a gnome carrying someone on its head or standing on a partner.
+        /// Every peer derives both flags from the replicated mounts, so late joiners see the tower posed too.
+        /// </summary>
+        public void PresentTower(bool carrying, bool onTop, int load)
+        {
+            if (!_hasCoopParameters || !CanAnimate)
+                return;
+
+            _animator.SetBool(TowerBaseParameter, carrying);
+            _animator.SetBool(TowerTopParameter, onTop);
+            if (_hasTowerLoadParameter)
+                _animator.SetFloat(TowerLoadParameter, Mathf.Clamp(load, 1, 2));
+        }
+
+        /// <summary>Owner only: plays a cooperative gesture on every client (stateless presentation, like the kick).</summary>
+        public void PlayCoopGesture(CoopGesture gesture)
+        {
+            if (HasStateAuthority)
+                RPC_PlayCoopGesture(gesture);
+        }
+
+        [Rpc(RpcSources.StateAuthority, RpcTargets.All)]
+        private void RPC_PlayCoopGesture(CoopGesture gesture)
+        {
+            GestureSeen?.Invoke(this, gesture);
+            if (!CanAnimate || !HasGestureParameter(gesture))
+                return;
+            // The giddy-up belongs on top of a tower; a stale trigger would fire on the next climb.
+            if (gesture == CoopGesture.Giddyup && (_stack == null || !_stack.IsRiding))
+                return;
+
+            if (gesture == CoopGesture.Thrown)
+                _thrownPoseUntil = Time.time + ThrownPoseMinimum;
+            var trigger = gesture switch
+            {
+                CoopGesture.Boost => BoostParameter,
+                CoopGesture.Throw => ThrowParameter,
+                CoopGesture.Thrown => ThrownParameter,
+                CoopGesture.Taunt => TauntParameter,
+                _ => SocialGestureParameters[gesture - FirstSocialGesture], // in range: HasGestureParameter checked it
+            };
+            if (trigger == 0)
+                return;
+            // A second taunt right next to another one answers it mirrored and a beat late.
+            if (gesture == CoopGesture.Taunt && _hasTauntMirrorParameter && GnomeCartoonCues.TakeEchoTaunt(transform.position))
+                trigger = TauntMirrorParameter;
+            _animator.ResetTrigger(trigger);
+            _animator.SetTrigger(trigger);
+        }
+
+        private bool HasGestureParameter(CoopGesture gesture)
+        {
+            if (gesture == CoopGesture.Taunt)
+                return _hasTauntParameter;
+            if (gesture < FirstSocialGesture)
+                return _hasCoopParameters;
+            var index = gesture - FirstSocialGesture;
+            return index < SocialGestureParameters.Length && (_socialGestureMask & (1u << index)) != 0;
+        }
+
         /// <summary>Plays the camper's attack on every client, including when the kick misses.</summary>
         public void PlayKickAnimation()
         {
-            if (HasStateAuthority)
-                RPC_PlayKickAnimation();
+            if (!HasStateAuthority)
+                return;
+            _kickSlowTimer = _kickSlowTime + _kickRecoverTime;
+            RPC_PlayKickAnimation();
         }
 
         [Rpc(RpcSources.StateAuthority, RpcTargets.All)]

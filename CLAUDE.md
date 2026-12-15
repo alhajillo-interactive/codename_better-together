@@ -1,13 +1,17 @@
 # GnoMore Campers (codename Better Together) — guía para agentes y personas
 
 Multijugador asimétrico 1 campista vs. 3 gnomos. Unity 6000.3.15f1 + URP 17 + **Photon Fusion 2.1.3 en modo Shared** + Photon Voice.
-La documentación de diseño y arquitectura vive en Notion (página «GnoMore Campers»); las tarjetas de trabajo viven en `Docs/plan/`.
+**Rama `unificado` (2026-12-13): se rehace casi todo desde cero.** Los documentos anteriores están archivados en `Docs/_archivo/` (`plan/` en git; `v2/` y `pitch/` solo en local): no son el plan vigente, solo se consultan para reutilizar algo concreto.
 
 ## Dónde está cada cosa
 
 - Código del juego: `Assets/_Project/Scripts/<Área>/`, namespace `BetterTogether.<Área>`. Nada va fuera de `_Project`.
 - Prefabs: `Assets/_Project/Prefabs/` (`Camper`, `Gnome`, `Items/Wood|Matches|Sausage`, `Fireplace`, `GameManager`, `Interactuables`).
-- Escena jugable: `Assets/_Project/Scenes/CampBryan.unity`. Menú: `MainMenu.unity`.
+- Escenario: **Alturas**. El mapa vive en el prefab `Prefabs/MapaAlturas.prefab` (instanciado en `Scenes/V2/Alturas.unity`) y se edita a mano con las piezas de la escena catálogo `Scenes/V2/Biblioteca.unity` (prefabs en `Prefabs/V2/`), según el flujo de BlueFeet. El suelo es el `Terrain` de Unity (`Vestido/TerrainAlturas`, datos y capas en `Settings/V2/Terreno/`): se esculpe, se pintan caminos (capa arena) y prados (`PradoClaro`) y se planta hierba (`cespedLargo`/`cespedCorto`) con los pinceles de Unity, sin código. Se creó a partir del suelo original (mismas alturas en la zona de juego, mismos caminos y colores); el suelo original de mallas (`Terreno`, `Suelo`, `CespedVivo`) sigue en el prefab, desactivado, solo como referencia. `AlturasRed` usa el mismo prefab `MapaAlturas`, así que lo que se edita en el prefab llega a la partida. Al añadir piezas: colisiones en la capa **Environment** (la usan movimiento, cámara y bots); después de cambiar el suelo o los obstáculos, con `AlturasRed` abierta, se vuelve a hornear el NavMesh de los bots (menú *GnoMore > V2 > Bots > Hornear NavMesh del gnomo*). La llave de la madriguera (`LlaveChampinon`, objeto de red) vive en la escena `AlturasRed`, fuera del prefab. **No se regenera `Alturas.unity` con `HeightsBlockoutBuilder.Build()`**: borraría el trabajo hecho a mano en el prefab.
+- Campista: modelo final en `Models/V2/CampistaFinal/` (usado por `Camper` y `CampistaBot`). Sus animaciones cartoon salen de **GnoMore > V2 > Campista > Generar animaciones del campista final** (`Editor/V2/CampistaFinalAnimationBuilder.cs`): las tablas de poses están en ese archivo; se cambia un número y se vuelve a ejecutar el menú. `CamperAnimationCues` las dispara desde el estado replicado (cargar, apuntar, foto) y con un RPC de presentación (interactuar), detecta arranque/derrape/impaciencia y hace el squash & stretch. Para revisarlas: **GnoMore > V2 > Campista > Hoja de poses del campista** (`Docs/capturas/campista-animaciones/`). Con el editor abierto, ambos menús se ejecutan desde la CLI: `unity cmd editor invoke_menu --path "<menú>"`.
+- Partida (diseño en `Docs/diseno-partida.md`): el campista repara el carro (`Scripts/Repair/`, montado en `AlturasRed` con **GnoMore > V2 > Reparación > Montar la reparación del carro en AlturasRed**, que se vuelve a ejecutar tras mover sus posiciones en `Editor/V2/CarRepairBuilder.cs`); sin temporizador: gana al irse con el carro, los gnomos con 3 Desastres.
+- Flujo del juego: `Scenes/MainMenu.unity` → `Scenes/V2/AlturasRed.unity` (partida en red; las dos únicas escenas en Build Settings). `AlturasTutorial.unity` es una copia sin uso. **Sin intro (2026-12-14):** la intro anterior y su tráiler (escena `IntroCampista`, `CamperIntro`, `IntroSceneBuilder*`, el viejito provisional) se borraron; siguen en git. Se hará una nueva. Lo que queda para ella: la marioneta del campista final `Prefabs/V2/Campista_Intro.prefab` (`IntroPuppet`/`CampistaPuppet`, 15 poses de **GnoMore > V2 > Campista > Generar poses de la intro del campista**), que también usa el menú principal.
+- `Assets/_Project/_Archive/`: V1 (escenas CampAbrazo, CampClaro, CampBryan y sus assets; sus builders de editor se borraron, están en git) y todo lo que el flujo ya no usa, con la misma estructura de carpetas. No se usa ni se amplía; cuando se confirme que no hace falta, se borra entera. Tarjetas V1: `Docs/_archivo/plan/v1/`.
 - SDK de Photon: `Assets/Photon/` — **nunca se modifica**. Config de red: `Assets/Photon/Fusion/Resources/NetworkProjectConfig.fusion`.
 - Paquetes ya disponibles que se deben usar antes de escribir algo propio: Cinemachine 3 (cámara, impulsos, ruido), PrimeTween (tweens), URP Volumes (post-procesado), Input System (acciones en `Assets/InputSystem_Actions.inputactions`), `SoundCue` + `AudioManager` (audio), Multiplayer Play Mode (pruebas con varios jugadores), Unity Test Framework.
 
@@ -46,9 +50,21 @@ Reglas obligatorias (se auditan en cada cambio):
 ## Validación que pasa todo cambio
 
 - **V0 Compila** sin errores ni warnings nuevos (`Tools/compile-check.ps1`, o el editor abierto sin errores en consola).
-- **V1 Auditoría estática** (la hace el auditor con la checklist de `Docs/plan/README.md`): autoridad, `_isSpawned`, sin escrituras networked en `Update`, sin asignaciones por frame, late joiner / migración / salida de jugador, capas y máscaras correctas, nada «flotando» (posiciones derivadas de un `Transform` de referencia, no de números mágicos).
+- **V1 Auditoría estática** (la hace el auditor con la checklist de `Docs/_archivo/plan/README.md`): autoridad, `_isSpawned`, sin escrituras networked en `Update`, sin asignaciones por frame, late joiner / migración / salida de jugador, capas y máscaras correctas, nada «flotando» (posiciones derivadas de un `Transform` de referencia, no de números mágicos).
 - **V2 Prueba en editor** (una persona, con Multiplayer Play Mode, 1 editor + 3 jugadores virtuales): pasos y resultado esperado escritos en la tarjeta. Incluye siempre: colisiones (nada atraviesa ni flota), animaciones (parámetros del Animator coherentes con el estado replicado), interacciones (prompt coincide con lo que la autoridad acepta), rendimiento (FPS y bytes/s con `PerfProbe`).
 
-## Flujo con agentes
+## Tráiler (intro del campista)
 
-Orquestador (diseño, tarjetas, integración) → **Worker** (modelo barato, implementa una tarjeta en una rama/worktree y entrega el reporte) → **Auditor** (Opus en cambios de red/autoridad/física, Sonnet en el resto; revisa contra la tarjeta y la checklist, devuelve hallazgos ordenados por severidad) → Worker corrige → Auditor aprueba → Orquestador integra y una persona hace V2. Máximo 3 iteraciones; tarjetas de pulido (`game feel`) exigen al menos 2 iteraciones con playtest. El formato de reporte y el presupuesto de tokens están en `Docs/plan/README.md`.
+Cualquier trabajo sobre la intro nueva sigue **obligatoriamente** `Docs/_archivo/v2/trailer/ficha-de-plano.md`:
+- se trabaja plano a plano, con su ficha y el porqué de cada decisión;
+- cada respuesta termina preguntando a Bryan qué cambiar;
+- con su aprobación se optimiza, se congela el plano y se pasa al siguiente;
+- nada de workers en paralelo ni de modelos con aspecto de borrador.
+- todo lo que haya que **modelar** lo hace el agente `modelador-estilo` (boceto, aprobación, modelado, evaluación de estilo e implementación), con `Docs/_archivo/v2/trailer/biblia-visual.md` como contexto.
+
+## Forma de trabajar (prioridad: pocos tokens)
+
+- **Reducir antes que añadir:** se pule cada mecánica que ya existe antes de sacar una nueva. Los bots son prioritarios. Lo descartado (Hondonada, plátanos, botín, túneles, campista Loco) está en la rama local `respaldo/local-2026-12-13`.
+- **Una sesión por tarea.** Al pasar de unos 300k tokens, se cierra y se abre otra desde el documento de contexto. Sin sesiones de relevo.
+- **Bucle corto:** implementar → una hoja de capturas → Bryan revisa → ajustar → commit cuando Bryan lo pida.
+- **Revisión:** como mucho **un** revisor por iteración (Opus solo si el cambio toca red, autoridad o física; Sonnet en el resto). Los agentes especializados (animación, modelado) solo cuando Bryan los pida, salvo la regla del tráiler de arriba.

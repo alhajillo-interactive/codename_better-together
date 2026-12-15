@@ -12,7 +12,7 @@ namespace BetterTogether.Voice
     /// <summary>
     /// Per-player voice setup. Subscribes the local player to the voice interest groups it should hear
     /// (the Recorder's own group is set on the prefab), lets them mute their mic and publishes whether they are talking.
-    /// Also applies the shared voice detection values and the optional push-to-talk key.
+    /// Also applies the shared voice detection values. The mic is open (voice activation) and M turns it on and off.
     /// </summary>
     [RequireComponent(typeof(VoiceNetworkObject))]
     public class PlayerVoice : NetworkBehaviour
@@ -26,12 +26,14 @@ namespace BetterTogether.Voice
         [Tooltip("AudioSource on the mouth that plays this player's voice (driven by the Speaker).")]
         [SerializeField] private AudioSource _speakerSource;
 
+        [Tooltip("Key that turns the microphone on and off. The mic is open (voice activation) while it is on.")]
         [SerializeField] private Key _toggleMicKey = Key.M;
 
         private VoiceNetworkObject _voiceObject;
         private FusionVoiceClient _voiceClient;
+        private bool _isLocalHuman;
 
-        // Set with the mute key (M). Independent of push-to-talk, so both can apply at once.
+        // Set with the mute key (M).
         // Static on purpose: only the local player drives it, and it must survive a role respawn (gnome to camper or back),
         // which creates a new PlayerVoice instance; otherwise a muted player would be unmuted by the respawn.
         private static bool _muted;
@@ -63,7 +65,9 @@ namespace BetterTogether.Voice
         {
             _settings.ApplyToVoice(_speakerSource);
 
-            if (!HasStateAuthority)
+            // A bot (authority without being the human) never touches the voice client.
+            _isLocalHuman = PlayerCharacter.IsLocalHumanObject(this);
+            if (!_isLocalHuman)
                 return;
 
             Local = this;
@@ -102,15 +106,12 @@ namespace BetterTogether.Voice
                 return;
 
             // The Recorder only applies a change when the value differs, so this per-frame set is cheap.
-            bool transmit = !_muted;
-            if (transmit && _settings.PushToTalk)
-                transmit = !typing && Keyboard.current[_settings.PushToTalkKey].isPressed;
-            recorder.TransmitEnabled = transmit;
+            recorder.TransmitEnabled = !_muted;
         }
 
         public override void FixedUpdateNetwork()
         {
-            if (HasStateAuthority)
+            if (_isLocalHuman)
                 IsTalking = _voiceObject.IsRecording;
         }
 

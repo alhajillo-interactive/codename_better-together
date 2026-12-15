@@ -7,7 +7,6 @@ using BetterTogether.Networking;
 using BetterTogether.Player;
 using Fusion;
 using UnityEngine;
-using UnityEngine.InputSystem;
 
 namespace BetterTogether.Gaze
 {
@@ -33,16 +32,23 @@ namespace BetterTogether.Gaze
         [Range(0f, 1f)]
         [SerializeField] private float _coneWarning = 0.6f;
 
-        [Header("Break free")]
-        [Tooltip("Presses needed to break free the first time.")]
-        [SerializeField] private float _basePresses = 22f;
-        [Tooltip("Extra presses for every time already frozen in this match.")]
-        [SerializeField] private float _pressesPerFreeze = 4f;
-        [SerializeField] private float _maxPresses = 36f;
-        [Tooltip("Presses lost per second once the player stops pressing.")]
-        [SerializeField] private float _decayPerSecond = 3f;
-        [Tooltip("Seconds without a press before the progress starts to decay.")]
-        [SerializeField] private float _decayDelay = 0.4f;
+        [Header("Break free: the stone minigame (Docs/diseno-partida.md §8)")]
+        [Tooltip("Clicks inside the green zone needed to break free.")]
+        [SerializeField, Range(1, 9)] private int _hitsToBreak = 3;
+        [Tooltip("Seconds after which the stone breaks by itself.")]
+        [SerializeField, Min(1f)] private float _stoneSeconds = 20f;
+        [Tooltip("Sweeps per second of the needle across the bar (there and back is two).")]
+        [SerializeField, Min(0.1f)] private float _needleSpeed = 0.9f;
+        [Tooltip("Extra needle speed for every miss (fraction of the base speed).")]
+        [SerializeField, Min(0f)] private float _missSpeedUp = 0.2f;
+        [Tooltip("Width of the green zone, as a fraction of the bar.")]
+        [SerializeField, Range(0.05f, 0.9f)] private float _greenWidth = 0.22f;
+        [Tooltip("Extra width of the green zone for every teammate's help (fraction of the bar), up to the cap below.")]
+        [SerializeField, Range(0f, 0.5f)] private float _helpWidth = 0.12f;
+        [Tooltip("Widest the green zone gets with help (fraction of the bar).")]
+        [SerializeField, Range(0.1f, 1f)] private float _maxGreenWidth = 0.5f;
+        [Tooltip("Seconds between two counted hits of a bot gnome (a skilled player needs about 3-4 s for three).")]
+        [SerializeField, Min(0.1f)] private float _botHitInterval = 1.2f;
         [Tooltip("Seconds the camper can't lock this player after it broke free.")]
         [SerializeField] private float _releaseImmunity = 2.5f;
         [Tooltip("Forward speed of the hop when released.")]
@@ -82,7 +88,6 @@ namespace BetterTogether.Gaze
 
         private PlayerMovement _movement;
         private GnomeStack _stack;
-        private InputAction _interact;
         private Renderer[] _renderers;
         // One slot per tintable material (renderer + submesh): which colour property it has and its original value.
         private int[] _slotRenderer;
@@ -95,9 +100,15 @@ namespace BetterTogether.Gaze
         private float _stoneAmount;
         private Color _overlayTint = Color.white;
         private float _overlayAmount;
-        private int _pendingPresses;
-        private float _requiredForFreeze;
-        private int _timesPetrified;
+        private int _pendingHits;
+        private float _nextBotHit;
+        // Owner only, presentation of the minigame: the needle and the green zone are local (only the hits are replicated).
+        private float _needle;
+        private float _needleDirection = 1f;
+        private int _misses;
+        private float _greenCenter = 0.5f;
+        // Owner only: extra green width from teammates' help in this stone.
+        private float _helpBonus;
         private bool _wasLocked;
         private bool _isSpawned;
         private bool _lastPetrified;
@@ -113,10 +124,9 @@ namespace BetterTogether.Gaze
         public static IReadOnlyList<Petrifiable> All => _all;
 
         [Networked] public NetworkBool IsPetrified { get; private set; }
-        // Break progress is replicated as "value at the last press + tick of that press" (see CurrentBreak); it is
-        // written only when the player presses, freezes or is released, never while it decays.
-        [Networked] private float BreakAnchor { get; set; }
-        [Networked] private int BreakTick { get; set; }
+        // The minigame: cracks so far and when the stone breaks by itself. Written only on a hit, a freeze or a release.
+        [Networked] private byte Hits { get; set; }
+        [Networked] private TickTimer StoneTimer { get; set; }
         [Networked] private TickTimer GazeImmunity { get; set; }
 
         /// <summary>Safe to read at any time, unlike <see cref="IsPetrified"/> which needs a spawned object.</summary>
@@ -136,24 +146,27 @@ namespace BetterTogether.Gaze
         /// <summary>True while a cage holds this player: it has no time limit, so it stays out of reach of the camera until freed.</summary>
         public bool IsLockedInCage => _isSpawned && GnomeCage.IsCaged(Object.Id);
 
-        /// <summary>Presses accumulated while frozen (decays when the player stops pressing).</summary>
-        public float BreakProgress => _isSpawned ? CurrentBreak : 0f;
+        /// <summary>Cracks so far in the current stone (0 when not stone).</summary>
+        public int StoneHits => IsStone ? Hits : 0;
 
-        // Anchor minus the decay since the last press: it holds for the delay, then falls linearly down to zero.
-        private float CurrentBreak
-        {
-            get
-            {
-                var decaying = Mathf.Max(0f, NetAnchor.Elapsed(Runner, BreakTick) - _decayDelay);
-                return Mathf.Max(0f, BreakAnchor - decaying * _decayPerSecond);
-            }
-        }
-
-        /// <summary>Presses needed to break free of the current freeze, or of the next one when not frozen.</summary>
-        public float RequiredPresses => IsStone ? _requiredForFreeze : ComputeRequired();
+        /// <summary>Cracks needed to break free.</summary>
+        public int HitsToBreak => _hitsToBreak;
 
         /// <summary>0..1 progress toward breaking free.</summary>
-        public float BreakFraction => RequiredPresses > 0f ? Mathf.Clamp01(BreakProgress / RequiredPresses) : 0f;
+        public float BreakFraction => IsStone ? Mathf.Clamp01((float)Hits / _hitsToBreak) : 0f;
+
+        /// <summary>Seconds until the stone breaks by itself (0 when not stone).</summary>
+        public float StoneRemaining => IsStone ? StoneTimer.RemainingTime(Runner) ?? 0f : 0f;
+
+        /// <summary>Owner presentation: where the needle is on the bar (0..1).</summary>
+        public float Needle => _needle;
+
+        /// <summary>Owner presentation: centre and width of the green zone on the bar (0..1).</summary>
+        public float GreenCenter => _greenCenter;
+        public float GreenWidth => Mathf.Min(_maxGreenWidth, _greenWidth + _helpBonus);
+
+        /// <summary>Owner only: misses in this stone, for HUD feedback (a miss speeds the needle up).</summary>
+        public int MissCount { get; private set; }
 
         /// <summary>The camper gaze that currently locks this player, if any.</summary>
         public CamperGaze LockedBy
@@ -238,9 +251,11 @@ namespace BetterTogether.Gaze
             if (!HasStateAuthority)
                 return;
 
-            Local = this;
-            _interact = InputSystem.actions.FindAction("Player/Interact");
             MatchManager.OnGameStarted += HandleGameStarted;
+            if (!PlayerCharacter.IsLocalHumanObject(this))
+                return;
+
+            Local = this;
         }
 
         public override void Despawned(NetworkRunner runner, bool hasState)
@@ -252,7 +267,7 @@ namespace BetterTogether.Gaze
                 Local = null;
         }
 
-        private void HandleGameStarted() => _timesPetrified = 0;
+        private void HandleGameStarted() { }
 
         /// <summary>True if any checked point of this player is inside the gaze's cone (optionally widened) with a clear line.</summary>
         public bool IsVisibleTo(CamperGaze gaze, float extraAngle = 0f, float extraRange = 0f)
@@ -282,12 +297,20 @@ namespace BetterTogether.Gaze
             _movement.IsFrozen = true;
         }
 
-        /// <summary>A teammate breaks this gnome out. Its owner decides: stone, not caged.</summary>
+        /// <summary>
+        /// A teammate helps (Docs/diseno-partida.md §8): the green zone of the minigame gets wider. Its owner, who plays the minigame,
+        /// decides: stone, not caged. A bot owner (no minigame to widen) gets a crack instead.
+        /// </summary>
         [Rpc(RpcSources.All, RpcTargets.StateAuthority)]
         public void RPC_RescueStone()
         {
-            if (IsPetrified && !GnomeCage.IsCaged(Object.Id))
-                Release(_releaseImmunity, true);
+            if (!IsPetrified || GnomeCage.IsCaged(Object.Id))
+                return;
+
+            if (TryGetComponent<PlayerCharacter>(out var character) && character.IsBotSimulated)
+                _pendingHits++;
+            else
+                _helpBonus = Mathf.Min(_maxGreenWidth - _greenWidth, _helpBonus + _helpWidth);
         }
 
         /// <summary>Owner only: frees a stone gnome that was put in the cage, silently (no release count or sound), with immunity.</summary>
@@ -313,6 +336,24 @@ namespace BetterTogether.Gaze
                 GazeImmunity = TickTimer.CreateFromSeconds(Runner, immunitySeconds);
         }
 
+        /// <summary>
+        /// Bot verb (owner of a bot only): a click in the minigame while stone (not while caged). A bot lands one hit every
+        /// <c>_botHitInterval</c> seconds, like a skilled player. FixedUpdateNetwork applies it. Returns whether it was counted.
+        /// </summary>
+        public bool BotPress()
+        {
+            if (!_isSpawned || !IsPetrified || GnomeCage.IsCaged(Object.Id) || Time.time < _nextBotHit)
+                return false;
+
+            if (!TryGetComponent<PlayerCharacter>(out var character) || !character.IsBotSimulated)
+                return false;
+
+            _nextBotHit = Time.time + _botHitInterval;
+            _pendingHits++;
+            PressCount++;
+            return true;
+        }
+
         // Owner only, every frame: local input and presentation. Nothing networked is written here; the presses
         // are counted and handed to FixedUpdateNetwork, which owns the state.
         private void Update()
@@ -328,11 +369,12 @@ namespace BetterTogether.Gaze
             _wasLocked = locked;
             IsLockTarget = locked;
 
-            if (IsPetrified && _interact != null && _interact.WasPressedThisFrame() && !GnomeCage.IsCaged(Object.Id))
+            if (IsPetrified && !GnomeCage.IsCaged(Object.Id))
+                TickMinigame(Time.deltaTime);
+            else
             {
-                _pendingPresses++;
-                PressCount++;
-                _pressSfx.Play();
+                _misses = 0;
+                _helpBonus = 0f;
             }
 
             _movement.IsFrozen = HoldsStill || _movement.IsCaptured;
@@ -346,8 +388,8 @@ namespace BetterTogether.Gaze
             if (!HasStateAuthority)
                 return;
 
-            var presses = _pendingPresses;
-            _pendingPresses = 0;
+            var hits = _pendingHits;
+            _pendingHits = 0;
 
             // Nobody is stone between matches, and the gaze can't freeze anyone in the lobby or the countdown.
             var match = MatchManager.Instance;
@@ -362,17 +404,20 @@ namespace BetterTogether.Gaze
                 BeginFreeze();
 
             if (IsPetrified)
-                UpdateBreaking(presses);
+            {
+                // A new authority (master change, e.g. a bot gnome) never ran BeginFreeze: give it the full stone time.
+                if (!StoneTimer.IsRunning)
+                    StoneTimer = TickTimer.CreateFromSeconds(Runner, _stoneSeconds);
+                UpdateBreaking(hits);
+            }
 
             _movement.IsFrozen = HoldsStill || _movement.IsCaptured;
         }
 
         private void BeginFreeze()
         {
-            _requiredForFreeze = ComputeRequired();
-            _timesPetrified++;
-            BreakAnchor = 0f;
-            BreakTick = Runner.Tick.Raw;
+            Hits = 0;
+            StoneTimer = TickTimer.CreateFromSeconds(Runner, _stoneSeconds);
             IsPetrified = true;
             _petrifySfx.PlayAt(transform.position);
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
@@ -381,17 +426,41 @@ namespace BetterTogether.Gaze
 #endif
         }
 
-        private void UpdateBreaking(int presses)
+        private void UpdateBreaking(int hits)
         {
-            // Re-anchor only on a press: the new anchor is the decayed value now plus the presses of this tick.
-            if (presses > 0)
-            {
-                BreakAnchor = CurrentBreak + presses;
-                BreakTick = Runner.Tick.Raw;
-            }
+            if (hits > 0)
+                Hits = (byte)Mathf.Min(255, Hits + hits);
 
-            if (CurrentBreak >= _requiredForFreeze)
+            if (Hits >= _hitsToBreak || StoneTimer.Expired(Runner))
                 Release(_releaseImmunity, true);
+        }
+
+        // Owner only, every frame while stone: the needle sweeps; a click in the green is a crack, a miss speeds it up.
+        private void TickMinigame(float dt)
+        {
+            var speed = _needleSpeed * (1f + _missSpeedUp * _misses);
+            _needle += _needleDirection * speed * dt;
+            if (_needle >= 1f) { _needle = 1f; _needleDirection = -1f; }
+            else if (_needle <= 0f) { _needle = 0f; _needleDirection = 1f; }
+
+            if (Local != this || !ClickIntent.PrimaryPressed(ClickAction.Minigame))
+                return;
+
+            var width = GreenWidth;
+            if (Mathf.Abs(_needle - _greenCenter) <= width * 0.5f)
+            {
+                _pendingHits++;
+                PressCount++;
+                _pressSfx.Play();
+                // The next crack is somewhere else on the bar, never under the needle.
+                _greenCenter = Mathf.Repeat(_greenCenter + 0.35f + Random.value * 0.3f, 1f);
+                _greenCenter = Mathf.Clamp(_greenCenter, width * 0.5f, 1f - width * 0.5f);
+            }
+            else
+            {
+                _misses++;
+                MissCount++;
+            }
         }
 
         private void Release(float immunitySeconds, bool hop)
@@ -414,8 +483,9 @@ namespace BetterTogether.Gaze
                 Telemetry.Begin("freeze_end").Int("gnome", Object.StateAuthority.PlayerId).Float("duration", Time.time - _freezeStartTime).Str("how", how).CamperOffset(transform).Send();
 #endif
             IsPetrified = false;
-            BreakAnchor = 0f;
-            _pendingPresses = 0;
+            Hits = 0;
+            StoneTimer = default;
+            _pendingHits = 0;
             _movement.IsFrozen = _stack != null && _stack.IsTowerFrozen;
         }
 
@@ -428,13 +498,12 @@ namespace BetterTogether.Gaze
                 return;
             }
 
-            var forward = FirstPersonCamera.Instance != null ? FirstPersonCamera.Instance.transform.forward : transform.forward;
+            // Local is only assigned to the local human: a bot never reads the master's camera.
+            var forward = Local == this && FirstPersonCamera.Instance != null ? FirstPersonCamera.Instance.transform.forward : transform.forward;
             forward = Vector3.ProjectOnPlane(forward, Vector3.up);
             forward = forward.sqrMagnitude > 0.0001f ? forward.normalized : transform.forward;
             _movement.ApplyKnockback(forward * _hopForward + Vector3.up * _hopUp, _hopStun);
         }
-
-        private float ComputeRequired() => Mathf.Min(_maxPresses, _basePresses + _pressesPerFreeze * _timesPetrified);
 
         private float ComputeWarning(CamperGaze locker, bool immune)
         {

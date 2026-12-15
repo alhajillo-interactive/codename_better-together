@@ -1,3 +1,4 @@
+using BetterTogether.Localization;
 using BetterTogether.Fireplace;
 using BetterTogether.Match;
 using BetterTogether.Player;
@@ -61,30 +62,18 @@ namespace BetterTogether.UI
                 var wood = fire != null ? fire.WoodCount : 0;
                 var required = fire != null ? fire.RequiredWood : 0;
                 var lit = fire != null && fire.IsLit;
-                _title.text = "Manual del Campista";
-                _body.text = "Tu objetivo: <b>comerte la salchicha</b> antes de que los gnomos completen " + needed + " travesuras.\n\n"
-                             + Step(wood >= required, "Lleva " + required + " leños a la fogata (" + wood + " de " + required + ")") + "\n"
-                             + Step(lit, "Coge los fósforos y enciende el fuego") + "\n"
-                             + Step(false, "Pon la salchicha en la parrilla") + "\n"
-                             + Step(false, "Cómetela cuando esté lista, antes de que se queme") + "\n\n"
-                             + "Haz clic derecho para levantar la cámara y paraliza a los gnomos.\n"
-                             + "Carga al gnomo paralizado hasta la jaula. Con las manos llenas no hay cámara.\n"
-                             + "Cuidado: algunas estatuas explotan.";
+                _title.text = Loc.T("manual.campista_titulo");
+                _body.text = Loc.T("manual.campista_objetivo", needed) + "\n\n"
+                             + Step(wood >= required, Loc.T("manual.campista_lenos", required, wood)) + "\n"
+                             + Step(lit, Loc.T("manual.campista_fosforos")) + "\n"
+                             + Step(false, Loc.T("manual.campista_parrilla")) + "\n"
+                             + Step(false, Loc.T("manual.campista_comer")) + "\n\n"
+                             + Loc.T("manual.campista_ayuda");
                 return;
             }
 
-            _title.text = "Manual del Gnomo";
-            _body.text = "Vuestro objetivo: <b>completar " + needed + " travesuras</b> antes de que el campista cene.\n\n"
-                         + "Solo hay una travesura activa. Al principio solo la lee el Jefe: ¡hablad!\n"
-                         + "Cada una necesita a dos gnomos distintos.\n\n"
-                         + "<b>G</b>  Dejar una estatua tuya\n"
-                         + "<b>H</b>  Dejar una estatua explosiva\n"
-                         + "<b>C</b>  Agachado en la hierba alta no te ven; quieto, eres un adorno\n"
-                         + "<b>Q</b>  Bailar y burlarte\n"
-                         + "<b>F</b>  Marcar un lugar\n"
-                         + "<b>E</b>  Saltar por un hueco, con las manos vacías\n"
-                         + "Subid a un compañero para hacer una torre y llegar alto.\n"
-                         + "Mantén <b>E</b> sobre un compañero en piedra para liberarlo. Si está enjaulado, id a la jaula.";
+            _title.text = Loc.T("manual.gnomo_titulo");
+            _body.text = Loc.T("manual.gnomo_objetivo", needed) + "\n\n" + Loc.T("manual.gnomo_cuerpo");
         }
 
         private static string Step(bool done, string text) => done ? "<s>" + text + "</s>" : text;

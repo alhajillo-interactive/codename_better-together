@@ -24,7 +24,7 @@ namespace BetterTogether.UI
     }
 
     /// <summary>
-    /// Single source of truth for the "wood and paper camp" UI style (see Docs/plan/fase-6/UI-estilo.md): colour tokens,
+    /// Single source of truth for the "wood and paper camp" UI style (see Docs/plan/v1/fase-6/UI-estilo.md): colour tokens,
     /// fonts, sprites and text sizes. The asset lives in Resources/UiTheme and is created and wired by
     /// GnoMore/Aplicar estilo de UI; runtime scripts read <see cref="Current"/> instead of hard-coding colours.
     /// </summary>
@@ -61,7 +61,7 @@ namespace BetterTogether.UI
         [Tooltip("Dim behind modals (alpha included).")]
         public Color shade = new Color(0x2B / 255f, 0x1A / 255f, 0x10 / 255f, 0.55f);
 
-        [Header("Colours v2 (semantic palette, Docs/plan/fase-6/plan-ux-ui.md section 3)")]
+        [Header("Colours v2 (semantic palette, Docs/plan/v1/fase-6/plan-ux-ui.md section 3)")]
         [Tooltip("Secondary text and placeholders over paper; also a finished objective line.")]
         public Color inkSoft = new Color32(0x7A, 0x4A, 0x2E, 0xFF);
         [Tooltip("Pill behind text over the scene (prompt, toasts); cream text on it reads at 8:1 in the worst case.")]
@@ -86,6 +86,12 @@ namespace BetterTogether.UI
         public Color plaster = new Color32(0xEF, 0xE6, 0xD6, 0xFF);
         [Tooltip("Camera flash tint (warm white).")]
         public Color flash = new Color32(0xFF, 0xF8, 0xE6, 0xFF);
+
+        [Header("Colours v4 (bot feedback, B2.5)")]
+        [Tooltip("Aubergine (#3B2A5C), the darkest ink of the V2 style: outline of the ping markers, speech bubbles and glyphs.")]
+        public Color aubergine = new Color32(0x3B, 0x2A, 0x5C, 0xFF);
+        [Tooltip("Rose (#FF9AA8): negative text over a dark pill (a bot that cannot do what was asked). Readable on night80.")]
+        public Color rose = new Color32(0xFF, 0x9A, 0xA8, 0xFF);
 
         [Header("Fonts")]
         [Tooltip("Titles and buttons. Swap here (e.g. Lilita One) and re-run the tool.")]

@@ -1,3 +1,4 @@
+using BetterTogether.Localization;
 using BetterTogether.Match;
 using BetterTogether.Networking;
 using BetterTogether.Player;
@@ -41,8 +42,14 @@ public class StartMatchUI : MonoBehaviour
 
     [Tooltip("Seconds between forced refreshes (catches renamed players, which the signature cannot see).")]
     [Min(0.1f)] [SerializeField] float refreshInterval = 1f;
+    [Tooltip("Vertical gap (UI units) between the ready button and the bot difficulty button cloned above it.")]
+    [Min(0f)] [SerializeField] float difficultyButtonSpacing = 12f;
     [Tooltip("Seconds the copy button shows its confirmation.")]
     [Min(0.1f)] [SerializeField] float copiedSeconds = 1.5f;
+
+    // Bot difficulty selector (B4.2): a clone of the ready button built at runtime (the lobby scene is not edited), shown only with bots.
+    Button _difficultyButton;
+    TMP_Text _difficultyLabel;
 
     const int MaxRows = 16;
     // Rich-text colours come from the theme (cached strings); the rows sit over the dark lobby backdrop.
@@ -63,12 +70,16 @@ public class StartMatchUI : MonoBehaviour
         startButton.onClick.AddListener(StartMatchBTN);
         if (copyButton != null) copyButton.onClick.AddListener(CopyCode);
         if (readyButton != null) readyButton.onClick.AddListener(ToggleReady);
+        BuildDifficultyButton();
+        ApplyCreamText();
+        if (copyLabel != null) copyLabel.text = Loc.T("sala.copiar");
         MatchManager.OnGameStarted += OnGameStarted;
         MatchManager.OnLobby += OnLobby;
     }
 
     void OnEnable()
     {
+        _shownCount++;
         _hasSignature = false;
         _roomCode = "";
     }
@@ -108,7 +119,7 @@ public class StartMatchUI : MonoBehaviour
         if (_copiedUntil > 0f && Time.unscaledTime >= _copiedUntil)
         {
             _copiedUntil = -1f;
-            if (copyLabel != null) copyLabel.text = "Copiar código";
+            if (copyLabel != null) copyLabel.text = Loc.T("sala.copiar");
         }
     }
 
@@ -118,6 +129,32 @@ public class StartMatchUI : MonoBehaviour
         MatchManager.OnLobby -= OnLobby;
     }
 
+    // The lobby sits over the dark world now (no painted backdrop): its texts are cream with the ink outline. The match scenes'
+    // instances still carry the old ink colours as overrides, so the colour is applied here instead of trusting them.
+    void ApplyCreamText()
+    {
+        var theme = UiTheme.Current;
+        if (theme == null)
+            return;
+        foreach (var text in new[] { roomCodeText, playersHeader, camperInfo, statusText })
+            if (text != null)
+                text.color = theme.cream;
+        if (playerRows != null)
+            foreach (var row in playerRows)
+                if (row != null)
+                    row.color = theme.cream;
+        var label = roomCodeText != null ? roomCodeText.transform.parent.Find("RoomCodeLabel") : null;
+        if (label != null && label.TryGetComponent<TMP_Text>(out var labelText))
+            labelText.color = theme.cream;
+    }
+
+    private static int _shownCount;
+
+    /// <summary>True while a lobby screen is on screen (the match HUD hides its own waiting line meanwhile).</summary>
+    public static bool Visible => _shownCount > 0;
+
+    private void OnDisable() => _shownCount = Mathf.Max(0, _shownCount - 1);
+
     private void OnGameStarted()
     {
         gameObject.SetActive(false);
@@ -126,6 +163,34 @@ public class StartMatchUI : MonoBehaviour
     private void OnLobby()
     {
         gameObject.SetActive(true);
+    }
+
+    void BuildDifficultyButton()
+    {
+        if (readyButton == null || readyButton.transform.parent == null)
+            return;
+
+        _difficultyButton = Instantiate(readyButton, readyButton.transform.parent);
+        _difficultyButton.name = "BotDifficultyButton";
+        // The parent has no layout group: the clone would sit on top of the ready button and steal its clicks.
+        var ready = (RectTransform)readyButton.transform;
+        ((RectTransform)_difficultyButton.transform).anchoredPosition =
+            ready.anchoredPosition + new Vector2(0f, ready.rect.height + difficultyButtonSpacing);
+        _difficultyButton.onClick.RemoveAllListeners();
+        _difficultyButton.onClick.AddListener(CycleDifficulty);
+        _difficultyLabel = _difficultyButton.GetComponentInChildren<TMP_Text>(true);
+        _difficultyButton.gameObject.SetActive(false);
+    }
+
+    void CycleDifficulty()
+    {
+        var manager = MatchManager.Instance;
+        if (manager == null)
+            return;
+
+        var next = (byte)((manager.BotDifficultyLevel + 1) % 3);
+        // The label follows the replicated value (ComputeSignature), so a refused request never shows a wrong level.
+        manager.SetBotDifficulty(next);
     }
 
     static bool IsMaster(MatchManager manager) => manager.Runner != null && manager.Runner.IsSharedModeMasterClient;
@@ -141,13 +206,16 @@ public class StartMatchUI : MonoBehaviour
             for (var i = 0; i < all.Count; i++)
             {
                 var character = all[i];
-                hash = hash * 31 + character.Object.StateAuthority.PlayerId;
+                hash = hash * 31 + character.Participant.Raw;
                 hash = hash * 31 + (character.IsReady ? 1 : 0);
+                hash = hash * 31 + (character.WantsCamper ? 1 : 0);
             }
 
             hash = hash * 31 + manager.PredictedNextCamper.PlayerId;
             hash = hash * 31 + (IsMaster(manager) ? 1 : 0);
             hash = hash * 31 + manager.PlayerCount;
+            hash = hash * 31 + manager.BotDifficultyLevel;
+            hash = hash * 31 + (manager.FillWithBots ? 1 : 0);
             return hash;
         }
     }
@@ -164,7 +232,8 @@ public class StartMatchUI : MonoBehaviour
             if (character.Object == null || !character.Object.IsValid)
                 continue;
 
-            var id = character.Object.StateAuthority.PlayerId;
+            // Keyed by participant, not by state authority: the master's bots share its authority but are their own rows.
+            var id = character.Participant.Raw;
             var duplicate = false;
             for (var j = 0; j < count; j++)
                 duplicate |= _orderIds[j] == id;
@@ -189,7 +258,8 @@ public class StartMatchUI : MonoBehaviour
         for (var i = 0; i < count; i++)
         {
             var character = _order[i];
-            var isLocal = character.Object.StateAuthority == manager.Runner.LocalPlayer;
+            var isBot = character.IsBot;
+            var isLocal = !isBot && character.Object.StateAuthority == manager.Runner.LocalPlayer;
             var ready = character.IsReady;
             if (ready) readyCount++;
             if (isLocal) localReady = ready;
@@ -199,12 +269,14 @@ public class StartMatchUI : MonoBehaviour
 
             var row = playerRows[i];
             row.gameObject.SetActive(true);
-            var isCamper = camper != PlayerRef.None && character.Object.StateAuthority == camper;
+            var isCamper = !isBot && camper != PlayerRef.None && character.Object.StateAuthority == camper;
             row.text = string.Concat(
                 character.DisplayName,
-                isLocal ? " (tú)" : "",
-                isCamper ? $"   <color={CamperColor}>CAMPISTA</color>" : "",
-                ready ? $"   <color={ReadyColor}>LISTO</color>" : $"   <color={WaitColor}>esperando</color>");
+                isBot ? $" <size=70%><color={WaitColor}>bot</color></size>" : "",
+                isLocal ? Loc.T("sala.tu") : "",
+                isCamper ? $"   <color={CamperColor}>{Loc.T("sala.campista")}</color>" : "",
+                !isBot && character.WantsCamper ? $"   <color={CamperColor}>{Loc.T("sala.quiere")}</color>" : "",
+                ready ? $"   <color={ReadyColor}>{Loc.T("sala.listo")}</color>" : $"   <color={WaitColor}>{Loc.T("sala.esperando")}</color>");
         }
 
         if (playerRows != null)
@@ -225,28 +297,45 @@ public class StartMatchUI : MonoBehaviour
         var min = manager.MinPlayers;
         var master = IsMaster(manager);
 
-        if (playersHeader != null) playersHeader.text = $"Jugadores {total}/{max}";
+        if (playersHeader != null) playersHeader.text = Loc.T("sala.jugadores", total, max);
 
         if (camperInfo != null)
         {
-            camperInfo.text = camper != PlayerRef.None
-                ? $"Campista de la próxima partida: <color={CamperColor}>{NameOf(camper)}</color>"
-                : "El campista se sortea al empezar";
+            // Volunteers (the old man's glasses from the burrow's coat rack) win: the draw is among them.
+            var volunteers = 0;
+            for (var i = 0; i < all.Count; i++)
+                if (all[i] != null && !all[i].IsBot && all[i].WantsCamper)
+                    volunteers++;
+            camperInfo.text = manager.HasBotCamper
+                ? Loc.T("sala.campista_bot")
+                : volunteers > 0
+                ? Loc.T(volunteers == 1 ? "sala.un_voluntario" : "sala.voluntarios", volunteers)
+                : camper != PlayerRef.None
+                    ? Loc.T("sala.proximo_campista", $"<color={CamperColor}>{NameOf(camper)}</color>")
+                    // The coat rack can only be reached in a lobby the players walk around.
+                    : Loc.T(MatchManager.PlayableLobby ? "sala.sorteo_perchero" : "sala.sorteo");
         }
 
         if (statusText != null)
         {
             var missing = min - total;
             statusText.text = missing > 0
-                ? $"Faltan {missing} {(missing == 1 ? "jugador" : "jugadores")} para empezar"
-                : master ? "" : "Esperando a que el anfitrión empiece";
+                ? Loc.T(missing == 1 ? "sala.falta_uno" : "sala.faltan", missing)
+                : master ? "" : Loc.T("sala.esperando_anfitrion");
         }
 
         startButton.gameObject.SetActive(master);
         startButton.interactable = total >= min;
-        if (startLabel != null) startLabel.text = $"Empezar ({readyCount}/{total} listos)";
+        if (startLabel != null) startLabel.text = Loc.T("sala.empezar", readyCount, total);
 
-        if (readyLabel != null) readyLabel.text = localReady ? "Quitar listo [R]" : "Estoy listo [R]";
+        if (readyLabel != null) readyLabel.text = Loc.T(localReady ? "sala.quitar_listo" : "sala.estoy_listo");
+
+        if (_difficultyButton != null)
+        {
+            // Everyone sees the replicated level; any player may cycle it while the lobby is open.
+            _difficultyButton.gameObject.SetActive(manager.FillWithBots);
+            if (_difficultyLabel != null) _difficultyLabel.text = Loc.T("sala.bots", BetterTogether.Bot.BotDifficulty.LevelName(manager.BotDifficultyLevel));
+        }
 
         if (string.IsNullOrEmpty(_roomCode))
         {
@@ -267,7 +356,7 @@ public class StartMatchUI : MonoBehaviour
                 return all[i].DisplayName;
         }
 
-        return $"Jugador {player.PlayerId}";
+        return Loc.T("comun.jugador_n", player.PlayerId);
     }
 
     void CopyCode()
@@ -276,7 +365,7 @@ public class StartMatchUI : MonoBehaviour
             return;
 
         GUIUtility.systemCopyBuffer = _roomCode;
-        if (copyLabel != null) copyLabel.text = "¡Copiado!";
+        if (copyLabel != null) copyLabel.text = Loc.T("sala.copiado");
         _copiedUntil = Time.unscaledTime + copiedSeconds;
     }
 
@@ -289,7 +378,7 @@ public class StartMatchUI : MonoBehaviour
         // Flip from what is replicated so a double click can't desync the label; the replicated change refreshes it.
         var next = !local.IsReady;
         local.SetReady(next);
-        if (readyLabel != null) readyLabel.text = next ? "Quitar listo [R]" : "Estoy listo [R]";
+        if (readyLabel != null) readyLabel.text = Loc.T(next ? "sala.quitar_listo" : "sala.estoy_listo");
     }
 
     void StartMatchBTN()

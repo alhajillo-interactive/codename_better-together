@@ -11,7 +11,8 @@ using UnityEngine.Events;
 namespace BetterTogether.Match
 {
     /// <summary>
-    /// Runs the match: waits for the start (button or enough players), counts down, plays until the camper eats the sausage or the match timer runs out,
+    /// Runs the match: waits for the start (button or enough players), counts down, plays until the camper wins or loses (with the car repair:
+    /// the car drives away or the gnomes set off enough disasters; otherwise the sausage or the match timer),
     /// shows the result and starts over. Master-client object: the state authority drives the phases and every
     /// client reads the replicated state.
     /// </summary>
@@ -31,11 +32,20 @@ namespace BetterTogether.Match
         [Tooltip("Each rematch the next player (by PlayerId) becomes the camper; off picks a random player every time.")]
         [SerializeField] private bool _rotateCamper = true;
 
+        [Tooltip("The lobby is playable: while waiting, players walk around (as gnomes in the burrow) with mouse look. Off: the full-screen lobby screen, players held still and the cursor free to use it.")]
+        [SerializeField] private bool _playableLobby = false;
+
         [Tooltip("Seconds of countdown before the match starts.")]
         [SerializeField] private float _countdown = 3f;
 
         [Tooltip("Seconds the match lasts; the gnomes win when it runs out.")]
         [Min(10)] [SerializeField] private float _matchDuration = 300f;
+
+        [Header("Car repair")]
+        [Tooltip("Disasters the gnomes need to win when the level has the car repair.")]
+        [Min(1)] [SerializeField] private int _disastersToWin = 3;
+        [Tooltip("Day progress (0-1) the sky reaches when the car repair is done; the sky follows the repair instead of a timer.")]
+        [Range(0f, 1f)] [SerializeField] private float _repairSkyEnd = 0.8f;
 
         [Tooltip("Seconds the result stays on screen before the next match.")]
         [SerializeField] private float _endScreen = 6f;
@@ -66,7 +76,7 @@ namespace BetterTogether.Match
         [Networked] private TickTimer PhaseTimer { get; set; }
         [Networked] private TickTimer MatchTimer { get; set; }
 
-        // Gnome scores: one row per player (PlayerRef + points), written only by the state authority. A row per player
+        // Gnome scores: one row per participant, human or bot (ParticipantId + points), written only by the state authority. A row per player
         // instead of an array indexed by PlayerId because ids keep growing when players rejoin. Rows of players who left stay until the next match.
         [Networked, Capacity(MaxScoreRows)] private NetworkArray<ScoreEntry> Scores => default;
 
@@ -82,7 +92,7 @@ namespace BetterTogether.Match
         /// <summary>One scoreboard row, replicated.</summary>
         public struct ScoreEntry : INetworkStruct
         {
-            public PlayerRef Player;
+            public ParticipantId Participant;
             public short Points;
             public byte Fills;
         }
@@ -115,11 +125,19 @@ namespace BetterTogether.Match
         /// <summary>True while connected and waiting for the match to start (lobby). False without a match manager.</summary>
         public static bool InLobby => Instance != null && Instance.Phase == MatchPhase.Waiting;
 
+        /// <summary>True in a lobby the players cannot walk around (the cursor stays free for the lobby screen). A playable
+        /// lobby keeps mouse look; Esc/Tab free the cursor as during the match.</summary>
+        public static bool LobbyFreesCursor => InLobby && !Instance._playableLobby;
+
+        /// <summary>True when the lobby lets the players walk around while waiting (see <see cref="_playableLobby"/>).</summary>
+        public static bool PlayableLobby => Instance != null && Instance._playableLobby;
+
         /// <summary>True when there is no match system (free play) or the match is running.</summary>
         public static bool AllowsInteraction => Instance == null || Instance.Phase == MatchPhase.Playing;
 
         /// <summary>Players can't move in the lobby or during the countdown, i.e. until <see cref="OnGameStarted"/>.</summary>
-        public static bool AllowsMovement => Instance == null || Instance.Phase == MatchPhase.Playing || Instance.Phase == MatchPhase.Ended;
+        public static bool AllowsMovement => Instance == null || Instance.Phase == MatchPhase.Playing || Instance.Phase == MatchPhase.Ended ||
+                                             (Instance.Phase == MatchPhase.Waiting && Instance._playableLobby);
 
         public MatchPhase Phase => _isSpawned ? CurrentPhase : MatchPhase.Waiting;
 
@@ -179,6 +197,10 @@ namespace BetterTogether.Match
                 if (!_isSpawned || CurrentPhase != MatchPhase.Playing)
                     return 0f;
 
+                // The tutorial holds the clock (MatchManager.Tutorial): it shows the whole match until the gnomes are out.
+                if (TutorialHold)
+                    return _matchDuration;
+
                 return MatchTimer.RemainingTime(Runner) ?? 0f;
             }
         }
@@ -216,15 +238,15 @@ namespace BetterTogether.Match
         public int FiresExtinguished => FireplaceManager.Instance != null ? FireplaceManager.Instance.Extinguished : 0;
 
         /// <summary>Points of a player, 0 when it has no row.</summary>
-        public int GetScore(PlayerRef player)
+        public int GetScore(ParticipantId player)
         {
-            if (!_isSpawned || player == PlayerRef.None)
+            if (!_isSpawned || !player.IsValid)
                 return 0;
 
             var scores = Scores;
             for (var i = 0; i < scores.Length; i++)
             {
-                if (scores[i].Player == player)
+                if (scores[i].Participant == player)
                     return scores[i].Points;
             }
 
@@ -241,7 +263,7 @@ namespace BetterTogether.Match
             var scores = Scores;
             for (var i = 0; i < scores.Length; i++)
             {
-                if (scores[i].Player != PlayerRef.None)
+                if (scores[i].Participant.IsValid)
                     results.Add(scores[i]);
             }
 
@@ -249,10 +271,16 @@ namespace BetterTogether.Match
         }
 
         /// <summary>Authority only (does nothing elsewhere, no RPC needed): adds <paramref name="points"/> to a player while the match runs.</summary>
-        public void Award(PlayerRef player, int points) => AwardInternal(player, points, "manual");
+        public void Award(ParticipantId player, int points) => AwardInternal(player, points, "manual");
 
-        /// <summary>Authority only: awards the points configured for <paramref name="reason"/> to one player.</summary>
-        public void Award(PlayerRef player, ScoreReason reason)
+        /// <summary>Diagnostics overload: awards to a human player.</summary>
+        public void Award(PlayerRef player, int points) => Award(ParticipantId.FromPlayer(player), points);
+
+        /// <summary>Diagnostics overload: awards the points of <paramref name="reason"/> to a human player.</summary>
+        public void Award(PlayerRef player, ScoreReason reason) => Award(ParticipantId.FromPlayer(player), reason);
+
+        /// <summary>Authority only: awards the points configured for <paramref name="reason"/> to one participant.</summary>
+        public void Award(ParticipantId player, ScoreReason reason)
         {
             if (!_isSpawned || !HasStateAuthority || CurrentPhase != MatchPhase.Playing)
                 return;
@@ -279,10 +307,34 @@ namespace BetterTogether.Match
 
             var points = PointsFor(reason);
             var reasonName = ReasonName(reason);
+            CollectGnomeParticipants(_gnomeScratch);
+            for (var i = 0; i < _gnomeScratch.Count; i++)
+                AwardInternal(_gnomeScratch[i], points, reasonName);
+        }
+
+        // Authority only. Every gnome of the match, humans and bots: humans from the active players (so a human still
+        // being respawned keeps its row) except the camper, bots from their characters in this runner.
+        private readonly List<ParticipantId> _gnomeScratch = new();
+
+        private void CollectGnomeParticipants(List<ParticipantId> into)
+        {
+            into.Clear();
             foreach (var player in Runner.ActivePlayers)
             {
                 if (player != CurrentCamper)
-                    AwardInternal(player, points, reasonName);
+                    into.Add(ParticipantId.FromPlayer(player));
+            }
+
+            var all = PlayerCharacter.All;
+            for (var i = 0; i < all.Count; i++)
+            {
+                var character = all[i];
+                if (character != null && character.Runner == Runner && character.IsBot && character.Role == PlayerRole.Gnome)
+                {
+                    var id = character.Participant;
+                    if (id.IsValid && !into.Contains(id))
+                        into.Add(id);
+                }
             }
         }
 
@@ -315,9 +367,9 @@ namespace BetterTogether.Match
             _ => "burnt_sausage",
         };
 
-        private void AwardInternal(PlayerRef player, int points, string reason, bool isFill = false)
+        private void AwardInternal(ParticipantId player, int points, string reason, bool isFill = false)
         {
-            if (!_isSpawned || !HasStateAuthority || CurrentPhase != MatchPhase.Playing || player == PlayerRef.None || points == 0)
+            if (!_isSpawned || !HasStateAuthority || CurrentPhase != MatchPhase.Playing || !player.IsValid || points == 0)
                 return;
 
             var scores = Scores;
@@ -325,7 +377,7 @@ namespace BetterTogether.Match
             for (var i = 0; i < scores.Length; i++)
             {
                 var row = scores[i];
-                if (row.Player == player)
+                if (row.Participant == player)
                 {
                     if (isFill)
                     {
@@ -341,20 +393,20 @@ namespace BetterTogether.Match
                     return;
                 }
 
-                if (free < 0 && row.Player == PlayerRef.None)
+                if (free < 0 && !row.Participant.IsValid)
                     free = i;
             }
 
             if (free < 0 || (isFill && _maxFillAwards < 1))
                 return;
 
-            scores.Set(free, new ScoreEntry { Player = player, Points = (short)Mathf.Clamp(points, short.MinValue, short.MaxValue), Fills = (byte)(isFill ? 1 : 0) });
+            scores.Set(free, new ScoreEntry { Participant = player, Points = (short)Mathf.Clamp(points, short.MinValue, short.MaxValue), Fills = (byte)(isFill ? 1 : 0) });
             LogScore(player, points, reason);
         }
 
-        private void LogScore(PlayerRef player, int points, string reason)
+        private void LogScore(ParticipantId player, int points, string reason)
         {
-            if (Telemetry.Enabled) Telemetry.Begin("score").Int("scorer", player.PlayerId).Int("points", points).Str("reason", reason).Send();
+            if (Telemetry.Enabled) Telemetry.Begin("score").Int("scorer", player.IsBot ? player.Raw : player.ToPlayer().PlayerId).Int("points", points).Str("reason", reason).Send();
         }
 
         // Authority only: zeroes the scoreboard and stats, then gives every gnome an empty row so the ranking lists them all.
@@ -368,13 +420,9 @@ namespace BetterTogether.Match
             HiddenCount = 0;
             BurnPaid = false;
             var row = 0;
-            foreach (var player in Runner.ActivePlayers)
-            {
-                if (player == CurrentCamper || row >= scores.Length)
-                    continue;
-
-                scores.Set(row++, new ScoreEntry { Player = player });
-            }
+            CollectGnomeParticipants(_gnomeScratch);
+            for (var i = 0; i < _gnomeScratch.Count && row < scores.Length; i++)
+                scores.Set(row++, new ScoreEntry { Participant = _gnomeScratch[i] });
         }
 
         public bool AutoStart => _autoStart;
@@ -393,7 +441,7 @@ namespace BetterTogether.Match
             }
         }
 
-        public int MinPlayers => _allowSoloStart || _botCamper ? 1 : _minPlayers;
+        public int MinPlayers => _allowSoloStart || _botCamper || _fillWithBots ? 1 : _minPlayers;
 
         /// <summary>True when the game plays the camper.</summary>
         public bool HasBotCamper => _botCamper;
@@ -405,11 +453,18 @@ namespace BetterTogether.Match
         {
             _isSpawned = true;
             Instance = this;
+            // The first authority seeds the default; late joiners and new masters keep the replicated value.
+            if (HasStateAuthority && BotDifficultyValue == 0)
+                BotDifficultyValue = (byte)(Mathf.Min(_defaultBotDifficulty, (byte)2) + 1);
+            BetterTogether.Bot.BotDifficulty.SetLevel(ResolveBotDifficulty());
         }
 
         public override void Despawned(NetworkRunner runner, bool hasState)
         {
             _isSpawned = false;
+            _botIntent?.Dispose();
+            // The director listens to static events (GnomePing.Received): unsubscribe before this manager goes.
+            _botCoordinator?.ResetDirector();
             if (Instance == this)
             {
                 Instance = null;
@@ -439,7 +494,13 @@ namespace BetterTogether.Match
         public override void FixedUpdateNetwork()
         {
             if (!HasStateAuthority)
+            {
+                DropBotAuthorityState();
                 return;
+            }
+
+            _botAuthorityDropped = false;
+            UpdateBots();
 
             switch (CurrentPhase)
             {
@@ -477,8 +538,10 @@ namespace BetterTogether.Match
             BeginMissions();
             BeginTravesuras();
             CurrentCamper = ChooseCamper();
+            EnsureBotCamper();
             ResetScores();
             CurrentResult = MatchResult.None;
+            ClearTutorialHold();
             CurrentPhase = MatchPhase.Countdown;
             PhaseTimer = TickTimer.CreateFromSeconds(Runner, _countdown);
         }
@@ -487,6 +550,25 @@ namespace BetterTogether.Match
         {
             if (_botCamper)
                 return PlayerRef.None;
+
+            // Volunteers first: the players wearing the old man's glasses from the burrow's coat rack. One of them at random;
+            // nobody volunteered → the usual rule below. Read once, at the start of the countdown.
+            var volunteers = new List<PlayerRef>();
+            foreach (var character in PlayerCharacter.All)
+            {
+                if (character == null || character.IsBot || !character.WantsCamper)
+                    continue;
+                var owner = character.Object.StateAuthority;
+                foreach (var active in Runner.ActivePlayers)
+                    if (active == owner)
+                    {
+                        volunteers.Add(owner);
+                        break;
+                    }
+            }
+
+            if (volunteers.Count > 0)
+                return volunteers[UnityEngine.Random.Range(0, volunteers.Count)];
 
             var players = new List<PlayerRef>();
             foreach (var player in Runner.ActivePlayers)
@@ -523,18 +605,41 @@ namespace BetterTogether.Match
 
             PhaseTimer = default;
             CurrentPhase = MatchPhase.Playing;
-            MatchTimer = TickTimer.CreateFromSeconds(Runner, _matchDuration);
+            StartMatchClock();
             if (Telemetry.Enabled) Telemetry.Begin("match_start").Int("players", PlayerCount).Int("camper", CurrentCamper.PlayerId).Send();
         }
 
         private void UpdatePlaying()
         {
+            // The car repair (Docs/diseno-partida.md): no match timer; the camper wins by driving away, the gnomes by three disasters.
+            var repair = BetterTogether.Repair.CarRepair.Current;
+            if (repair != null && repair.IsReady)
+            {
+                // The camper waits outside while gnomes are still in the burrow (the tutorial hold); the repair clock is not used.
+                UpdateTutorialHold();
+                if (repair.HasLeft)
+                    End(MatchResult.CamperWins, "car_left");
+                else if (repair.Disasters >= _disastersToWin)
+                    End(MatchResult.GnomesWin, "disasters");
+                else if (!_botCamper && !IsActive(CurrentCamper))
+                    End(MatchResult.GnomesWin, "camper_left"); // Nobody else can repair the car: without this the match would never end.
+                return;
+            }
+
             if (UpdateTravesuras())
                 End(MatchResult.GnomesWin, "travesuras");
             else if (Sausage.AnyEaten)
                 End(MatchResult.CamperWins, "sausage_eaten");
-            else if (MatchTimer.Expired(Runner))
+            else if (!UpdateTutorialHold() && MatchTimer.Expired(Runner))
                 End(MatchResult.GnomesWin, "timeout");
+        }
+
+        private bool IsActive(PlayerRef player)
+        {
+            foreach (var active in Runner.ActivePlayers)
+                if (active == player)
+                    return true;
+            return false;
         }
 
         private void End(MatchResult result, string cause)
@@ -542,6 +647,7 @@ namespace BetterTogether.Match
             if (Telemetry.Enabled) Telemetry.Begin("match_end").Str("result", result == MatchResult.CamperWins ? "camper_wins" : "gnomes_win").Str("cause", cause).Float("duration", Telemetry.T).Send();
             CurrentResult = result;
             MatchTimer = default;
+            ClearTutorialHold();
             CurrentPhase = MatchPhase.Ended;
             PhaseTimer = TickTimer.CreateFromSeconds(Runner, _endScreen);
         }
@@ -607,6 +713,11 @@ namespace BetterTogether.Match
 
             if (phase != MatchPhase.Playing)
                 return 0f;
+
+            // No timer with the car repair: the day goes by as the repair advances (it never reaches night by itself).
+            var repair = BetterTogether.Repair.CarRepair.Current;
+            if (repair != null && repair.IsReady)
+                return repair.Progress01 * _repairSkyEnd;
 
             var remaining = MatchTimer.RemainingTime(Runner);
             return remaining.HasValue ? Mathf.Clamp01(1f - remaining.Value / _matchDuration) : 0f;

@@ -108,10 +108,13 @@ namespace BetterTogether.Player
             if (!HasStateAuthority)
                 return;
 
-            _placeAction = InputSystem.actions.FindAction("Player/PlaceStatue");
-            _bombAction = InputSystem.actions.FindAction("Player/PlaceBomb");
             MatchManager.OnGameStarted += HandleGameStarted;
             MatchManager.OnGameOver += HandleGameStarted;
+            if (!PlayerCharacter.IsLocalHumanObject(this))
+                return;
+
+            _placeAction = InputSystem.actions.FindAction("Player/PlaceStatue");
+            _bombAction = InputSystem.actions.FindAction("Player/PlaceBomb");
         }
 
         public override void Despawned(NetworkRunner runner, bool hasState)
@@ -144,7 +147,8 @@ namespace BetterTogether.Player
         // Input is per frame: only flags are kept here, FixedUpdateNetwork decides and writes.
         private void Update()
         {
-            if (!_isSpawned || !HasStateAuthority || FirstPersonCamera.CursorFree || FirstPersonCamera.IsTyping)
+            // The actions only exist for the local human (see Spawned): a bot never reads input.
+            if (!_isSpawned || (_placeAction == null && _bombAction == null) || FirstPersonCamera.CursorFree || FirstPersonCamera.IsTyping)
                 return;
 
             if (_placeAction != null && _placeAction.WasPressedThisFrame())

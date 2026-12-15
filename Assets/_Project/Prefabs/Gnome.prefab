@@ -10305,7 +10305,7 @@ MonoBehaviour:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 5923561373125711910}
-  m_Enabled: 1
+  m_Enabled: 0
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 18297a7a81974ec3a3fcebd511807453, type: 3}
   m_Name: 
@@ -10631,6 +10631,11 @@ GameObject:
   - component: {fileID: 8267190075791073561}
   - component: {fileID: 7167397901127304381}
   - component: {fileID: 954822345947241294}
+  - component: {fileID: 4443711777573779715}
+  - component: {fileID: 8228994381784796713}
+  - component: {fileID: 905978006231531727}
+  - component: {fileID: 1957866892660163899}
+  - component: {fileID: 8253557232566501081}
   m_Layer: 9
   m_Name: Gnome
   m_TagString: Untagged
@@ -10725,6 +10730,7 @@ MonoBehaviour:
   - {fileID: 5581577799647099026}
   - {fileID: 8267190075791073561}
   - {fileID: 954822345947241294}
+  - {fileID: 4443711777573779715}
   - {fileID: 6775593931138393117}
   ForceRemoteRenderTimeframe: 0
 --- !u!114 &2317096137556648295
@@ -11160,6 +11166,8 @@ MonoBehaviour:
   _dismountStun: 0.1
   _towerJumpHeight: 0.9
   _handOffCooldown: 0.35
+  _throwHeight: 2.5
+  _throwDistance: 5
   _mountFovPunch: 3
   _mountFovPunchTime: 0.2
   _mountSfx: {fileID: 11400000, guid: 0c11d64643e6f6842977f14f07f7d875, type: 2}
@@ -11366,6 +11374,111 @@ MonoBehaviour:
   _placeSfx: {fileID: 11400000, guid: b0c0417b3bd141448921a639f296f078, type: 2}
   _hopSfx: {fileID: 11400000, guid: 6eb382b630e997a44bd5c23a89521c66, type: 2}
   _boomSfx: {fileID: 11400000, guid: 7308fc3f08786284285e6a9d6fbc8c8d, type: 2}
+--- !u!114 &4443711777573779715
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 7618880620199038078}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 20fa801a0d2af0a429147ad3d66f22ec, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::BetterTogether.Player.GnomeAssist
+  _boostReach: 1.1
+  _latencyTolerance: 0.6
+  _boostHeight: 1.3
+  _boostForward: 1.2
+  _boostCooldown: 0.8
+  _emoteCooldown: 2
+--- !u!114 &8228994381784796713
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 7618880620199038078}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: b58ab6c76cee14245bb937924a269c79, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::BetterTogether.Environment.PlantToucher
+  _radius: 0.8
+  _height: 0.4
+--- !u!114 &905978006231531727
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 7618880620199038078}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 3a38049bb530d134398647c958328772, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::BetterTogether.Player.GnomeCartoonCues
+  _animator: {fileID: 0}
+  _fidgetDelay: 3.5
+  _fidgetRepeat: {x: 4, y: 7}
+  _laughRadius: 6
+  _runMovement: 0.35
+  _stopMovement: 0.08
+  _skidWindow: 0.35
+  _dashRest: 0.3
+  _dashWindow: 0.15
+  _groundMask:
+    serializedVersion: 2
+    m_Bits: 4294967295
+  _gulpTime: 0.08
+  _gulpSquash: 0.2
+--- !u!114 &1957866892660163899
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 7618880620199038078}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: c9802fef151de8f43b9e65c182d0c412, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::BetterTogether.Player.GnomeCartoonFx
+  _animator: {fileID: 0}
+  _puffMaterial: {fileID: 2100000, guid: e298ad49563e0134e88b194f34c21828, type: 2}
+  _dropMaterial: {fileID: 2100000, guid: 8ebb9c48f392ec546b8ea84ccb5c549b, type: 2}
+  _impactMaterial: {fileID: 2100000, guid: a4e43ff41dcaeea4399b70151be8e29f, type: 2}
+  _trailMaterial: {fileID: 2100000, guid: 11473738ce76cd4489d75012d1701ebc, type: 2}
+  _noteMaterial: {fileID: 2100000, guid: f344a8bdeb475d5429b50589cf4873db, type: 2}
+  _markMaterial: {fileID: 2100000, guid: 61cead9ec2a7996469b6c066a4b38195, type: 2}
+  _starMaterial: {fileID: 2100000, guid: 29ffc5ec0ed649247921fe5b298d01e8, type: 2}
+  _streakMaterial: {fileID: 2100000, guid: ce534857865e22d4b8f62a38829cd4ae, type: 2}
+  _font: {fileID: 11400000, guid: 89011f902c7eb8948a282cdea05b2ad1, type: 2}
+  _fontMaterial: {fileID: 2100000, guid: 0f0f67e631a03d14f9b40d925ee15be8, type: 2}
+  _dustColor: {r: 1, g: 0.95, b: 0.85, a: 1}
+  _puffSize: 0.1
+  _impact: {x: 0.18, y: 0.06666667}
+  _hatTip: 0.16
+  _wordWidth: 0.22
+  _groundMask:
+    serializedVersion: 2
+    m_Bits: 4294967295
+--- !u!114 &8253557232566501081
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 7618880620199038078}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d00bcf76f72ed834eb2e4752b344d5b5, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::BetterTogether.Player.GnomeSecondaryRig
+  _data: {fileID: 11400000, guid: 5ea5789096bd54344aa59eac08e6e48f, type: 2}
+  _stiffnessScale: 1
+  _teleportDistance: 1
+  _maxStep: 0.033333335
 --- !u!1 &7782089374642317358
 GameObject:
   m_ObjectHideFlags: 0

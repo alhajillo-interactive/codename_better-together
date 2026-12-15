@@ -1,3 +1,4 @@
+using BetterTogether.Localization;
 using BetterTogether.Voice;
 using TMPro;
 using UnityEngine;
@@ -11,8 +12,8 @@ namespace BetterTogether.UI
     /// </summary>
     public class MicIndicator : MonoBehaviour
     {
-        private const string OnText = "Micro abierto · M";
-        private const string OffText = "Micro apagado · M";
+        private static string OnText => Loc.T("hud.micro_abierto");
+        private static string OffText => Loc.T("hud.micro_apagado");
 
         [Header("References (wired by GameHudBuilder)")]
         [Tooltip("Root of the badge; hidden while there is no local voice.")]

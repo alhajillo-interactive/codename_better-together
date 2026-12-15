@@ -39,7 +39,7 @@ namespace BetterTogether.Player
 
         public override void Spawned()
         {
-            if (!HasStateAuthority)
+            if (!PlayerCharacter.IsLocalHumanObject(this))
                 return;
 
             if (FirstPersonCamera.Instance != null)

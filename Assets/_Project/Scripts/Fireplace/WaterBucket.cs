@@ -245,7 +245,7 @@ namespace BetterTogether.Fireplace
             FilledTick = Runner.Tick.Raw;
             Full = true;
             if (Telemetry.Enabled) Telemetry.Begin("bucket_fill", who).Send();
-            if (MatchManager.Instance != null) MatchManager.Instance.Award(who.Object.StateAuthority, MatchManager.ScoreReason.FillBucket);
+            if (MatchManager.Instance != null) MatchManager.Instance.Award(PlayerCharacter.ParticipantOf(who), MatchManager.ScoreReason.FillBucket);
         }
 
         /// <summary>

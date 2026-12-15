@@ -5,7 +5,6 @@ using BetterTogether.Match;
 using BetterTogether.Player;
 using Fusion;
 using UnityEngine;
-using UnityEngine.InputSystem;
 
 namespace BetterTogether.Interaction
 {
@@ -38,7 +37,6 @@ namespace BetterTogether.Interaction
         private static readonly List<GnomeCarrier> AllCarriers = new();
 
         private PlayerInteractor _interactor;
-        private InputAction _interact;
         private bool _isSpawned;
         private bool _dropQueued;
         private NetworkId _pendingPickup;
@@ -87,6 +85,13 @@ namespace BetterTogether.Interaction
 
         public bool IsCarrying => Carried != null;
 
+        /// <summary>State authority only: lets go of the carried gnome on the next tick, as if the player pressed the key.</summary>
+        public void DropNow()
+        {
+            if (HasStateAuthority && CarriedGnome.IsValid)
+                _dropQueued = true;
+        }
+
         /// <summary>World position where the carried gnome's feet are held.</summary>
         public Vector3 AnchorPosition => _carryAnchor != null ? _carryAnchor.position : transform.TransformPoint(_fallbackOffset);
 
@@ -118,11 +123,10 @@ namespace BetterTogether.Interaction
         {
             _isSpawned = true;
             AllCarriers.Add(this);
-            if (!HasStateAuthority || _botControlled)
+            if (!PlayerCharacter.IsLocalHumanObject(this) || _botControlled)
                 return;
 
             Local = this;
-            _interact = InputSystem.actions.FindAction("Player/Interact");
         }
 
         public override void Despawned(NetworkRunner runner, bool hasState)
@@ -196,12 +200,8 @@ namespace BetterTogether.Interaction
         // Local input only: nothing networked is written here.
         private void Update()
         {
-            if (Local != this || _interact == null || !_isSpawned || !_interact.WasPressedThisFrame() || FirstPersonCamera.IsTyping)
-                return;
-
-            // Anything the player is looking at and can use (a cage, an item) takes the key first.
-            var focused = _interactor.Focused;
-            if (CarriedGnome.IsValid && (focused == null || !focused.CanInteract(_interactor)))
+            // ClickIntent gives the click to the cage (or anything usable in the crosshair) first, otherwise to putting the gnome down.
+            if (Local == this && _isSpawned && CarriedGnome.IsValid && ClickIntent.PrimaryPressed(ClickAction.DropGnome))
                 _dropQueued = true;
         }
 

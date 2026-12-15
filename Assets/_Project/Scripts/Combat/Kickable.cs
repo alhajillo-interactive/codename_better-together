@@ -82,6 +82,7 @@ namespace BetterTogether.Combat
         private bool _showingDizzy;
         private bool _isSpawned;
         private Animator _hitStopAnimator;
+        private GnomeCartoonCues _cartoonCues;
         private float _hitStopUntil = -1f;
 
         [Networked] private TickTimer StunTimer { get; set; }
@@ -99,6 +100,7 @@ namespace BetterTogether.Combat
             _interactor = GetComponent<PlayerInteractor>();
             _petrifiable = GetComponent<Petrifiable>();
             _hitStopAnimator = GetComponentInChildren<Animator>();
+            TryGetComponent(out _cartoonCues);
             if (_wobbleTarget == null)
                 return;
 
@@ -116,12 +118,15 @@ namespace BetterTogether.Combat
         /// Local visual hit stop: freezes this player's Animator for a moment (never Time.timeScale, the simulation keeps running).
         /// Called by the kicker's client on its own copy; each client decides alone.
         /// </summary>
-        public void PlayHitStop(float seconds)
+        public void PlayHitStop(float seconds, Vector3 push = default)
         {
             if (_hitStopAnimator == null || seconds <= 0f)
                 return;
 
-            _hitStopAnimator.speed = 0f;
+            // The take first, so the freeze holds it (the gnome would otherwise freeze mid-walk until the stun replicates).
+            if (_cartoonCues != null)
+                _cartoonCues.PredictKick(push);
+            AnimatorFreeze.Set(_hitStopAnimator, AnimatorFreeze.Reason.HitStop, true);
             _hitStopUntil = Time.unscaledTime + seconds;
         }
 
@@ -130,8 +135,7 @@ namespace BetterTogether.Combat
         private void OnDisable()
         {
             _hitStopUntil = -1f;
-            if (_hitStopAnimator != null)
-                _hitStopAnimator.speed = 1f;
+            AnimatorFreeze.Set(_hitStopAnimator, AnimatorFreeze.Reason.HitStop, false);
         }
 
         /// <summary>Called by the kicker's client on its local copy of this player.</summary>
@@ -153,11 +157,15 @@ namespace BetterTogether.Combat
 
             _movement.ApplyKnockback(Vector3.ClampMagnitude(velocity, _maxKickSpeed), _stunDuration);
 
-            // Runs on the kicked player's own client, so only their camera shakes.
-            if (_kickShake != null)
-                _kickShake.GenerateImpulseWithVelocity(velocity.normalized * _kickShakeForce);
+            // Runs on the kicked player's own client, so only their camera shakes. A bot gnome's authority is the master,
+            // whose camera belongs to someone else: no shake, roll or flash there.
+            if (PlayerCharacter.IsLocalHumanObject(this))
+            {
+                if (_kickShake != null)
+                    _kickShake.GenerateImpulseWithVelocity(velocity.normalized * _kickShakeForce);
 
-            PlayHitFeedback(kickerPosition);
+                PlayHitFeedback(kickerPosition);
+            }
         }
 
         // Telemetry only. Runs on the kicked player's own client (the state authority of this player), before the item is dropped.
@@ -201,8 +209,7 @@ namespace BetterTogether.Combat
             if (_hitStopUntil >= 0f && Time.unscaledTime >= _hitStopUntil)
             {
                 _hitStopUntil = -1f;
-                if (_hitStopAnimator != null)
-                    _hitStopAnimator.speed = 1f;
+                AnimatorFreeze.Set(_hitStopAnimator, AnimatorFreeze.Reason.HitStop, false);
             }
 
             var stunned = IsStunned;

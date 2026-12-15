@@ -1,0 +1,51 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!21 &2100000
+Material:
+  serializedVersion: 8
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_Name: M2_IntroReflejoNieve
+  m_Shader: {fileID: 4800000, guid: bd75912cc0367774ba542069463e9e07, type: 3}
+  m_Parent: {fileID: 0}
+  m_ModifiedSerializedProperties: 0
+  m_ValidKeywords: []
+  m_InvalidKeywords: []
+  m_LightmapFlags: 4
+  m_EnableInstancingVariants: 1
+  m_DoubleSidedGI: 0
+  m_CustomRenderQueue: -1
+  stringTagMap: {}
+  disabledShaderPasses: []
+  m_LockedProperties: 
+  m_SavedProperties:
+    serializedVersion: 3
+    m_TexEnvs:
+    - _BaseMap:
+        m_Texture: {fileID: 0}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    m_Ints: []
+    m_Floats:
+    - _BandSoftness: 0.04
+    - _GradientHeight: 1.2
+    - _GroundGradient: 0.35
+    - _LightInfluence: 0.35
+    - _MidMix: 0.4
+    - _MidThreshold: 0.5
+    - _MottleScale: 1.3
+    - _MottleStrength: 0.14
+    - _PatchCover: 0.5
+    - _PatchScale: 0.12
+    - _PatchStrength: 0
+    - _RimDarken: 0.2
+    - _RimWidth: 0.22
+    - _ShadowThreshold: 0.12
+    m_Colors:
+    - _BaseColor: {r: 0.8627451, g: 0.9098039, b: 0.9647059, a: 1}
+    - _PatchColor: {r: 1, g: 1, b: 1, a: 1}
+    - _ShadowColor: {r: 0.45490196, g: 0.49019608, b: 0.6, a: 1}
+  m_BuildTextureStacks: []
+  m_AllowLocking: 1

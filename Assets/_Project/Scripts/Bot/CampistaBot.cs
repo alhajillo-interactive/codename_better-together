@@ -1,3 +1,4 @@
+using BetterTogether.Localization;
 using System.Collections.Generic;
 using BetterTogether.Audio;
 using BetterTogether.Environment;
@@ -6,6 +7,7 @@ using BetterTogether.Gaze;
 using BetterTogether.Interaction;
 using BetterTogether.Match;
 using BetterTogether.Player;
+using BetterTogether.Repair;
 using Fusion;
 using TMPro;
 using UnityEngine;
@@ -35,6 +37,9 @@ namespace BetterTogether.Bot
         [SerializeField] private Transform _hand;
         [SerializeField] private GnomeCarrier _carrier;
         [SerializeField] private Animator _animator;
+        [Tooltip("Legs play at the body's real speed so planted feet don't skate (needs the PasoVelocidad parameter).")]
+        [SerializeField] private LocomotionCadence _cadence = LocomotionCadence.Default;
+        private bool _hasCadenceParameter;
         [Tooltip("Text floating over the head: ?, ! and short comments.")]
         [SerializeField] private TMP_Text _bark;
         [Tooltip("Flash of the camera.")]
@@ -74,6 +79,15 @@ namespace BetterTogether.Bot
         [Tooltip("Seconds a noise stays interesting.")]
         [SerializeField, Min(0f)] private float _noiseMemory = 6f;
 
+        [Tooltip("Extra distance over the reach at which the bot can still pick an item up (m).")]
+        [SerializeField, Min(0f)] private float _takeSlack = 0.6f;
+
+        [Header("Traps (suspicion per site)")]
+        [Tooltip("Chance that the bot spots an armed trap the first time it comes near its site.")]
+        [SerializeField, Range(0f, 1f)] private float _spotChance = 0.5f;
+        [Tooltip("How near a trap's site the bot has to come to get its one look at it (m).")]
+        [SerializeField, Min(0.5f)] private float _suspectRadius = 4f;
+
         [Header("Brain")]
         [SerializeField] private BotPerception.Settings _perception = new();
         [SerializeField] private BotBrain.Settings _brainSettings = new();
@@ -90,6 +104,9 @@ namespace BetterTogether.Bot
         [Networked] private float NetMovement { get; set; }
         [Networked] private NetworkBool NetAirborne { get; set; }
 
+        /// <summary>Presentation: shutter sequence (changes on every flash), for the photo animation. 0 before Spawned.</summary>
+        public byte FlashSeq => _isSpawned ? NetFlashSeq : (byte)0;
+
         private readonly List<Vector3> _ornaments = new(64);
         private readonly List<Carryable> _wood = new(8);
         private readonly Vector3[] _corners = new Vector3[32];
@@ -101,6 +118,7 @@ namespace BetterTogether.Bot
         private FireplaceManager _fire;
         private FireplaceGrill _grill;
         private GnomeCage _cage;
+        private CarRepair _repair;
         private Carryable _held;
         private GnomeCapture _ignoredGnome;
         private BotPerception.Contact _target;
@@ -137,6 +155,12 @@ namespace BetterTogether.Bot
         {
             _isSpawned = true;
             Instance = this;
+            _hasCadenceParameter = false;
+            if (_animator != null && _animator.runtimeAnimatorController != null)
+            {
+                foreach (var parameter in _animator.parameters)
+                    _hasCadenceParameter |= parameter.nameHash == LocomotionCadence.SpeedParameter;
+            }
             _spawnPosition = transform.position;
             _spawnRotation = transform.rotation;
             _path = new NavMeshPath();
@@ -147,6 +171,7 @@ namespace BetterTogether.Bot
             _fire = FindAnyObjectByType<FireplaceManager>();
             _grill = _fire != null ? _fire.GetComponentInChildren<FireplaceGrill>() : null;
             _cage = FindAnyObjectByType<GnomeCage>();
+            _repair = FindAnyObjectByType<CarRepair>();
             foreach (var wood in FindObjectsByType<FireplaceWood>(FindObjectsSortMode.None))
                 _wood.Add(wood.GetComponent<Carryable>());
 
@@ -218,7 +243,8 @@ namespace BetterTogether.Bot
 
             var match = MatchManager.Instance;
             UpdateCarriedCollision();
-            if (match == null || match.Phase != MatchPhase.Playing)
+            // The tutorial of the mushroom house holds the camper until the gnomes are out (MatchManager.Tutorial).
+            if (match == null || match.Phase != MatchPhase.Playing || match.TutorialHeld)
             {
                 Stop();
                 Move(Runner.DeltaTime);
@@ -264,8 +290,8 @@ namespace BetterTogether.Bot
                 ChaseCertainty = confirmed != null ? 1f : _target != null && _target.Level == SuspicionLevel.Searching ? 0.4f : 0f,
                 CageFree = _cage != null && _cage.Occupant == null,
                 InvestigateInterest = InvestigateInterest(),
-                ListProgress = (float)match.TravesurasDone / needed,
-                CookProgress = CookProgress(sausage),
+                ListProgress = _repair != null ? _repair.Progress01 : (float)match.TravesurasDone / needed,
+                CookProgress = _repair != null ? _repair.Progress01 : CookProgress(sausage),
                 InRecovery = Time.time < _recoveryUntil,
                 ChaseOnCooldown = Time.time < _chaseBlockedUntil,
             };
@@ -324,7 +350,7 @@ namespace BetterTogether.Bot
         {
             switch (_brain.Goal)
             {
-                case BotGoal.Cook: DoCook(); break;
+                case BotGoal.Cook: if (_repair != null) DoRepair(); else DoCook(); break;
                 case BotGoal.Eat: DoEat(); break;
                 case BotGoal.Investigate: DoInvestigate(); break;
                 case BotGoal.Chase: DoChase(); break;
@@ -396,11 +422,13 @@ namespace BetterTogether.Bot
         private float _skipUntil;
 
         // Every use takes a moment, standing still: the time the gnomes have to act.
-        private bool Perform()
+        private bool Perform() => Perform(_useSeconds);
+
+        private bool Perform(float seconds)
         {
             Stop();
             if (_performUntil < 0f)
-                _performUntil = Time.time + _useSeconds;
+                _performUntil = Time.time + seconds;
 
             if (Time.time < _performUntil)
                 return false;
@@ -501,6 +529,310 @@ namespace BetterTogether.Bot
 
             var sausage = Sausage.All[0];
             return sausage.Eaten || sausage.State != Sausage.CookState.Raw || sausage.Carryable.IsPinned ? null : sausage.Carryable;
+        }
+
+        // ---- Repairing the car (Docs/diseno-partida.md): the same steps and holds as a player, read fresh every decision ----
+
+        private void DoRepair()
+        {
+            var step = _repair.Step;
+            if (step == RepairStep.Gone)
+            {
+                Stop();
+                return;
+            }
+
+            var oil = _repair.OilItem;
+            var pump = _repair.PumpItem;
+
+            // Without trousers he is slower: he gets them back first, unless a gnome runs off with them.
+            var pants = _repair.PantsItem;
+            if (_repair.NoPants && pants != null && (_held == pants || !pants.IsHeld))
+            {
+                if (_held == pants)
+                {
+                    _repair.BotRecoverPants(pants);
+                    _held = null;
+                }
+                else
+                {
+                    KeepOnly(pants);
+                    Take(pants);
+                }
+
+                return;
+            }
+
+            // What a trap broke comes first: the car cannot leave with it.
+            if (_repair.IsClogged)
+            {
+                UseSpot(_repair.Exhaust);
+                return;
+            }
+
+            if (_repair.FlatTyreIndex >= 0)
+            {
+                var spare = _repair.SpareItem;
+                if (_held == spare)
+                    UseSpot(_repair.GetTyre(_repair.FlatTyreIndex));
+                else
+                {
+                    KeepOnly(spare);
+                    Take(spare);
+                }
+
+                return;
+            }
+
+            // A trap it noticed (one look per trap, see Suspects) is removed before it blows.
+            var suspect = SuspectedTrapSpot();
+            if (suspect != null)
+            {
+                UseSpot(suspect);
+                return;
+            }
+
+            // A seized engine comes first, whatever is in hand.
+            if (step == RepairStep.Oil && _repair.IsSeized)
+            {
+                UseSpot(_repair.Bench);
+                return;
+            }
+
+            // The pump never stays on a full tyre: it would burst.
+            if (_held == null && PumpDoneOnTyre(pump))
+            {
+                Take(pump);
+                return;
+            }
+
+            var waiting = _repair.IsWaiting || _repair.InflatingTyre >= 0 && !TyreDone(_repair.InflatingTyre);
+            var tyresLeft = !_repair.AllTyresInflated;
+            switch (step)
+            {
+                case RepairStep.RemoveEngine:
+                    if (tyresLeft && _held == pump)
+                        InflateNext(pump);
+                    else
+                        UseSpotEmptyHanded(_repair.Hood);
+                    return;
+
+                case RepairStep.Oil:
+                    if (_repair.IsWaiting)
+                    {
+                        if (tyresLeft) InflateNext(pump); else Idle(_repair.Bench);
+                        return;
+                    }
+
+                    if (_held == oil)
+                        UseSpot(_repair.Bench);
+                    else
+                    {
+                        KeepOnly(oil);
+                        Take(oil);
+                    }
+                    return;
+
+                case RepairStep.MountEngine:
+                    if (_repair.IsWaiting)
+                    {
+                        if (tyresLeft) InflateNext(pump); else Idle(_repair.Bench);
+                        return;
+                    }
+
+                    UseSpotEmptyHanded(_repair.Bench);
+                    return;
+
+                default: // Start, Leave
+                    if (tyresLeft || waiting && _repair.InflatingTyre >= 0)
+                    {
+                        InflateNext(pump);
+                        return;
+                    }
+
+                    if (_repair.IsWaiting)
+                        Idle(_repair.Door);
+                    else
+                        UseSpotEmptyHanded(_repair.Door);
+                    return;
+            }
+        }
+
+        private bool TyreDone(int index) => (_repair.Tyres & (1 << index)) != 0;
+
+        // Suspicion per site (Docs/diseno-partida.md §12): when the bot comes near a site with an armed trap it gets one look at it,
+        // and spots it with this chance. A trap it missed stays missed until it is planted again (it blows or is re-armed).
+        private byte _lookedAt;
+        private byte _spotted;
+
+        private RepairSpot SuspectedTrapSpot()
+        {
+            for (var i = 0; i < 3; i++)
+            {
+                var trap = (TrapKind)i;
+                var bit = (byte)(1 << i);
+                if (!_repair.IsArmed(trap))
+                {
+                    _lookedAt = (byte)(_lookedAt & ~bit);
+                    _spotted = (byte)(_spotted & ~bit);
+                    continue;
+                }
+
+                var spot = TrapSpot(trap);
+                if (spot == null)
+                    continue;
+
+                if ((_lookedAt & bit) == 0 && Near(spot.Position, _suspectRadius))
+                {
+                    _lookedAt |= bit;
+                    if (Random.value < _spotChance)
+                        _spotted |= bit;
+                }
+
+                if ((_spotted & bit) != 0)
+                    return spot;
+            }
+
+            return null;
+        }
+
+        private RepairSpot TrapSpot(TrapKind trap) => trap switch
+        {
+            TrapKind.Honey => _repair.EngineSpot,
+            TrapKind.Cone => _repair.Exhaust,
+            _ => _repair.ThistleTyreIndex >= 0 ? _repair.GetTyre(_repair.ThistleTyreIndex) : null,
+        };
+
+        // The pump rests on a tyre that is already full (or on nothing in progress).
+        private bool PumpDoneOnTyre(Carryable pump)
+        {
+            if (pump == null || !pump.IsPinned)
+                return false;
+
+            for (var i = 0; i < CarRepair.TyreCount; i++)
+                if (pump.IsPinnedTo(_repair, i))
+                    return TyreDone(i) || _repair.InflatingTyre != i;
+
+            return false;
+        }
+
+        // Pump in hand to the nearest flat tyre; if the pump is inflating one, wait beside it.
+        private void InflateNext(Carryable pump)
+        {
+            if (_repair.InflatingTyre >= 0 && !TyreDone(_repair.InflatingTyre))
+            {
+                Idle(_repair.GetTyre(_repair.InflatingTyre));
+                return;
+            }
+
+            if (_held != pump)
+            {
+                KeepOnly(pump);
+                Take(pump);
+                return;
+            }
+
+            RepairSpot best = null;
+            var bestDistance = float.MaxValue;
+            for (var i = 0; i < CarRepair.TyreCount; i++)
+            {
+                if (TyreDone(i))
+                    continue;
+
+                var tyre = _repair.GetTyre(i);
+                var distance = (tyre.Position - transform.position).sqrMagnitude;
+                if (distance < bestDistance)
+                {
+                    bestDistance = distance;
+                    best = tyre;
+                }
+            }
+
+            if (best != null)
+                UseSpot(best);
+            else
+                DropHeld();
+        }
+
+        // Puts down anything that is not the wanted item.
+        private void KeepOnly(Carryable wanted)
+        {
+            if (_held != null && _held != wanted)
+                DropHeld();
+        }
+
+        private void Take(Carryable item)
+        {
+            if (item == null || item.IsHeld)
+            {
+                Stop();
+                return;
+            }
+
+            // A little slack over the hand's reach: the route may stop short behind another item (the drum next to the pump).
+            GoTo(item.transform.position, _walkSpeed);
+            if (Near(item.transform.position, _reach + _takeSlack) && Perform())
+            {
+                item.BotHold(_hand);
+                _held = item;
+            }
+        }
+
+        private void UseSpotEmptyHanded(RepairSpot spot)
+        {
+            if (_held != null)
+            {
+                DropHeld();
+                return;
+            }
+
+            UseSpot(spot);
+        }
+
+        // Walks to the spot and holds "E" as long as a player would, then asks the car (the same rule as a player).
+        private void UseSpot(RepairSpot spot)
+        {
+            if (spot == null)
+                return;
+
+            var position = spot.Position;
+            GoTo(position, _walkSpeed);
+            if (!_repair.BotCanAct(transform.position, _held, spot))
+            {
+                _performUntil = -1f;
+                return;
+            }
+
+            Face(position);
+            if (!Perform(_repair.HoldTimeFor(null, spot)))
+                return;
+
+            // Whatever it carried (the drum, the pump, the spare) is used up or rests on the tyre now; removing a trap keeps it.
+            if (_repair.BotAct(transform.position, _held, spot) && _held != null && !_held.Inert)
+                _held = null;
+        }
+
+        private void Face(Vector3 point)
+        {
+            var to = point - transform.position;
+            to.y = 0f;
+            if (to.sqrMagnitude > 0.01f)
+                transform.rotation = Quaternion.RotateTowards(transform.rotation, Quaternion.LookRotation(to), _turnSpeed * Runner.DeltaTime);
+        }
+
+        // Waits beside a spot, facing it.
+        private void Idle(RepairSpot spot)
+        {
+            if (spot == null)
+                return;
+
+            if (Near(spot.Position, 2.4f))
+            {
+                Stop();
+                Face(spot.Position);
+            }
+            else
+                GoTo(spot.Position, _walkSpeed);
         }
 
         private void DoEat()
@@ -739,6 +1071,7 @@ namespace BetterTogether.Bot
             if (_animator != null)
             {
                 _animator.SetFloat(MovementParameter, NetMovement, 0.1f, Time.deltaTime);
+                _cadence.Present(_animator, _hasCadenceParameter, transform.position, _animator.GetFloat(MovementParameter), Time.deltaTime);
                 _animator.SetBool(JumpParameter, NetAirborne);
             }
 
@@ -783,14 +1116,14 @@ namespace BetterTogether.Bot
             _bark.text = NetSuspicion switch
             {
                 SuspicionLevel.Curious => "?",
-                SuspicionLevel.Suspicious => "¿Quién anda ahí?",
-                SuspicionLevel.Confirmed => "¡Te vi, gnomo!",
-                SuspicionLevel.Searching => "¿Dónde te metiste?",
+                SuspicionLevel.Suspicious => Loc.T("campistabot.quien"),
+                SuspicionLevel.Confirmed => Loc.T("campistabot.te_vi"),
+                SuspicionLevel.Searching => Loc.T("campistabot.donde"),
                 _ => NetGoal switch
                 {
-                    BotGoal.Carry => "¡A la jaula!",
-                    BotGoal.Eat => "¡Por fin, mi cena!",
-                    BotGoal.Recover => "¡Ay!",
+                    BotGoal.Carry => Loc.T("campistabot.jaula"),
+                    BotGoal.Eat => Loc.T("campistabot.cena"),
+                    BotGoal.Recover => Loc.T("campistabot.ay"),
                     _ => "",
                 },
             };

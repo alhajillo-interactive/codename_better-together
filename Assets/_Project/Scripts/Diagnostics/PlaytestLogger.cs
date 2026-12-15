@@ -43,7 +43,6 @@ namespace BetterTogether.Diagnostics
 
         // Idle: time of the last movement or interaction input.
         private InputAction _move;
-        private InputAction _interact;
         private InputAction _attack;
         private InputAction _jump;
         private InputAction _focus;
@@ -174,10 +173,9 @@ namespace BetterTogether.Diagnostics
         private void ResetSamples()
         {
             _move = InputSystem.actions != null ? InputSystem.actions.FindAction("Player/Move") : null;
-            _interact = InputSystem.actions != null ? InputSystem.actions.FindAction("Player/Interact") : null;
-            _attack = InputSystem.actions != null ? InputSystem.actions.FindAction("Player/Attack") : null;
+            _attack = InputSystem.actions != null ? InputSystem.actions.FindAction("Player/Primary") : null;
             _jump = InputSystem.actions != null ? InputSystem.actions.FindAction("Player/Jump") : null;
-            _focus = InputSystem.actions != null ? InputSystem.actions.FindAction("Player/Focus") : null;
+            _focus = InputSystem.actions != null ? InputSystem.actions.FindAction("Player/Secondary") : null;
             _lastActivity = Time.time;
             _nextPosition = Time.time + _positionInterval;
         }
@@ -246,7 +244,6 @@ namespace BetterTogether.Diagnostics
         private void SampleActivity()
         {
             var active = (_move != null && _move.ReadValue<Vector2>().sqrMagnitude > 0.0001f)
-                || (_interact != null && _interact.IsPressed())
                 || (_attack != null && _attack.IsPressed())
                 || (_jump != null && _jump.IsPressed())
                 || (_focus != null && _focus.IsPressed());

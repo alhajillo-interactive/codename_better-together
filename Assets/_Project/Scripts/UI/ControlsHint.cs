@@ -117,7 +117,7 @@ namespace BetterTogether.UI
             _throwShown = throwing;
             for (var i = 0; i < _count; i++)
             {
-                if (_state[i].Entry.Name == "attack" && _lines[i] != null)
+                if (_state[i].Entry.Name == "primary" && _lines[i] != null)
                     _lines[i].text = throwing ? ControlLabels.Format(_state[i].Entry, ControlLabels.ThrowVerb) : ControlLabels.Format(_state[i].Entry);
             }
         }

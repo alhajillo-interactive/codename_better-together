@@ -38,6 +38,10 @@ namespace BetterTogether.Audio
         private static AudioMixer _mixer;
         private static bool _mixerLoaded;
 
+        // The four music/ambience sources are serialized so they survive a script reload during Play (the plain C# players
+        // around them do not, and are rebuilt from these in OnEnable).
+        [SerializeField, HideInInspector] private AudioSource[] _trackSources;
+
         private readonly List<AudioSource> _sfxSources = new();
         private AudioMixerGroup _sfxGroup;
         private TrackPlayer _music;
@@ -176,11 +180,49 @@ namespace BetterTogether.Audio
 
             _instance = this;
             DontDestroyOnLoad(gameObject);
+            Restore();
+        }
+
+        // After a script reload in Play (scripts recompiled while playing) this object survives but its statics and plain C#
+        // fields are gone: OnEnable runs again, claims the instance back and rebuilds the players before the next Update.
+        private void OnEnable()
+        {
+            if (_instance == null)
+                _instance = this;
+            if (_instance != this)
+            {
+                // Someone asked for the manager before this OnEnable ran and a new one was created: keep that one.
+                Destroy(gameObject);
+                return;
+            }
+
+            Restore();
+        }
+
+        private void Restore()
+        {
+            if (_music != null)
+                return;
 
             _sfxGroup = SfxGroup;
-            var musicGroup = MusicGroup;
-            _music = new TrackPlayer(CreateSource("Music", musicGroup), CreateSource("Music", musicGroup));
-            _ambience = new TrackPlayer(CreateSource("Ambience", _sfxGroup), CreateSource("Ambience", _sfxGroup));
+            if (_trackSources == null || _trackSources.Length != 4 || System.Array.IndexOf(_trackSources, null) >= 0)
+            {
+                var musicGroup = MusicGroup;
+                _trackSources = new[]
+                {
+                    CreateSource("Music", musicGroup), CreateSource("Music", musicGroup),
+                    CreateSource("Ambience", _sfxGroup), CreateSource("Ambience", _sfxGroup),
+                };
+            }
+
+            _music = new TrackPlayer(_trackSources[0], _trackSources[1]);
+            _ambience = new TrackPlayer(_trackSources[2], _trackSources[3]);
+
+            // Reuse the SFX sources that already exist (after a reload) instead of piling up new ones.
+            _sfxSources.Clear();
+            foreach (Transform child in transform)
+                if (child.name == "SFX" && child.TryGetComponent<AudioSource>(out var source))
+                    _sfxSources.Add(source);
         }
 
         // Mixer values set during Awake can be ignored by Unity, so apply them here.
@@ -200,6 +242,8 @@ namespace BetterTogether.Audio
 
         private void Update()
         {
+            if (_music == null)
+                return;
             _music.Tick(Time.unscaledDeltaTime);
             _ambience.Tick(Time.unscaledDeltaTime);
         }

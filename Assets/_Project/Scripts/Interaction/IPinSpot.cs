@@ -1,3 +1,4 @@
+using BetterTogether.Player;
 using UnityEngine;
 
 namespace BetterTogether.Interaction
@@ -13,5 +14,8 @@ namespace BetterTogether.Interaction
 
         /// <summary>Whether a player can take an item resting here directly with the interact key. False for spots that give items back another way (e.g. hiding spots).</summary>
         bool AllowsTakeFromPin => true;
+
+        /// <summary>Per-role version of <see cref="AllowsTakeFromPin"/> (e.g. only the camper takes the pump off a tyre).</summary>
+        bool AllowsTakeFromPinBy(PlayerRole role) => AllowsTakeFromPin;
     }
 }

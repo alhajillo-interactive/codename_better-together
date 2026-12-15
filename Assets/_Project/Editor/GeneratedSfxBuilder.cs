@@ -1,6 +1,6 @@
 // Editor-only builder for the synthesised sounds (C10.2). Run Tools/generate-sfx.py first, then GnoMore/Construir sonidos generados:
 // sets the import options of Audio/SFX/Clips/Generated and creates or refreshes one SoundCue per entry of the table below.
-// Idempotent. Prefabs and scenes reference the cues directly; AssignScene wires the objects AbrazoLevelBuilder creates itself.
+// Idempotent. Prefabs and scenes reference the cues directly; AssignScene wires the objects of the open scene.
 using System.Collections.Generic;
 using BetterTogether.Audio;
 using BetterTogether.Environment;

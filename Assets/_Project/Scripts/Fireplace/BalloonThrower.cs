@@ -212,6 +212,9 @@ namespace BetterTogether.Fireplace
             if (!HasStateAuthority)
                 return;
 
+            if (!PlayerCharacter.IsLocalHumanObject(this))
+                return;
+
             Local = this;
             _attack = InputSystem.actions != null ? InputSystem.actions.FindAction("Player/Attack") : null;
         }
@@ -283,7 +286,7 @@ namespace BetterTogether.Fireplace
             if (view == null)
                 return;
 
-            AimFrom(view.transform, out var origin, out var velocity);
+            AimFrom(view, out var origin, out var velocity);
             ComputeFlight(origin, velocity, out var flight, out var point);
 
             ThrowOrigin = origin;
@@ -337,10 +340,12 @@ namespace BetterTogether.Fireplace
         // ------------------------------------------------------------------ Trajectory (shared by the throw and the aim line)
 
         // Launch point and velocity for a throw along the view of the camera.
-        private void AimFrom(Transform view, out Vector3 origin, out Vector3 velocity)
+        private void AimFrom(FirstPersonCamera camera, out Vector3 origin, out Vector3 velocity)
         {
+            var view = camera.transform;
             var direction = (Quaternion.AngleAxis(-_throwUpAngle, view.right) * view.forward).normalized;
-            var eye = view.position;
+            // The aim pivot at the player's head, not the camera (metres behind in third person).
+            var eye = camera.AimOrigin;
             origin = eye + direction * OriginDistance;
             // Never start on the other side of a wall.
             if (Physics.Linecast(eye, origin, _impactMask, QueryTriggerInteraction.Ignore))
@@ -468,7 +473,8 @@ namespace BetterTogether.Fireplace
             if (Local == this && FirstPersonCamera.Instance != null)
             {
                 var view = FirstPersonCamera.Instance.transform;
-                return view.position + view.right * _ownerHandOffset.x + view.up * _ownerHandOffset.y + view.forward * _ownerHandOffset.z;
+                var eye = FirstPersonCamera.Instance.AimOrigin;
+                return eye + view.right * _ownerHandOffset.x + view.up * _ownerHandOffset.y + view.forward * _ownerHandOffset.z;
             }
 
             var anchor = _interactor != null ? _interactor.CarryAnchor : null;
@@ -485,7 +491,7 @@ namespace BetterTogether.Fireplace
                 return;
             }
 
-            AimFrom(view.transform, out var origin, out var velocity);
+            AimFrom(view, out var origin, out var velocity);
             ComputeFlight(origin, velocity, out var flight, out var point);
             for (var i = 0; i < AimPoints; i++)
                 _aimBuffer[i] = PositionAt(origin, velocity, flight * i / (AimPoints - 1));

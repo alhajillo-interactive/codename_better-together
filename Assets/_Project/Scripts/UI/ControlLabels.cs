@@ -1,3 +1,4 @@
+using BetterTogether.Localization;
 using System.Text;
 using BetterTogether.Player;
 using UnityEngine.InputSystem;
@@ -27,30 +28,29 @@ namespace BetterTogether.UI
             }
         }
 
+        // Reduced controls (Docs/diseno-partida.md §9): mouse + WASD + Shift + Space. What each click does depends on the state
+        // and the aim (ClickIntent); the crosshair prompt says it, so the role card only lists the keys.
         private static readonly Entry[] CamperEntries =
         {
-            new("interact", "usar", "Player/Interact"),
-            new("attack", "disparar", "Player/Attack"),
-            new("focus", "cámara", "Player/Focus"),
-            new("crouch", "agacharte", "Player/Crouch"),
-            new("map", "plano", "Player/Map"),
+            new("primary", "patear / usar / foto", "Player/Primary"),
+            new("secondary", "cámara", "Player/Secondary"),
+            new("jump", "saltar", "Player/Jump"),
+            new("sprint", "correr", "Player/Sprint"),
         };
 
         private static readonly Entry[] GnomeEntries =
         {
-            new("interact", "usar", "Player/Interact"),
-            new("attack", "subirte", "Player/Attack"),
-            new("crouch", "agacharte", "Player/Crouch"),
-            new("ping", "marcar", "Player/Ping"),
-            new("statue", "estatua", "Player/PlaceStatue"),
-            new("bomb", "explosiva", "Player/PlaceBomb"),
+            new("primary", "usar / subirte", "Player/Primary"),
+            new("secondary", "lanzar / aupar", "Player/Secondary"),
+            new("jump", "saltar", "Player/Jump"),
+            new("sprint", "correr", "Player/Sprint"),
         };
 
         /// <summary>Verb of the gnome's attack key while a water balloon is in the hands (it replaces "subirte").</summary>
         public const string ThrowVerb = "lanzar";
 
-        /// <summary>Text of the camper's shutter key ("Clic"), read from the Attack action. Allocates: cache it.</summary>
-        public static string FireKeyText() => KeyText(CamperEntries[1]);
+        /// <summary>Text of the camper's shutter key ("Clic"), read from the Primary action. Allocates: cache it.</summary>
+        public static string FireKeyText() => KeyText(CamperEntries[0]);
 
         /// <summary>The longest list of any role (how many lines the HUD needs).</summary>
         public static int MaxEntries => GnomeEntries.Length;
@@ -83,13 +83,13 @@ namespace BetterTogether.UI
                     continue;
 
                 if (path == "<Mouse>/leftButton")
-                    return "Clic";
+                    return Loc.T("tecla.clic");
                 if (path == "<Mouse>/rightButton")
-                    return "Clic der.";
+                    return Loc.T("tecla.clic_der");
                 if (path == "<Mouse>/middleButton")
-                    return "Clic central";
+                    return Loc.T("tecla.clic_central");
                 if (path == "<Keyboard>/space")
-                    return "Espacio";
+                    return Loc.T("tecla.espacio");
                 if (path.StartsWith("<Keyboard>/"))
                     return InputControlPath.ToHumanReadableString(path, InputControlPath.HumanReadableStringOptions.OmitDevice);
             }
@@ -98,10 +98,10 @@ namespace BetterTogether.UI
         }
 
         /// <summary>"[E] usar".</summary>
-        public static string Format(in Entry entry) => $"[{KeyText(entry)}] {entry.Verb}";
+        public static string Format(in Entry entry) => $"[{KeyText(entry)}] {Loc.FromSpanish(entry.Verb)}";
 
         /// <summary>Same as <see cref="Format(in Entry)"/> with another verb (e.g. "[Clic] lanzar").</summary>
-        public static string Format(in Entry entry, string verb) => $"[{KeyText(entry)}] {verb}";
+        public static string Format(in Entry entry, string verb) => $"[{KeyText(entry)}] {Loc.FromSpanish(verb)}";
 
         /// <summary>"[E] usar · [Clic] patear · ..." for a whole role, appended into a reusable builder.</summary>
         public static void AppendAll(StringBuilder builder, PlayerRole role, string separator)
