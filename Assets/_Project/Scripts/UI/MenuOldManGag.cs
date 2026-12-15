@@ -4,15 +4,15 @@ using UnityEngine;
 namespace BetterTogether.UI
 {
     /// <summary>
-    /// The old man of the main menu (local presentation, no network): sitting glued to his phone, held at arm's length because
-    /// he cannot see it. <see cref="ViejitoPuppet"/> has no update of its own and hides the phone when play starts, so this
+    /// The camper of the main menu (local presentation, no network): sitting glued to his phone, held at arm's length because
+    /// he cannot see it. The <see cref="IntroPuppet"/> has no update of its own and hides the phone when play starts, so this
     /// poses it. Still by default (one frame of the pose at start); with Animate on, he also lowers the phone every few
     /// seconds and looks around suspiciously. Allocation free.
     /// </summary>
     public class MenuOldManGag : MonoBehaviour
     {
-        [Tooltip("The old man's puppet.")]
-        [SerializeField] private ViejitoPuppet _puppet;
+        [Tooltip("The camper's puppet (Campista_Intro).")]
+        [SerializeField] private IntroPuppet _puppet;
         [Tooltip("Off: a still pose. On: the phone / look-around loop.")]
         [SerializeField] private bool _animate;
         [Tooltip("Time of the phone pose used for the still frame (seconds into the pose).")]

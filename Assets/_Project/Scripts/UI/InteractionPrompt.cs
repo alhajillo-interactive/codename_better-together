@@ -56,6 +56,8 @@ namespace BetterTogether.UI
         private bool _lastKickReady;
         private bool _lastConfirmed;
         private int _lastHoldStep = -1;
+        private ClickAction _lastPrimary;
+        private ClickAction _lastSecondary;
 
         private bool _valid;
         private float _nextRefresh;
@@ -138,6 +140,8 @@ namespace BetterTogether.UI
             var kickReady = CamperKick.Local is { HasTargetInRange: true, IsReady: true };
             var confirmed = local.Carried != null;
             var holdStep = local.HoldProgress > 0f ? local.HoldPercentStep : -1;
+            var primary = ClickIntent.Primary;
+            var secondary = ClickIntent.Secondary;
 
             var changed = holdStep != _lastHoldStep
                           || !ReferenceEquals(focused, _lastFocused)
@@ -150,7 +154,9 @@ namespace BetterTogether.UI
                           || canRequestThrow != _lastCanRequestThrow
                           || aimed != _lastAimed
                           || kickReady != _lastKickReady
-                          || confirmed != _lastConfirmed;
+                          || confirmed != _lastConfirmed
+                          || primary != _lastPrimary
+                          || secondary != _lastSecondary;
 
             _lastFocused = focused;
             _lastCarried = carried;
@@ -164,6 +170,8 @@ namespace BetterTogether.UI
             _lastKickReady = kickReady;
             _lastConfirmed = confirmed;
             _lastHoldStep = holdStep;
+            _lastPrimary = primary;
+            _lastSecondary = secondary;
             return changed;
         }
 
@@ -196,103 +204,108 @@ namespace BetterTogether.UI
             if (Telemetry.Enabled && _resolvedDenied) Telemetry.Begin("prompt_denied").Str("text", text).Send();
         }
 
+        // Reduced controls (Docs/diseno-partida.md §9): one line for what the left click does and one for the right click, both
+        // read from ClickIntent, the same arbiter the components obey, so the prompt never promises what the click won't do.
         private static string ResolveText(PlayerInteractor local)
         {
-            string text = null;
             _resolvedDenied = false;
-            var carried = local.CarriedOrPredicted;
             if (local.TryGetComponent<Kickable>(out var kickable) && kickable.IsStunned)
-            {
-                text = Loc.T("prompt.aturdido");
-            }
-            else if (carried == null && GnomeStack.Local != null && GnomeStack.Local.IsRiding && Petrifiable.Local is not { IsStone: true })
-            {
-                text = GnomeStack.Local.CanRequestThrow ? Loc.T("prompt.bajarte") + "\n" + Loc.T("prompt.pedir_lanzamiento") : Loc.T("prompt.bajarte");
-            }
-            else if (local.Focused == null && carried == null && GnomeAssist.Local != null && GnomeAssist.Local.PullTarget != null)
-            {
-                // Standing on a ledge above a gnome that is within reach: R pulls it up (same predicate its authority checks).
-                text = Loc.T("prompt.subir_a", GnomeAssist.Local.PullTarget.GetComponent<PlayerCharacter>().DisplayName);
-            }
-            else if (local.Focused == null && carried == null && GnomeAssist.Local != null && GnomeAssist.Local.PullRequestTarget != null)
-            {
-                // A bot on the ledge above offers its hands: R asks it to pull us up.
-                text = Loc.T("prompt.que_te_suba", GnomeAssist.Local.PullRequestTarget.GetComponent<PlayerCharacter>().DisplayName);
-            }
-            else if (local.Focused == null && carried == null && GnomeAssist.Local != null && GnomeAssist.Local.HandsOfferTarget != null)
-            {
-                // A bot offers its hands (replicated BotOffer 1): R asks it to boost us, same predicate its authority checks.
-                text = Loc.T("prompt.subir_manos", GnomeAssist.Local.HandsOfferTarget.GetComponent<PlayerCharacter>().DisplayName);
-            }
-            else if (carried == null && BalloonThrower.Local is not { HasBalloon: true } and not { CanFill: true }
-                && GnomeStack.Local != null && GnomeStack.Local.Aimed != null)
-            {
-                // Climbing is a click and using is E: with a gnome aimed and something usable in focus (the burrow is full of
-                // both) the two are shown together, the use first; before, the climb hint hid whenever anything was focused.
-                var stack = GnomeStack.Local;
-                var climb = stack.CanClimbAimed
-                    ? Loc.T("prompt.subirte_a", stack.Aimed.GetComponent<PlayerCharacter>().DisplayName)
-                    : stack.ClimbBlockReason;
-                _resolvedDenied = !stack.CanClimbAimed;
-                if (local.Focused != null && local.Focused.CanInteract(local))
-                {
-                    var use = local.Focused is IHoldInteractable hold && hold.GetHoldTime(local) > 0f
-                        ? HoldText(local, local.Focused.GetPrompt(local))
-                        : "[E] " + local.Focused.GetPrompt(local);
-                    text = stack.CanClimbAimed ? use + "\n" + climb : use;
-                    _resolvedDenied = false;
-                }
-                else
-                {
-                    text = climb;
-                }
-            }
-            else if (carried != null && local.EdibleCarried != null)
-            {
-                // Mirrors PlayerInteractor: eating the cooked sausage wins over whatever is in focus.
-                text = BuildCarriedText(local, carried);
-            }
-            else if (local.Focused != null && local.Focused.CanInteract(local))
-            {
-                text = local.Focused is IHoldInteractable hold && hold.GetHoldTime(local) > 0f
-                    ? HoldText(local, local.Focused.GetPrompt(local))
-                    : "[E] " + local.Focused.GetPrompt(local);
-            }
-            else if (local.TryGetComponent<GnomeCarrier>(out var gnomeCarrier) && gnomeCarrier.Carried != null)
-            {
-                text = Loc.T("prompt.soltar_a", gnomeCarrier.Carried.DisplayName);
-            }
-            else if (BalloonThrower.Local is { HasBalloon: true })
-            {
-                text = Loc.T("prompt.lanzar_bomba");
-            }
-            else if (carried == null && BalloonThrower.Local is { CanFill: true })
-            {
-                // Same predicate the thrower validates its fill with.
-                text = Loc.T("prompt.llenar_bomba");
-            }
-            else if (CamperKick.Local is { HasTargetInRange: true, IsReady: true })
-            {
-                text = Loc.T("prompt.patear");
-            }
-            else if (carried != null)
-            {
-                // Grab not confirmed yet: E does nothing, so no key is shown until the authority answers.
-                text = local.Carried == null ? Loc.T("prompt.tomando", carried.DisplayName) : BuildCarriedText(local, carried);
-            }
+                return Loc.T("prompt.aturdido");
 
-            return text;
+            var carried = local.CarriedOrPredicted;
+            // Grab not confirmed yet: the click does nothing, so no key is shown until the authority answers.
+            if (carried != null && local.Carried == null)
+                return Loc.T("prompt.tomando", carried.DisplayName);
+
+            var lines = LineBuffer;
+            lines.Clear();
+            if (carried != null)
+                AddLine(lines, CarriedStatus(local, carried));
+
+            AddLine(lines, PrimaryLine(local, carried));
+            AddLine(lines, SecondaryLine(local, carried));
+            return lines.Count == 0 ? null : string.Join("\n", lines);
         }
 
-        // "[Mantén E] Registrar arbusto", with the progress in steps of 10 % while the key is held.
+        private static string PrimaryLine(PlayerInteractor local, Carryable carried)
+        {
+            switch (ClickIntent.Primary)
+            {
+                case ClickAction.Kick:
+                    // A kick at the air is allowed but not advertised.
+                    return CamperKick.Local is { HasTargetInRange: true, IsReady: true } ? Loc.T("prompt.patear") : null;
+                case ClickAction.Interact:
+                    var focused = local.Focused;
+                    if (focused == null)
+                        return null;
+                    return focused is IHoldInteractable hold && hold.GetHoldTime(local) > 0f
+                        ? HoldText(local, focused.GetPrompt(local))
+                        : Loc.T("prompt.clic") + " " + focused.GetPrompt(local);
+                case ClickAction.UseCarried:
+                    return carried != null ? CarriedUseLine(local, carried) : null;
+                case ClickAction.DropGnome:
+                    var gnome = GnomeCarrier.Local != null ? GnomeCarrier.Local.Carried : null;
+                    return gnome != null ? Loc.T("prompt.soltar_a", gnome.DisplayName) : null;
+                case ClickAction.Climb:
+                    var aimed = GnomeStack.Local != null ? GnomeStack.Local.Aimed : null;
+                    return aimed != null ? Loc.T("prompt.subirte_a", aimed.GetComponent<PlayerCharacter>().DisplayName) : null;
+                case ClickAction.None:
+                    // A teammate in the crosshair that can't be climbed: say why.
+                    var stack = GnomeStack.Local;
+                    if (carried == null && stack != null && !stack.IsRiding && stack.Aimed != null && !stack.CanClimbAimed)
+                    {
+                        var reason = stack.ClimbBlockReason;
+                        _resolvedDenied = reason != null;
+                        return reason;
+                    }
+
+                    return null;
+                default:
+                    // Shutter and minigame have their own widgets (GazeFeedbackHUD, the stone gauge).
+                    return null;
+            }
+        }
+
+        private static string SecondaryLine(PlayerInteractor local, Carryable carried)
+        {
+            var stack = GnomeStack.Local;
+            var assist = GnomeAssist.Local;
+            switch (ClickIntent.Secondary)
+            {
+                case ClickAction.PassCarried:
+                    if (carried == null || stack == null)
+                        return null;
+                    return PassLine(local, carried, stack.Rider, Loc.T("prompt.clic_der"), Loc.T("prompt.arriba"))
+                           ?? PassLine(local, carried, stack.Mount, Loc.T("prompt.clic_der"), Loc.T("prompt.abajo"));
+                case ClickAction.Dismount:
+                    return Loc.T("prompt.bajarte");
+                case ClickAction.AskThrow:
+                    return Loc.T("prompt.pedir_lanzamiento");
+                case ClickAction.ThrowRider:
+                    return stack != null && stack.Rider != null ? Loc.T("prompt.lanzar_a", stack.Rider.GetComponent<PlayerCharacter>().DisplayName) : null;
+                case ClickAction.Assist:
+                    if (assist == null)
+                        return null;
+                    if (assist.PullTarget != null)
+                        return Loc.T("prompt.subir_a", assist.PullTarget.GetComponent<PlayerCharacter>().DisplayName);
+                    if (assist.PullRequestTarget != null)
+                        return Loc.T("prompt.que_te_suba", assist.PullRequestTarget.GetComponent<PlayerCharacter>().DisplayName);
+                    if (assist.HandsOfferTarget != null)
+                        return Loc.T("prompt.subir_manos", assist.HandsOfferTarget.GetComponent<PlayerCharacter>().DisplayName);
+                    return assist.BoostTarget != null ? Loc.T("prompt.aupar_a", assist.BoostTarget.GetComponent<PlayerCharacter>().DisplayName) : null;
+                default:
+                    // The camera is always on the right click and taught by the role card; listing it here would only add noise.
+                    return null;
+            }
+        }
+
+        // "[Mantén clic] Registrar arbusto", with the progress in steps of 10 % while the button is held.
         private static string HoldText(PlayerInteractor local, string prompt) =>
             local.HoldProgress > 0f ? Loc.T("prompt.manten_progreso", prompt, local.HoldPercentStep) : Loc.T("prompt.manten", prompt);
 
-        // What to tell a player with something in the hands: status, passing it on (gnomes in a tower), what E does, getting off.
-        private static string BuildCarriedText(PlayerInteractor local, Carryable carried)
+        // What the hands hold, when it has something to say (sausage, bucket, logs left).
+        private static string CarriedStatus(PlayerInteractor local, Carryable carried)
         {
-            var lines = LineBuffer;
-            lines.Clear();
             var status = carried.StatusFor(local);
             if (status == null && carried.TryGetComponent<Sausage>(out var sausage))
                 status = Loc.T("prompt.salchicha", sausage.StateLabel);
@@ -301,42 +314,33 @@ namespace BetterTogether.UI
             if (status == null && fire != null && !fire.IsLit && !fire.HasEnoughWood && carried.TryGetComponent<Matches>(out _))
                 status = Loc.T("prompt.faltan_lenos", fire.RequiredWood - fire.WoodCount);
 
-            var hasBucket = carried.TryGetComponent<WaterBucket>(out var bucket);
-            if (status == null && hasBucket)
+            if (status == null && carried.TryGetComponent<WaterBucket>(out var bucket))
                 status = Loc.T(bucket.IsFull ? "prompt.cubeta_llena" : "prompt.cubeta_vacia");
 
-            if (status != null)
-                lines.Add(status);
+            return status;
+        }
 
-            var stack = GnomeStack.Local;
-            if (stack != null)
-            {
-                AddLine(lines, PassLine(local, carried, stack.Rider, Loc.T("prompt.clic"), Loc.T("prompt.arriba")));
-                AddLine(lines, PassLine(local, carried, stack.Mount, Loc.T("prompt.clic_der"), Loc.T("prompt.abajo")));
-            }
-
-            // The burrow's key at the top of a tower of three by the trunk (BurrowKey's carried use, same predicate).
+        // What the left click does with the hands full (mirror of PlayerInteractor.UseCarried).
+        private static string CarriedUseLine(PlayerInteractor local, Carryable carried)
+        {
             var keySlot = BurrowKeySlot.Current;
+            var fire = FireplaceManager.Instance;
+            var hasBucket = carried.TryGetComponent<WaterBucket>(out var bucket);
             if (keySlot != null && carried.TryGetComponent<BurrowKey>(out _) && keySlot.CanPlace(local))
-                lines.Add($"[E] {keySlot.GetPrompt(local)}");
-            else if (fire != null && fire.CanPlace(local))
-                lines.Add(Loc.T("prompt.colocar", carried.DisplayName, fire.WoodCount + 1, fire.RequiredWood));
-            else if (hasBucket && bucket.CanFill(local))
-                lines.Add(Loc.T("prompt.llenar_cubeta"));
-            else if (fire != null && fire.CanPour(local))
-                lines.Add(Loc.T("prompt.apagar_fogata"));
-            else if (fire != null && fire.PourBlockedMessage(local) is { } pourBlocked)
+                return Loc.T("prompt.clic") + " " + keySlot.GetPrompt(local);
+            if (fire != null && fire.CanPlace(local))
+                return Loc.T("prompt.colocar", carried.DisplayName, fire.WoodCount + 1, fire.RequiredWood);
+            if (hasBucket && bucket.CanFill(local))
+                return Loc.T("prompt.llenar_cubeta");
+            if (fire != null && fire.CanPour(local))
+                return Loc.T("prompt.apagar_fogata");
+            if (fire != null && fire.PourBlockedMessage(local) is { } pourBlocked)
             {
-                lines.Add(pourBlocked);
                 _resolvedDenied = true;
+                return pourBlocked;
             }
-            else
-                lines.Add(local.EdibleCarried != null ? Loc.T("prompt.comer_salchicha") : Loc.T("prompt.soltar"));
 
-            if (stack != null && stack.IsRiding && Petrifiable.Local is not { IsStone: true })
-                lines.Add(Loc.T("prompt.bajarte"));
-
-            return string.Join("\n", lines);
+            return local.EdibleCarried != null ? Loc.T("prompt.comer_salchicha") : Loc.T("prompt.soltar");
         }
 
         private static string PassLine(PlayerInteractor local, Carryable carried, GnomeStack target, string key, string direction)

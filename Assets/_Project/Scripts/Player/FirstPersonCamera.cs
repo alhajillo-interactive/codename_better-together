@@ -80,6 +80,7 @@ namespace BetterTogether.Player
         private float _eyeDrop;
         private float _eyeDropVelocity;
         private GardenDisguise _targetDisguise;
+        private BetterTogether.Gaze.CamperGaze _targetGaze;
         private LocalPlayerView _targetView;
         private float _thirdPerson;
         private PlayerCharacter _targetCharacter;
@@ -194,6 +195,7 @@ namespace BetterTogether.Player
             _eyeDrop = 0f;
             _eyeDropVelocity = 0f;
             _targetDisguise = anchor.GetComponentInParent<GardenDisguise>();
+            _targetGaze = anchor.GetComponentInParent<BetterTogether.Gaze.CamperGaze>();
             _targetView = anchor.GetComponentInParent<LocalPlayerView>();
             _targetCharacter = anchor.GetComponentInParent<PlayerCharacter>();
             _thirdPersonChosen = ThirdPersonChosen;
@@ -220,6 +222,7 @@ namespace BetterTogether.Player
             _target = null;
             _targetMovement = null;
             _targetDisguise = null;
+            _targetGaze = null;
             _targetView = null;
             _targetCharacter = null;
             _thirdPerson = 0f;
@@ -272,7 +275,9 @@ namespace BetterTogether.Player
         private Vector3 ThirdPersonOffset(Vector3 eye, Quaternion rotation)
         {
             var disguised = _targetDisguise != null && _targetDisguise.IsDisguised;
-            var wanted = _thirdPersonChosen || disguised ? 1f : 0f;
+            // Taking a photo is always through the camper's own eyes (first person), whatever view the player chose.
+            var aimingCamera = _targetGaze != null && _targetGaze.Focusing;
+            var wanted = (_thirdPersonChosen || disguised) && !aimingCamera ? 1f : 0f;
             _thirdPerson = Mathf.MoveTowards(_thirdPerson, wanted, Time.deltaTime / _thirdPersonBlendTime);
             if (_thirdPerson <= 0f)
             {

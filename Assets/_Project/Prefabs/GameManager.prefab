@@ -49,6 +49,7 @@ MonoBehaviour:
   _fillWithBots: 0
   _gnomeTarget: 3
   _botGnomePrefab: {fileID: 8397071956332482713, guid: 710e5ce8ad1acec46b61da29d5c11950, type: 3}
+  _botCamperPrefab: {fileID: 3290806336095137464, guid: 6af600091ea613943a0bba279bbc2c80, type: 3}
   _botNames:
   - "Ram\xF3n"
   - Tina
@@ -181,6 +182,8 @@ MonoBehaviour:
   _playableLobby: 0
   _countdown: 3
   _matchDuration: 600
+  _disastersToWin: 3
+  _repairSkyEnd: 0.8
   _endScreen: 20
   _pointsDouse: 3
   _pointsFill: 1

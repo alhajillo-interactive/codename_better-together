@@ -11,7 +11,8 @@ using UnityEngine.Events;
 namespace BetterTogether.Match
 {
     /// <summary>
-    /// Runs the match: waits for the start (button or enough players), counts down, plays until the camper eats the sausage or the match timer runs out,
+    /// Runs the match: waits for the start (button or enough players), counts down, plays until the camper wins or loses (with the car repair:
+    /// the car drives away or the gnomes set off enough disasters; otherwise the sausage or the match timer),
     /// shows the result and starts over. Master-client object: the state authority drives the phases and every
     /// client reads the replicated state.
     /// </summary>
@@ -39,6 +40,12 @@ namespace BetterTogether.Match
 
         [Tooltip("Seconds the match lasts; the gnomes win when it runs out.")]
         [Min(10)] [SerializeField] private float _matchDuration = 300f;
+
+        [Header("Car repair")]
+        [Tooltip("Disasters the gnomes need to win when the level has the car repair.")]
+        [Min(1)] [SerializeField] private int _disastersToWin = 3;
+        [Tooltip("Day progress (0-1) the sky reaches when the car repair is done; the sky follows the repair instead of a timer.")]
+        [Range(0f, 1f)] [SerializeField] private float _repairSkyEnd = 0.8f;
 
         [Tooltip("Seconds the result stays on screen before the next match.")]
         [SerializeField] private float _endScreen = 6f;
@@ -531,6 +538,7 @@ namespace BetterTogether.Match
             BeginMissions();
             BeginTravesuras();
             CurrentCamper = ChooseCamper();
+            EnsureBotCamper();
             ResetScores();
             CurrentResult = MatchResult.None;
             ClearTutorialHold();
@@ -603,12 +611,35 @@ namespace BetterTogether.Match
 
         private void UpdatePlaying()
         {
+            // The car repair (Docs/diseno-partida.md): no match timer; the camper wins by driving away, the gnomes by three disasters.
+            var repair = BetterTogether.Repair.CarRepair.Current;
+            if (repair != null && repair.IsReady)
+            {
+                // The camper waits outside while gnomes are still in the burrow (the tutorial hold); the repair clock is not used.
+                UpdateTutorialHold();
+                if (repair.HasLeft)
+                    End(MatchResult.CamperWins, "car_left");
+                else if (repair.Disasters >= _disastersToWin)
+                    End(MatchResult.GnomesWin, "disasters");
+                else if (!_botCamper && !IsActive(CurrentCamper))
+                    End(MatchResult.GnomesWin, "camper_left"); // Nobody else can repair the car: without this the match would never end.
+                return;
+            }
+
             if (UpdateTravesuras())
                 End(MatchResult.GnomesWin, "travesuras");
             else if (Sausage.AnyEaten)
                 End(MatchResult.CamperWins, "sausage_eaten");
             else if (!UpdateTutorialHold() && MatchTimer.Expired(Runner))
                 End(MatchResult.GnomesWin, "timeout");
+        }
+
+        private bool IsActive(PlayerRef player)
+        {
+            foreach (var active in Runner.ActivePlayers)
+                if (active == player)
+                    return true;
+            return false;
         }
 
         private void End(MatchResult result, string cause)
@@ -682,6 +713,11 @@ namespace BetterTogether.Match
 
             if (phase != MatchPhase.Playing)
                 return 0f;
+
+            // No timer with the car repair: the day goes by as the repair advances (it never reaches night by itself).
+            var repair = BetterTogether.Repair.CarRepair.Current;
+            if (repair != null && repair.IsReady)
+                return repair.Progress01 * _repairSkyEnd;
 
             var remaining = MatchTimer.RemainingTime(Runner);
             return remaining.HasValue ? Mathf.Clamp01(1f - remaining.Value / _matchDuration) : 0f;

@@ -32,6 +32,13 @@ namespace BetterTogether.Player
         [SerializeField, Min(0f)] private float _slideOffSpeed = 2.5f;
         [Tooltip("Speed multiplier while this player and another gnome carry a heavy item together.")]
         [SerializeField, Range(0.1f, 1f)] private float _pairCarrySpeedMultiplier = 0.7f;
+        [Header("Kick")]
+        [Tooltip("Speed multiplier during the camper's kick: 0 = he plants himself (wind-up and strike) instead of sliding on the planted foot.")]
+        [SerializeField, Range(0f, 1f)] private float _kickSpeedMultiplier = 0f;
+        [Tooltip("Seconds the kick keeps the camper planted: wind-up and strike of the kick clip (Campista_Patada: strike at 0.12 s, extreme pose held to ~0.45 s).")]
+        [SerializeField, Min(0f)] private float _kickSlowTime = 0.7f;
+        [Tooltip("Seconds to ease back to full speed after the planted part of the kick (the step back of the clip).")]
+        [SerializeField, Min(0.01f)] private float _kickRecoverTime = 0.15f;
         [Header("Crouch")]
         [Tooltip("Camper: CharacterController height while crouched (m, world units).")]
         [SerializeField, Min(0.1f)] private float _camperCrouchHeight = 1f;
@@ -114,6 +121,7 @@ namespace BetterTogether.Player
         private NetworkTransform _networkTransform;
         private Vector3 _knockback;
         private float _stunTimer;
+        private float _kickSlowTimer; // Owner only: counts down from _kickSlowTime + _kickRecoverTime when the camper kicks.
         private InputAction _jump;
         private Kickable _kickable;
         private Petrifiable _petrifiable;
@@ -142,6 +150,10 @@ namespace BetterTogether.Player
         private Vector3 _standCenter;
         private bool _appliedCrouch;
         private bool _hasCrouchParameter;
+        private bool _hasCadenceParameter;
+
+        [Tooltip("Camper locomotion: legs play at the body's real speed so planted feet don't skate (needs PasoVelocidad).")]
+        [SerializeField] private LocomotionCadence _cadence = LocomotionCadence.Default;
         private bool _hasLandingParameters;
         // Presentation only (every peer, never networked): vertical speed derived from the presented position.
         private bool _hasPresentedY;
@@ -259,6 +271,7 @@ namespace BetterTogether.Player
             _peakFallSpeed = 0f;
             _wasAirborne = false;
             _hasCrouchParameter = HasAnimatorParameter(CrouchParameter);
+            _hasCadenceParameter = HasAnimatorParameter(LocomotionCadence.SpeedParameter, AnimatorControllerParameterType.Float);
             _hasLandingParameters = HasAnimatorParameter(VerticalSpeedParameter, AnimatorControllerParameterType.Float);
             _hasCoopParameters = HasAnimatorParameter(TowerBaseParameter) && HasAnimatorParameter(TowerTopParameter) &&
                 HasAnimatorParameter(BoostParameter, AnimatorControllerParameterType.Trigger) &&
@@ -604,14 +617,23 @@ namespace BetterTogether.Player
         public float KnockbackSpeedForDistance(float distance, float flightTime) =>
             flightTime <= 0f ? 0f : (distance + 0.5f * _knockbackAirDrag * flightTime * flightTime) / flightTime;
 
+        // Owner only: slowed during the kick, then eased back to full speed (1 at the end of the recovery).
+        private float KickMultiplier =>
+            _kickSlowTimer <= 0f ? 1f : Mathf.Lerp(_kickSpeedMultiplier, 1f, Mathf.SmoothStep(0f, 1f, 1f - Mathf.Min(_kickSlowTimer, _kickRecoverTime) / _kickRecoverTime));
+
         // Owner only: slowed while carrying an item together with another gnome (item looked up once per tick in TickHeavyCarry).
         private float PairCarryMultiplier
         {
             get
             {
-                return _heldItem != null && _heldItem.IsPairCarry ? _pairCarrySpeedMultiplier : 1f;
+                var pair = _heldItem != null && _heldItem.IsPairCarry ? _pairCarrySpeedMultiplier : 1f;
+                // A heavy repair item (the gnomes' giant pine cone) slows its carrier too.
+                return _heldItem != null && _heldItem.TryGetComponent<BetterTogether.Repair.RepairItem>(out var repairItem) ? pair * repairItem.CarrySpeed : pair;
             }
         }
+
+        // Owner only: a heavy repair item cannot be carried while jumping.
+        private bool HeldBlocksJump => _heldItem != null && _heldItem.TryGetComponent<BetterTogether.Repair.RepairItem>(out var repairItem) && repairItem.BlocksJump;
 
         public override void FixedUpdateNetwork()
         {
@@ -682,9 +704,13 @@ namespace BetterTogether.Player
             else if (!isGnome && waterDepth > 0f)
                 waterSpeed = Mathf.Lerp(1f, _wadeSpeedMultiplier, Mathf.Clamp01(waterDepth / _wadeDepth));
 
-            var speed = (sprinting ? _sprintSpeed : _walkSpeed) * SpeedMultiplier * LoadMultiplier * PairCarryMultiplier * (crouching ? CrouchSpeed : 1f) * waterSpeed;
+            // The bees of the honey trap slow the camper (CarRepair, replicated by the master).
+            var trapSpeed = BetterTogether.Repair.CarRepair.Current != null && _character != null
+                ? BetterTogether.Repair.CarRepair.Current.SpeedFactorFor(_character.Role) : 1f;
+            var speed = (sprinting ? _sprintSpeed : _walkSpeed) * SpeedMultiplier * trapSpeed * LoadMultiplier * PairCarryMultiplier * (crouching ? CrouchSpeed : 1f) * waterSpeed * KickMultiplier;
+            _kickSlowTimer = Mathf.Max(0f, _kickSlowTimer - dt);
 
-            var jumpBlocked = stunned || locked || crouching;
+            var jumpBlocked = stunned || locked || crouching || HeldBlocksJump;
             if (grounded || _floating)
                 _coyoteTimer = _coyoteTime;
             else if (onPlayer)
@@ -956,6 +982,7 @@ namespace BetterTogether.Player
             MovementTarget = isStunned || isStatue || isDancing ? 0f : AnimationMovement;
             var damp = MovementTarget < _animator.GetFloat(MovementParameter) ? _movementDampDown : _movementDampUp;
             _animator.SetFloat(MovementParameter, MovementTarget, damp, Time.deltaTime);
+            _cadence.Present(_animator, _hasCadenceParameter, transform.position, _animator.GetFloat(MovementParameter), Time.deltaTime);
             _animator.SetBool(JumpParameter, airborne);
             if (_hasLandingParameters)
                 _animator.SetFloat(VerticalSpeedParameter, _presentedVerticalSpeed);
@@ -1088,8 +1115,10 @@ namespace BetterTogether.Player
         /// <summary>Plays the camper's attack on every client, including when the kick misses.</summary>
         public void PlayKickAnimation()
         {
-            if (HasStateAuthority)
-                RPC_PlayKickAnimation();
+            if (!HasStateAuthority)
+                return;
+            _kickSlowTimer = _kickSlowTime + _kickRecoverTime;
+            RPC_PlayKickAnimation();
         }
 
         [Rpc(RpcSources.StateAuthority, RpcTargets.All)]

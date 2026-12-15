@@ -277,7 +277,8 @@ namespace BetterTogether.UI
 
         private void UpdateClock(MatchManager match, MatchPhase phase, bool playing)
         {
-            var visible = _dayCycle != null;
+            // The car repair has no match timer: no clock.
+            var visible = _dayCycle != null && BetterTogether.Repair.CarRepair.Current == null;
             if (_clock.gameObject.activeSelf != visible)
                 _clock.gameObject.SetActive(visible);
 
@@ -324,8 +325,8 @@ namespace BetterTogether.UI
         // of role or milestone rebuilds all of them. Texts are literals or SetText formats: nothing allocates per frame.
         private void UpdateObjectives(bool playing)
         {
-            // A level with a list of pranks has its own panel: this one would tell the old goals.
-            if (TravesuraLayout.Current != null)
+            // A level with a list of pranks or the car repair has its own panel: this one would tell the old goals.
+            if (TravesuraLayout.Current != null || BetterTogether.Repair.CarRepair.Current != null)
             {
                 var root = _objectivesTitle.transform.parent.parent.gameObject;
                 if (root.activeSelf)
@@ -608,7 +609,8 @@ namespace BetterTogether.UI
 
         private void DetectNightfall(bool playing)
         {
-            if (_dayCycle == null || _dayCycle.IsNight)
+            // The car repair has no timer: the sky follows the repair, so there is no "night is coming" countdown.
+            if (_dayCycle == null || _dayCycle.IsNight || BetterTogether.Repair.CarRepair.Current != null)
             {
                 _prevSecondsUntilNight = -1f;
                 return;
@@ -630,7 +632,8 @@ namespace BetterTogether.UI
 
         private void DetectLastSeconds(MatchManager match, bool playing)
         {
-            if (match == null || !playing)
+            // No match timer with the car repair: no last-seconds warning.
+            if (match == null || !playing || BetterTogether.Repair.CarRepair.Current != null)
             {
                 _prevRemaining = -1f;
                 return;

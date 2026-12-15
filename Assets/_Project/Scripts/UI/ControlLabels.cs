@@ -28,30 +28,29 @@ namespace BetterTogether.UI
             }
         }
 
+        // Reduced controls (Docs/diseno-partida.md §9): mouse + WASD + Shift + Space. What each click does depends on the state
+        // and the aim (ClickIntent); the crosshair prompt says it, so the role card only lists the keys.
         private static readonly Entry[] CamperEntries =
         {
-            new("interact", "usar", "Player/Interact"),
-            new("attack", "disparar", "Player/Attack"),
-            new("focus", "cámara", "Player/Focus"),
-            new("crouch", "agacharte", "Player/Crouch"),
-            new("map", "plano", "Player/Map"),
+            new("primary", "patear / usar / foto", "Player/Primary"),
+            new("secondary", "cámara", "Player/Secondary"),
+            new("jump", "saltar", "Player/Jump"),
+            new("sprint", "correr", "Player/Sprint"),
         };
 
         private static readonly Entry[] GnomeEntries =
         {
-            new("interact", "usar", "Player/Interact"),
-            new("attack", "subirte", "Player/Attack"),
-            new("crouch", "agacharte", "Player/Crouch"),
-            new("ping", "marcar", "Player/Ping"),
-            new("statue", "estatua", "Player/PlaceStatue"),
-            new("bomb", "explosiva", "Player/PlaceBomb"),
+            new("primary", "usar / subirte", "Player/Primary"),
+            new("secondary", "lanzar / aupar", "Player/Secondary"),
+            new("jump", "saltar", "Player/Jump"),
+            new("sprint", "correr", "Player/Sprint"),
         };
 
         /// <summary>Verb of the gnome's attack key while a water balloon is in the hands (it replaces "subirte").</summary>
         public const string ThrowVerb = "lanzar";
 
-        /// <summary>Text of the camper's shutter key ("Clic"), read from the Attack action. Allocates: cache it.</summary>
-        public static string FireKeyText() => KeyText(CamperEntries[1]);
+        /// <summary>Text of the camper's shutter key ("Clic"), read from the Primary action. Allocates: cache it.</summary>
+        public static string FireKeyText() => KeyText(CamperEntries[0]);
 
         /// <summary>The longest list of any role (how many lines the HUD needs).</summary>
         public static int MaxEntries => GnomeEntries.Length;

@@ -81,6 +81,11 @@ namespace BetterTogether.Player
         [Tooltip("Horizontal distance a thrown rider covers before coming back to seat height (m).")]
         [SerializeField, Min(0f)] private float _throwDistance = 5f;
 
+        [Tooltip("Speed (m/s) at which a thrown gnome that hits the camper bounces back off it.")]
+        [SerializeField, Min(0f)] private float _bulletBounceBack = 2f;
+        [Tooltip("Apex (m) of the little hop a thrown gnome makes when it bounces off the camper.")]
+        [SerializeField, Min(0f)] private float _bulletBounceHeight = 0.8f;
+
         [Tooltip("Seconds a bot waits (A la de tres) between a human rider asking to be thrown and the throw (B2.3).")]
         [SerializeField, Min(0f)] private float _throwCountdownSeconds = 0.9f;
 
@@ -107,9 +112,7 @@ namespace BetterTogether.Player
         private Petrifiable _petrifiable;
         private BalloonThrower _balloon;
         private CharacterController _controller;
-        private InputAction _attack;
         private InputAction _jump;
-        private InputAction _focus;
         private float _nextHandOffTime;
         private GnomeStack _aimed;
         private float _nextClimbTime;
@@ -129,6 +132,10 @@ namespace BetterTogether.Player
         private TickTimer _throwTimer;
         private Vector3 _throwDirection;
         private GnomeStack _throwRider;
+        // Authority-local (never replicated): while thrown, this gnome is a "bullet" that knocks the camper down on contact.
+        private float _bulletUntil;
+        private float _bulletSince;
+        private Vector3 _bulletDirection;
 
         [Networked] private GnomeStack MountRef { get; set; }
 
@@ -316,9 +323,7 @@ namespace BetterTogether.Player
                 return;
 
             Local = this;
-            _attack = InputSystem.actions.FindAction("Player/Attack");
             _jump = InputSystem.actions.FindAction("Player/Jump");
-            _focus = InputSystem.actions.FindAction("Player/Focus");
         }
 
         public override void Despawned(NetworkRunner runner, bool hasState)
@@ -340,40 +345,34 @@ namespace BetterTogether.Player
             UpdateAim();
 
             // The hop itself runs in LateUpdate, after PlayerMovement.Update has seen (and ignored) this same press.
-            if (IsRiding && _jump != null && _jump.WasPressedThisFrame() && !_movement.IsFrozen && !IsTowerFrozen)
+            // Space, or the right click while riding (ClickIntent: Dismount), hops off.
+            if (IsRiding && ((_jump != null && _jump.WasPressedThisFrame()) || ClickIntent.SecondaryPressed(ClickAction.Dismount))
+                && !_movement.IsFrozen && !IsTowerFrozen)
                 _dismountRequested = true;
 
-            // Holding something while next to another gnome in a tower: the clicks pass it on (climbing needs empty hands).
+            // Holding something in a tower: the right click passes it on (climbing needs empty hands).
             if (TryHandOff() || IsRiding)
                 return;
 
-            // Left click also re-locks the cursor (FirstPersonCamera), so ignore it while the cursor is free.
             // With a water balloon in the hands the click throws it instead (BalloonThrower).
             if (_balloon != null && _balloon.HasBalloon)
                 return;
 
-            if (_attack != null && _attack.WasPressedThisFrame() && Cursor.lockState == CursorLockMode.Locked)
+            if (ClickIntent.PrimaryPressed(ClickAction.Climb))
                 TryClimb();
         }
 
-        // Attack passes the item to the rider above, Focus (right click) to the mount below.
+        // The right click (ClickIntent: PassCarried) passes the item to the rider above, or to the mount below when there is none.
         private bool TryHandOff()
         {
-            if (_interactor == null || Time.time < _nextHandOffTime || Cursor.lockState != CursorLockMode.Locked || IsTowerFrozen)
+            if (_interactor == null || Time.time < _nextHandOffTime || IsTowerFrozen || !ClickIntent.SecondaryPressed(ClickAction.PassCarried))
                 return false;
 
             var carried = _interactor.Carried;
             if (carried == null)
                 return false;
 
-            GnomeStack target;
-            if (_attack != null && _attack.WasPressedThisFrame())
-                target = Rider;
-            else if (_focus != null && _focus.WasPressedThisFrame())
-                target = Mount;
-            else
-                return false;
-
+            var target = Rider != null && Rider._interactor != null && carried.CanHandOff(_interactor, Rider._interactor, out _) ? Rider : Mount;
             if (target == null || target._interactor == null)
                 return false;
 
@@ -393,6 +392,7 @@ namespace BetterTogether.Player
 
             _movement.LoadMultiplier = Mathf.Pow(_speedPerRider, RidersAbove);
             TickThrowRequest();
+            TickBullet();
 
             var towerFrozen = IsTowerFrozen;
             if (towerFrozen && !_wasTowerFrozen && Telemetry.Enabled)
@@ -981,11 +981,66 @@ namespace BetterTogether.Player
             ClearMount();
             _movement.ApplyKnockback(flat * _movement.KnockbackSpeedForDistance(_throwDistance, flight) + Vector3.up * up, 0f);
             _movement.PlayCoopGesture(PlayerMovement.CoopGesture.Thrown);
+            BecomeBullet(flat, flight);
             if (Telemetry.Enabled)
                 Telemetry.Begin("gnome_thrown").Send();
         }
 
+        // Authority only: for one flight this gnome knocks down the camper it touches.
+        private void BecomeBullet(Vector3 flatDirection, float flight)
+        {
+            _bulletDirection = flatDirection;
+            _bulletSince = Time.time;
+            // Until it lands; the cap only covers a flight that never touches ground (e.g. stuck on a wall).
+            _bulletUntil = Time.time + flight * 2f + 0.5f;
+        }
+
+        // Authority only, every tick of a flight: the first camper touched is knocked down (validated again by its authority)
+        // and the bullet bounces back off it.
+        private void TickBullet()
+        {
+            if (_bulletUntil <= 0f)
+                return;
+            // A bullet lasts until the gnome is back on the ground (the first ticks still touch the thrower's head).
+            if (Time.time > _bulletUntil || (Time.time > _bulletSince + 0.2f && _controller != null && _controller.isGrounded))
+            {
+                _bulletUntil = 0f;
+                return;
+            }
+
+            var campers = CamperKnockdown.All;
+            for (var i = 0; i < campers.Count; i++)
+            {
+                var camper = campers[i];
+                if (!camper.CanBeHitFrom(transform.position))
+                    continue;
+
+                camper.RPC_Hit(Id, _bulletDirection);
+                _bulletUntil = 0f;
+                _movement.ApplyKnockback(-_bulletDirection * _bulletBounceBack + Vector3.up * _movement.LaunchSpeedForApex(_bulletBounceHeight), 0.3f);
+                if (Telemetry.Enabled)
+                    Telemetry.Begin("bullet_gnome_hit").Send();
+                return;
+            }
+        }
+
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
+        /// <summary>Test hook: launch this gnome (authority) as if thrown, toward <paramref name="target"/>.</summary>
+        public void TestThrowAt(Vector3 target)
+        {
+            if (!HasStateAuthority)
+                return;
+
+            var flat = Vector3.ProjectOnPlane(target - transform.position, Vector3.up);
+            var distance = flat.magnitude;
+            flat = distance > 0.01f ? flat / distance : transform.forward;
+            var up = _movement.LaunchSpeedForApex(1.2f);
+            var flight = 2f * up / Mathf.Max(_movement.Gravity, 0.01f);
+            _movement.ApplyKnockback(flat * _movement.KnockbackSpeedForDistance(distance + 1f, flight) + Vector3.up * up, 0f);
+            _movement.PlayCoopGesture(PlayerMovement.CoopGesture.Thrown);
+            BecomeBullet(flat, flight);
+        }
+
         /// <summary>Test hook (multi-peer smoke test): climb onto a gnome as if it were aimed and clicked.</summary>
         public bool TestClimbOnto(GnomeStack target)
         {

@@ -27,6 +27,8 @@ namespace BetterTogether.Match
         [Range(1, MaxBotSeats)] [SerializeField] private int _gnomeTarget = 3;
         [Tooltip("GnomeBot prefab (variant of Gnome without voice). Assigned by GnoMore/V2/Bots/Crear prefab GnomeBot.")]
         [SerializeField] private NetworkObject _botGnomePrefab;
+        [Tooltip("CampistaBot prefab: spawned by the master at the camper's spawn when the match has a bot camper and the scene has none.")]
+        [SerializeField] private NetworkObject _botCamperPrefab;
         [Tooltip("Names of the bots by seat: element 0 is seat 1. A missing name falls back to \"Gnomo N\".")]
         [SerializeField] private string[] _botNames = { "Ramón", "Tina", "Pipo" };
         [Tooltip("During a match, seconds a seat has to stay empty before a bot fills it (in the lobby it is filled at once).")]
@@ -699,6 +701,18 @@ namespace BetterTogether.Match
                 var (position, rotation) = spawner.GetMatchSpawnPose(ParticipantId.FromBot((byte)seat), PlayerRole.Gnome);
                 slot.Movement.Teleport(position, rotation);
             }
+        }
+
+        // Authority, at the start of a countdown with a bot camper: the scene may have none (AlturasRed), so the master spawns one at
+        // the camper's spawn point. A master object: it migrates with the master; late joiners get it like any networked object.
+        private void EnsureBotCamper()
+        {
+            if (!_botCamper || BetterTogether.Bot.CampistaBot.Instance != null || _botCamperPrefab == null)
+                return;
+
+            var spawner = PlayerSpawner.Instance;
+            var pose = spawner != null ? spawner.GetMatchSpawnPose(default, PlayerRole.Camper) : (Vector3.zero, Quaternion.identity);
+            Runner.Spawn(_botCamperPrefab, pose.Item1, pose.Item2, inputAuthority: null, flags: NetworkSpawnFlags.SharedModeStateAuthMasterClient);
         }
     }
 }

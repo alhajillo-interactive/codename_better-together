@@ -265,7 +265,6 @@ namespace BetterTogether.UI
             if (_voiceSettings == null)
                 return;
 
-            _voiceSettings.SetPushToTalk(!_voiceSettings.PushToTalk);
             RefreshMic();
         }
 
@@ -400,13 +399,13 @@ namespace BetterTogether.UI
             if (_voiceSettings == null)
                 return;
 
-            var pushToTalk = _voiceSettings.PushToTalk;
+            // Push-to-talk was removed: the mic is always open and M turns it on and off.
+            if (_micModeButton != null)
+                _micModeButton.gameObject.SetActive(false);
             if (_micModeLabel != null)
-                _micModeLabel.text = Loc.T(pushToTalk ? "ajustes.mic_pulsar" : "ajustes.mic_abierto");
+                _micModeLabel.text = Loc.T("ajustes.mic_abierto");
             if (_talkKeyLabel != null)
-                _talkKeyLabel.text = pushToTalk
-                    ? Loc.T("ajustes.mantener_hablar", _voiceSettings.PushToTalkKey)
-                    : Loc.T("ajustes.silenciar");
+                _talkKeyLabel.text = Loc.T("ajustes.silenciar");
         }
 
         // Menus and the match scene may not have one yet; without it the sliders would not react to the mouse.

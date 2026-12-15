@@ -34,8 +34,8 @@ namespace BetterTogether.EditorTools.V2
             // the station under each one (log 0.45, stool 0.85, stump 1.2) instead of up into the cap. The painter keeps the
             // figures' size and widens the scene (DeedPainter.CanvasSize).
             (Deed.Jump, 111.5f, 1.63f, 2.15f, 1.55f, "Jump"),
-            (Deed.Tower, 76.5f, 1.71f, 2.35f, 1.4f, "Attack"),
-            (Deed.Boost, 41.5f, 1.84f, 2.35f, 1.13f, "Boost"),
+            (Deed.Tower, 76.5f, 1.71f, 2.35f, 1.4f, "Primary"),
+            (Deed.Boost, 41.5f, 1.84f, 2.35f, 1.13f, "Secondary"),
             (Deed.Mark, LedgeAngle - 0.5f, 1.67f, 1.75f, 1.45f, "Ping"),
         };
 

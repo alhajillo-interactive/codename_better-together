@@ -54,7 +54,6 @@ namespace BetterTogether.EditorTools.V2
             if (BurrowLayout.Builds(_network))
                 Burrow(dressed);
             PostProcess(dressed);
-            Intro(dressed);
         }
 
         // ---------------- setup ----------------

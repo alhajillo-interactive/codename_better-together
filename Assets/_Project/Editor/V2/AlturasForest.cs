@@ -507,8 +507,7 @@ namespace BetterTogether.EditorTools.V2
             foreach (var spot in KeepClear)
                 if (Vector2.Distance(p, new Vector2(spot.x, spot.y)) < spot.z)
                     return true;
-            // The intro's road and landing meadow stay open (BetterTogether.Cinematics.CamperIntroPath).
-            return PathDistance(p) < 0.9f || BetterTogether.Cinematics.CamperIntroPath.Open(p);
+            return PathDistance(p) < 0.9f;
         }
 
         private static bool Crowded(Vector3 p, float spacing)

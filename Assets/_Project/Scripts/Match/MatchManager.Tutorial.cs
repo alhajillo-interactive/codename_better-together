@@ -32,7 +32,8 @@ namespace BetterTogether.Match
         // Authority, at the end of the countdown.
         private void StartMatchClock()
         {
-            var burrow = TutorialBurrow.Current;
+            // The car repair has no clock to save: the camper starts repairing at once while the gnomes practise if they want.
+            var burrow = BetterTogether.Repair.CarRepair.Current != null ? null : TutorialBurrow.Current;
             if (burrow != null && AnyGnomeInside(burrow))
             {
                 TutorialHold = true;

@@ -129,19 +129,21 @@ rol.campista_objetivo	1 Leños → 2 Fósforos → 3 Salchicha	1 Logs → 2 Matc
 rol.gnomo_titulo	Eres un GNOMO	You are a GNOME	Você é um GNOMO
 rol.gnomo_objetivo	Roba, esconde y apaga la fogata	Steal, hide and put out the campfire	Roube, esconda e apague a fogueira
 prompt.aturdido	¡Aturdido!	Stunned!	Atordoado!
-prompt.bajarte	[Espacio] Bajarte	[Space] Get down	[Espaço] Descer
-prompt.pedir_lanzamiento	[T] Pedir lanzamiento	[T] Ask for a throw	[T] Pedir lançamento
-prompt.subir_a	[R] Subir a {0}	[R] Lift {0} up	[R] Levantar {0}
-prompt.que_te_suba	[R] Que {0} te suba	[R] Ask {0} to lift you	[R] Pedir para {0} te levantar
-prompt.subir_manos	[R] Subir a las manos de {0}	[R] Climb into {0}'s hands	[R] Subir nas mãos de {0}
+prompt.bajarte	[Clic der.] Bajarte	[Right click] Get down	[Clique dir.] Descer
+prompt.pedir_lanzamiento	[Clic der.] Pedir lanzamiento	[Right click] Ask for a throw	[Clique dir.] Pedir lançamento
+prompt.lanzar_a	[Clic der.] Lanzar a {0}	[Right click] Throw {0}	[Clique dir.] Lançar {0}
+prompt.aupar_a	[Clic der.] Aupar a {0}	[Right click] Boost {0}	[Clique dir.] Impulsionar {0}
+prompt.subir_a	[Clic der.] Subir a {0}	[Right click] Lift {0} up	[Clique dir.] Levantar {0}
+prompt.que_te_suba	[Clic der.] Que {0} te suba	[Right click] Ask {0} to lift you	[Clique dir.] Pedir para {0} te levantar
+prompt.subir_manos	[Clic der.] Subir a las manos de {0}	[Right click] Climb into {0}'s hands	[Clique dir.] Subir nas mãos de {0}
 prompt.subirte_a	[Clic] Subirte a {0}	[Click] Climb on {0}	[Clique] Subir em {0}
-prompt.soltar_a	[E] Soltar a {0}	[E] Drop {0}	[E] Soltar {0}
+prompt.soltar_a	[Clic] Soltar a {0}	[Click] Drop {0}	[Clique] Soltar {0}
 prompt.lanzar_bomba	[Clic] Lanzar bomba	[Click] Throw balloon	[Clique] Jogar balão
-prompt.llenar_bomba	[E] Llenar bomba	[E] Fill balloon	[E] Encher balão
+prompt.llenar_bomba	[Clic] Llenar bomba	[Click] Fill balloon	[Clique] Encher balão
 prompt.patear	[Clic] Patear	[Click] Kick	[Clique] Chutar
 prompt.tomando	Tomando {0}...	Picking up {0}...	Pegando {0}...
-prompt.manten_progreso	[Mantén E] {0}… {1} %	[Hold E] {0}… {1}%	[Segure E] {0}… {1}%
-prompt.manten	[Mantén E] {0}	[Hold E] {0}	[Segure E] {0}
+prompt.manten_progreso	[Mantén clic] {0}… {1} %	[Hold click] {0}… {1}%	[Segure clique] {0}… {1}%
+prompt.manten	[Mantén clic] {0}	[Hold click] {0}	[Segure clique] {0}
 prompt.salchicha	Salchicha: {0}	Sausage: {0}	Salsicha: {0}
 prompt.faltan_lenos	Faltan {0} leños	{0} logs to go	Faltam {0} lenhas
 prompt.cubeta_llena	Cubeta: llena	Bucket: full	Balde: cheio
@@ -149,11 +151,11 @@ prompt.cubeta_vacia	Cubeta: vacía	Bucket: empty	Balde: vazio
 prompt.arriba	arriba	up	para cima
 prompt.abajo	abajo	down	para baixo
 prompt.clic_der	[Clic der.]	[Right click]	[Clique dir.]
-prompt.colocar	[E] Colocar {0} ({1}/{2})	[E] Place {0} ({1}/{2})	[E] Colocar {0} ({1}/{2})
-prompt.llenar_cubeta	[E] Llenar cubeta	[E] Fill bucket	[E] Encher balde
-prompt.apagar_fogata	[E] ¡Apagar fogata!	[E] Put out the fire!	[E] Apagar a fogueira!
-prompt.comer_salchicha	[E] Comer salchicha	[E] Eat sausage	[E] Comer salsicha
-prompt.soltar	[E] Soltar	[E] Drop	[E] Soltar
+prompt.colocar	[Clic] Colocar {0} ({1}/{2})	[Click] Place {0} ({1}/{2})	[Clique] Colocar {0} ({1}/{2})
+prompt.llenar_cubeta	[Clic] Llenar cubeta	[Click] Fill bucket	[Clique] Encher balde
+prompt.apagar_fogata	[Clic] ¡Apagar fogata!	[Click] Put out the fire!	[Clique] Apagar a fogueira!
+prompt.comer_salchicha	[Clic] Comer salchicha	[Click] Eat sausage	[Clique] Comer salsicha
+prompt.soltar	[Clic] Soltar	[Click] Drop	[Clique] Soltar
 prompt.pasar	{0} Pasar {1} {2}	{0} Pass {1} {2}	{0} Passar {1} {2}
 manual.campista_titulo	Manual del Campista	Camper's Handbook	Manual do Campista
 manual.campista_objetivo	Tu objetivo: <b>comerte la salchicha</b> antes de que los gnomos completen {0} travesuras.	Your goal: <b>eat the sausage</b> before the gnomes pull off {0} pranks.	Seu objetivo: <b>comer a salsicha</b> antes que os gnomos completem {0} travessuras.
@@ -341,10 +343,10 @@ ladrido.tira_de_mi	¡Tira de mí desde arriba!	Pull me up from above!	Me puxa l�
 ladrido.fuera	¡Fuera todos!	Everybody out!	Todos para fora!
 ladrido.al_tronco	¡El champiñón, al tronco!	The mushroom, to the trunk!	O cogumelo, no tronco!
 ladrido.sube_arriba	¡Súbete arriba del todo!	Climb right to the top!	Sobe lá no topo!
-ladrido.ponlo	¡Ponlo en el tronco con E!	Put it in the trunk with E!	Coloque no tronco com E!
+ladrido.ponlo	¡Ponlo en el tronco con clic!	Put it in the trunk with a click!	Coloque no tronco com um clique!
 ladrido.quieto	¡Quieto ahí, que subimos!	Stay there, we're climbing!	Fica aí, vamos subir!
 ladrido.abierta	¡Abierta! ¡Afuera!	It's open! Out!	Aberta! Pra fora!
-hud.sacudete	¡Sacúdete!	Shake it off!	Sacuda-se!
+hud.sacudete	¡Clic en el verde!	Click in the green!	Clique no verde!
 hud.enfocado	¡Enfocado!	In focus!	Focado!
 hud.te_mira	¡El campista te está mirando! No te muevas	The camper is looking at you! Don't move	O campista está olhando para você! Não se mexa
 sala.esperando_empiece	Esperando a que empiece la partida…	Waiting for the game to start…	Esperando a partida começar…

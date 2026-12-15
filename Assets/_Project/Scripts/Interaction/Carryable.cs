@@ -554,7 +554,7 @@ namespace BetterTogether.Interaction
             // Nobody can take a log back out of the campfire once it is placed.
             // Spots can forbid taking their items directly (hiding spots give them back only when searched).
             if (IsPinned && Runner.TryFindBehaviour(PinOwnerId, out NetworkBehaviour owner)
-                && (owner is FireplaceManager || owner is IPinSpot { AllowsTakeFromPin: false }))
+                && (owner is FireplaceManager || (owner is IPinSpot spot && !spot.AllowsTakeFromPinBy(interactor.Role))))
                 return false;
 
             return HolderCount == 0

@@ -45,7 +45,7 @@ namespace BetterTogether.Voice
         {
             // The GnomeBot variant has no PlayerVoice: it chirps in bursts derived from its replicated barks (see Render).
             if (_voice != null)
-                _voice.Settings.ApplyToChatter(_audio);
+                _voice.Settings.ApplyToVoice(_audio);
 
             _seqSeen = false;
             _burstEnd = 0f;

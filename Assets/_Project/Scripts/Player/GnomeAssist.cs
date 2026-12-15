@@ -4,7 +4,6 @@ using BetterTogether.Interaction;
 using BetterTogether.Match;
 using Fusion;
 using UnityEngine;
-using UnityEngine.InputSystem;
 
 namespace BetterTogether.Player
 {
@@ -59,9 +58,6 @@ namespace BetterTogether.Player
         private PlayerMovement _movement;
         private GnomeCapture _capture;
         private PlayerCharacter _character;
-        private InputAction _boost;
-        private InputAction _throw;
-        private InputAction _emote;
         private bool _isSpawned;
         private float _nextBoostTime;
         private float _nextEmoteTime;
@@ -132,12 +128,7 @@ namespace BetterTogether.Player
             _isSpawned = true;
             _all.Add(this);
             if (PlayerCharacter.IsLocalHumanObject(this))
-            {
                 Local = this;
-                _boost = InputSystem.actions.FindAction("Player/Boost");
-                _throw = InputSystem.actions.FindAction("Player/Throw");
-                _emote = InputSystem.actions.FindAction("Player/Emote");
-            }
         }
 
         public override void Despawned(NetworkRunner runner, bool hasState)
@@ -159,46 +150,44 @@ namespace BetterTogether.Player
 
             BoostTarget = FindBoostTarget();
             FindPullTargets();
-            if (Cursor.lockState != CursorLockMode.Locked || FirstPersonCamera.IsTyping)
-                return;
+            // ClickIntent decides whose right click this is (None while the cursor is free or typing).
+            var assist = ClickIntent.SecondaryPressed(ClickAction.Assist);
 
             // The target's authority ignores boosts inside its cooldown; the helper waits the same time so it neither spams
             // the RPC nor plays a gesture that launches nobody.
-            if (_boost != null && _boost.WasPressedThisFrame() && PullTarget != null)
+            if (assist && PullTarget != null)
             {
-                // Looking down from a ledge at a gnome below: R pulls it up (it wins over a boost); inside the cooldown it does nothing.
+                // Looking down from a ledge at a gnome below: pull it up (it wins over a boost); inside the cooldown it does nothing.
                 if (Time.time >= _nextPullTime)
                     SendPullUp(PullTarget, 0f);
             }
-            else if (_boost != null && _boost.WasPressedThisFrame() && PullRequestTarget != null && Time.time >= _nextBoostTime)
+            else if (assist && PullRequestTarget != null && Time.time >= _nextBoostTime)
             {
-                // A bot on the ledge offers its hands: R asks it to pull us up (the human always presses the key).
+                // A bot on the ledge offers its hands: ask it to pull us up (the human always clicks).
                 _nextBoostTime = Time.time + _boostCooldown;
                 PullRequestTarget.RPC_RequestPullUp(Id);
             }
-            else if (_boost != null && _boost.WasPressedThisFrame() && BoostTarget != null && BoostTarget.OffersHands && Time.time >= _nextBoostTime)
+            else if (assist && BoostTarget != null && BoostTarget.OffersHands && Time.time >= _nextBoostTime)
             {
-                // A bot offering its hands: R asks it; the human is the one launched, so the bot does the boost (RPC_RequestBoost).
+                // A bot offering its hands: ask it; the human is the one launched, so the bot does the boost (RPC_RequestBoost).
                 _nextBoostTime = Time.time + _boostCooldown;
                 BoostTarget.RPC_RequestBoost(Id, ViewForward());
             }
-            else if (_boost != null && _boost.WasPressedThisFrame() && BoostTarget != null && Time.time >= _nextBoostTime)
+            else if (assist && BoostTarget != null && Time.time >= _nextBoostTime)
             {
                 _nextBoostTime = Time.time + _boostCooldown;
                 BoostTarget.RPC_Boost(Id, ViewForward());
                 _movement.PlayCoopGesture(PlayerMovement.CoopGesture.Boost);
             }
-            else if (_throw != null && _throw.WasPressedThisFrame())
+            else if (ClickIntent.SecondaryPressed(ClickAction.ThrowRider))
             {
-                // No rider to throw: when riding a bot, T asks it for the throw.
-                if (!_stack.ThrowRider(ViewForward()))
-                    _stack.RequestThrowFromMount(ViewForward());
+                // Base of a tower: throw the rider, which undoes the tower.
+                _stack.ThrowRider(ViewForward());
             }
-            else if (_emote != null && _emote.WasPressedThisFrame() && Time.time >= _nextEmoteTime && IsFree())
+            else if (ClickIntent.SecondaryPressed(ClickAction.AskThrow))
             {
-                // Taunt the camper: one-shot presentation, the clip lasts about as long as the cooldown.
-                _nextEmoteTime = Time.time + _emoteCooldown;
-                _movement.PlayCoopGesture(PlayerMovement.CoopGesture.Taunt);
+                // Top of a tower on a bot: ask it for the throw.
+                _stack.RequestThrowFromMount(ViewForward());
             }
         }
 

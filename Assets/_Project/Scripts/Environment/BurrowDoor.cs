@@ -9,7 +9,7 @@ namespace BetterTogether.Environment
     /// The burrow's big round door (presentation only). It never decides anything: <see cref="BurrowKeySlot"/> owns the replicated
     /// "open" state and calls <see cref="Open"/> from Render (or from its look-dev fallback), so every peer swings the same door
     /// and hears it locally.
-    /// A late joiner gets <c>Open(animate: false)</c>: the door is already open and the intro is skipped.
+    /// A late joiner gets <c>Open(animate: false)</c>: the door is already open and the cinematic is skipped.
     /// </summary>
     public sealed class BurrowDoor : MonoBehaviour
     {
@@ -21,17 +21,11 @@ namespace BetterTogether.Environment
         [SerializeField] private float _openSeconds = 1.1f;
         [Tooltip("Seconds between the key going in and the door starting to swing.")]
         [SerializeField] private float _openDelay = 0.45f;
-        [Tooltip("Play the Alturas intro (CamperIntro) when the door opens: the gnomes start inside and come out after it.")]
-        [SerializeField] private bool _playIntro = true;
-        [Tooltip("Seconds between the door starting to open and the intro, so the door is seen swinging open first.")]
-        [SerializeField] private float _introDelay = 1.6f;
-
         [Tooltip("Play the door cinematic (BurrowDoorCinematic, added at runtime if missing) when the door opens live.")]
         [SerializeField] private bool _playCinematic = true;
         [Tooltip("Played at the door when it starts to swing open (not on a late joiner's snap). May stay empty.")]
         [SerializeField] private SoundCue _openSfx;
 
-        private CamperIntro _intro;
         private BurrowDoorCinematic _cinematic;
         private Quaternion _closed;
         private bool _closedCaptured;
@@ -74,13 +68,11 @@ namespace BetterTogether.Environment
         private void Awake()
         {
             CaptureClosed();
-            if (_playIntro)
-                _intro = FindFirstObjectByType<CamperIntro>();
             if (_playCinematic && !TryGetComponent(out _cinematic))
                 _cinematic = gameObject.AddComponent<BurrowDoorCinematic>();
         }
 
-        /// <summary>Opens the door (latched). <paramref name="animate"/> false snaps it open with no intro (late joiner).</summary>
+        /// <summary>Opens the door (latched). <paramref name="animate"/> false snaps it open with no cinematic (late joiner).</summary>
         public void Open(bool animate)
         {
             if (IsOpen)
@@ -100,11 +92,8 @@ namespace BetterTogether.Environment
             Tween.LocalRotation(_hinge, open, _openSeconds, Ease.OutBack, startDelay: _openDelay);
             if (_openSfx != null)
                 Tween.Delay(this, _openDelay, static door => door._openSfx.PlayAt(door._centre));
-            var introAt = _openDelay + _introDelay;
-            if (_cinematic != null && _cinematic.Play(_centre, _outward, _openDelay, _openSeconds))
-                introAt = Mathf.Max(introAt, _cinematic.Duration(_openDelay, _openSeconds));
-            if (_intro != null)
-                Tween.Delay(introAt, _intro.Play);
+            if (_cinematic != null)
+                _cinematic.Play(_centre, _outward, _openDelay, _openSeconds);
         }
     }
 }

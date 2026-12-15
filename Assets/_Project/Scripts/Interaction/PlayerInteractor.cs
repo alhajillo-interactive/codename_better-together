@@ -4,7 +4,6 @@ using BetterTogether.Match;
 using BetterTogether.Player;
 using Fusion;
 using UnityEngine;
-using UnityEngine.InputSystem;
 
 namespace BetterTogether.Interaction
 {
@@ -78,11 +77,12 @@ namespace BetterTogether.Interaction
         private const float GroundClearance = 0.03f;
         private const float GrabPublishSeconds = 0.5f;
 
-        private InputAction _interact;
         private PlayerMovement _movement;
         private PlayerCharacter _character;
+        private CamperAnimationCues _animationCues;
         private CharacterController _controller;
         private GnomeStack _stack;
+        private CamperAnimationCues _cues;
         private BalloonThrower _balloon;
         private bool _isSpawned;
         private float _lastCameraPitch;
@@ -152,6 +152,7 @@ namespace BetterTogether.Interaction
         {
             _character = GetComponent<PlayerCharacter>();
             TryGetComponent(out _stack); // Only gnomes can stack.
+            TryGetComponent(out _cues); // Only the camper turns his body towards where he walks.
             TryGetComponent(out _balloon); // Only gnomes throw water balloons.
             TryGetComponent(out _controller);
             if (_eye == null)
@@ -179,11 +180,11 @@ namespace BetterTogether.Interaction
                 return;
 
             _movement = GetComponent<PlayerMovement>();
+            TryGetComponent(out _animationCues);
             if (!PlayerCharacter.IsLocalHumanObject(this))
                 return;
 
             Local = this;
-            _interact = InputSystem.actions.FindAction("Player/Interact");
         }
 
         public override void Despawned(NetworkRunner runner, bool hasState)
@@ -245,6 +246,9 @@ namespace BetterTogether.Interaction
             var eye = EyePosition;
             var eyeHeight = Mathf.Max(0.1f, eye.y - transform.position.y);
             var half = item.HoldHalfExtents;
+            // Drawing only: the camper's body turns towards where he walks (CamperAnimationCues), and the item goes with his hands.
+            if (presentation && modelDrop && _cues != null)
+                yaw += _cues.FacingOffset;
             var aim = Quaternion.Euler(Mathf.Clamp(pitch, _minHoldPitch, _maxHoldPitch), yaw, 0f);
 
             // Lower by half the item's height so its top edge does not cover the aim.
@@ -367,7 +371,7 @@ namespace BetterTogether.Interaction
             if (riding && Carried != null)
             {
                 Focused = null;
-                if (_interact != null && _interact.WasPressedThisFrame())
+                if (ClickIntent.PrimaryPressed(ClickAction.UseCarried))
                     UseCarried(Carried);
                 return;
             }
@@ -378,7 +382,7 @@ namespace BetterTogether.Interaction
                 // Only taking an item alone (not a second hold on a two-gnome load, no balloons, no hold-E targets).
                 if (Focused is not Carryable focusedItem || focusedItem.HolderCount > 0)
                     Focused = null;
-                if (Focused != null && _interact != null && _interact.WasPressedThisFrame() && Focused.CanInteract(this))
+                if (Focused != null && ClickIntent.PrimaryPressed(ClickAction.Interact) && Focused.CanInteract(this))
                 {
                     NoteInteraction();
                     Focused.Interact(this);
@@ -391,15 +395,12 @@ namespace BetterTogether.Interaction
             if (_balloon != null && _balloon.HasBalloon && Focused is Carryable)
                 Focused = null;
 
-            // The action has a Hold interaction; WasPressedThisFrame and IsPressed ignore it.
-            if (_interact == null)
-                return;
-
             // "Hold E" targets are measured here; a tap on them does nothing (the progress just starts).
             if (TickHold())
                 return;
 
-            if (!_interact.WasPressedThisFrame())
+            // ClickIntent decided whose click this is (a kick, the camera, a climb...): only its own two actions reach here.
+            if (!ClickIntent.PrimaryPressed(ClickAction.Interact) && !ClickIntent.PrimaryPressed(ClickAction.UseCarried))
                 return;
 
             // Eating the cooked sausage wins over whatever is in focus: it is the camper's goal and the prompt promises it.
@@ -424,8 +425,11 @@ namespace BetterTogether.Interaction
         }
 
         // Usability telemetry: seconds from the match start to this player's first interaction (once per match file).
-        private static void NoteInteraction()
+        // Also plays the camper's interact jab on every client (owner/bot authority only, stateless presentation).
+        private void NoteInteraction()
         {
+            if (_animationCues != null)
+                _animationCues.PlayInteract();
             if (Telemetry.Enabled && MatchManager.Instance != null && MatchManager.Instance.Phase == MatchPhase.Playing && Telemetry.FirstThisMatch("first_interaction"))
                 Telemetry.Begin("first_interaction").Float("seconds", Telemetry.T).Send();
         }
@@ -696,7 +700,7 @@ namespace BetterTogether.Interaction
             if (_holdTarget != hold)
             {
                 ResetHold();
-                if (_interact.WasPressedThisFrame())
+                if (ClickIntent.PrimaryPressed(ClickAction.Interact))
                 {
                     _holdTarget = hold;
                     _holdStart = Time.time;
@@ -705,7 +709,7 @@ namespace BetterTogether.Interaction
                 return true;
             }
 
-            if (!_interact.IsPressed())
+            if (!ClickIntent.PrimaryHeld(ClickAction.Interact))
             {
                 ResetHold();
                 return true;

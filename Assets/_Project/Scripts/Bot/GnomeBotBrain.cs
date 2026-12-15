@@ -291,6 +291,10 @@ namespace BetterTogether.Bot
                 Decide(now);
             }
 
+            // The car's traps (phase 5) come from the base behaviour only: a threat, a rescue or an order already changed the state.
+            if ((_state == State.Wander || _state == State.Escort) && TickTrap(now, dt))
+                return;
+
             Execute(now, dt);
         }
 
