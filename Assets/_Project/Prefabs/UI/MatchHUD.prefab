@@ -9556,7 +9556,8 @@ MonoBehaviour:
   _usableColor: {r: 0.48, g: 0.94, b: 1, a: 1}
   _deniedColor: {r: 1, g: 0.5, b: 0.4, a: 0.9}
   _bracketSize: {x: 56, y: 180}
-  _promptGap: 18
+  _inputGlyphs: {fileID: 11400000, guid: 5e77fd4ac5384263854f30f3debd65a3, type: 2}
+  _worldPromptScale: 0.0025
   _bracketBreath: 5
   _crosshairFocusScale: 1.7
   _crosshair: {fileID: 6397354557203429412}

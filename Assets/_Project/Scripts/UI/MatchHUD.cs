@@ -1029,6 +1029,8 @@ namespace BetterTogether.UI
             {
                 _endHiddenAlpha[i] = -1f;
                 var part = transform.Find(HiddenOnEnd[i]);
+                if (part == null && HiddenOnEnd[i] == "Prompt")
+                    part = GetComponentInChildren<InteractionPrompt>(true)?.PromptTransform;
                 if (part == null)
                     continue;
 
