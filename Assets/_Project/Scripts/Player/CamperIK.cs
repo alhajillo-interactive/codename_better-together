@@ -202,6 +202,40 @@ namespace BetterTogether.Player
 
         private float DeltaTime => _debugDeltaTime >= 0f ? _debugDeltaTime : Time.deltaTime;
 
+        // ---------------------------------------------------------------- diagnostics (read only; see Diagnostics/CamperFootProbe)
+        // Cumulative CPU time of this component's own IK code (OnAnimatorIK passes + LateUpdate); Unity's internal IK solve is not included.
+        private long _ikTicks;
+
+        /// <summary>Diagnostics: Animator the IK drives (null until Start finds it).</summary>
+        public Animator IKAnimator => _animator;
+        /// <summary>Diagnostics: master weight of the Mecanim foot IK this frame (both feet share it).</summary>
+        public float FeetWeight => _feetWeight;
+        /// <summary>Diagnostics: smoothed hip drop applied through bodyPosition (m, before the feet weight).</summary>
+        public float HipsOffset => _hipsOffset;
+        /// <summary>Diagnostics: smoothed ground offset under the left / right animated foot (m, relative to the root).</summary>
+        public float LeftGroundOffset => _leftOffset;
+        public float RightGroundOffset => _rightOffset;
+        /// <summary>Diagnostics: weight of the hand IK (grip) and of the look-at.</summary>
+        public float HandWeight => _handWeight;
+        public float LookWeight => _look;
+        /// <summary>Diagnostics: leg length hip to ankle (m, world, measured at Start), 0 before Start.</summary>
+        public float LeftLegLength => _left != null ? _left.Length : 0f;
+        public float RightLegLength => _right != null ? _right.Length : 0f;
+        /// <summary>Diagnostics: pin state of each foot after the last LateUpdate.</summary>
+        public bool LeftPinned => _left != null && _left.Pinned;
+        public bool RightPinned => _right != null && _right.Pinned;
+        public bool LeftReleasing => _left != null && _left.Releasing;
+        public bool RightReleasing => _right != null && _right.Releasing;
+        /// <summary>Diagnostics: swing clearance currently added under each foot (m).</summary>
+        public float LeftClearance => _left != null ? _left.Clearance : 0f;
+        public float RightClearance => _right != null ? _right.Clearance : 0f;
+        /// <summary>Diagnostics: sole points in use (the first <see cref="SoleFootFramePoints"/> in the foot bone's frame, the rest in the toes bone's frame). Null before Start.</summary>
+        public IReadOnlyList<Vector3> LeftSolePoints => _left != null ? _left.Sole : null;
+        public IReadOnlyList<Vector3> RightSolePoints => _right != null ? _right.Sole : null;
+        public static int SoleFootFramePoints => FootFramePoints;
+        /// <summary>Diagnostics: cumulative Stopwatch ticks spent in this component's IK code since it started.</summary>
+        public long IKTicks => _ikTicks;
+
         private void Awake()
         {
             _movement = GetComponent<PlayerMovement>();
@@ -369,6 +403,19 @@ namespace BetterTogether.Player
 
         private void OnIK(int layer)
         {
+            var started = System.Diagnostics.Stopwatch.GetTimestamp();
+            try
+            {
+                OnIKTimed(layer);
+            }
+            finally
+            {
+                _ikTicks += System.Diagnostics.Stopwatch.GetTimestamp() - started;
+            }
+        }
+
+        private void OnIKTimed(int layer)
+        {
             if (!isActiveAndEnabled || (_ragdoll != null && _ragdoll.IsDown))
                 return;
 
@@ -440,6 +487,19 @@ namespace BetterTogether.Player
         // ---------------------------------------------------------------- ground floor and pinning (after the Animator)
 
         private void LateUpdate()
+        {
+            var started = System.Diagnostics.Stopwatch.GetTimestamp();
+            try
+            {
+                LateUpdateTimed();
+            }
+            finally
+            {
+                _ikTicks += System.Diagnostics.Stopwatch.GetTimestamp() - started;
+            }
+        }
+
+        private void LateUpdateTimed()
         {
             if (_animator == null || !_animator.isActiveAndEnabled)
                 return;
