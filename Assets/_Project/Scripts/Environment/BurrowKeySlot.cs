@@ -31,6 +31,7 @@ namespace BetterTogether.Environment
         [SerializeField] private Transform _pinPoint;
         [Tooltip("The door this slot opens.")]
         [SerializeField] private BurrowDoor _door;
+        [SerializeField] private bool _requireKey = true;
         [Tooltip("Gnomes in the tower whose top gnome can place the key. The trunk is built exactly this tall.")]
         [SerializeField, Min(1)] private int _towerHeight = 3;
         [Tooltip("Horizontal reach from the top gnome to the socket, in metres.")]
@@ -130,9 +131,9 @@ namespace BetterTogether.Environment
         private void ShowGlow(bool placed)
         {
             if (_emptyGlow != null)
-                _emptyGlow.SetActive(!placed);
+                _emptyGlow.SetActive(_requireKey && !placed);
             if (_fullGlow != null)
-                _fullGlow.SetActive(placed);
+                _fullGlow.SetActive(_requireKey && placed);
         }
 
         public string GetPrompt(PlayerInteractor interactor) => Loc.T("obj.poner_champinon");
@@ -148,7 +149,7 @@ namespace BetterTogether.Environment
         // The authority reads a remote gnome's interpolated proxy position, a little behind: it allows some slack on the reach.
         private bool CanPlace(PlayerInteractor interactor, float slack)
         {
-            if (!_isSpawned || Placed || _pinPoint == null || !MatchManager.AllowsInteraction || interactor == null || interactor.Role != PlayerRole.Gnome)
+            if (!_requireKey || !_isSpawned || Placed || _pinPoint == null || !MatchManager.AllowsInteraction || interactor == null || interactor.Role != PlayerRole.Gnome)
                 return false;
 
             var carried = interactor.Carried;

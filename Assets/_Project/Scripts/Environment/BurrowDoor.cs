@@ -1,5 +1,7 @@
 using BetterTogether.Audio;
 using BetterTogether.Cinematics;
+using BetterTogether.Interaction;
+using BetterTogether.Networking;
 using PrimeTween;
 using UnityEngine;
 
@@ -11,10 +13,13 @@ namespace BetterTogether.Environment
     /// and hears it locally.
     /// A late joiner gets <c>Open(animate: false)</c>: the door is already open and the cinematic is skipped.
     /// </summary>
-    public sealed class BurrowDoor : MonoBehaviour
+    public sealed class BurrowDoor : MonoBehaviour, IInteractable
     {
         [Tooltip("Hinge of the door leaf (child pivot on the hinge side); it swings around its local Y.")]
         [SerializeField] private Transform _hinge;
+        [Tooltip("Gathering trigger belonging to the door prefab. Used by the playable lobby.")]
+        [SerializeField] private BoxCollider _lobbyStartArea;
+        public BoxCollider StartArea => _lobbyStartArea;
         [Tooltip("Swing of the open door around the hinge, in degrees (sign = direction, outward).")]
         [SerializeField] private float _openAngle = -100f;
         [Tooltip("Seconds the door takes to swing open.")]
@@ -56,6 +61,11 @@ namespace BetterTogether.Environment
 
         /// <summary>True once the door has been told to open (it stays open).</summary>
         public bool IsOpen { get; private set; }
+        public float OpenDuration => Mathf.Max(0.01f, _openDelay + _openSeconds);
+
+        public string GetPrompt(PlayerInteractor interactor) => LobbyFlow.Instance != null ? LobbyFlow.Instance.DoorPrompt : string.Empty;
+        public bool CanInteract(PlayerInteractor interactor) => LobbyFlow.Instance != null && LobbyFlow.Instance.CanUseDoor(this, interactor);
+        public void Interact(PlayerInteractor interactor) => LobbyFlow.Instance?.UseDoor(this, interactor);
 
         /// <summary>Editor builder hook.</summary>
         public void Configure(Transform hinge, float openAngle, SoundCue openSfx)

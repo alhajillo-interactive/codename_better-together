@@ -359,3 +359,7 @@ sala.un_voluntario	Un voluntario con las gafas: será el campista	One volunteer 
 sala.voluntarios	{0} voluntarios con las gafas: el campista se sortea entre ellos	{0} volunteers wearing the glasses: the camper is drawn among them	{0} voluntários com os óculos: o campista é sorteado entre eles
 sala.sorteo_perchero	Ponte las gafas del perchero para ser el campista (si nadie se las pone, se sortea)	Put on the glasses from the coat rack to be the camper (if nobody does, it's a draw)	Ponha os óculos do cabideiro para ser o campista (se ninguém puser, é sorteado)
 sala.campista_bot	El campista es un bot: todos sois gnomos	The camper is a bot: you are all gnomes	O campista é um bot: todos vocês são gnomos
+sala.todos_listos	Todos deben marcar Listo para empezar ({0}/{1}).	Everyone must be ready to start ({0}/{1}).	Todos precisam estar prontos para começar ({0}/{1}).
+sala.puerta_abrir	Abrir puerta y comenzar	Open door and start	Abrir a porta e começar
+sala.puerta_reunirse	Reúnanse junto a la puerta ({0}/{1})	Gather by the door ({0}/{1})	Reúnam-se junto à porta ({0}/{1})
+hud.cargando_mundo	Cargando el mundo…	Loading the world…	Carregando o mundo…

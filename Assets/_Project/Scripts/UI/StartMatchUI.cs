@@ -17,6 +17,7 @@ using UnityEngine.UI;
 public class StartMatchUI : MonoBehaviour
 {
     [SerializeField] Button startButton;
+    [SerializeField] bool openWithPause;
 
     [Header("Lobby (built by GnoMore/Construir lobby)")]
     [Tooltip("Label with the start button text.")]
@@ -75,6 +76,7 @@ public class StartMatchUI : MonoBehaviour
         if (copyLabel != null) copyLabel.text = Loc.T("sala.copiar");
         MatchManager.OnGameStarted += OnGameStarted;
         MatchManager.OnLobby += OnLobby;
+        if (openWithPause) gameObject.SetActive(false);
     }
 
     void OnEnable()
@@ -86,6 +88,11 @@ public class StartMatchUI : MonoBehaviour
 
     void Update()
     {
+        if (LobbyFlow.Instance != null && LobbyFlow.Instance.Loading && !LobbyFlow.Instance.HasStarted)
+        {
+            gameObject.SetActive(false);
+            return;
+        }
         var manager = MatchManager.Instance;
 
         // Hide as soon as the countdown starts, not only when playing.
@@ -101,7 +108,7 @@ public class StartMatchUI : MonoBehaviour
         if (!FirstPersonCamera.IsTyping && Keyboard.current != null)
         {
             // Enter starts (master only); R toggles ready. The lobby frees the cursor, so the buttons work too.
-            if (Keyboard.current.enterKey.wasPressedThisFrame && IsMaster(manager))
+            if (!openWithPause && Keyboard.current.enterKey.wasPressedThisFrame && IsMaster(manager))
                 StartMatchBTN();
             if (Keyboard.current.rKey.wasPressedThisFrame)
                 ToggleReady();
@@ -162,7 +169,19 @@ public class StartMatchUI : MonoBehaviour
 
     private void OnLobby()
     {
-        gameObject.SetActive(true);
+        if (!openWithPause) gameObject.SetActive(true);
+    }
+
+    public static bool ShowForPause(bool show)
+    {
+        var found = false;
+        foreach (var panel in FindObjectsByType<StartMatchUI>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+        {
+            if (!panel.openWithPause) continue;
+            panel.gameObject.SetActive(show);
+            found = true;
+        }
+        return found;
     }
 
     void BuildDifficultyButton()
@@ -253,6 +272,7 @@ public class StartMatchUI : MonoBehaviour
         }
 
         var camper = manager.PredictedNextCamper;
+        var doorLobby = manager.IsWaitingRoom && LobbyFlow.Instance != null && LobbyFlow.Instance.UsesDoor;
         var readyCount = 0;
         var localReady = false;
         for (var i = 0; i < count; i++)
@@ -260,8 +280,8 @@ public class StartMatchUI : MonoBehaviour
             var character = _order[i];
             var isBot = character.IsBot;
             var isLocal = !isBot && character.Object.StateAuthority == manager.Runner.LocalPlayer;
-            var ready = character.IsReady;
-            if (ready) readyCount++;
+            var ready = doorLobby ? LobbyFlow.Instance.IsAtDoor(character) : character.IsReady;
+            if (ready && !isBot) readyCount++;
             if (isLocal) localReady = ready;
 
             if (playerRows == null || i >= playerRows.Length || playerRows[i] == null)
@@ -296,6 +316,7 @@ public class StartMatchUI : MonoBehaviour
         var total = manager.PlayerCount;
         var min = manager.MinPlayers;
         var master = IsMaster(manager);
+        readyCount = doorLobby ? LobbyFlow.Instance.PlayersAtDoor : manager.ReadyPlayerCount;
 
         if (playersHeader != null) playersHeader.text = Loc.T("sala.jugadores", total, max);
 
@@ -321,11 +342,14 @@ public class StartMatchUI : MonoBehaviour
             var missing = min - total;
             statusText.text = missing > 0
                 ? Loc.T(missing == 1 ? "sala.falta_uno" : "sala.faltan", missing)
+                : doorLobby ? Loc.T("sala.puerta_reunirse", readyCount, total)
+                : !manager.AllHumansReady ? Loc.T("sala.todos_listos", readyCount, total)
                 : master ? "" : Loc.T("sala.esperando_anfitrion");
         }
 
-        startButton.gameObject.SetActive(master);
-        startButton.interactable = total >= min;
+        startButton.gameObject.SetActive(master && !doorLobby);
+        if (readyButton != null) readyButton.gameObject.SetActive(!doorLobby);
+        startButton.interactable = total >= min && manager.AllHumansReady;
         if (startLabel != null) startLabel.text = Loc.T("sala.empezar", readyCount, total);
 
         if (readyLabel != null) readyLabel.text = Loc.T(localReady ? "sala.quitar_listo" : "sala.estoy_listo");
@@ -371,6 +395,7 @@ public class StartMatchUI : MonoBehaviour
 
     void ToggleReady()
     {
+        if (LobbyFlow.Instance != null && LobbyFlow.Instance.UsesDoor) return;
         var local = PlayerCharacter.Local;
         if (local == null)
             return;
@@ -383,6 +408,9 @@ public class StartMatchUI : MonoBehaviour
 
     void StartMatchBTN()
     {
+        if (openWithPause)
+            foreach (var settings in FindObjectsByType<SettingsPanel>(FindObjectsSortMode.None))
+                if (settings.gameObject.scene == gameObject.scene) settings.Close();
         if (MatchManager.Instance != null)
             MatchManager.Instance.StartMatch();
     }

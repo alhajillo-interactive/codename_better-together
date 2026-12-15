@@ -26,8 +26,10 @@ namespace BetterTogether.Networking
 
         [Tooltip("Players per room: one camper, the rest gnomes. Fusion caps it at the Player Count of NetworkProjectConfig.")]
         [SerializeField, Range(2, 10)] private int _maxPlayers = 8;
-        [Tooltip("Gameplay scene to load after connecting. Must be in Build Settings.")]
+        [Tooltip("Gameplay scene loaded additively when the lobby starts the match. Must be in Build Settings.")]
         [SerializeField] private SceneReference _gameplayScene;
+        [Tooltip("Playable waiting scene loaded when joining a room. Must be in Build Settings.")]
+        [SerializeField] private SceneReference _lobbyScene;
         [Tooltip("Scene to go back to when leaving the room or losing the connection. Optional; must be in Build Settings.")]
         [SerializeField] private SceneReference _menuScene;
         [Tooltip("Seconds to wait for the session to start before giving up.")]
@@ -184,9 +186,16 @@ namespace BetterTogether.Networking
 
             LastError = null;
 
-            if (!TryGetSceneRef(_gameplayScene, out var gameplaySceneRef, out var sceneError))
+            if (!TryGetSceneRef(_gameplayScene, out _, out var sceneError))
             {
                 Debug.LogError($"[ConnectionManager] Gameplay Scene: {sceneError}", this);
+                LastError = Loc.T("red.escena_invalida", sceneError);
+                return false;
+            }
+
+            if (!TryGetSceneRef(_lobbyScene, out var lobbySceneRef, out sceneError))
+            {
+                Debug.LogError($"[ConnectionManager] Lobby Scene: {sceneError}", this);
                 LastError = Loc.T("red.escena_invalida", sceneError);
                 return false;
             }
@@ -209,7 +218,7 @@ namespace BetterTogether.Networking
             var sceneManager = runnerObject.AddComponent<PathSceneManager>();
 
             var sceneInfo = new NetworkSceneInfo();
-            sceneInfo.AddSceneRef(gameplaySceneRef, LoadSceneMode.Single);
+            sceneInfo.AddSceneRef(lobbySceneRef, LoadSceneMode.Single);
 
             var startTask = _runner.StartGame(new StartGameArgs
             {
@@ -283,6 +292,19 @@ namespace BetterTogether.Networking
             }
 
             _runner.LoadScene(sceneRef, LoadSceneMode.Single);
+            return true;
+        }
+
+        public bool LoadGameplayAdditive()
+        {
+            if (!IsConnected || !_runner.IsSceneAuthority || _runner.SceneManager.IsBusy)
+                return false;
+            if (!TryGetSceneRef(_gameplayScene, out var sceneRef, out var error))
+            {
+                Debug.LogError($"[ConnectionManager] {error}", this);
+                return false;
+            }
+            _runner.LoadScene(sceneRef, LoadSceneMode.Additive);
             return true;
         }
 

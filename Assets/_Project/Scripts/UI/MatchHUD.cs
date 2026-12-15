@@ -4,6 +4,7 @@ using BetterTogether.Environment;
 using BetterTogether.Fireplace;
 using BetterTogether.Interaction;
 using BetterTogether.Match;
+using BetterTogether.Networking;
 using BetterTogether.Player;
 using PrimeTween;
 using TMPro;
@@ -812,6 +813,14 @@ namespace BetterTogether.UI
 
             if (!show)
                 return;
+
+            if (match.IsWaitingRoom && LobbyFlow.Instance != null && LobbyFlow.Instance.UsesDoor)
+            {
+                _waiting.text = LobbyFlow.Instance.Loading
+                    ? Loc.T("hud.cargando_mundo")
+                    : Loc.T("sala.puerta_reunirse", LobbyFlow.Instance.PlayersAtDoor, match.PlayerCount);
+                return;
+            }
 
             var ready = match.PlayerCount >= match.MinPlayers;
             var key = match.PlayerCount * 1000 + match.MinPlayers * 2 + (ready ? 1 : 0);
