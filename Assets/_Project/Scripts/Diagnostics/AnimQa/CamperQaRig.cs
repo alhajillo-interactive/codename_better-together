@@ -125,6 +125,14 @@ namespace BetterTogether.Diagnostics.AnimQa
             var root = Object.Instantiate(Prefab, position, Quaternion.Euler(0f, yaw, 0f), holder.transform);
             root.name = name;
 
+            // The sole points measured on the shoe mesh (CamperIK's serialized ones): every test, with or without CamperIK,
+            // measures the sole with them (feetBottomHeight under the ankle sits 1-26 cm above the shoe).
+            var prefabIK = root.GetComponent<CamperIK>();
+            var leftSole = prefabIK != null ? Get<Vector3[]>(prefabIK, "_leftSole") : null;
+            var rightSole = prefabIK != null ? Get<Vector3[]>(prefabIK, "_rightSole") : null;
+            leftSole = leftSole != null ? (Vector3[])leftSole.Clone() : null;
+            rightSole = rightSole != null ? (Vector3[])rightSole.Clone() : null;
+
             // Remove the networked / gameplay scripts while nothing is awake (reverse order: dependents first).
             for (var pass = 0; pass < 3; pass++)
             {
@@ -155,6 +163,7 @@ namespace BetterTogether.Diagnostics.AnimQa
             rig.IK = withIK ? root.GetComponent<CamperIK>() : null;
             rig.Probe = root.AddComponent<CamperFootProbe>();
             rig.Probe.SetCapacity(probeCapacity);
+            rig.Probe.SetSolePoints(leftSole, rightSole);
             root.AddComponent<CamperFootProbePre>();
             if (withDriver)
             {

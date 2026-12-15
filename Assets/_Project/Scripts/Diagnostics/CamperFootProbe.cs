@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Text;
@@ -46,6 +47,7 @@ namespace BetterTogether.Diagnostics
         public bool Jump;
         public float FeetWeight, HipsOffset, HandWeight, LookWeight;
         public float ScaleUp;            // model's local scale along up / rest (squash and stretch)
+        public float HipsHeight;         // hips bone above the root (m; low = body on the floor)
         public float Facing;             // model yaw from the root (deg)
         public float ArmsLevel;          // largest |dot(upper arm, up)| of both arms (T-pose check: small = arms level)
         public float ArmsSideways;       // smallest |dot(upper arm, model right)| of both arms (T-pose check: ~1)
@@ -98,8 +100,17 @@ namespace BetterTogether.Diagnostics
         private readonly StringBuilder _panel = new StringBuilder(256);
         private string _panelText = string.Empty;
         private int _panelFrame;
+        // Shoe skinning (chosen once at Bind): the bones that move shoe vertices with their bind poses, and per shoe vertex
+        // its bind-space position and up to 4 (bone, weight) pairs. Skinned by hand each frame (linear blend skinning, the
+        // same formula the GPU uses), so no BakeMesh scale convention can shift the sole.
+        private Transform[] _shoeBones = System.Array.Empty<Transform>();
+        private Matrix4x4[] _shoeBind = System.Array.Empty<Matrix4x4>(), _shoeSkin = System.Array.Empty<Matrix4x4>();
         private int _movementHash, _speedHash, _verticalHash, _jumpHash;
         private bool _hasMovement, _hasSpeed, _hasVertical, _hasJump;
+        // Fixed sole points (bone units, CamperIK order) measured on the shoe mesh; when set they win over everything else,
+        // so every test measures the sole with the same points whether CamperIK is present or not.
+        private readonly Vector3[] _fixedLeft = new Vector3[7], _fixedRight = new Vector3[7];
+        private bool _hasFixedSole;
 
         private sealed class Leg
         {
@@ -111,6 +122,12 @@ namespace BetterTogether.Diagnostics
             public Vector3 PrevAnkle, PreLateAnkle;
             public bool HasPrev;
             public float RestLength;
+            // The shoe: vertices of the skinned mesh whose main bone is this foot (or a bone under it), chosen once at Bind
+            // and baked every frame (the visible sole, exactly what the clip builder grounds on). Not 7 sample points.
+            public Vector3[] ShoeWorld, ShoePrev, ShoeBindPos;
+            public int[] ShoeBoneIdx;      // 4 per vertex (index into _shoeBones)
+            public float[] ShoeWeight;     // 4 per vertex
+            public int ShoeCount;
         }
 
         /// <summary>Frames recorded (up to the capacity).</summary>
@@ -123,6 +140,32 @@ namespace BetterTogether.Diagnostics
         public int Marker { get => _marker; set => _marker = value; }
         public bool ShowPanel { get => _showPanel; set => _showPanel = value; }
         public bool DrawRays { get => _drawRays; set => _drawRays = value; }
+        /// <summary>True when the sole is measured with fixed mesh points (SetSolePoints or CamperIK's), false when it is
+        /// only the Animator's feetBottomHeight estimate under the ankle (unreliable: 1-26 cm above the shoe mesh).</summary>
+        public bool MeshSole => _hasFixedSole || (_ik != null && _ik.LeftSolePoints != null);
+
+        /// <summary>
+        /// Measures the sole with these fixed points (7 per foot, bone units, CamperIK order: heel, inner heel edge, outer
+        /// side in the foot bone's frame; ball, toe tip, toe cap, inner toe edge in the toes bone's frame), e.g. CamperIK's
+        /// serialized _leftSole/_rightSole, measured on the CampistaFinal shoe mesh. Call once, before or after Bind.
+        /// </summary>
+        public void SetSolePoints(Vector3[] left, Vector3[] right)
+        {
+            if (left == null || right == null || left.Length != 7 || right.Length != 7)
+                return;
+            for (var i = 0; i < 7; i++)
+            {
+                _fixedLeft[i] = left[i];
+                _fixedRight[i] = right[i];
+                if (_left != null)
+                {
+                    _left.Sole[i] = left[i];
+                    _right.Sole[i] = right[i];
+                }
+            }
+
+            _hasFixedSole = true;
+        }
 
         /// <summary>Frame i of the recorded window (0 = oldest).</summary>
         public ProbeFrame Get(int i) => _frames[(_head - _count + i + _frames.Length) % _frames.Length];
@@ -178,6 +221,7 @@ namespace BetterTogether.Diagnostics
             _rightElbow = _animator.GetBoneTransform(HumanBodyBones.RightLowerArm);
             _left = MakeLeg(true);
             _right = MakeLeg(false);
+            BuildShoes();
             _legLength = 0.5f * (_left.RestLength + _right.RestLength);
             foreach (var p in _animator.parameters)
             {
@@ -190,7 +234,8 @@ namespace BetterTogether.Diagnostics
             return true;
         }
 
-        // Sole points: CamperIK's (when present and started), else an estimate under the ankle, ball and toe tip.
+        // Sole points: the fixed mesh points (SetSolePoints), else CamperIK's (when present and started), else an estimate
+        // under the ankle, ball and toe tip from feetBottomHeight (last resort: it sits 1-26 cm above the shoe mesh).
         private Leg MakeLeg(bool left)
         {
             var leg = new Leg
@@ -202,7 +247,7 @@ namespace BetterTogether.Diagnostics
             };
             leg.RestLength = Vector3.Distance(leg.Upper.position, leg.Lower.position) + Vector3.Distance(leg.Lower.position, leg.Foot.position);
             leg.RestUpLocal = Quaternion.Inverse(RestRotation(leg.Foot)) * Vector3.up;
-            var sole = _ik != null ? (left ? _ik.LeftSolePoints : _ik.RightSolePoints) : null;
+            var sole = _hasFixedSole ? (left ? _fixedLeft : _fixedRight) : _ik != null ? (left ? _ik.LeftSolePoints : _ik.RightSolePoints) : null;
             if (sole != null && sole.Count == 7)
             {
                 for (var i = 0; i < 7; i++)
@@ -219,6 +264,118 @@ namespace BetterTogether.Diagnostics
             }
 
             return leg;
+        }
+
+        // Once, at Bind: which skinned-mesh vertices are shoe (main bone = a foot or a bone under it), the same selection the
+        // clip builder grounds on (CampistaFinalAnimationBuilder.Feet FootRig.FindShoes). Allocates here only.
+        private void BuildShoes()
+        {
+            var bones = new List<Transform>();
+            var binds = new List<Matrix4x4>();
+            var pos = new[] { new List<Vector3>(), new List<Vector3>() };
+            var idx = new[] { new List<int>(), new List<int>() };
+            var wgt = new[] { new List<float>(), new List<float>() };
+            var vertices = new List<Vector3>();
+            foreach (var skin in _animator.GetComponentsInChildren<SkinnedMeshRenderer>(true))
+            {
+                var mesh = skin.sharedMesh;
+                if (mesh == null)
+                    continue;
+                var weights = mesh.boneWeights;
+                var skinBones = skin.bones;
+                var bindposes = mesh.bindposes;
+                mesh.GetVertices(vertices);
+                for (var v = 0; v < weights.Length; v++)
+                {
+                    var w = weights[v];
+                    var bone = w.boneIndex0 < skinBones.Length ? skinBones[w.boneIndex0] : null;
+                    if (bone == null)
+                        continue;
+                    var side = bone == _left.Foot || bone.IsChildOf(_left.Foot) ? 0 : bone == _right.Foot || bone.IsChildOf(_right.Foot) ? 1 : -1;
+                    if (side < 0)
+                        continue;
+                    pos[side].Add(vertices[v]);
+                    AddInfluence(w.boneIndex0, w.weight0);
+                    AddInfluence(w.boneIndex1, w.weight1);
+                    AddInfluence(w.boneIndex2, w.weight2);
+                    AddInfluence(w.boneIndex3, w.weight3);
+
+                    void AddInfluence(int boneIndex, float weight)
+                    {
+                        var at = 0;
+                        if (weight > 0f && boneIndex < skinBones.Length && skinBones[boneIndex] != null)
+                        {
+                            // One entry per (bone, bind pose): the same bone in two meshes may have two bind poses.
+                            at = -1;
+                            for (var b = 0; b < bones.Count; b++)
+                            {
+                                if (bones[b] == skinBones[boneIndex] && binds[b] == bindposes[boneIndex])
+                                {
+                                    at = b;
+                                    break;
+                                }
+                            }
+
+                            if (at < 0)
+                            {
+                                at = bones.Count;
+                                bones.Add(skinBones[boneIndex]);
+                                binds.Add(bindposes[boneIndex]);
+                            }
+                        }
+                        else
+                        {
+                            weight = 0f;
+                        }
+
+                        idx[side].Add(at);
+                        wgt[side].Add(weight);
+                    }
+                }
+            }
+
+            _shoeBones = bones.ToArray();
+            _shoeBind = binds.ToArray();
+            _shoeSkin = new Matrix4x4[_shoeBones.Length];
+            for (var side = 0; side < 2; side++)
+            {
+                var leg = side == 0 ? _left : _right;
+                leg.ShoeCount = pos[side].Count;
+                leg.ShoeBindPos = pos[side].ToArray();
+                leg.ShoeBoneIdx = idx[side].ToArray();
+                leg.ShoeWeight = wgt[side].ToArray();
+                leg.ShoeWorld = new Vector3[leg.ShoeCount];
+                leg.ShoePrev = new Vector3[leg.ShoeCount];
+            }
+        }
+
+        // Every frame: skins both shoes to world space by hand. No allocation.
+        private void SkinShoes()
+        {
+            for (var b = 0; b < _shoeBones.Length; b++)
+                _shoeSkin[b] = _shoeBones[b].localToWorldMatrix * _shoeBind[b];
+            SkinShoe(_left);
+            SkinShoe(_right);
+        }
+
+        private void SkinShoe(Leg leg)
+        {
+            for (var i = 0; i < leg.ShoeCount; i++)
+            {
+                var v = leg.ShoeBindPos[i];
+                var p = Vector3.zero;
+                var total = 0f;
+                for (var j = 0; j < 4; j++)
+                {
+                    var w = leg.ShoeWeight[4 * i + j];
+                    if (w <= 0f)
+                        continue;
+                    p += w * _shoeSkin[leg.ShoeBoneIdx[4 * i + j]].MultiplyPoint3x4(v);
+                    total += w;
+                }
+
+                leg.ShoeWorld[i] = total > 0f ? p / total : p;
+            }
         }
 
         // Rest rotation of a bone in the Animator's space, from the avatar skeleton (feet flat on the ground at rest), so the
@@ -274,7 +431,7 @@ namespace BetterTogether.Diagnostics
             if (!Bind())
                 return;
             // CamperIK resolves its sole points in Start; pick them up once they exist.
-            if (_ik != null && _ik.LeftSolePoints != null && _left.Sole[0] != _ik.LeftSolePoints[0])
+            if (!_hasFixedSole && _ik != null && _ik.LeftSolePoints != null && _left.Sole[0] != _ik.LeftSolePoints[0])
             {
                 for (var i = 0; i < 7; i++)
                 {
@@ -337,11 +494,14 @@ namespace BetterTogether.Diagnostics
             }
 
             f.ScaleUp = _model.localScale[_upAxis] / Mathf.Max(1e-5f, _restScale[_upAxis]);
+            f.HipsHeight = _hips != null ? _hips.position.y - f.Root.y : 0f;
             f.Facing = Mathf.DeltaAngle(0f, (_model.localRotation * Quaternion.Inverse(_restModelRotation)).eulerAngles.y);
             ArmsCheck(ref f);
 
             var physics = gameObject.scene.GetPhysicsScene();
             var forward = HipsForward();
+            if (_shoeBones.Length > 0)
+                SkinShoes();
             Sample(_left, physics, forward, dt, ref f.Left);
             Sample(_right, physics, forward, dt, ref f.Right);
             if (_ik != null)
@@ -391,35 +551,13 @@ namespace BetterTogether.Diagnostics
             var knee = leg.Lower.position;
             var ankle = leg.Foot.position;
             s.Ankle = ankle;
-            var bestRank = float.PositiveInfinity;
             s.GroundY = float.NegativeInfinity;
             s.GroundNormal = Vector3.up;
             s.SoleHeight = float.PositiveInfinity;
-            for (var i = 0; i < 7; i++)
-            {
-                var p = i < 3 ? leg.Foot.TransformPoint(leg.Sole[i]) : leg.Toes.TransformPoint(leg.Sole[i]);
-                var origin = p + Vector3.up * _rayUp;
-                var hasGround = physics.Raycast(origin, Vector3.down, out var hit, _rayUp + _rayDown, _groundMask, QueryTriggerInteraction.Ignore);
-                var height = hasGround ? p.y - hit.point.y : float.PositiveInfinity;
-                if (_drawRays)
-                    Debug.DrawRay(origin, Vector3.down * (hasGround ? _rayUp + Mathf.Max(0f, height) : _rayUp + _rayDown), height < 0f ? Color.red : Color.gray);
-                // Lowest by height above its own ground; off any ground, by world height.
-                var rank = hasGround ? height : 1000f + p.y;
-                if (rank < bestRank)
-                {
-                    bestRank = rank;
-                    s.Contact = p;
-                    s.ContactPoint = i;
-                    s.SoleHeight = height;
-                    s.GroundY = hasGround ? hit.point.y : float.NegativeInfinity;
-                    s.GroundNormal = hasGround ? hit.normal : Vector3.up;
-                }
-            }
-
-            // Speed of the contact point: the previous frame's position of the same sole point.
-            s.ContactSpeed = leg.HasPrev && dt > 0f ? Horizontal(s.Contact - leg.Prev[s.ContactPoint]) / dt : 0f;
-            for (var i = 0; i < 7; i++)
-                leg.Prev[i] = i < 3 ? leg.Foot.TransformPoint(leg.Sole[i]) : leg.Toes.TransformPoint(leg.Sole[i]);
+            if (leg.ShoeCount > 0)
+                SampleShoe(leg, physics, dt, ref s);
+            else
+                SamplePoints(leg, physics, dt, ref s);
 
             s.AnkleSpeed = leg.HasPrev && dt > 0f ? Horizontal(ankle - leg.PrevAnkle) / dt : 0f;
             s.AnkleStep = leg.HasPrev ? Vector3.Distance(ankle, leg.PrevAnkle) : 0f;
@@ -460,6 +598,87 @@ namespace BetterTogether.Diagnostics
                 Debug.DrawLine(hip, knee, s.KneeForward < 0f ? Color.red : Color.green);
                 Debug.DrawLine(knee, ankle, s.KneeForward < 0f ? Color.red : Color.green);
             }
+        }
+
+        // The lowest shoe vertex above the ground under it: find the lowest vertex, take the ground plane there, pick the
+        // vertex lowest above that plane and, if it is another one, measure it with its own ray. No allocation.
+        private void SampleShoe(Leg leg, PhysicsScene physics, float dt, ref FootSample s)
+        {
+            var lowest = 0;
+            for (var i = 1; i < leg.ShoeCount; i++)
+            {
+                if (leg.ShoeWorld[i].y < leg.ShoeWorld[lowest].y)
+                    lowest = i;
+            }
+
+            var best = lowest;
+            if (Ground(physics, leg.ShoeWorld[lowest], out var hit))
+            {
+                var ground = hit;
+                var n = hit.normal;
+                var bestHeight = float.PositiveInfinity;
+                for (var i = 0; i < leg.ShoeCount; i++)
+                {
+                    var p = leg.ShoeWorld[i];
+                    var planeY = hit.point.y - (n.x * (p.x - hit.point.x) + n.z * (p.z - hit.point.z)) / Mathf.Max(0.05f, n.y);
+                    var h = p.y - planeY;
+                    if (h < bestHeight)
+                    {
+                        bestHeight = h;
+                        best = i;
+                    }
+                }
+
+                if (best != lowest && Ground(physics, leg.ShoeWorld[best], out var own))
+                    ground = own;
+                else
+                    best = lowest;
+                s.SoleHeight = leg.ShoeWorld[best].y - ground.point.y;
+                s.GroundY = ground.point.y;
+                s.GroundNormal = ground.normal;
+            }
+
+            s.Contact = leg.ShoeWorld[best];
+            s.ContactPoint = best;
+            if (_drawRays)
+                Debug.DrawRay(s.Contact + Vector3.up * _rayUp, Vector3.down * (_rayUp + Mathf.Max(0f, float.IsInfinity(s.SoleHeight) ? _rayDown : s.SoleHeight)), s.SoleHeight < 0f ? Color.red : Color.gray);
+            // Speed of the contact point: the previous frame's position of the same shoe vertex.
+            s.ContactSpeed = leg.HasPrev && dt > 0f ? Horizontal(s.Contact - leg.ShoePrev[best]) / dt : 0f;
+            System.Array.Copy(leg.ShoeWorld, leg.ShoePrev, leg.ShoeCount);
+        }
+
+        private bool Ground(PhysicsScene physics, Vector3 p, out RaycastHit hit) =>
+            physics.Raycast(p + Vector3.up * _rayUp, Vector3.down, out hit, _rayUp + _rayDown, _groundMask, QueryTriggerInteraction.Ignore);
+
+        // Fallback without a skinned shoe: the 7 sole points (fixed mesh points or CamperIK's, else feetBottomHeight).
+        private void SamplePoints(Leg leg, PhysicsScene physics, float dt, ref FootSample s)
+        {
+            var bestRank = float.PositiveInfinity;
+            for (var i = 0; i < 7; i++)
+            {
+                var p = i < 3 ? leg.Foot.TransformPoint(leg.Sole[i]) : leg.Toes.TransformPoint(leg.Sole[i]);
+                var origin = p + Vector3.up * _rayUp;
+                var hasGround = physics.Raycast(origin, Vector3.down, out var hit, _rayUp + _rayDown, _groundMask, QueryTriggerInteraction.Ignore);
+                var height = hasGround ? p.y - hit.point.y : float.PositiveInfinity;
+                if (_drawRays)
+                    Debug.DrawRay(origin, Vector3.down * (hasGround ? _rayUp + Mathf.Max(0f, height) : _rayUp + _rayDown), height < 0f ? Color.red : Color.gray);
+                // Lowest by height above its own ground; off any ground, by world height.
+                var rank = hasGround ? height : 1000f + p.y;
+                if (rank < bestRank)
+                {
+                    bestRank = rank;
+                    s.Contact = p;
+                    s.ContactPoint = i;
+                    s.SoleHeight = height;
+                    s.GroundY = hasGround ? hit.point.y : float.NegativeInfinity;
+                    s.GroundNormal = hasGround ? hit.normal : Vector3.up;
+                }
+            }
+
+            // Speed of the contact point: the previous frame's position of the same sole point.
+            s.ContactSpeed = leg.HasPrev && dt > 0f ? Horizontal(s.Contact - leg.Prev[s.ContactPoint]) / dt : 0f;
+            for (var i = 0; i < 7; i++)
+                leg.Prev[i] = i < 3 ? leg.Foot.TransformPoint(leg.Sole[i]) : leg.Toes.TransformPoint(leg.Sole[i]);
         }
 
         private static float Horizontal(Vector3 v) => Mathf.Sqrt(v.x * v.x + v.z * v.z);

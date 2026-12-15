@@ -100,6 +100,19 @@ namespace BetterTogether.Diagnostics.AnimQa
         public bool JudgeWeights = true;   // off in the pure-clip test (no IK)
         public bool PureClip;              // test 2: owner of contact problems is the clip (stage 4)
 
+        // Approved exceptions of the run being evaluated (null = none) and how many violations they skipped.
+        private System.Func<QaMetric, IReadOnlyList<ProbeFrame>, int, bool, bool> _exempt;
+        private IReadOnlyList<ProbeFrame> _exemptFrames;
+        private readonly Dictionary<QaMetric, int> _exempted = new Dictionary<QaMetric, int>();
+
+        private bool Exempt(QaMetric m, int i, bool left)
+        {
+            if (_exempt == null || !_exempt(m, _exemptFrames, i, left))
+                return false;
+            _exempted[m] = _exempted.TryGetValue(m, out var n) ? n + 1 : 1;
+            return true;
+        }
+
         public AnimQaMetrics(QaThresholds thresholds, int test, string testName)
         {
             _t = thresholds;
@@ -272,9 +285,13 @@ namespace BetterTogether.Diagnostics.AnimQa
         }
 
         /// <summary>Evaluates one recorded run. <paramref name="frames"/> starts at the first recorded frame.</summary>
-        public void Evaluate(IReadOnlyList<ProbeFrame> frames, string run, string steps, IReadOnlyList<QaEvent> events, bool checkRestJitter = true)
+        public void Evaluate(IReadOnlyList<ProbeFrame> frames, string run, string steps, IReadOnlyList<QaEvent> events, bool checkRestJitter = true,
+            System.Func<QaMetric, IReadOnlyList<ProbeFrame>, int, bool, bool> exempt = null)
         {
             BeginRun();
+            _exempt = exempt;
+            _exemptFrames = frames;
+            _exempted.Clear();
             if (events != null)
             {
                 foreach (var e in events)
@@ -291,6 +308,16 @@ namespace BetterTogether.Diagnostics.AnimQa
             EvaluateFoot(frames, run, steps, true);
             EvaluateFoot(frames, run, steps, false);
             EvaluateBody(frames, run, steps, checkRestJitter);
+            if (_exempted.Count > 0)
+            {
+                var note = new StringBuilder(run).Append(": excepciones aprobadas aplicadas (frames-pie no juzgados):");
+                foreach (var kv in _exempted)
+                    note.Append(' ').Append(Name(kv.Key)).Append(' ').Append(kv.Value).Append(';');
+                Notes.Add(note.ToString());
+            }
+
+            _exempt = null;
+            _exemptFrames = null;
             EndRun();
         }
 
@@ -319,9 +346,12 @@ namespace BetterTogether.Diagnostics.AnimQa
 
                 if (contact)
                 {
-                    contactFrames++;
                     var sliding = s.ContactSpeed > _t.SlideSpeed;
-                    if (sliding)
+                    // An approved slide exception takes the frame out of the slide count (numerator and denominator).
+                    var slideJudged = !Exempt(QaMetric.Slide, i, left);
+                    if (slideJudged)
+                        contactFrames++;
+                    if (sliding && slideJudged)
                     {
                         slideFrames++;
                         if (s.ContactSpeed > worstSlide)
@@ -332,7 +362,7 @@ namespace BetterTogether.Diagnostics.AnimQa
                     }
 
                     // Planted = in contact and not moving faster than the slide speed (the foot should rest on the ground).
-                    if (!sliding && s.SoleHeight > _t.FloatHeight)
+                    if (!sliding && s.SoleHeight > _t.FloatHeight && !Exempt(QaMetric.Float, i, left))
                         Violation(QaMetric.Float, s.SoleHeight * 100f, s.SoleHeight / _t.FloatHeight, run, i, in f, side, steps);
                     if (!sliding && s.FootNormalAngle > QaThresholds.FootAngle)
                         Violation(QaMetric.FootRotation, s.FootNormalAngle, s.FootNormalAngle / QaThresholds.FootAngle, run, i, in f, side, steps);
@@ -354,13 +384,13 @@ namespace BetterTogether.Diagnostics.AnimQa
                     }
                     else if (stanceStart >= 0)
                     {
-                        CloseStance(frames, stanceStart, i - 1, stanceDrift, run, steps, side);
+                        CloseStance(frames, stanceStart, i - 1, stanceDrift, run, steps, side, left);
                         stanceStart = -1;
                     }
                 }
                 else if (stanceStart >= 0)
                 {
-                    CloseStance(frames, stanceStart, i - 1, stanceDrift, run, steps, side);
+                    CloseStance(frames, stanceStart, i - 1, stanceDrift, run, steps, side, left);
                     stanceStart = -1;
                 }
 
@@ -370,11 +400,11 @@ namespace BetterTogether.Diagnostics.AnimQa
                     var p = Foot(frames[i - 1], left);
                     var expected = Mathf.Max(p.AnkleStep / frames[i - 1].Dt, Mathf.Max(2f * f.RootSpeed, _t.PopFloorSpeed));
                     var ratio = s.AnkleStep / (expected * f.Dt);
-                    if (ratio > QaThresholds.PopFactor)
+                    if (ratio > QaThresholds.PopFactor && !Exempt(QaMetric.Pop, i, left))
                         Violation(QaMetric.Pop, ratio, ratio / QaThresholds.PopFactor, run, i, in f, side, steps);
                 }
 
-                if (s.MaxJointStep > QaThresholds.RotationStep)
+                if (s.MaxJointStep > QaThresholds.RotationStep && !Exempt(QaMetric.RotationJump, i, left))
                     Violation(QaMetric.RotationJump, s.MaxJointStep, s.MaxJointStep / QaThresholds.RotationStep, run, i, in f, side, steps);
                 // Knee flip needs a bent knee: on a (nearly) straight leg the knee's side of the hip-ankle line is
                 // noise of a few mm, not a knee bending backwards.
@@ -385,7 +415,7 @@ namespace BetterTogether.Diagnostics.AnimQa
             }
 
             if (stanceStart >= 0)
-                CloseStance(frames, stanceStart, n - 1, stanceDrift, run, steps, side);
+                CloseStance(frames, stanceStart, n - 1, stanceDrift, run, steps, side, left);
 
             var slide = _stats[QaMetric.Slide];
             slide.Denominator += contactFrames;
@@ -407,10 +437,10 @@ namespace BetterTogether.Diagnostics.AnimQa
             }
         }
 
-        private void CloseStance(IReadOnlyList<ProbeFrame> frames, int from, int to, float drift, string run, string steps, string side)
+        private void CloseStance(IReadOnlyList<ProbeFrame> frames, int from, int to, float drift, string run, string steps, string side, bool left)
         {
             _stats[QaMetric.Drift].Denominator++;
-            if (to - from < 2 || drift <= _t.StanceDrift)
+            if (to - from < 2 || drift <= _t.StanceDrift || Exempt(QaMetric.Drift, from, left))
                 return;
             var f = frames[from];
             Violation(QaMetric.Drift, drift * 100f, drift / _t.StanceDrift, run, from, in f, side, steps);

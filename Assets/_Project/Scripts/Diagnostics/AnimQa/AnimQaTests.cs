@@ -79,6 +79,7 @@ namespace BetterTogether.Diagnostics.AnimQa
                     Name = clip.name, Start = Lane(i++), WithIK = false, WithDriver = false, CheckRestJitter = false,
                     Steps = $"Reproducir {clip.name} solo (PlayableGraph, sin máquina de estados ni IK, Foot IK apagado) 3 veces; raíz a {speed:0.00} m/s",
                     Script = ctx => PlayClip(ctx, c, speed),
+                    Exempt = ClipException(clip.name),
                 });
             }
 
@@ -86,6 +87,44 @@ namespace BetterTogether.Diagnostics.AnimQa
             yield return Close("02_clip_aislado", "Prueba 2 — Clip aislado",
                 "Cada clip del controller reproducido sin máquina de estados ni CamperIK (PlayableGraph con Foot IK apagado, como los estados), 3 ciclos; los clips de locomoción con la raíz avanzando a la velocidad natural de LocomotionCadence (la que usa PasoVelocidad). Mide el contacto del clip puro: si desliza aquí, el problema es del clip (etapa 4) o del valor de velocidad natural.",
                 metrics, runs);
+        }
+
+        // Style exceptions APPROVED by the lead for test 2 (phase 4 gate, 2026-12-15). Each one skips only the named metric for
+        // the named clip (and, where said, only some frames or one leg); the skipped frames are counted in the test's notes.
+        // REJECTED (still judged): Derrape's pop and rotation jumps, the ~28° rotation jumps of Caminar/Trote, Patada's pops
+        // on the supporting leg and AlzarGnomo's pops.
+        private const float KickStrikeFrom = 0.05f, KickStrikeTo = 0.16f; // s from the clip's start: the snaps keyed at 0.08 and 0.13 s
+        private const float FloorHips = 0.6f;                             // hips below this × leg length = body on the floor
+
+        private static Func<QaMetric, IReadOnlyList<ProbeFrame>, int, bool, bool> ClipException(string clip)
+        {
+            var legLength = _thresholds.K * 0.9f;
+            switch (clip)
+            {
+                // The skid slides on purpose (both feet brace and skate): slide and drift only.
+                case "Campista_Derrape":
+                    return (m, frames, i, left) => m == QaMetric.Slide || m == QaMetric.Drift;
+                // Feet in the air for the whole clip (IK curves 0): contact metrics measure nothing real there.
+                case "Campista_Salto":
+                case "Campista_Caida":
+                    return (m, frames, i, left) => m == QaMetric.Slide || m == QaMetric.Drift || m == QaMetric.Float;
+                // The feet scrape while the camper tumbles / lies and gets up: slide only while the body is on the floor.
+                case "Campista_Tropezon":
+                case "Campista_LevantarseEspalda":
+                case "Campista_LevantarseBarriga":
+                    return (m, frames, i, left) => m == QaMetric.Slide && frames[i].HipsHeight < FloorHips * legLength;
+                // The strike snap (Bryan's approved smear): pop and rotation jump of the kicking leg (left) in the strike frames only.
+                case "Campista_Patada":
+                    return (m, frames, i, left) =>
+                    {
+                        if (!left || (m != QaMetric.Pop && m != QaMetric.RotationJump))
+                            return false;
+                        var t = frames[i].Time - frames[0].Time;
+                        return t >= KickStrikeFrom && t <= KickStrikeTo;
+                    };
+                default:
+                    return null;
+            }
         }
 
         private static IEnumerator PlayClip(QaCtx ctx, AnimationClip clip, float speed)

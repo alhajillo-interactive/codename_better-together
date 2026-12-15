@@ -94,6 +94,8 @@ namespace BetterTogether.EditorTools.V2
             public AnimationClip Clip;
             public K[] Time;
             public float Amplify;
+            // Amplify of the legs and feet when it differs (0 = same as Amplify): an amplified weight shift moves planted feet.
+            public float LegAmplify;
         }
 
         /// <summary>A straight cut of a Mixamo clip, from <paramref name="from"/> to <paramref name="to"/> seconds.</summary>
@@ -156,7 +158,8 @@ namespace BetterTogether.EditorTools.V2
 
                 var source = AnimationUtility.GetEditorCurve(b.Clip, binding);
                 var muscle = IsMuscle(property);
-                var amplified = muscle && !Mathf.Approximately(b.Amplify, 1f) && !property.Contains("Twist");
+                var amplify = b.LegAmplify > 0f && (property.Contains("Leg") || property.Contains("Foot") || property.Contains("Toes")) ? b.LegAmplify : b.Amplify;
+                var amplified = muscle && !Mathf.Approximately(amplify, 1f) && !property.Contains("Twist");
                 var mean = 0f;
                 if (amplified)
                 {
@@ -178,7 +181,7 @@ namespace BetterTogether.EditorTools.V2
                     var u = i / (float)frames;
                     var v = source.Evaluate(times[i]);
                     if (amplified)
-                        v = mean + (v - mean) * b.Amplify;
+                        v = mean + (v - mean) * amplify;
                     if (poseKeys != null)
                         v = Mathf.Lerp(v, Eval(poseKeys, u) * Sign(property), poseWeight != null ? Eval(poseWeight, u) : 1f);
                     if (target != null)
@@ -302,12 +305,14 @@ namespace BetterTogether.EditorTools.V2
         private enum GroundMode { Exact, LiftOnly }
 
         /// <summary>
-        /// Moves the body center (RootT.y) frame by frame so the lowest foot (ankle or toes) stays at the height it has in the
-        /// idle: bending the legs then crouches instead of lifting the feet off the ground or pushing them into it.
+        /// Moves the body center (RootT.y) frame by frame so the lowest shoe stays on the floor: bending the legs then
+        /// crouches instead of lifting the feet off the ground or pushing them into it.
         /// <paramref name="allowLift"/>: only pull up what sinks (a run's flight phases keep their height).
         /// </summary>
+        /// Measured on the game's floor with the shoes' mesh (see the Feet part), not against the idle: the idle itself has
+        /// to stand on the floor.
         private static AnimationClip GroundFeet(AnimationClip clip, bool allowLift = false) =>
-            Ground(clip, allowLift ? GroundMode.LiftOnly : GroundMode.Exact, false);
+            GroundSoles(clip, allowLift ? GroundMode.LiftOnly : GroundMode.Exact);
 
         /// <summary>
         /// Airborne clips: the body center is held at the idle's standing height (the CharacterController does the jump), so
@@ -339,7 +344,9 @@ namespace BetterTogether.EditorTools.V2
         /// Like <see cref="GroundFeet"/> (lift only) but measured on the skinned mesh: lying and rolling poses rest on the belly,
         /// back or head, which the Mixamo dummy (thinner than the camper) pushes into the floor.
         /// </summary>
-        private static AnimationClip GroundMesh(AnimationClip clip) => Ground(clip, GroundMode.LiftOnly, true);
+        /// Then the shoes are checked on the game's floor too (the mesh pass measures against the idle's lowest vertex, sampled
+        /// without the prefab's model offset).
+        private static AnimationClip GroundMesh(AnimationClip clip) => GroundSoles(Ground(clip, GroundMode.LiftOnly, true), GroundMode.LiftOnly);
 
         // Evaluated with AnimationClip.SampleAnimation on the final camper, the same humanoid evaluation the Animator does, and
         // refined over a few passes (the body center is the centre of mass, so a pose change also moves it).
@@ -523,6 +530,15 @@ namespace BetterTogether.EditorTools.V2
         {
             var path = OutputFolder + name + ".anim";
             clip.name = name;
+            // Feet planted while down and lifted clear while up (the Legs part), except in the air.
+            if (LegSolved.Contains(name))
+            {
+                var locomotion = name is "Campista_Caminar" or "Campista_Trote" or "Campista_Correr";
+                PlantFeet(clip, locomotion && GroundSpeeds.TryGetValue(name, out var speed) ? speed : 0f, locomotion);
+            }
+
+            // Per-foot IK weight from the finished clip's own footing (the Feet part).
+            WriteFootCurves(clip, name);
             var existing = AssetDatabase.LoadAssetAtPath<AnimationClip>(path);
             if (existing == null)
             {
@@ -635,6 +651,10 @@ namespace BetterTogether.EditorTools.V2
             controller.AddParameter("Skid", AnimatorControllerParameterType.Trigger);
             controller.AddParameter("Fidget", AnimatorControllerParameterType.Trigger);
             controller.AddParameter("Trip", AnimatorControllerParameterType.Trigger);
+            // Per-foot IK weight driven by the clips' curves of the same name (1 = planted, 0 = lifted; see the Feet part).
+            // CamperIK reads them in phase 6.
+            controller.AddParameter(new AnimatorControllerParameter { name = LeftFootCurve, type = AnimatorControllerParameterType.Float, defaultFloat = 1f });
+            controller.AddParameter(new AnimatorControllerParameter { name = RightFootCurve, type = AnimatorControllerParameterType.Float, defaultFloat = 1f });
 
             // ----- Base layer: full body. IK pass: CamperIK plants the feet on the terrain.
             controller.AddLayer("Cuerpo");

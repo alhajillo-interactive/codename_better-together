@@ -203,6 +203,13 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 7f4a48ee83da48ba9f80e4fe4175bfa4, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::BetterTogether.Player.PlayerMovement
+  _cadence:
+    _walkMovement: 0.2
+    _walkSpeed: 0.56
+    _jogMovement: 0.5
+    _jogSpeed: 2.44
+    _runSpeed: 3.28
+    _range: {x: 0.35, y: 1.9}
   _walkSpeed: 3
   _sprintSpeed: 5
   _jumpHeight: 1

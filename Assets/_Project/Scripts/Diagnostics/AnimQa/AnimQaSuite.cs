@@ -24,6 +24,8 @@ namespace BetterTogether.Diagnostics.AnimQa
         public Func<QaCtx, IEnumerator> Script;
         /// <summary>Extra checks on the recorded frames (weight rules...), run before the metrics.</summary>
         public Action<QaRun, List<ProbeFrame>> PostCheck;
+        /// <summary>Approved exceptions: (metric, frames, frame index, left foot) -> true skips that violation (counted apart).</summary>
+        public Func<QaMetric, IReadOnlyList<ProbeFrame>, int, bool, bool> Exempt;
 
         // Filled while running.
         public CamperQaRig Rig;
@@ -300,7 +302,7 @@ namespace BetterTogether.Diagnostics.AnimQa
                 for (var i = 0; i < count; i++)
                     run.Frames.Add(probe.Get(i));
                 run.PostCheck?.Invoke(run, run.Frames);
-                metrics.Evaluate(run.Frames, run.Name, run.Steps, run.Events, run.CheckRestJitter);
+                metrics.Evaluate(run.Frames, run.Name, run.Steps, run.Events, run.CheckRestJitter, run.Exempt);
                 probe.WriteCsv(csv, run.Name, count);
                 run.Rig.Destroy();
                 run.Rig = null;

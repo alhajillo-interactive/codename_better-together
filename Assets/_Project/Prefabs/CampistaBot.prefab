@@ -507,6 +507,13 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 50d5f25207414e4478a2acb67c2f92dc, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::BetterTogether.Bot.CampistaBot
+  _cadence:
+    _walkMovement: 0.2
+    _walkSpeed: 0.56
+    _jogMovement: 0.5
+    _jogSpeed: 2.44
+    _runSpeed: 3.28
+    _range: {x: 0.35, y: 1.9}
   _controller: {fileID: 1567137586922724117}
   _eye: {fileID: 3502877562073580945}
   _hand: {fileID: 7375209056243333464}

@@ -20,12 +20,17 @@ namespace BetterTogether.EditorTools.V2
         [MenuItem("GnoMore/V2/Campista/Generar animaciones del campista final")]
         public static void Build()
         {
+            GroundSpeeds.Clear();
             if (!AssetDatabase.IsValidFolder(OutputFolder.TrimEnd('/')))
                 AssetDatabase.CreateFolder("Assets/_Project/Models/V2/CampistaFinal", "Animaciones");
 
             // ---- Locomotion: the Mixamo cycles, pushed (amplify = how much the motion grows around its average pose).
             // Idle: the first half of the 12 s Mixamo idle (it starts and ends in the same pose), with a bigger belly breath.
-            var cIdle = Write("Campista_Idle", Resample(Span("reposo", 0f, 6.5f, 1.5f), 6.5f, true, add: new Dictionary<string, K[]>
+            // The body's sway stays in the pose (Stand): as root motion it was thrown away and slid both feet. The legs keep
+            // the source's weight shift (LegAmplify 1): amplified, it walked the feet 6 cm around in place.
+            var idleSpan = Span("reposo", 0f, 6.5f, 1.5f);
+            idleSpan.LegAmplify = 1f;
+            var cIdle = Write("Campista_Idle", GroundFeet(Stand(Resample(idleSpan, 6.5f, true, add: new Dictionary<string, K[]>
             {
                 ["Chest Front-Back"] = Loop(0f, 0.12f, 0f, 3),
                 ["Head Nod Down-Up"] = Loop(0f, 0.08f, 0.15f, 3),
@@ -33,10 +38,8 @@ namespace BetterTogether.EditorTools.V2
                 // Arms let down from the Mixamo "tray": the silhouette keeps its arms at a distance.
                 ["Left Arm Down-Up"] = Constant(-0.3f), ["Right Arm Down-Up"] = Constant(-0.3f),
                 ["Left Forearm Stretch"] = Constant(0.3f), ["Right Forearm Stretch"] = Constant(0.3f),
-            }));
+            }))));
             _groundIdle = cIdle;
-            // The amplified weight shift rolls the shoes: the idle is grounded against its own first frame.
-            GroundFeet(cIdle);
             // Old man in a hurry: the Mixamo walk already hunches; push it, chin out, and a late head bob.
             // Two Mixamo cycles in one clip (4 steps, like the drunk run): the locomotion tree blends walk and run foot for
             // foot (see WalkCycleOffset). Same motion and cadence as one cycle.
@@ -47,8 +50,10 @@ namespace BetterTogether.EditorTools.V2
             // Arms let down: the swing is already in the Mixamo base, only the "tray" pose is removed.
             walk["Left Arm Down-Up"] = walk["Right Arm Down-Up"] = Constant(-0.3f);
             walk["Left Forearm Stretch"] = walk["Right Forearm Stretch"] = Constant(0.3f);
-            var cWalk = Write("Campista_Caminar", GroundFeet(Resample(
-                Warp("andar", 1.3f, k(0, 0f), snap(0.5f, 1.2667f), step(0.5001f, 0f), snap(1, 1.2667f)), 2.3f, true, add: walk)));
+            // LiftSwing: the short legs dragged the toes through each swing (1.6 cm); a knee bend over the swing clears it.
+            // Stride: the body's surge and sway go into the pose so the stance foot travels back at one steady speed.
+            var cWalk = Write("Campista_Caminar", Stride(LiftSwing(GroundFeet(InPlace(Resample(
+                Warp("andar", 1.3f, k(0, 0f), snap(0.5f, 1.2667f), step(0.5001f, 0f), snap(1, 1.2667f)), 2.3f, true, add: walk)))), "Campista_Caminar"));
             // The drunk run reads as a panicked old man: faster, chest thrown ahead.
             // Face up (the glasses lead, the cap no longer hides them), hips twisting, arms flapping up and down out of phase
             // with the panic hands spread.
@@ -62,7 +67,7 @@ namespace BetterTogether.EditorTools.V2
             };
             Spread(run, "Left");
             Spread(run, "Right");
-            var cRun = Write("Campista_Correr", GroundFeet(Resample(Span("correr_borracho", 0f, 1.8333f, 1.25f), 1.35f, true, add: run), allowLift: true));
+            var cRun = Write("Campista_Correr", Stride(Resample(Span("correr_borracho", 0f, 1.8333f, 1.25f), 1.35f, true, add: run), "Campista_Correr", allowLift: true));
             // Jog: the walk and the run mixed half and half (what the locomotion tree shows at Movement 0.75), grounded. Between
             // two grounded cycles the tree's own mix lets the feet dip into the floor; with this halfway clip each blend spans
             // half the difference, and the dip goes with it.
@@ -81,8 +86,8 @@ namespace BetterTogether.EditorTools.V2
             jog["Left Forearm Stretch"] = jog["Right Forearm Stretch"] = Constant(-0.45f);
             Fist(jog, "Left", Constant(-0.6f));
             Fist(jog, "Right", Constant(-0.6f));
-            var cJog = Write("Campista_Trote", GroundFeet(Resample(new Base { Clip = jogMix, Amplify = 1.25f, Time = new[] { k(0, 0), snap(1, jogMix.length) } },
-                1.45f, true, add: jog)));
+            var cJog = Write("Campista_Trote", Stride(Resample(new Base { Clip = jogMix, Amplify = 1.25f, Time = new[] { k(0, 0), snap(1, jogMix.length) } },
+                1.45f, true, add: jog), "Campista_Trote"));
 
             // ---- Airborne. The game launches the body on the press: the Mixamo crouch is skipped, the body height is flat
             // (the CharacterController does the jump) and the legs tuck under it. GroundMesh lifts the frames whose pointed
@@ -104,7 +109,7 @@ namespace BetterTogether.EditorTools.V2
                 }))));
             // Falling: the Mixamo flail, bigger, both arms up in a Y waving out of phase, legs pedalling, face up so the gnomes
             // below see the glasses (one cycle per loop: faster reads as noise).
-            var cFall = Write("Campista_Caida", FlatRoot(Resample(Span("caida", 0f, 0.7f, 1.45f), 0.7f, true, add: new Dictionary<string, K[]>
+            var cFall = Write("Campista_Caida", GroundFeet(FlatRoot(Resample(Span("caida", 0f, 0.7f, 1.45f), 0.7f, true, add: new Dictionary<string, K[]>
             {
                 ["Head Nod Down-Up"] = Constant(0.2f),
                 ["Left Arm Down-Up"] = Loop(0.45f, 0.1f, 0f, 1),
@@ -112,18 +117,18 @@ namespace BetterTogether.EditorTools.V2
                 ["Left Upper Leg Front-Back"] = Loop(0.1f, 0.3f, 0f, 1),
                 ["Right Upper Leg Front-Back"] = Loop(0.1f, 0.3f, 0.5f, 1),
                 ["Spine Front-Back"] = Constant(-0.15f),
-            })));
+            })), allowLift: true));
             // Landing from the first contact (legs reaching for the ground, hips at the fall's height, so the fall hands over
             // without a drop): knees give hard and hold (the weight), then spring back to the idle.
-            var cLand = Write("Campista_Aterrizaje", GroundMesh(GroundFeet(Resample(Warp("aterrizaje", 1.15f, k(0, 0.3f), k(0.2f, 0.48f), k(0.4f, 0.56f), k(1, 1.0667f)), 0.55f, false,
+            var cLand = Write("Campista_Aterrizaje", GroundMesh(GroundFeet(Stand(Resample(Warp("aterrizaje", 1.15f, k(0, 0.3f), k(0.2f, 0.48f), k(0.4f, 0.56f), k(1, 1.0667f)), 0.55f, false,
                 add: Land(),
-                toward: Span("reposo", 0f, 0f), towardWeight: new[] { k(0, 0), k(0.6f, 0), k(1, 1) }))));
+                toward: Span("reposo", 0f, 0f), towardWeight: new[] { k(0, 0), k(0.6f, 0), k(1, 1) })))));
 
             // ---- Ground reactions fired by CamperAnimationCues: hand-keyed poses over the Mixamo idle.
             var idleBase = Span("reposo", 0f, 1.2f);
-            var cDash = Write("Campista_Arranque", GroundMesh(GroundFeet(Resample(idleBase, 0.42f, false, add: DashLegs(), pose: DashPose()))));
-            var cSkid = Write("Campista_Derrape", GroundMesh(GroundFeet(Resample(idleBase, 0.55f, false, add: SkidLegs(), pose: SkidPose()))));
-            var cFidget = Write("Campista_Impaciencia", GroundMesh(GroundFeet(Resample(Span("reposo", 0f, 2.8f), 2.8f, false, pose: FidgetPose()))));
+            var cDash = Write("Campista_Arranque", GroundMesh(GroundFeet(Stand(Resample(idleBase, 0.42f, false, add: DashLegs(), pose: DashPose())))));
+            var cSkid = Write("Campista_Derrape", GroundMesh(GroundFeet(Stand(Resample(idleBase, 0.55f, false, add: SkidLegs(), pose: SkidPose())))));
+            var cFidget = Write("Campista_Impaciencia", GroundMesh(GroundFeet(Stand(Resample(Span("reposo", 0f, 2.8f), 2.8f, false, pose: FidgetPose())))));
             // Gag: the Mixamo stumble with its somersault, crash held a beat, then he scrambles up into the idle.
             var cTrip = Write("Campista_Tropezon", GroundMesh(Resample(
                 Warp("tropezon", 1.1f, k(0, 0.2f), k(0.12f, 0.5f), snap(0.3f, 1.3f), k(0.45f, 1.75f), k(0.62f, 1.75f), k(0.82f, 3.3f), k(1, 3.7f)), 2.3f, false,
@@ -139,7 +144,7 @@ namespace BetterTogether.EditorTools.V2
             // The game hits on the click, so the strike lands fast (0.12 s, CamperKick's anticipation) and the extreme pose is
             // what holds: leg up, body thrown back, arms out, wobbling on one foot; then he settles. PlayerMovement keeps him
             // planted through it (_kickSlowTime).
-            var cKick = Write("Campista_Patada", GroundMesh(GroundFeet(Resample(new Base
+            var cKick = Write("Campista_Patada", GroundMesh(GroundFeet(Stand(Resample(new Base
             {
                 Clip = kick, Amplify = 1.45f,
                 Time = new[] { k(0, 0.3f * kickLength), snap(0.08f, 0.42f * kickLength), snap(0.13f, 0.62f * kickLength), k(0.5f, 0.66f * kickLength), k(1, kickLength) },
@@ -149,6 +154,9 @@ namespace BetterTogether.EditorTools.V2
                 add: new Dictionary<string, K[]>
                 {
                     ["Left Upper Leg Front-Back"] = new[] { k(0, 0), snap(0.13f, 0.35f), k(0.45f, 0.3f), k(0.6f, 0), k(1, 0) },
+                    // The source's thigh twist saturates (-0.9) while the leg is up: the knee turned under the hip-ankle line
+                    // (a knee bent backwards, 10-14 cm). Untwisted while the leg is up, the knee points up and forward.
+                    ["Left Upper Leg Twist In-Out"] = new[] { k(0, 0), k(0.06f, 0), snap(0.13f, 0.9f), k(0.5f, 0.9f), k(0.65f, 0), k(1, 0) },
                     ["Spine Front-Back"] = new[] { k(0, 0), snap(0.08f, 0.25f), snap(0.13f, -0.35f), k(0.45f, -0.3f), k(0.6f, 0.1f), k(1, 0) },
                     ["Head Nod Down-Up"] = new[] { k(0, 0), snap(0.08f, -0.2f), snap(0.15f, 0.3f), k(0.45f, 0.25f), k(0.65f, -0.1f), k(1, 0) },
                     ["Left Arm Down-Up"] = new[] { k(0, 0), snap(0.13f, 0.45f), k(0.45f, 0.4f), k(0.65f, 0), k(1, 0) },
@@ -158,14 +166,14 @@ namespace BetterTogether.EditorTools.V2
                     ["Right Lower Leg Stretch"] = new[] { k(0, 0), k(0.65f, 0), k(0.75f, -0.45f), k(0.85f, 0), k(1, 0) },
                 },
                 toward: Span("reposo", 0f, 0f), towardWeight: new[] { k(0, 0), k(0.65f, 0), k(0.9f, 1), k(1, 1) },
-                towardFilter: muscle => muscle.Contains("Leg") || muscle.Contains("Foot") || muscle.Contains("Toes")))));
+                towardFilter: muscle => muscle.Contains("Leg") || muscle.Contains("Foot") || muscle.Contains("Toes"))))));
 
             // ---- Lift: the Mixamo squat to grab something off the floor (fast down, strain), then the same squat played
             // backwards as an explosive stand-up, ending in the carry clip's arms (so the hand-off to Cargando doesn't pop).
-            var cLift = Write("Campista_AlzarGnomo", GroundMesh(GroundFeet(Resample(
+            var cLift = Write("Campista_AlzarGnomo", GroundMesh(GroundFeet(Stand(Resample(
                 Warp("alzar", 1.15f, k(0, 0.5f), snap(0.15f, 1.6f), k(0.55f, 2.4f), snap(0.66f, 0.9f), k(1, 0.5f)), 1.3f, false,
                 add: LiftOverlay(), pose: GripHands(),
-                toward: Span("cargar", 0f, 0f), towardWeight: new[] { k(0, 0), k(0.55f, 0), snap(0.68f, 1), k(1, 1) }, towardFilter: IsUpperBody))));
+                toward: Span("cargar", 0f, 0f), towardWeight: new[] { k(0, 0), k(0.55f, 0), snap(0.68f, 1), k(1, 1) }, towardFilter: IsUpperBody)))));
             // Carry: the Mixamo carry (body leaning back, arms out front), with a rubbery out-of-phase wobble. The hands are
             // placed on the load at runtime by CamperIK.
             // One heavy sag per cycle: the load drops, he holds it there, then hauls it back up with a jerk.
@@ -179,7 +187,7 @@ namespace BetterTogether.EditorTools.V2
                 ["Right Arm Down-Up"] = new[] { k(0, 0), snap(0.08f, -0.2f), k(0.2f, -0.2f), snap(0.3f, 0.1f), k(1, 0) },
             };
             // The hands are an absolute grip pose (GripHands), not an offset on Mixamo's fanned-out fingers.
-            var cCarry = Write("Campista_Cargar", Resample(Span("cargar", 0f, 3f, 1.2f), 1.2f, true, add: carry, pose: GripHands()));
+            var cCarry = Write("Campista_Cargar", GroundFeet(Stand(Resample(Span("cargar", 0f, 3f, 1.2f), 1.2f, true, add: carry, pose: GripHands()))));
             // Interact: the Mixamo reach, cocked back first (anticipation), a two-frame jab past the target, hold, recoil.
             // The elbow goes up and back in the wind-up (not down: that read as scratching), then an accusing index finger jabs
             // three impatient times.
@@ -197,12 +205,12 @@ namespace BetterTogether.EditorTools.V2
             var index = new[] { k(0, 0), k(0.3f, -0.8f), snap(0.36f, 1f), k(0.75f, 1f), k(1, 0) };
             foreach (var joint in new[] { "1", "2", "3" })
                 interact["RightHand.Index." + joint + " Stretched"] = index;
-            var cInteract = Write("Campista_Interactuar", Resample(
+            var cInteract = Write("Campista_Interactuar", GroundFeet(Stand(Resample(
                 Warp("interactuar", 1.2f, k(0, 0.5f), k(0.3f, 0.7f), snap(0.38f, 1.05f), k(0.62f, 1.9f), k(1, 2.6f)), 0.75f, false,
-                add: interact));
+                add: interact))));
             // Camera: hand-keyed over the idle (no Mixamo source). The head and chest are turned toward the aim at runtime.
-            var cAim = Write("Campista_ApuntarCamara", GroundFeet(Resample(Span("reposo", 0f, 1.4f), 1.4f, true, pose: AimPose())));
-            var cPhoto = Write("Campista_SacarFoto", GroundMesh(GroundFeet(Resample(Span("reposo", 0f, 0.55f), 0.55f, false, pose: PhotoPose()))));
+            var cAim = Write("Campista_ApuntarCamara", GroundFeet(Stand(Resample(Span("reposo", 0f, 1.4f), 1.4f, true, pose: AimPose()))));
+            var cPhoto = Write("Campista_SacarFoto", GroundMesh(GroundFeet(Stand(Resample(Span("reposo", 0f, 0.55f), 0.55f, false, pose: PhotoPose())))));
 
             // ---- Getting up after the ragdoll (CamperRagdoll picks one by the way the body lies). The Mixamo get-ups end in a
             // boxing guard: they are cut before it and blended into the idle, so the state hands over without a pop.
@@ -225,6 +233,8 @@ namespace BetterTogether.EditorTools.V2
             }, mask);
             EnsureRuntimeComponents();
             AssetDatabase.SaveAssets();
+            foreach (var pair in GroundSpeeds)
+                Debug.Log($"[CampistaFinal] {pair.Key}: velocidad natural (pie de apoyo) {pair.Value.ToString("0.000", System.Globalization.CultureInfo.InvariantCulture)} m/s");
             Debug.Log("[CampistaFinal] Animaciones y controlador generados en " + OutputFolder);
         }
 
@@ -372,11 +382,13 @@ namespace BetterTogether.EditorTools.V2
         private static Dictionary<string, K[]> SkidLegs()
         {
             // Front heel dug in with a straight leg, back knee bent: the classic cartoon brake.
-            var legs = Crouch(new[] { k(0, 0), snap(0.1f, 0.8f), k(0.6f, 0.8f), k(0.85f, 0f), k(1, 0) });
-            legs["Left Upper Leg Front-Back"] = new[] { k(0, 0), snap(0.1f, 0.3f), k(0.6f, 0.28f), k(0.85f, 0f), k(1, 0) };
-            legs["Left Lower Leg Stretch"] = new[] { k(0, 0), snap(0.1f, 0.1f), k(0.6f, 0.1f), k(0.85f, 0f), k(1, 0) };
-            legs["Left Foot Up-Down"] = new[] { k(0, 0), snap(0.1f, -0.6f), k(0.6f, -0.6f), k(0.85f, 0f), k(1, 0) };
-            legs["Right Upper Leg Front-Back"] = new[] { k(0, 0), snap(0.1f, 0.1f), k(0.6f, 0.1f), k(0.85f, 0f), k(1, 0) };
+            // The legs ease into the brake (same key times as the upper body's snap): a linear snap from the run's stance
+            // moved the feet 17 cm on the clip's first frame (a pop).
+            var legs = Crouch(new[] { k(0, 0), k(0.1f, 0.8f), k(0.6f, 0.8f), k(0.85f, 0f), k(1, 0) });
+            legs["Left Upper Leg Front-Back"] = new[] { k(0, 0), k(0.1f, 0.3f), k(0.6f, 0.28f), k(0.85f, 0f), k(1, 0) };
+            legs["Left Lower Leg Stretch"] = new[] { k(0, 0), k(0.1f, 0.1f), k(0.6f, 0.1f), k(0.85f, 0f), k(1, 0) };
+            legs["Left Foot Up-Down"] = new[] { k(0, 0), k(0.1f, -0.6f), k(0.6f, -0.6f), k(0.85f, 0f), k(1, 0) };
+            legs["Right Upper Leg Front-Back"] = new[] { k(0, 0), k(0.1f, 0.1f), k(0.6f, 0.1f), k(0.85f, 0f), k(1, 0) };
             return legs;
         }
 

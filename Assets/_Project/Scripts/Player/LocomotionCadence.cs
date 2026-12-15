@@ -35,10 +35,12 @@ namespace BetterTogether.Player
         public static LocomotionCadence Default => new()
         {
             _walkMovement = 0.2f,
-            _walkSpeed = 0.45f,
+            // Measured by CampistaFinalAnimationBuilder (median backward speed of the supporting foot, log line
+            // "velocidad natural", 60 Hz, after Stride): walk 0.555, jog 2.435, run 3.281 m/s (2026-12-15).
+            _walkSpeed = 0.56f,
             _jogMovement = 0.5f,
-            _jogSpeed = 1.9f,
-            _runSpeed = 2.8f,
+            _jogSpeed = 2.44f,
+            _runSpeed = 3.28f,
             _range = new Vector2(0.35f, 1.9f),
         };
 
