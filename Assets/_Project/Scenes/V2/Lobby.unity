@@ -179623,7 +179623,19 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 7468866471422365031, guid: f331e6df87e828dbe89bc0b197c20d63, type: 3}
       propertyPath: openWithPause
-      value: 1
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 6522342699633575249, guid: f331e6df87e828dbe89bc0b197c20d63, type: 3}
+      propertyPath: m_Enabled
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 7935723671356326578, guid: f331e6df87e828dbe89bc0b197c20d63, type: 3}
+      propertyPath: m_Enabled
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 3591239965841560978, guid: f331e6df87e828dbe89bc0b197c20d63, type: 3}
+      propertyPath: m_Enabled
+      value: 0
       objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []

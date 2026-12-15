@@ -18,8 +18,8 @@ namespace BetterTogether.Environment
         [Tooltip("Hinge of the door leaf (child pivot on the hinge side); it swings around its local Y.")]
         [SerializeField] private Transform _hinge;
         [Tooltip("Gathering trigger belonging to the door prefab. Used by the playable lobby.")]
-        [SerializeField] private BoxCollider _lobbyStartArea;
-        public BoxCollider StartArea => _lobbyStartArea;
+        [SerializeField] private SphereCollider _lobbyStartArea;
+        public SphereCollider StartArea => _lobbyStartArea;
         [Tooltip("Swing of the open door around the hinge, in degrees (sign = direction, outward).")]
         [SerializeField] private float _openAngle = -100f;
         [Tooltip("Seconds the door takes to swing open.")]

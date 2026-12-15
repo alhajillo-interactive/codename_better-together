@@ -173,7 +173,7 @@ namespace BetterTogether.Networking
             if (t < 1f || !_prepared) return;
             if (_presentation != null)
                 foreach (var canvas in _presentation.GetComponentsInChildren<Canvas>(true))
-                    if (canvas.isRootCanvas) canvas.gameObject.SetActive(false);
+                    if (canvas.isRootCanvas && canvas.GetComponent<StartMatchUI>() == null) canvas.gameObject.SetActive(false);
             foreach (var events in _lobbyEvents) if (events != null) events.gameObject.SetActive(false);
             foreach (var ui in _worldUi) if (ui != null && ui.GetComponent<StartMatchUI>() == null) ui.SetActive(true);
             if (_lobbySun != null) _lobbySun.enabled = false;
@@ -224,8 +224,16 @@ namespace BetterTogether.Networking
         public int PlayersAtDoor => CountPlayers(false);
         public int PlayersOutsideHouse => CountPlayers(true);
 
-        public bool IsAtDoor(PlayerCharacter character) => character != null && !character.IsBot &&
-            character.Runner == Runner && UsesDoor && _door.StartArea.bounds.Contains(character.transform.position);
+        public bool IsAtDoor(PlayerCharacter character)
+        {
+            if (character == null || character.IsBot || character.Runner != Runner || !UsesDoor) return false;
+            var area = _door.StartArea;
+            var position = character.transform.position;
+            return area.enabled && area.gameObject.activeInHierarchy &&
+                   (area.ClosestPoint(position) - position).sqrMagnitude <= 0.000001f;
+        }
+
+        public bool HasLeftHouse(PlayerCharacter character) => character != null && _house != null && !_house.IsInside(character.transform.position);
 
         private PlayerCharacter CharacterFor(PlayerRef player)
         {

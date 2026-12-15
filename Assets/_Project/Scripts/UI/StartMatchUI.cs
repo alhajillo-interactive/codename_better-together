@@ -18,6 +18,7 @@ public class StartMatchUI : MonoBehaviour
 {
     [SerializeField] Button startButton;
     [SerializeField] bool openWithPause;
+    GraphicRaycaster _raycaster;
 
     [Header("Lobby (built by GnoMore/Construir lobby)")]
     [Tooltip("Label with the start button text.")]
@@ -68,6 +69,7 @@ public class StartMatchUI : MonoBehaviour
 
     void Start()
     {
+        _raycaster = GetComponent<GraphicRaycaster>();
         startButton.onClick.AddListener(StartMatchBTN);
         if (copyButton != null) copyButton.onClick.AddListener(CopyCode);
         if (readyButton != null) readyButton.onClick.AddListener(ToggleReady);
@@ -88,7 +90,9 @@ public class StartMatchUI : MonoBehaviour
 
     void Update()
     {
-        if (LobbyFlow.Instance != null && LobbyFlow.Instance.Loading && !LobbyFlow.Instance.HasStarted)
+        var doorLobby = LobbyFlow.Instance != null && LobbyFlow.Instance.UsesDoor;
+        if (_raycaster != null) _raycaster.enabled = !doorLobby || Cursor.lockState != CursorLockMode.Locked;
+        if (LobbyFlow.Instance != null && !doorLobby && LobbyFlow.Instance.Loading && !LobbyFlow.Instance.HasStarted)
         {
             gameObject.SetActive(false);
             return;
@@ -272,7 +276,7 @@ public class StartMatchUI : MonoBehaviour
         }
 
         var camper = manager.PredictedNextCamper;
-        var doorLobby = manager.IsWaitingRoom && LobbyFlow.Instance != null && LobbyFlow.Instance.UsesDoor;
+        var doorLobby = LobbyFlow.Instance != null && LobbyFlow.Instance.UsesDoor;
         var readyCount = 0;
         var localReady = false;
         for (var i = 0; i < count; i++)
@@ -280,7 +284,9 @@ public class StartMatchUI : MonoBehaviour
             var character = _order[i];
             var isBot = character.IsBot;
             var isLocal = !isBot && character.Object.StateAuthority == manager.Runner.LocalPlayer;
-            var ready = doorLobby ? LobbyFlow.Instance.IsAtDoor(character) : character.IsReady;
+            var ready = doorLobby
+                ? (LobbyFlow.Instance.DoorOpened ? LobbyFlow.Instance.HasLeftHouse(character) : LobbyFlow.Instance.IsAtDoor(character))
+                : character.IsReady;
             if (ready && !isBot) readyCount++;
             if (isLocal) localReady = ready;
 
@@ -316,7 +322,9 @@ public class StartMatchUI : MonoBehaviour
         var total = manager.PlayerCount;
         var min = manager.MinPlayers;
         var master = IsMaster(manager);
-        readyCount = doorLobby ? LobbyFlow.Instance.PlayersAtDoor : manager.ReadyPlayerCount;
+        readyCount = doorLobby
+            ? (LobbyFlow.Instance.DoorOpened ? LobbyFlow.Instance.PlayersOutsideHouse : LobbyFlow.Instance.PlayersAtDoor)
+            : manager.ReadyPlayerCount;
 
         if (playersHeader != null) playersHeader.text = Loc.T("sala.jugadores", total, max);
 
@@ -342,7 +350,7 @@ public class StartMatchUI : MonoBehaviour
             var missing = min - total;
             statusText.text = missing > 0
                 ? Loc.T(missing == 1 ? "sala.falta_uno" : "sala.faltan", missing)
-                : doorLobby ? Loc.T("sala.puerta_reunirse", readyCount, total)
+                : doorLobby ? LobbyFlow.Instance.StatusText
                 : !manager.AllHumansReady ? Loc.T("sala.todos_listos", readyCount, total)
                 : master ? "" : Loc.T("sala.esperando_anfitrion");
         }
