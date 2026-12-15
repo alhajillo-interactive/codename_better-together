@@ -1,5 +1,6 @@
 using BetterTogether.Gaze;
 using BetterTogether.Interaction;
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace BetterTogether.Player
@@ -103,10 +104,24 @@ namespace BetterTogether.Player
         [SerializeField, Min(0f)] private float _palmThickness = 0.025f;
         [Tooltip("Degrees the fingers point down from the camper's forward while holding (0 = straight ahead along the load).")]
         [SerializeField, Range(-60f, 80f)] private float _fingerPitch = 25f;
+        [Tooltip("Fingertips stay this far (m) out of the face they hold (their own thickness).")]
+        [SerializeField, Min(0f)] private float _fingerSkin = 0.008f;
+        [Tooltip("Most a finger closes onto the face it holds, and how far it wraps round the load's edge (degrees at the knuckle).")]
+        [SerializeField, Range(0f, 90f)] private float _fingerClose = 45f;
+        [Tooltip("Gnome carried: a fingertip further ahead than this (m, along the fingers, from the contact) is past his waist and may wrap round it. An item uses its own depth.")]
+        [SerializeField, Min(0f)] private float _fingerWrap = 0.09f;
         [Tooltip("Seconds after the pick-up before the hands go to the load (0 = they grab it from the first frame).")]
         [SerializeField, Min(0f)] private float _gripDelay = 0.05f;
         [Tooltip("Seconds the hands take to reach the load or let go.")]
         [SerializeField, Min(0.01f)] private float _gripBlend = 0.12f;
+        [Tooltip("Item carried: the hands hold its sides this far behind the middle of its depth (fraction of its half depth), nearer the body, so short arms stay bent.")]
+        [SerializeField, Range(0f, 0.9f)] private float _gripBack = 0.4f;
+        [Tooltip("Item carried: the grip is never lower than this far below the shoulders (m), so the arms stay bent; the palms then go higher on the item's real side.")]
+        [SerializeField, Min(0.05f)] private float _maxShoulderDrop = 0.27f;
+        [Tooltip("Elbow hint: how far out to the side (m) and down (m) of the shoulder-wrist middle the elbows bend.")]
+        [SerializeField] private Vector2 _elbowOut = new Vector2(0.22f, 0.12f);
+        [Tooltip("Seconds over which the shoulders' rest position is averaged: CarryBob is their offset from that rest (the carry's sag and heave).")]
+        [SerializeField, Min(0.05f)] private float _shoulderRestTime = 1.5f;
         [Tooltip("Strength of the hand IK while gripping (1 = exactly on the load).")]
         [SerializeField, Range(0f, 1f)] private float _gripWeight = 1f;
 
@@ -164,6 +179,21 @@ namespace BetterTogether.Player
         // into the load (the right hand's is its opposite) and the fingers' direction.
         private bool _gripping;
         private Vector3 _gripAcross, _gripFingers;
+        private Transform _leftShoulder, _rightShoulder, _leftElbow, _rightElbow;
+        // Per hand, the four fingers' root bones and tips (the thumb rides on top and is left as animated).
+        private Transform[] _leftFingers, _rightFingers, _leftTips, _rightTips;
+        private Vector3 _shoulderRest;
+        private bool _hasShoulderRest;
+
+        /// <summary>The shoulders' offset (world) from where they rest on average: the carried load follows it, so it sags and heaves with the arms.</summary>
+        public Vector3 CarryBob { get; private set; }
+        // The carried item's outline seen from the front (convex hull of its mesh vertices in the (right, up) plane of its hold
+        // pose, item-local and relative to its hold centre), so the palms go on its real sides (a tyre's rim, not its box).
+        private Carryable _profileItem;
+        private Vector2[] _profile = new Vector2[0];
+        private int _profileCount;
+        private readonly List<Vector3> _vertexBuffer = new List<Vector3>(256);
+        private readonly List<Vector2> _pointBuffer = new List<Vector2>(512);
         private float _frameDelta;
         private Leg _left, _right;
 
@@ -218,6 +248,25 @@ namespace BetterTogether.Player
             SetSole(_right, _rightSole);
             _leftHand = HandFrame(true, out _leftFinger, out _leftPalm);
             _rightHand = HandFrame(false, out _rightFinger, out _rightPalm);
+            _leftShoulder = _animator.GetBoneTransform(HumanBodyBones.LeftUpperArm);
+            _rightShoulder = _animator.GetBoneTransform(HumanBodyBones.RightUpperArm);
+            _leftElbow = _animator.GetBoneTransform(HumanBodyBones.LeftLowerArm);
+            _rightElbow = _animator.GetBoneTransform(HumanBodyBones.RightLowerArm);
+            Fingers(true, out _leftFingers, out _leftTips);
+            Fingers(false, out _rightFingers, out _rightTips);
+        }
+
+        private void Fingers(bool left, out Transform[] roots, out Transform[] tips)
+        {
+            var first = left ? HumanBodyBones.LeftIndexProximal : HumanBodyBones.RightIndexProximal;
+            roots = new Transform[4];
+            tips = new Transform[4];
+            for (var i = 0; i < 4; i++)
+            {
+                roots[i] = _animator.GetBoneTransform(first + 3 * i);
+                var distal = _animator.GetBoneTransform(first + 3 * i + 2);
+                tips[i] = distal != null && distal.childCount > 0 ? distal.GetChild(0) : distal;
+            }
         }
 
         // The hand's finger direction (wrist to the middle finger) and palm normal (from the index-to-little span), in the hand
@@ -395,7 +444,10 @@ namespace BetterTogether.Player
             if (_animator == null || !_animator.isActiveAndEnabled)
                 return;
             if (_ragdoll == null || !_ragdoll.IsActive)
-                TurnHands();
+            {
+                TrackShoulders(DeltaTime);
+                GripHands();
+            }
             if (_left == null || _right == null)
                 return;
             if (_ragdoll != null && _ragdoll.IsActive)
@@ -654,26 +706,14 @@ namespace BetterTogether.Player
 
         private void UpperBody(float dt)
         {
-            var holding = TryGetGrip(out var leftContact, out var rightContact, out var across);
+            var holding = TryGetGrip(out _, out _, out _);
             _gripTime = holding ? _gripTime + dt : 0f;
             var wantGrip = holding && _gripTime >= _gripDelay;
             _handWeight = Mathf.MoveTowards(_handWeight, wantGrip ? _gripWeight : 0f, dt / _gripBlend);
             _gripping = _handWeight > 0.001f && holding;
-            if (_gripping)
-            {
-                // Fingers ahead along the load, tipped down; the palm's middle sits on the contact point, so the wrist is half
-                // a palm back along the fingers and a palm's thickness out of the face.
-                var forward = Vector3.ProjectOnPlane(_animator.transform.forward, across).normalized;
-                _gripAcross = across;
-                _gripFingers = Quaternion.AngleAxis(_fingerPitch, across) * forward;
-                Hand(AvatarIKGoal.LeftHand, Wrist(_leftHand, leftContact, across));
-                Hand(AvatarIKGoal.RightHand, Wrist(_rightHand, rightContact, -across));
-            }
-            else
-            {
-                _animator.SetIKPositionWeight(AvatarIKGoal.LeftHand, 0f);
-                _animator.SetIKPositionWeight(AvatarIKGoal.RightHand, 0f);
-            }
+            // The arms themselves are solved after the Animator (GripHands): Unity's hand IK keeps this avatar's elbows straight.
+            _animator.SetIKPositionWeight(AvatarIKGoal.LeftHand, 0f);
+            _animator.SetIKPositionWeight(AvatarIKGoal.RightHand, 0f);
 
             var aiming = _gaze != null && _gaze.Focusing && !holding;
             _look = Mathf.MoveTowards(_look, aiming ? 1f : 0f, dt / _lookBlend);
@@ -688,10 +728,99 @@ namespace BetterTogether.Player
             }
         }
 
-        private void Hand(AvatarIKGoal goal, Vector3 position)
+        // After the Animator, with the load's pose of this same frame: each arm reaches its contact (two-bone IK, the elbow
+        // bent out to the side and down, as when hugging something heavy), then the hand turns palm-in.
+        private void GripHands()
         {
-            _animator.SetIKPosition(goal, position);
-            _animator.SetIKPositionWeight(goal, _handWeight);
+            if (!_gripping || _handWeight <= 0.001f || !TryGetGrip(out var leftContact, out var rightContact, out var across))
+                return;
+            // Fingers ahead along the load, tipped down; the palm's middle sits on the contact point, so the wrist is half a
+            // palm back along the fingers and a palm's thickness out of the face.
+            var forward = Vector3.ProjectOnPlane(_animator.transform.forward, across).normalized;
+            _gripAcross = across;
+            _gripFingers = Quaternion.AngleAxis(_fingerPitch, across) * forward;
+            Arm(_leftShoulder, _leftElbow, _leftHand, Wrist(_leftHand, leftContact, across), -across);
+            Arm(_rightShoulder, _rightElbow, _rightHand, Wrist(_rightHand, rightContact, -across), across);
+            TurnHand(_leftHand, _leftFinger, _leftPalm, _gripAcross);
+            TurnHand(_rightHand, _rightFinger, _rightPalm, -_gripAcross);
+            // An item's face ends at its front and back; a gnome's waist is narrower.
+            var item = _carrier != null && _carrier.IsCarrying ? null : _interactor != null ? _interactor.Carried : null;
+            var wrap = item != null ? Support(item.transform.rotation, item.HoldHalfExtents, _gripFingers) : _fingerWrap;
+            LayFingers(_leftFingers, _leftTips, leftContact, across, wrap);
+            LayFingers(_rightFingers, _rightTips, rightContact, -across, wrap);
+        }
+
+        // The shoulders' offset from their running average, in the model's frame, so turning does not read as a bob.
+        private void TrackShoulders(float dt)
+        {
+            if (_leftShoulder == null || _rightShoulder == null)
+                return;
+            var local = _animator.transform.InverseTransformPoint(0.5f * (_leftShoulder.position + _rightShoulder.position));
+            if (!_hasShoulderRest)
+            {
+                _shoulderRest = local;
+                _hasShoulderRest = true;
+            }
+
+            _shoulderRest = Vector3.Lerp(_shoulderRest, local, 1f - Mathf.Exp(-dt / _shoulderRestTime));
+            CarryBob = _animator.transform.TransformVector(local - _shoulderRest);
+        }
+
+        // Each finger turns at the knuckle until its tip rests on the face it holds: lifted if it sinks in, closed onto it if
+        // it floats (at most _fingerClose degrees). A finger past the load's front or back edge wraps round it instead.
+        private void LayFingers(Transform[] roots, Transform[] tips, Vector3 contact, Vector3 into, float wrap)
+        {
+            for (var i = 0; i < roots.Length; i++)
+            {
+                var root = roots[i];
+                var tip = tips[i];
+                if (root == null || tip == null)
+                    continue;
+                var depth = Vector3.Dot(tip.position - contact, _gripFingers);
+                var inside = Vector3.Dot(tip.position - contact, into) + _fingerSkin;
+                var toTip = tip.position - root.position;
+                var length = toTip.magnitude;
+                if (length < 1e-4f)
+                    continue;
+                var axis = Vector3.Cross(toTip, into);
+                if (axis.sqrMagnitude < 1e-8f)
+                    continue;
+                var angle = depth > wrap
+                    ? -_fingerClose
+                    : Mathf.Max(Mathf.Asin(Mathf.Clamp(inside / length, -1f, 1f)) * Mathf.Rad2Deg, -_fingerClose);
+                root.rotation = Quaternion.AngleAxis(-angle * _handWeight, axis.normalized) * root.rotation;
+            }
+        }
+
+        // Two-bone IK: bends the elbow to the reach the wrist needs, aims the upper arm at the target, then rolls the arm about
+        // that line so the elbow points towards its pole. Blended by the grip weight.
+        private void Arm(Transform upper, Transform lower, Transform hand, Vector3 target, Vector3 outward)
+        {
+            if (upper == null || lower == null || hand == null)
+                return;
+            var a = upper.position;
+            target = Vector3.Lerp(hand.position, target, _handWeight);
+            var upperLength = Vector3.Distance(a, lower.position);
+            var lowerLength = Vector3.Distance(lower.position, hand.position);
+            var reach = Mathf.Clamp(Vector3.Distance(a, target), 0.05f, (upperLength + lowerLength) * 0.999f);
+
+            var toShoulder = a - lower.position;
+            var toHand = hand.position - lower.position;
+            var axis = Vector3.Cross(toShoulder, toHand);
+            if (axis.sqrMagnitude < 1e-8f)
+                axis = Vector3.Cross(toShoulder, Vector3.up);
+            var cos = (upperLength * upperLength + lowerLength * lowerLength - reach * reach) / (2f * upperLength * lowerLength);
+            var want = Mathf.Acos(Mathf.Clamp(cos, -1f, 1f)) * Mathf.Rad2Deg;
+            lower.rotation = Quaternion.AngleAxis(want - Vector3.Angle(toShoulder, toHand), axis.normalized) * lower.rotation;
+
+            upper.rotation = Quaternion.FromToRotation(hand.position - a, target - a) * upper.rotation;
+
+            var line = target - a;
+            var pole = 0.5f * (a + target) + outward * _elbowOut.x - Vector3.up * _elbowOut.y;
+            var elbow = Vector3.ProjectOnPlane(lower.position - a, line);
+            var wanted = Vector3.ProjectOnPlane(pole - a, line);
+            if (elbow.sqrMagnitude > 1e-8f && wanted.sqrMagnitude > 1e-8f)
+                upper.rotation = Quaternion.AngleAxis(Vector3.SignedAngle(elbow, wanted, line), line) * upper.rotation;
         }
 
         // Wrist position for a palm lying on a contact point of the load (into = from the hand into the load).
@@ -727,11 +856,27 @@ namespace BetterTogether.Player
                 var rotation = t.rotation;
                 var half = item.HoldHalfExtents;
                 var center = t.position + rotation * item.HoldCenter;
-                var width = Mathf.Min(Support(rotation, half, across), _maxGripHalfWidth);
-                var low = Support(rotation, half, Vector3.up) * _gripLow;
-                center -= Vector3.up * low;
-                left = center - across * width;
-                right = center + across * width;
+                var height = Support(rotation, half, Vector3.up);
+                // Below the middle, but never so low the arms must stretch: then higher up its sides.
+                var y = -height * _gripLow;
+                if (_leftShoulder != null && _rightShoulder != null)
+                {
+                    var shoulders = 0.5f * (_leftShoulder.position.y + _rightShoulder.position.y);
+                    y = Mathf.Max(y, shoulders - _maxShoulderDrop - center.y);
+                }
+
+                y = Mathf.Clamp(y, -0.85f * height, 0.85f * height);
+                var width = Support(rotation, half, across);
+                float min = -width, max = width;
+                if (ProfileFor(item))
+                    ProfileAt(Vector3.Dot(Quaternion.Inverse(rotation) * Vector3.up, ItemUp(item)) >= 0f ? y : -y, ref min, ref max);
+                min = Mathf.Max(min, -_maxGripHalfWidth);
+                max = Mathf.Min(max, _maxGripHalfWidth);
+                center += Vector3.up * y;
+                var forward = Vector3.Cross(across, Vector3.up);
+                center -= forward * (Support(rotation, half, forward) * _gripBack);
+                left = center + across * min;
+                right = center + across * max;
                 return true;
             }
 
@@ -739,20 +884,93 @@ namespace BetterTogether.Player
             return false;
         }
 
+        // The item's up and right in its own frame for its hold pose (the camper holds it turned by HoldEuler, level).
+        private static Vector3 ItemUp(Carryable item) => Quaternion.Inverse(Quaternion.Euler(item.HoldEuler)) * Vector3.up;
+        private static Vector3 ItemRight(Carryable item) => Quaternion.Inverse(Quaternion.Euler(item.HoldEuler)) * Vector3.right;
+
+        // Builds the item's front outline once per pick-up (allocation-free after the first items).
+        private bool ProfileFor(Carryable item)
+        {
+            if (item == _profileItem)
+                return _profileCount >= 3;
+            _profileItem = item;
+            _profileCount = 0;
+            _pointBuffer.Clear();
+            var t = item.transform;
+            var inverse = Quaternion.Inverse(t.rotation);
+            var up = ItemUp(item);
+            var right = ItemRight(item);
+            foreach (var filter in item.GetComponentsInChildren<MeshFilter>())
+            {
+                var mesh = filter.sharedMesh;
+                if (mesh == null || !mesh.isReadable)
+                    continue;
+                mesh.GetVertices(_vertexBuffer);
+                var m = filter.transform;
+                foreach (var v in _vertexBuffer)
+                {
+                    var local = inverse * (m.TransformPoint(v) - t.position) - item.HoldCenter;
+                    _pointBuffer.Add(new Vector2(Vector3.Dot(local, right), Vector3.Dot(local, up)));
+                }
+            }
+
+            if (_pointBuffer.Count < 3)
+                return false;
+            // Monotone chain convex hull.
+            _pointBuffer.Sort(ByX);
+            if (_profile.Length < 2 * _pointBuffer.Count)
+                _profile = new Vector2[2 * _pointBuffer.Count];
+            var k = 0;
+            for (var i = 0; i < _pointBuffer.Count; i++)
+            {
+                while (k >= 2 && Cross(_profile[k - 2], _profile[k - 1], _pointBuffer[i]) <= 0f)
+                    k--;
+                _profile[k++] = _pointBuffer[i];
+            }
+
+            for (int i = _pointBuffer.Count - 2, lower = k + 1; i >= 0; i--)
+            {
+                while (k >= lower && Cross(_profile[k - 2], _profile[k - 1], _pointBuffer[i]) <= 0f)
+                    k--;
+                _profile[k++] = _pointBuffer[i];
+            }
+
+            _profileCount = k - 1;
+            return _profileCount >= 3;
+        }
+
+        private static readonly System.Comparison<Vector2> ByX = (a, b) => a.x != b.x ? a.x.CompareTo(b.x) : a.y.CompareTo(b.y);
+
+        private static float Cross(Vector2 o, Vector2 a, Vector2 b) => (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x);
+
+        // The outline's left and right edges at a height (item-local, from its hold centre); unchanged if the line misses it.
+        private void ProfileAt(float y, ref float min, ref float max)
+        {
+            float lo = float.MaxValue, hi = float.MinValue;
+            for (var i = 0; i < _profileCount; i++)
+            {
+                var a = _profile[i];
+                var b = _profile[(i + 1) % _profileCount];
+                if ((a.y - y) * (b.y - y) > 0f || Mathf.Approximately(a.y, b.y) && !Mathf.Approximately(a.y, y))
+                    continue;
+                var x = Mathf.Approximately(a.y, b.y) ? Mathf.Min(a.x, b.x) : Mathf.Lerp(a.x, b.x, (y - a.y) / (b.y - a.y));
+                var x2 = Mathf.Approximately(a.y, b.y) ? Mathf.Max(a.x, b.x) : x;
+                lo = Mathf.Min(lo, x);
+                hi = Mathf.Max(hi, x2);
+            }
+
+            if (lo <= hi)
+            {
+                min = lo;
+                max = hi;
+            }
+        }
+
         // Half the extent of a turned box along a direction.
         private static float Support(Quaternion rotation, Vector3 half, Vector3 direction) =>
             Mathf.Abs(Vector3.Dot(rotation * Vector3.right, direction)) * half.x
             + Mathf.Abs(Vector3.Dot(rotation * Vector3.up, direction)) * half.y
             + Mathf.Abs(Vector3.Dot(rotation * Vector3.forward, direction)) * half.z;
-
-        // After the Animator (and its IK): turns each gripping hand palm-in, fingers along the load, by the grip weight.
-        private void TurnHands()
-        {
-            if (!_gripping || _handWeight <= 0.001f)
-                return;
-            TurnHand(_leftHand, _leftFinger, _leftPalm, _gripAcross);
-            TurnHand(_rightHand, _rightFinger, _rightPalm, -_gripAcross);
-        }
 
         private void TurnHand(Transform hand, Vector3 finger, Vector3 palm, Vector3 into)
         {

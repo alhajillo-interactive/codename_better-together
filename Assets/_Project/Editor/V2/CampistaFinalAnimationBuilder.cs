@@ -164,7 +164,7 @@ namespace BetterTogether.EditorTools.V2
             // backwards as an explosive stand-up, ending in the carry clip's arms (so the hand-off to Cargando doesn't pop).
             var cLift = Write("Campista_AlzarGnomo", GroundMesh(GroundFeet(Resample(
                 Warp("alzar", 1.15f, k(0, 0.5f), snap(0.15f, 1.6f), k(0.55f, 2.4f), snap(0.66f, 0.9f), k(1, 0.5f)), 1.3f, false,
-                add: LiftOverlay(),
+                add: LiftOverlay(), pose: GripHands(),
                 toward: Span("cargar", 0f, 0f), towardWeight: new[] { k(0, 0), k(0.55f, 0), snap(0.68f, 1), k(1, 1) }, towardFilter: IsUpperBody))));
             // Carry: the Mixamo carry (body leaning back, arms out front), with a rubbery out-of-phase wobble. The hands are
             // placed on the load at runtime by CamperIK.
@@ -178,9 +178,8 @@ namespace BetterTogether.EditorTools.V2
                 ["Left Arm Down-Up"] = new[] { k(0, 0), snap(0.08f, -0.2f), k(0.2f, -0.2f), snap(0.3f, 0.1f), k(1, 0) },
                 ["Right Arm Down-Up"] = new[] { k(0, 0), snap(0.08f, -0.2f), k(0.2f, -0.2f), snap(0.3f, 0.1f), k(1, 0) },
             };
-            Fist(carry, "Left", Constant(-0.6f));
-            Fist(carry, "Right", Constant(-0.6f));
-            var cCarry = Write("Campista_Cargar", Resample(Span("cargar", 0f, 3f, 1.2f), 1.2f, true, add: carry));
+            // The hands are an absolute grip pose (GripHands), not an offset on Mixamo's fanned-out fingers.
+            var cCarry = Write("Campista_Cargar", Resample(Span("cargar", 0f, 3f, 1.2f), 1.2f, true, add: carry, pose: GripHands()));
             // Interact: the Mixamo reach, cocked back first (anticipation), a two-frame jab past the target, hold, recoil.
             // The elbow goes up and back in the wind-up (not down: that read as scratching), then an accusing index finger jabs
             // three impatient times.
@@ -247,9 +246,32 @@ namespace BetterTogether.EditorTools.V2
                 ["Left Forearm Stretch"] = new[] { k(0, 0), k(0.2f, -0.25f), k(0.75f, -0.25f), k(1, 0) },
                 ["Right Forearm Stretch"] = new[] { k(0, 0), k(0.2f, -0.25f), k(0.75f, -0.25f), k(1, 0) },
             };
-            // The fists close on the grab and stay closed (CamperIK puts the palms on the load).
-            Fist(p, "Left", new[] { k(0, 0), snap(0.2f, -0.7f), k(1, -0.7f) });
-            Fist(p, "Right", new[] { k(0, 0), snap(0.2f, -0.7f), k(1, -0.7f) });
+            return p;
+        }
+
+        // Both hands shaped to hold a load by its sides (CamperIK lays the palms on them and lifts any finger that sinks into
+        // the face): fingers together (no spread), curling a little more at each joint so they press on the face and wrap its
+        // edge, the thumb along the top. Absolute muscle values (positive curls this rig's fingers), so the Mixamo source's
+        // fanned-out fingers are replaced, not offset.
+        private static Dictionary<string, K[]> GripHands()
+        {
+            var p = new Dictionary<string, K[]>();
+            foreach (var side in new[] { "Left", "Right" })
+            {
+                foreach (var finger in Fingers)
+                {
+                    p[side + "Hand." + finger + ".1 Stretched"] = Constant(0.1f);
+                    p[side + "Hand." + finger + ".2 Stretched"] = Constant(0.2f);
+                    p[side + "Hand." + finger + ".3 Stretched"] = Constant(0.3f);
+                    p[side + "Hand." + finger + ".Spread"] = Constant(0f);
+                }
+
+                p[side + "Hand.Thumb.1 Stretched"] = Constant(0.2f);
+                p[side + "Hand.Thumb.Spread"] = Constant(0.3f);
+                p[side + "Hand.Thumb.2 Stretched"] = Constant(0f);
+                p[side + "Hand.Thumb.3 Stretched"] = Constant(-0.1f);
+            }
+
             return p;
         }
 

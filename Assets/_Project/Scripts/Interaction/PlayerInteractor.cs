@@ -54,6 +54,16 @@ namespace BetterTogether.Interaction
         [SerializeField] private float _minHoldPitch = -45f;
         [Tooltip("Highest view pitch (degrees, positive = down) the held item follows.")]
         [SerializeField] private float _maxHoldPitch = 55f;
+        [Tooltip("Camper only, drawing only: a held item is drawn against his chest, between his hands (CamperIK puts the palms on its sides), instead of in front of the eye. Release and placement still use the eye pose.")]
+        [SerializeField] private bool _camperBodyCarry = true;
+        [Tooltip("Camper body carry: height of the item's centre, as a fraction of the eye height above the feet.")]
+        [SerializeField, Range(0.2f, 1f)] private float _bodyCarryHeight = 0.78f;
+        [Tooltip("Camper body carry: the item's top never goes above this fraction of the eye height (about his chin), so a big one is held lower and never hides his face.")]
+        [SerializeField, Range(0.5f, 1.2f)] private float _bodyCarryTop = 0.86f;
+        [Tooltip("Camper body carry: distance from the body's centre line to the near face of the item (m): clears the belly.")]
+        [SerializeField, Min(0f)] private float _bodyCarryGap = 0.2f;
+        [Tooltip("Camper body carry: how much the item follows his shoulders' bob (1 = it sags and heaves with the body, as a weight in his arms).")]
+        [SerializeField, Range(0f, 1.5f)] private float _bodyCarryFollow = 1f;
         [Tooltip("Layers a held item retracts from. The own player, the own item and other players are always ignored.")]
         [SerializeField] private LayerMask _holdObstacleMask = ~0;
         [Tooltip("Local presentation only: how fast the held item catches up with the view (higher = stiffer).")]
@@ -83,6 +93,7 @@ namespace BetterTogether.Interaction
         private CharacterController _controller;
         private GnomeStack _stack;
         private CamperAnimationCues _cues;
+        private CamperIK _ik;
         private BalloonThrower _balloon;
         private bool _isSpawned;
         private float _lastCameraPitch;
@@ -153,6 +164,7 @@ namespace BetterTogether.Interaction
             _character = GetComponent<PlayerCharacter>();
             TryGetComponent(out _stack); // Only gnomes can stack.
             TryGetComponent(out _cues); // Only the camper turns his body towards where he walks.
+            TryGetComponent(out _ik);
             TryGetComponent(out _balloon); // Only gnomes throw water balloons.
             TryGetComponent(out _controller);
             if (_eye == null)
@@ -255,6 +267,25 @@ namespace BetterTogether.Interaction
             var drop = eyeHeight * _holdDropFactor + half.y;
             position = eye + aim * new Vector3(0f, -drop, eyeHeight * _holdDistanceFactor + item.HoldRadius);
             rotation = aim * Quaternion.Euler(item.HoldEuler);
+
+            // Drawing only: the camper holds it against his chest, level with his body, so his arms can really reach its sides.
+            if (presentation && modelDrop && _cues != null && _camperBodyCarry)
+            {
+                var body = Quaternion.Euler(0f, yaw, 0f);
+                rotation = body * Quaternion.Euler(item.HoldEuler);
+                var forward = body * Vector3.forward;
+                var depth = Mathf.Abs(Vector3.Dot(rotation * Vector3.right, forward)) * half.x
+                    + Mathf.Abs(Vector3.Dot(rotation * Vector3.up, forward)) * half.y
+                    + Mathf.Abs(Vector3.Dot(rotation * Vector3.forward, forward)) * half.z;
+                var top = Mathf.Abs(Vector3.Dot(rotation * Vector3.right, Vector3.up)) * half.x
+                    + Mathf.Abs(Vector3.Dot(rotation * Vector3.up, Vector3.up)) * half.y
+                    + Mathf.Abs(Vector3.Dot(rotation * Vector3.forward, Vector3.up)) * half.z;
+                var height = Mathf.Min(eyeHeight * _bodyCarryHeight, eyeHeight * _bodyCarryTop - top);
+                var center = transform.position + Vector3.up * height + forward * (_bodyCarryGap + depth);
+                if (_ik != null)
+                    center += _ik.CarryBob * _bodyCarryFollow;
+                position = center - rotation * item.HoldCenter;
+            }
 
             if (presentation)
             {
