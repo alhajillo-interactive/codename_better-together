@@ -315,7 +315,13 @@ namespace BetterTogether.Networking
             return true;
         }
 
-        public Task<bool> PreloadGameplayLocal() => _preloadTask ??= PreloadGameplayCore();
+        public Task<bool> PreloadGameplayLocal()
+        {
+            // A failed preload can be tried again; a running or successful one is shared.
+            if (_preloadTask != null && _preloadTask.IsCompleted && (_preloadTask.Status != TaskStatus.RanToCompletion || !_preloadTask.Result))
+                _preloadTask = null;
+            return _preloadTask ??= PreloadGameplayCore();
+        }
 
         private async Task<bool> PreloadGameplayCore()
         {
@@ -323,6 +329,13 @@ namespace BetterTogether.Networking
             // Multi-peer runners share one process; let Fusion manage their isolated scenes.
             if (_runner.Config.PeerMode == NetworkProjectConfig.PeerModes.Multiple) return true;
             var existing = SceneManager.GetSceneByPath(_gameplayScene.Path);
+            // A late joiner may already be loading the world through Fusion: wait for that load instead of starting a second copy.
+            while (existing.IsValid() && !existing.isLoaded)
+            {
+                await Task.Yield();
+                if (this == null) return false;
+                existing = SceneManager.GetSceneByPath(_gameplayScene.Path);
+            }
             if (existing.IsValid() && existing.isLoaded)
             {
                 LobbyFlow.Instance?.PrepareWorldPresentation(existing);

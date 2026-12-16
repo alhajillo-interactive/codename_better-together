@@ -53,7 +53,14 @@ namespace BetterTogether.Networking
         private readonly HashSet<GameObject> _worldUi = new();
         private readonly List<EventSystem> _lobbyEvents = new();
         private readonly List<(Light light, float intensity)> _worldLights = new();
-        private readonly List<(Volume volume, float weight)> _worldVolumes = new();
+        private readonly List<(Volume volume, float weight, bool night)> _worldVolumes = new();
+        // Reused every frame and every RPC instead of allocating (CLAUDE.md rule 7).
+        private readonly List<NetworkObject> _networkObjects = new();
+        private readonly List<PlayerRef> _departed = new();
+        private int _sentAck = -1;
+        private float _nextPreload;
+        private int _statusKey = -1;
+        private string _status;
         private readonly List<(Volume volume, float weight)> _lobbyVolumes = new();
         private FirstPersonCamera _lobbyView;
         private Light _lobbySun, _worldSun;
@@ -147,7 +154,8 @@ namespace BetterTogether.Networking
                     if (light.type == LightType.Directional && _worldSun == null)
                     { _worldSun = light; _worldSunEnabled = light.enabled; light.enabled = false; }
                 }
-                foreach (var volume in root.GetComponentsInChildren<Volume>(true)) _worldVolumes.Add((volume, volume.weight));
+                // The name is read once here: Object.name allocates a new string on every call.
+                foreach (var volume in root.GetComponentsInChildren<Volume>(true)) _worldVolumes.Add((volume, volume.weight, volume.name == "NightVolume"));
                 _worldDrivesAmbient |= root.GetComponentInChildren<SkyLighting>(true) != null;
                 _worldDrivesFog |= root.GetComponentInChildren<DayNightFeel>(true) != null;
             }
@@ -200,7 +208,7 @@ namespace BetterTogether.Networking
             foreach (var entry in _worldLights)
                 if (entry.light != null && entry.light != _worldSun) entry.light.intensity = entry.intensity * t;
             foreach (var entry in _worldVolumes)
-                if (entry.volume != null) entry.volume.weight = (entry.volume.name == "NightVolume" ? entry.volume.weight : entry.weight) * t;
+                if (entry.volume != null) entry.volume.weight = (entry.night ? entry.volume.weight : entry.weight) * t;
             foreach (var entry in _lobbyVolumes) if (entry.volume != null) entry.volume.weight = entry.weight * (1f - t);
             if (_lobbySun != null && _worldSun != null)
             {
@@ -293,9 +301,23 @@ namespace BetterTogether.Networking
                 return Loc.T(DoorRequested ? "sala.puerta_pendiente" : "sala.puerta_abrir");
             }
         }
-        public string StatusText => DoorOpened
-            ? Loc.T("sala.salir_casa", PlayersOutsideHouse, _waitingRoom != null ? _waitingRoom.PlayerCount : 0)
-            : DoorPrompt;
+        /// <summary>HUD line for the door lobby. Rebuilt only when what it says changes (the HUD reads it every frame).</summary>
+        public string StatusText
+        {
+            get
+            {
+                var opened = DoorOpened;
+                var count = _waitingRoom != null ? _waitingRoom.PlayerCount : 0;
+                var people = opened ? PlayersOutsideHouse : PlayersAtDoor;
+                var minimum = _waitingRoom != null ? _waitingRoom.MinPlayers : 0;
+                var key = ((((people * 32 + count) * 32 + minimum) * 8 + (int)Loc.Current) * 8) +
+                          (opened ? 4 : 0) + (WorldReady ? 2 : 0) + (DoorRequested ? 1 : 0);
+                if (_status != null && key == _statusKey) return _status;
+                _statusKey = key;
+                _status = opened ? Loc.T("sala.salir_casa", people, count) : DoorPrompt;
+                return _status;
+            }
+        }
 
         public void UseDoor(BurrowDoor door, PlayerInteractor who)
         {
@@ -401,12 +423,19 @@ namespace BetterTogether.Networking
             }
             var connection = ConnectionManager.Instance;
             if (connection == null) return;
-            if (_localPreload == null)
+            if (_localPreload == null && Time.unscaledTime >= _nextPreload)
             {
                 CaptureLobbyPresentation();
                 _localPreload = connection.PreloadGameplayLocal();
             }
-            if (!_localPreload.IsCompleted || _localPreload.IsFaulted || !_localPreload.Result) return;
+            if (_localPreload == null || !_localPreload.IsCompleted) return;
+            if (_localPreload.Status != TaskStatus.RanToCompletion || !_localPreload.Result)
+            {
+                // Without a retry this peer would never report stage 1 and the door would stay closed for everybody.
+                _localPreload = null;
+                _nextPreload = Time.unscaledTime + 2f;
+                return;
+            }
             var stage = 1;
             var match = MatchManager.Instance;
             var spawner = PlayerSpawner.Instance;
@@ -429,7 +458,9 @@ namespace BetterTogether.Networking
                 var gameplayRoot = match.transform.root;
                 var multiplePeers = Runner.Config.PeerMode == NetworkProjectConfig.PeerModes.Multiple;
                 // Bots and other runtime objects can spawn after the first acknowledgement, during the countdown.
-                foreach (var obj in Runner.GetAllNetworkObjects())
+                _networkObjects.Clear();
+                Runner.GetAllNetworkObjects(_networkObjects);
+                foreach (var obj in _networkObjects)
                 {
                     if (obj == null || !obj.IsValid || obj.NetworkTypeId.IsSceneObject) continue;
                     if (obj.transform.parent != null && obj.transform.parent.GetComponentInParent<NetworkObject>() != null) continue;
@@ -440,8 +471,11 @@ namespace BetterTogether.Networking
                     if (CharacterFor(player) == null) moved = false;
                 if (moved) stage = _presentationHandedOff ? 3 : 2;
             }
-            if (Loaded.TryGet(Runner.LocalPlayer, out var acknowledged) && acknowledged == RosterVersion * 3 + stage) return;
-            if (Time.unscaledTime < _nextReady) return;
+            var ack = RosterVersion * 3 + stage;
+            if (Loaded.TryGet(Runner.LocalPlayer, out var acknowledged) && acknowledged == ack) return;
+            // A new stage (or a new roster) is reported at once; only repeats of the same one wait for the retry interval.
+            if (ack <= _sentAck && Time.unscaledTime < _nextReady) return;
+            _sentAck = ack;
             _nextReady = Time.unscaledTime + 0.5f;
             RPC_MapLoaded(RosterVersion, stage);
         }
@@ -522,15 +556,15 @@ namespace BetterTogether.Networking
             foreach (var other in Runner.ActivePlayers)
                 if (other == player) { active = true; break; }
             if (!active) return;
-            var departed = new System.Collections.Generic.List<PlayerRef>();
+            _departed.Clear();
             foreach (var entry in Loaded)
             {
                 var present = false;
                 foreach (var other in Runner.ActivePlayers)
                     if (entry.Key == other) { present = true; break; }
-                if (!present) departed.Add(entry.Key);
+                if (!present) _departed.Add(entry.Key);
             }
-            foreach (var other in departed) Loaded.Remove(other);
+            foreach (var other in _departed) Loaded.Remove(other);
             var value = version * 3 + stage;
             if (!Loaded.TryGet(player, out var current) || current < value) Loaded.Set(player, value);
         }

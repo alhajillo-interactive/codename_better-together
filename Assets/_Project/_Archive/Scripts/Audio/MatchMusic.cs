@@ -46,6 +46,10 @@ namespace BetterTogether.Audio
             if (_match.Object == null || !_match.Object.IsValid)
                 return;
 
+            // While the additive lobby and the world are both loaded there are two managers; only the active one drives the music.
+            if (MatchManager.Instance != _match)
+                return;
+
             var phase = _match.Phase;
             UpdateResultSound(phase);
 
@@ -83,8 +87,8 @@ namespace BetterTogether.Audio
 
         private void OnDestroy()
         {
-            // Leaving the session goes back to the menu music.
-            if (_shownTrackPhase.HasValue)
+            // Leaving the session goes back to the menu music. Unloading the lobby mid-match must not: the world's manager stays active.
+            if (_shownTrackPhase.HasValue && (MatchManager.Instance == null || MatchManager.Instance == _match))
                 AudioManager.PlayMusic(_lobby);
         }
 
