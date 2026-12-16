@@ -194,7 +194,7 @@ namespace BetterTogether.UI
             if (_markerRoot == null)
                 return;
 
-            var target = _promptRoot.activeSelf ? PickTarget(local) : null;
+            var target = _promptRoot.activeSelf && !_shownDenied ? PickTarget(local) : null;
             if (target != _target)
             {
                 _target = target;

@@ -213,8 +213,8 @@ namespace BetterTogether.Player
             var focused = interactor.Focused;
             var usable = focused != null && focused.CanInteract(interactor);
             // Gathering at the exit takes priority over climbing a teammate in the same small area.
-            if (usable && focused is BurrowDoor)
-                return ClickAction.Interact;
+            if (focused is BurrowDoor)
+                return usable ? ClickAction.Interact : ClickAction.None;
             var carried = interactor.CarriedOrPredicted;
             if (carried != null)
             {

@@ -243,12 +243,25 @@ namespace BetterTogether.UI
         {
             _resolvedDenied = false;
             if (local.TryGetComponent<Kickable>(out var kickable) && kickable.IsStunned)
+            {
+                _resolvedDenied = true;
                 return Loc.T("prompt.aturdido");
+            }
+
+            // Waiting at the exit is a status, not an instruction to click.
+            if (local.Focused is BurrowDoor door && !door.CanInteract(local))
+            {
+                _resolvedDenied = true;
+                return door.GetPrompt(local);
+            }
 
             var carried = local.CarriedOrPredicted;
             // Grab not confirmed yet: the click does nothing, so no key is shown until the authority answers.
             if (carried != null && local.Carried == null)
+            {
+                _resolvedDenied = true;
                 return Loc.T("prompt.tomando", carried.DisplayName);
+            }
 
             var lines = LineBuffer;
             lines.Clear();
@@ -269,11 +282,14 @@ namespace BetterTogether.UI
                     return CamperKick.Local is { HasTargetInRange: true, IsReady: true } ? Loc.T("prompt.patear") : null;
                 case ClickAction.Interact:
                     var focused = local.Focused;
-                    if (focused == null)
+                    if (focused == null || !focused.CanInteract(local))
+                        return null;
+                    var prompt = focused.GetPrompt(local);
+                    if (string.IsNullOrWhiteSpace(prompt))
                         return null;
                     return focused is IHoldInteractable hold && hold.GetHoldTime(local) > 0f
-                        ? HoldText(local, focused.GetPrompt(local))
-                        : Loc.T("prompt.clic") + " " + focused.GetPrompt(local);
+                        ? HoldText(local, prompt)
+                        : Loc.T("prompt.clic") + " " + prompt;
                 case ClickAction.UseCarried:
                     return carried != null ? CarriedUseLine(local, carried) : null;
                 case ClickAction.DropGnome:
@@ -390,7 +406,7 @@ namespace BetterTogether.UI
 
         private static void AddLine(List<string> lines, string line)
         {
-            if (line != null)
+            if (!string.IsNullOrWhiteSpace(line))
                 lines.Add(line);
         }
 

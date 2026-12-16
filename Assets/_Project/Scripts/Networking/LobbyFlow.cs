@@ -272,12 +272,27 @@ namespace BetterTogether.Networking
         private bool CanUnloadHouse => AllClientsAtStage(3) && DoorOpened && _house != null &&
             PlayersOutsideHouse == _waitingRoom.PlayerCount && DoorTimer.Expired(Runner);
 
-        public bool CanUseDoor(BurrowDoor door, PlayerInteractor who) => _spawned && !DoorOpened && door == _door &&
+        private bool CanFocusDoor(BurrowDoor door, PlayerInteractor who) => _spawned && !DoorOpened && door != null && door == _door &&
             who != null && who.Runner == Runner && IsAtDoor(who.GetComponent<PlayerCharacter>());
-        public IInteractable DoorInteraction(PlayerInteractor who) => CanUseDoor(_door, who) ? _door : null;
-        public string DoorPrompt => Loading && !WorldReady ? Loc.T(DoorRequested ? "sala.puerta_pendiente" : "hud.cargando_mundo") :
-            Loc.T(_waitingRoom != null && PlayersAtDoor == _waitingRoom.PlayerCount ? "sala.puerta_abrir" : "sala.puerta_reunirse",
-                PlayersAtDoor, _waitingRoom != null ? _waitingRoom.PlayerCount : 0);
+        public bool CanUseDoor(BurrowDoor door, PlayerInteractor who) => CanFocusDoor(door, who) &&
+            WorldReady && !DoorRequested && _waitingRoom != null && _waitingRoom.PlayerCount >= _waitingRoom.MinPlayers &&
+            PlayersAtDoor == _waitingRoom.PlayerCount;
+        public IInteractable DoorInteraction(PlayerInteractor who) => CanFocusDoor(_door, who) ? _door : null;
+        public string DoorPrompt
+        {
+            get
+            {
+                if (_waitingRoom != null)
+                {
+                    var count = _waitingRoom.PlayerCount;
+                    if (count > 1 && PlayersAtDoor < count) return Loc.T("sala.puerta_reunirse");
+                    var missing = _waitingRoom.MinPlayers - count;
+                    if (missing > 0) return Loc.T(missing == 1 ? "sala.falta_uno" : "sala.faltan", missing);
+                }
+                if (!WorldReady) return Loc.T("hud.cargando_mundo");
+                return Loc.T(DoorRequested ? "sala.puerta_pendiente" : "sala.puerta_abrir");
+            }
+        }
         public string StatusText => DoorOpened
             ? Loc.T("sala.salir_casa", PlayersOutsideHouse, _waitingRoom != null ? _waitingRoom.PlayerCount : 0)
             : DoorPrompt;
@@ -290,12 +305,11 @@ namespace BetterTogether.Networking
         [Rpc(RpcSources.All, RpcTargets.StateAuthority)]
         private void RPC_UseDoor(NetworkBehaviourId interactorId, RpcInfo info = default)
         {
-            if (!Runner.TryFindBehaviour(interactorId, out PlayerInteractor who) || !CanUseDoor(_door, who) ||
-                _waitingRoom == null || _waitingRoom.PlayerCount < _waitingRoom.MinPlayers || PlayersAtDoor != _waitingRoom.PlayerCount)
+            if (!Runner.TryFindBehaviour(interactorId, out PlayerInteractor who) || !CanUseDoor(_door, who))
                 return;
             var owner = who.Object.StateAuthority;
             if (info.Source != owner && !(info.Source == PlayerRef.None && Runner.LocalPlayer == owner)) return;
-            // A click during loading is remembered; the door still waits for every peer to finish.
+            // All peers have the world registered; presentation and the countdown follow this request.
             DoorRequested = true;
         }
 
