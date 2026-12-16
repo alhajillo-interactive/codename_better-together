@@ -50,6 +50,14 @@ namespace BetterTogether.Player
         [Tooltip("How much the feet tilt to the slope (0 = flat, 1 = fully aligned).")]
         [SerializeField, Range(0f, 1f)] private float _slopeTilt = 0.7f;
 
+        [Header("Sink to the ground (leg IK off)")]
+        [Tooltip("With the leg IK off, lower the whole model so its lowest sole point touches the ground (never raises it). The CharacterController's skin and the clips' bounce left him walking a few centimetres above the floor.")]
+        [SerializeField] private bool _sinkToGround = true;
+        [Tooltip("Most the model may be lowered (m).")]
+        [SerializeField, Min(0f)] private float _maxSink = 0.07f;
+        [Tooltip("Speed (1/s) at which the sink follows the feet; high enough to keep each planted step on the floor.")]
+        [SerializeField, Min(0.1f)] private float _sinkSpeed = 18f;
+
         [Header("Ground floor and pinning")]
         [Tooltip("Keep every sole point of each foot (heel, heel edges, ball, toe tip, toe cap, inner toe) from ending below the ground (lift only).")]
         [SerializeField] private bool _groundFloor = true;
@@ -512,6 +520,8 @@ namespace BetterTogether.Player
                 TrackShoulders(DeltaTime);
                 GripHands();
             }
+            if (!_legIK)
+                SinkToGround(DeltaTime);
             if (!_legIK || _left == null || _right == null)
                 return;
             if (_ragdoll != null && _ragdoll.IsActive)
@@ -528,6 +538,50 @@ namespace BetterTogether.Player
             Ground(_left, physics, pinning, dt);
             Ground(_right, physics, pinning, dt);
         }
+
+        // Presentation only, after the Animator: the model (the Animator's own transform, a child of the body) goes down by the gap
+        // between its lowest sole point and the ground. The bones already carry last frame's sink, so it is added back to measure
+        // the clip as authored. In the air or ragdolled it eases back to the clip's height.
+        private void SinkToGround(float dt)
+        {
+            var model = _animator.transform;
+            if (!_sinkToGround || _left == null || _right == null || model == transform)
+                return;
+
+            if (float.IsNaN(_modelBaseY))
+                _modelBaseY = model.localPosition.y;
+
+            var target = 0f;
+            var airborne = _hasJump && _animator.GetBool(JumpParameter);
+            if (!airborne && (_ragdoll == null || !_ragdoll.IsActive))
+            {
+                var lowest = Mathf.Min(LowestSole(_left), LowestSole(_right)) + _sink;
+                var position = transform.position;
+                var origin = new Vector3(position.x, position.y + _probeUp, position.z);
+                if (gameObject.scene.GetPhysicsScene().Raycast(origin, Vector3.down, out var hit, _probeUp + _probeDown, _groundMask, QueryTriggerInteraction.Ignore))
+                    target = Mathf.Clamp(lowest - hit.point.y, 0f, _maxSink);
+            }
+
+            _sink = Mathf.Lerp(_sink, target, 1f - Mathf.Exp(-_sinkSpeed * dt));
+            var local = model.localPosition;
+            local.y = _modelBaseY - _sink;
+            model.localPosition = local;
+        }
+
+        private static float LowestSole(Leg leg)
+        {
+            var lowest = float.MaxValue;
+            for (var i = 0; i < SolePoints; i++)
+            {
+                var bone = i < FootFramePoints ? leg.Foot : leg.Toes;
+                lowest = Mathf.Min(lowest, bone.TransformPoint(leg.Sole[i]).y);
+            }
+
+            return lowest;
+        }
+
+        private float _sink;
+        private float _modelBaseY = float.NaN;
 
         private static bool IsFlip(int state) => state == TripState || state == GetUpBackState || state == GetUpFrontState;
 

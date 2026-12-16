@@ -46,6 +46,8 @@ namespace BetterTogether.Fireplace
         [SerializeField] private TextMeshProUGUI _amountLabel;
         [FormerlySerializedAs("requiredAmount")]
         [SerializeField] private int _requiredWood = 5;
+        [Tooltip("Already built: its logs are part of it from the start (no slots to fill, no ghosts, no count). The camper only lights it.")]
+        [SerializeField] private bool _prebuilt = true;
         [SerializeField] private GameObject _fire;
 
         [Header("Logs area")]
@@ -283,7 +285,7 @@ namespace BetterTogether.Fireplace
         public bool ComebackActive => _isSpawned && Runner != null && !ComebackTimer.ExpiredOrNotRunning(Runner);
 
         public int WoodCount => _isSpawned ? LogsInside : 0;
-        public bool HasEnoughWood => _isSpawned && LogsInside >= _requiredWood;
+        public bool HasEnoughWood => _isSpawned && (_prebuilt || LogsInside >= _requiredWood);
 
         /// <summary>How far the pour has gone, 0 to 1; the flames shrink with it. Derived from the pour timer.</summary>
         public float DouseFraction
@@ -497,7 +499,7 @@ namespace BetterTogether.Fireplace
 
         private bool CanPlace(PlayerInteractor who, float tolerance)
         {
-            if (!_isSpawned || !MatchManager.AllowsInteraction || who.Role != PlayerRole.Camper)
+            if (!_isSpawned || _prebuilt || !MatchManager.AllowsInteraction || who.Role != PlayerRole.Camper)
                 return false;
 
             var carried = who.Carried;
@@ -1131,6 +1133,8 @@ namespace BetterTogether.Fireplace
                 _amountLabel.SetText(Loc.T("fogata.apagando"), _labelPercent); // SetText with a format doesn't allocate a string.
             else if (IsLit)
                 _amountLabel.SetText(Loc.T("fogata.encendida"));
+            else if (_prebuilt)
+                _amountLabel.SetText(string.Empty);
             else
                 _amountLabel.SetText("{0:0}/{1:0}", LogsInside, _requiredWood);
         }
@@ -1319,6 +1323,12 @@ namespace BetterTogether.Fireplace
         {
             _ghosts = new Transform[_slots.Length];
             _ghostRenderers = new Renderer[_slots.Length];
+            if (_prebuilt)
+            {
+                BuildFixedLogs();
+                return;
+            }
+
             if (_ghostMaterial == null || !TryGetLogVisual(out var mesh, out var position, out var rotation, out var scale))
                 return;
 
@@ -1338,6 +1348,25 @@ namespace BetterTogether.Fireplace
                 meshRenderer.receiveShadows = false;
                 _ghosts[i] = ghost.transform;
                 _ghostRenderers[i] = meshRenderer;
+            }
+        }
+
+        // Prebuilt: the real log, solid, in every slot (visual only; no colliders, no network objects).
+        private void BuildFixedLogs()
+        {
+            if (!TryGetLogVisual(out var mesh, out var position, out var rotation, out var scale))
+                return;
+
+            var source = _logPrefab.GetComponentInChildren<MeshRenderer>(true);
+            var material = source != null ? source.sharedMaterial : null;
+            for (var i = 0; i < _slots.Length; i++)
+            {
+                var log = new GameObject("Tronco");
+                log.transform.SetParent(_slots[i], false);
+                log.transform.SetLocalPositionAndRotation(position, rotation);
+                log.transform.localScale = scale;
+                log.AddComponent<MeshFilter>().sharedMesh = mesh;
+                log.AddComponent<MeshRenderer>().sharedMaterial = material;
             }
         }
 

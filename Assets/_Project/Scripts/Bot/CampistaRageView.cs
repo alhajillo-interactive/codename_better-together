@@ -218,21 +218,24 @@ namespace BetterTogether.Bot
 
         private void UpdateLight(float rage, bool started)
         {
-            _torch.gameObject.SetActive(started);
-            _light.enabled = started;
-            if (!started)
+            // Anything in his hands (the engine, the oil, a gnome) and the torch goes in his pocket: light off, beam gone. It also
+            // reads as a window for the gnomes: while he carries, he is not searching.
+            var lit = started && _bot.Carry == CampistaCarga.Nada;
+            _torch.gameObject.SetActive(lit);
+            _light.enabled = lit;
+            if (!lit)
             {
                 if (_pool != null)
                     _pool.gameObject.SetActive(false);
                 return;
             }
 
-            // In the left hand, aimed where he looks; with a heavy load (both hands) it hangs from his eyes, model hidden.
+            // In the left hand, aimed where he looks (from his eyes if the hand bone is missing).
             var eye = _bot.Eye;
             var yaw = Quaternion.Euler(0f, transform.eulerAngles.y, 0f);
             var aim = yaw * Quaternion.Euler(_lightPitch, 0f, 0f);
             var hand = LeftHand();
-            var inHand = hand != null && _bot.Carry != CampistaCarga.Pesada;
+            var inHand = hand != null;
             var position = inHand
                 ? hand.position + yaw * new Vector3(0f, _torchOffset.y, _torchOffset.x)
                 : eye.position + yaw * Vector3.forward * 0.15f;

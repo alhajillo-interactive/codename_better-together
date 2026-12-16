@@ -58,6 +58,8 @@ namespace BetterTogether.Bot
         [SerializeField, Min(0f)] private float _walkSpeed = 3f;
         [SerializeField, Min(0f)] private float _runSpeed = 4.5f;
         [SerializeField, Min(0f)] private float _carrySpeed = 2.8f;
+        [Tooltip("Speed while carrying a stone gnome to the cage. Apart from the heavy engine pace: the gnome breaks out in a few seconds, so a slow walk never reaches the cage.")]
+        [SerializeField, Min(0f)] private float _gnomeCarrySpeed = 2.8f;
         [SerializeField, Min(0f)] private float _turnSpeed = 420f;
         [Tooltip("Metres at which the bot can use what it walks to.")]
         [SerializeField, Min(0.1f)] private float _reach = 1.6f;
@@ -1194,7 +1196,7 @@ namespace BetterTogether.Bot
             if (_cage == null)
                 return;
 
-            GoTo(_cage.transform.position, _carrySpeed);
+            GoTo(_cage.transform.position, _gnomeCarrySpeed);
             if (Near(_cage.transform.position, _reach * 2f) && _cage.BotCage(_carrier))
             {
                 _recoveryUntil = Time.time + _recoverySeconds;

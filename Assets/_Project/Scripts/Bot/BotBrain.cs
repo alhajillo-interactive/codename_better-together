@@ -135,6 +135,20 @@ namespace BetterTogether.Bot
             Pressure = Mathf.Clamp01(Pressure + delta * deltaTime);
 
             Score(s);
+
+            // A gnome in his arms goes to the cage, always: the gnome is still in sight and close, so the chase would outscore
+            // the carry and the bot would stand there holding it until the stone wears off.
+            if (s.CarryingGnome && !s.Stunned)
+            {
+                if (Goal != BotGoal.Carry)
+                {
+                    Goal = BotGoal.Carry;
+                    _goalSince = now;
+                }
+
+                return;
+            }
+
             var best = Goal;
             var bestScore = _scores[(int)Goal] + (_held[(int)Goal] ? 0f : _settings.Momentum);
             var urgent = s.Stunned || s.CarryingGnome || s.SausageReady;

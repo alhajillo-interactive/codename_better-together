@@ -1,3 +1,4 @@
+using BetterTogether.Environment;
 using BetterTogether.Interaction;
 using BetterTogether.Localization;
 using BetterTogether.Match;
@@ -91,7 +92,50 @@ namespace BetterTogether.Repair
             string label = null;
             var left = 0f;
             UpdateWarning(label, left);
-            UpdateBeacon(hasTarget && (camper || gnomeCarries != null), target);
+            // A gnome with empty hands gets a compass to the current mission: the door first, then an open trap, then the horn.
+            if (!camper && gnomeCarries == null)
+                hasTarget = GnomeMission(repair, local.transform.position, out target);
+
+            UpdateBeacon(hasTarget, target);
+        }
+
+        // The gnomes' current mission, from replicated state only: the burrow door while it is shut; then the nearest ingredient
+        // whose trap is open and not armed yet; then the horn while it may still sound. None: no compass.
+        private static bool GnomeMission(CarRepair repair, Vector3 from, out Vector3 target)
+        {
+            target = default;
+            var door = BurrowKeySlot.Current;
+            if (door != null && !door.IsOpen)
+            {
+                target = door.transform.position;
+                return true;
+            }
+
+            var best = float.MaxValue;
+            for (var trap = TrapKind.Honey; trap <= TrapKind.Cone; trap++)
+            {
+                var ingredient = repair.GetIngredient(trap);
+                if (ingredient == null || !repair.WindowOpen(trap) || repair.IsArmed(trap))
+                    continue;
+
+                var distance = (ingredient.transform.position - from).sqrMagnitude;
+                if (distance < best)
+                {
+                    best = distance;
+                    target = ingredient.transform.position;
+                }
+            }
+
+            if (best < float.MaxValue)
+                return true;
+
+            if (repair.Door != null && !repair.HornUsed && repair.Step >= RepairStep.Repair && repair.Step < RepairStep.Gone)
+            {
+                target = repair.Door.Position;
+                return true;
+            }
+
+            return false;
         }
 
         // What the camper should do now, and where. Tyres are a parallel task: they are suggested during the waits and before starting.

@@ -52,6 +52,12 @@ namespace BetterTogether.EditorTools.V2
         private static readonly Vector3 EngineInCar = new(3.2f, 1.05f, 0f);
         private static readonly Vector3 ExhaustPoint = new(-2.7f, 2.75f, 1.2f); // Up on the snorkel at the back (design T2: needs a tower).
         private const float DoorOut = 0.12f;
+        // The visible horn (RepairPropModels.Horn): on the roof, a little in from the door side; its pull cord hangs beside the
+        // door's hinge, from just under the door's top down to a knob a gnome reaches with a hop.
+        private const float HornRoofZ = -0.6f;
+        private const float CordBesideDoor = 0.15f;
+        private const float CordBelowDoorTop = 0.1f;
+        private const float HornKnobHeight = 0.85f;
         // Where the camper stands to use each spot (car-relative, on the ground): in front of the car, beside the door, beside the
         // exhaust. The bench's is in front of its long side, towards the car.
         private static readonly Vector3 HoodStand = new(5.5f, 0f, 0f);
@@ -113,7 +119,7 @@ namespace BetterTogether.EditorTools.V2
             }
 
             // The two points that ride with the car are scene additions to the map's prefab instance: remove the previous ones.
-            foreach (var added in new[] { "MotorEnCarro", "HumoEscape" })
+            foreach (var added in new[] { "MotorEnCarro", "HumoEscape", "Claxon" })
             {
                 var old = car.Find(added);
                 if (old != null)
@@ -139,6 +145,8 @@ namespace BetterTogether.EditorTools.V2
             var doorPosition = doorVisual != null ? doorVisual.position : car.TransformPoint(new Vector3(0f, 0.8f, -1.17f));
             doorPosition.z -= DoorOut;
             var door = Spot(root, "PuntoPuerta", RepairSpotKind.Door, doorPosition, car.rotation, new Vector3(1.0f, 1.4f, 0.3f), environment);
+            // The visible horn a gnome honks at the door (look only: the door spot above stays the interaction).
+            Horn(car, doorVisual);
 
             // B · the bench, with the engine's resting point on it.
             var benchFloor = Ground(BenchPosition);
@@ -146,9 +154,10 @@ namespace BetterTogether.EditorTools.V2
             var bench = new GameObject("BancoTrabajo").transform;
             bench.SetParent(root, false);
             bench.SetPositionAndRotation(benchFloor, benchRotation);
-            Box(bench, "Tablero", new Vector3(0f, 0.86f, 0f), new Vector3(1.9f, 0.08f, 0.9f), woodMaterial, environment);
+            Solid(bench, "Tablero", new Vector3(0f, 0.86f, 0f), new Vector3(1.9f, 0.08f, 0.9f), environment);
             foreach (var (x, z) in new[] { (-0.85f, -0.38f), (0.85f, -0.38f), (-0.85f, 0.38f), (0.85f, 0.38f) })
-                Box(bench, "Pata", new Vector3(x, 0.41f, z), new Vector3(0.09f, 0.82f, 0.09f), woodMaterial, environment);
+                Solid(bench, "Pata", new Vector3(x, 0.41f, z), new Vector3(0.09f, 0.82f, 0.09f), environment);
+            RepairPropModels.Bench(bench);
             var benchSpot = Spot(root, "PuntoBanco", RepairSpotKind.Bench, benchFloor + Vector3.up * 0.95f, benchRotation, new Vector3(2.0f, 0.3f, 1.0f), environment);
             var onBench = Point(bench, "MotorEnBanco", new Vector3(0f, 0.9f, 0f));
             var oilOnBench = Point(bench, "AceiteEnBanco", new Vector3(-0.7f, 0.9f, 0.1f));
@@ -163,12 +172,11 @@ namespace BetterTogether.EditorTools.V2
             var engineItem = Item(root, "Motor", "motor", RepairItemKind.Engine, inCar.position, new Vector3(0.9f, 0.68f, 0.62f));
             engineItem.GetComponent<RepairItem>().Configure(RepairItemKind.Engine, 0.7f, true);
             var engine = engineItem.transform;
-            Engine(engine, bodyMaterial, metalMaterial);
+            RepairPropModels.Engine(engine);
 
             // C · the tent: oil can and tool box.
             var oil = Item(root, "LataAceite", "lata de aceite", RepairItemKind.Oil, OnNavMesh(OilPosition), new Vector3(0.36f, 0.48f, 0.36f));
-            Cylinder(oil.transform, "Lata", new Vector3(0f, 0.22f, 0f), new Vector3(0.32f, 0.22f, 0.32f), coolerMaterial);
-            Cylinder(oil.transform, "Pico", new Vector3(0.08f, 0.47f, 0.04f), new Vector3(0.06f, 0.04f, 0.06f), metalMaterial);
+            RepairPropModels.OilCan(oil.transform);
             // The hiding places of the tool box: a point each, marked by a small open crate (no collider: the NavMesh stays as it is).
             var hidingRoot = new GameObject("Escondites").transform;
             hidingRoot.SetParent(root, false);
@@ -178,17 +186,12 @@ namespace BetterTogether.EditorTools.V2
                 var spot = Point(hidingRoot, "Escondite" + (i + 1), Vector3.zero);
                 spot.position = OnNavMesh(ToolSpots[i]);
                 var crate = Point(spot, "Cajon", new Vector3(0.7f, 0f, 0f));
-                Box(crate, "Fondo", new Vector3(0f, 0.03f, 0f), new Vector3(0.7f, 0.06f, 0.5f), woodMaterial, -1);
-                Box(crate, "LadoA", new Vector3(0f, 0.18f, 0.24f), new Vector3(0.7f, 0.3f, 0.04f), woodMaterial, -1);
-                Box(crate, "LadoB", new Vector3(0f, 0.18f, -0.24f), new Vector3(0.7f, 0.3f, 0.04f), woodMaterial, -1);
-                Box(crate, "LadoC", new Vector3(0.33f, 0.18f, 0f), new Vector3(0.04f, 0.3f, 0.5f), woodMaterial, -1);
+                RepairPropModels.HidingBin(crate);
                 toolSpots[i] = spot;
             }
 
             var tools = Item(root, "CajaHerramientas", "caja de herramientas", RepairItemKind.Tools, toolSpots[0].position, new Vector3(0.56f, 0.4f, 0.3f));
-            Box(tools.transform, "Caja", new Vector3(0f, 0.14f, 0f), new Vector3(0.54f, 0.26f, 0.28f), bodyMaterial, -1);
-            Box(tools.transform, "Asa", new Vector3(0f, 0.33f, 0f), new Vector3(0.3f, 0.05f, 0.05f), metalMaterial, -1);
-            Box(tools.transform, "Llave", new Vector3(0.12f, 0.29f, 0.02f), new Vector3(0.05f, 0.04f, 0.24f), metalMaterial, -1).localRotation = Quaternion.Euler(0f, 35f, 0f);
+            RepairPropModels.ToolBox(tools.transform);
             foreach (var item in new[] { engineItem, oil, tools })
             foreach (var t in item.GetComponentsInChildren<Transform>(true))
                 t.gameObject.layer = item.layer;
@@ -208,17 +211,16 @@ namespace BetterTogether.EditorTools.V2
             var hive = new GameObject("Colmena").transform;
             hive.SetParent(root, false);
             hive.position = hiveFloor;
-            Box(hive, "Poste", new Vector3(0f, HiveHeight * 0.5f, 0f), new Vector3(0.25f, HiveHeight, 0.25f), woodMaterial, environment);
-            Box(hive, "Repisa", new Vector3(0f, HiveHeight, 0f), new Vector3(0.7f, 0.06f, 0.7f), woodMaterial, environment);
-            var honeyMaterial = Tinted(coolerMaterial, new Color(0.95f, 0.62f, 0.1f), "Miel");
-            var honey = Item(root, "TarroMiel", "tarro de miel", RepairItemKind.Honey, hiveFloor + Vector3.up * (HiveHeight + 0.03f), new Vector3(0.3f, 0.34f, 0.3f));
-            Cylinder(honey.transform, "Tarro", new Vector3(0f, 0.16f, 0f), new Vector3(0.26f, 0.16f, 0.26f), honeyMaterial);
+            Solid(hive, "Poste", new Vector3(0f, HiveHeight * 0.5f, 0f), new Vector3(0.25f, HiveHeight, 0.25f), environment);
+            Solid(hive, "Repisa", new Vector3(0f, HiveHeight, 0f), new Vector3(0.7f, 0.06f, 0.7f), environment);
+            RepairPropModels.Hive(hive, HiveHeight);
+            var honey = Item(root, "TarroMiel", "panal de miel", RepairItemKind.Honey, hiveFloor + Vector3.up * (HiveHeight + 0.03f), new Vector3(0.3f, 0.34f, 0.3f));
+            RepairPropModels.Honeycomb(honey.transform);
 
-            var coneMaterial = Tinted(woodMaterial, new Color(0.45f, 0.28f, 0.14f), "Pina");
             var cone = Item(root, "PinaGigante", "piña gigante", RepairItemKind.Cone, Ground(ConePosition), new Vector3(0.6f, 0.8f, 0.6f));
             // Slow to carry, but a gnome can still hop onto the crate step with it (no tower needed any more).
             cone.GetComponent<RepairItem>().Configure(RepairItemKind.Cone, 0.55f, false);
-            Cylinder(cone.transform, "Pina", new Vector3(0f, 0.4f, 0f), new Vector3(0.55f, 0.4f, 0.55f), coneMaterial);
+            RepairPropModels.PineCone(cone.transform, false);
             var pantsMaterial = Tinted(coolerMaterial, new Color(0.55f, 0.45f, 0.3f), "Pantalones");
             var pants = Item(root, "Pantalones", "pantalones del campista", RepairItemKind.Pants, Ground(PantsHome), new Vector3(0.5f, 0.2f, 0.5f));
             Box(pants.transform, "Cintura", new Vector3(0f, 0.08f, 0.18f), new Vector3(0.46f, 0.1f, 0.12f), pantsMaterial, -1);
@@ -229,13 +231,19 @@ namespace BetterTogether.EditorTools.V2
                 t.gameObject.layer = item.layer;
 
             // Clues the camper can spot: honey dripping off the engine, the cone in the exhaust.
-            var honeyClue = Box(engine, "MielGoteando", new Vector3(0f, 0.6f, 0f), new Vector3(0.6f, 0.06f, 0.4f), honeyMaterial, -1).gameObject;
-            Box(honeyClue.transform, "Gota", new Vector3(0.3f, -4f, 0.4f), new Vector3(0.15f, 6f, 0.2f), honeyMaterial, -1);
+            var honeyClue = new GameObject("MielGoteando");
+            honeyClue.transform.SetParent(engine, false);
+            honeyClue.layer = engine.gameObject.layer;
+            RepairPropModels.HoneyOnEngine(honeyClue.transform);
             honeyClue.SetActive(false);
             var coneClue = new GameObject("PinaEnEscape");
             coneClue.transform.SetParent(car, false);
             coneClue.transform.localPosition = ExhaustPoint + Vector3.up * 0.15f;
-            Cylinder(coneClue.transform, "Pina", Vector3.zero, new Vector3(0.4f, 0.28f, 0.4f), coneMaterial);
+            // The same cone at half size, flared and tilted, its lower half sunk in the snorkel.
+            var jammed = RepairPropModels.PineCone(coneClue.transform, true);
+            jammed.localPosition = Vector3.down * 0.3f;
+            jammed.localRotation = Quaternion.Euler(0f, 0f, -14f);
+            jammed.localScale = Vector3.one * 0.5f;
             coneClue.SetActive(false);
             var oilSplash = Particles(root, "SalpicaduraAceite", new Color(0.12f, 0.1f, 0.06f), 0.18f, 0f, 3.5f);
 
@@ -248,7 +256,8 @@ namespace BetterTogether.EditorTools.V2
             var step = new GameObject("EscalonEscape").transform;
             step.SetParent(root, false);
             step.SetPositionAndRotation(stepFloor, car.rotation);
-            Box(step, "Cajas", new Vector3(0f, ExhaustStepSize.y * 0.5f, 0f), ExhaustStepSize, woodMaterial, environment);
+            Solid(step, "Cajas", new Vector3(0f, ExhaustStepSize.y * 0.5f, 0f), ExhaustStepSize, environment);
+            RepairPropModels.CrateStep(step, ExhaustStepSize);
             var stepTop = Point(exhaustSpot.transform, "Pie", Vector3.zero);
             stepTop.position = stepFloor + Vector3.up * ExhaustStepSize.y;
             exhaustSpot.ConfigureStand(stepTop);
@@ -269,6 +278,21 @@ namespace BetterTogether.EditorTools.V2
                 Cue("SFX_StatueBoom"),
                 Cue("SFX_StatueBoom"),
                 Cue("SFX_Horn"));
+
+            // The feel of the work (Docs/tareas-flujo-campista-gnomos.md T-J1, T-J2, T-J4, T-J5): dust, sparks and the engine's cough.
+            var dust = Particles(root, "PolvoTrabajo", new Color(0.88f, 0.8f, 0.66f, 0.95f), 0.8f, 0f, 2.2f);
+            var dustMain = dust.main;
+            dustMain.gravityModifier = 0.1f;
+            var dustShape = dust.shape;
+            dustShape.radius = 0.5f;
+            var sparks = Particles(root, "ChispasTrabajo", new Color(1f, 0.92f, 0.45f), 0.15f, 0f, 5f);
+            var sparksMain = sparks.main;
+            sparksMain.startLifetime = new ParticleSystem.MinMaxCurve(0.35f, 0.7f);
+            var cough = Particles(root, "TosMotor", new Color(0.16f, 0.15f, 0.15f, 0.95f), 0.9f, 0f, 2f);
+            var coughMain = cough.main;
+            coughMain.gravityModifier = -0.2f;
+            var juice = rootGo.AddComponent<RepairJuice>();
+            juice.Configure(dust, sparks, cough, Cue("SFX_LogDrop"), Cue("SFX_CeramicClink"), Cue("SFX_LandCamper"), Cue("SFX_FireExtinguish"));
 
             SetDisastersToWin(scene);
 
@@ -327,12 +351,59 @@ namespace BetterTogether.EditorTools.V2
             return spot;
         }
 
-        private static void Engine(Transform engine, Material body, Material metal)
+        // The horn: trumpets on the roof above the door, the pull cord from an eyelet beside the door's hinge. Measured from the
+        // door's mesh and the car's colliders, so it follows the caravan if it changes.
+        private static void Horn(Transform car, Transform doorVisual)
         {
-            Box(engine, "Bloque", new Vector3(0f, 0.22f, 0f), new Vector3(0.9f, 0.44f, 0.62f), metal, -1);
-            Box(engine, "Culata", new Vector3(0f, 0.5f, 0f), new Vector3(0.78f, 0.14f, 0.5f), body, -1);
-            Cylinder(engine, "Filtro", new Vector3(0.1f, 0.62f, 0f), new Vector3(0.34f, 0.05f, 0.34f), metal);
-            Cylinder(engine, "Polea", new Vector3(0.48f, 0.22f, 0f), new Vector3(0.26f, 0.03f, 0.26f), body, Quaternion.Euler(0f, 0f, 90f));
+            var door = doorVisual != null ? doorVisual.GetComponent<MeshFilter>() : null;
+            if (door == null || door.sharedMesh == null)
+            {
+                Debug.LogWarning($"{LogPrefix} No Carroceria/Puerta mesh: the horn is not built.");
+                return;
+            }
+
+            var bounds = door.sharedMesh.bounds;
+            var min = Vector3.positiveInfinity;
+            var max = Vector3.negativeInfinity;
+            for (var i = 0; i < 8; i++)
+            {
+                var corner = bounds.center + Vector3.Scale(bounds.extents, new Vector3((i & 1) == 0 ? -1f : 1f, (i & 2) == 0 ? -1f : 1f, (i & 4) == 0 ? -1f : 1f));
+                var local = car.InverseTransformPoint(door.transform.TransformPoint(corner));
+                min = Vector3.Min(min, local);
+                max = Vector3.Max(max, local);
+            }
+
+            var x = (min.x + max.x) * 0.5f;
+            var roof = new Vector3(x, RoofHeight(car, new Vector3(x, 0f, HornRoofZ)), HornRoofZ);
+            var eyelet = new Vector3(min.x - CordBesideDoor, max.y - CordBelowDoorTop, min.z - 0.02f);
+            RepairPropModels.Horn(car, roof, eyelet, HornKnobHeight);
+        }
+
+        // Highest point of the car (local y) under a car-local point: its colliders first, the body's bounds if none is hit.
+        private static float RoofHeight(Transform car, Vector3 local)
+        {
+            Physics.SyncTransforms();
+            var best = float.NegativeInfinity;
+            foreach (var hit in Physics.RaycastAll(car.TransformPoint(local + Vector3.up * 10f), -car.up, 20f, ~0, QueryTriggerInteraction.Ignore))
+                if (hit.transform.IsChildOf(car))
+                    best = Mathf.Max(best, car.InverseTransformPoint(hit.point).y);
+            if (float.IsNegativeInfinity(best))
+            {
+                var body = car.Find("Carroceria").GetComponent<Renderer>();
+                best = car.InverseTransformPoint(body.bounds.max).y;
+            }
+
+            return best;
+        }
+
+        // A collider-only block (the props' look is RepairPropModels; the collision boxes stay what they were).
+        private static void Solid(Transform parent, string name, Vector3 localPosition, Vector3 size, int layer)
+        {
+            var go = new GameObject(name);
+            go.transform.SetParent(parent, false);
+            go.transform.localPosition = localPosition;
+            go.layer = layer;
+            go.AddComponent<BoxCollider>().size = size;
         }
 
         // The walkable ground nearest to a layout point (under the camp's giant plants a ray from above would land on a leaf).
@@ -476,6 +547,9 @@ namespace BetterTogether.EditorTools.V2
             main.gravityModifier = rate > 0f ? 0f : 1f;
             main.simulationSpace = ParticleSystemSimulationSpace.World;
             main.maxParticles = 200;
+            // Emitted on demand far from its own transform: with automatic culling its empty bounds look off screen, the system pauses
+            // and nothing ever shows.
+            main.cullingMode = ParticleSystemCullingMode.AlwaysSimulate;
             var emission = ps.emission;
             emission.rateOverTime = rate;
             emission.enabled = rate <= 0f;
@@ -513,22 +587,6 @@ namespace BetterTogether.EditorTools.V2
             else
                 Object.DestroyImmediate(go.GetComponent<Collider>());
             return go.transform;
-        }
-
-        private static void Cylinder(Transform parent, string name, Vector3 localPosition, Vector3 scale, Material material) =>
-            Cylinder(parent, name, localPosition, scale, material, Quaternion.identity);
-
-        private static void Cylinder(Transform parent, string name, Vector3 localPosition, Vector3 scale, Material material, Quaternion rotation)
-        {
-            var go = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-            go.name = name;
-            go.transform.SetParent(parent, false);
-            go.transform.localPosition = localPosition;
-            go.transform.localRotation = rotation;
-            go.transform.localScale = scale;
-            if (material != null)
-                go.GetComponent<Renderer>().sharedMaterial = material;
-            Object.DestroyImmediate(go.GetComponent<Collider>());
         }
 
         private static BetterTogether.Audio.SoundCue Cue(string name) =>

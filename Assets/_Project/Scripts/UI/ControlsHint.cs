@@ -1,5 +1,6 @@
 using BetterTogether.Diagnostics;
 using BetterTogether.Fireplace;
+using BetterTogether.Gaze;
 using BetterTogether.Match;
 using BetterTogether.Player;
 using PrimeTween;
@@ -105,6 +106,10 @@ namespace BetterTogether.UI
 
             DetectUse();
             ShowThrowVerb(local.Role);
+
+            // Stone, carried or caged: only Space matters and the struggle HUD says so; "[E] usar" here would contradict it.
+            var gnome = Petrifiable.Local;
+            _group.alpha = gnome != null && (gnome.IsStone || gnome.IsLockedInCage) ? 0f : 1f;
         }
 
         // "Clic · lanzar" only while the gnome holds a water balloon; otherwise the attack line teaches climbing again.

@@ -49,6 +49,14 @@ namespace BetterTogether.Player
         [Tooltip("Transform whose position is measured for the ground speed. Empty = this transform.")]
         [SerializeField] private Transform _body;
 
+        [Header("Feet on the ground")]
+        [Tooltip("Lower the model so the lowest foot touches the ground (never raises it). The CharacterController's skin and the clips' bounce left him walking a few centimetres above the floor.")]
+        [SerializeField] private bool _sinkToGround = true;
+        [Tooltip("Most the model may be lowered (m).")]
+        [SerializeField, Min(0f)] private float _maxSink = 0.07f;
+        [Tooltip("Speed (1/s) at which the sink follows the feet; high enough to keep each planted step on the floor.")]
+        [SerializeField, Min(0.1f)] private float _sinkSpeed = 18f;
+
         [Header("Cadence (written by the builder, measured on the clips)")]
         [Tooltip("Ground speed (m/s) at which the zany, angry and furious walks keep their planted foot still at speed 1.")]
         [SerializeField] private Vector3 _walkStrideSpeeds = new(1.6f, 1.9f, 2.2f);
@@ -142,6 +150,8 @@ namespace BetterTogether.Player
                 _model = _animator.transform;
                 _modelScale = _model.localScale;
                 _modelRotation = _model.localRotation;
+                _modelY = _model.localPosition.y;
+                CacheFeet();
                 // Read once: the squash changes the model's scale every frame.
                 var parentScale = _model.parent != null ? Mathf.Abs(_model.parent.lossyScale.y) : 1f;
                 _worldScale = Mathf.Max(0.01f, parentScale * Mathf.Abs(_modelScale.y) / _measuredAtScale);
@@ -158,6 +168,10 @@ namespace BetterTogether.Player
                 return;
             _model.localScale = _modelScale;
             _model.localRotation = _modelRotation;
+            var local = _model.localPosition;
+            local.y = _modelY;
+            _model.localPosition = local;
+            _sink = 0f;
         }
 
         /// <summary>
@@ -354,6 +368,52 @@ namespace BetterTogether.Player
             var moving = Mathf.Clamp01(_speed / 0.8f) * (_current == CampistaAccion.Ninguna ? 1f : 0f);
             var yaw = (Mathf.PerlinNoise(_seed, Time.time * frequency) * 2f - 1f) * amplitude * moving;
             _model.localRotation = _modelRotation * Quaternion.Euler(0f, yaw, 0f);
+            SinkToGround(dt);
+        }
+
+        private static readonly HumanBodyBones[] FootBones =
+            { HumanBodyBones.LeftFoot, HumanBodyBones.RightFoot, HumanBodyBones.LeftToes, HumanBodyBones.RightToes };
+
+        private readonly Transform[] _feet = new Transform[4];
+        private readonly float[] _feetRest = new float[4];
+        private float _modelY;
+        private float _sink;
+        private int _groundMask;
+
+        // The prefab's saved pose stands on the model's origin: each foot bone's height above it is that bone's height over its sole.
+        private void CacheFeet()
+        {
+            _groundMask = LayerMask.GetMask("Environment");
+            for (var i = 0; i < FootBones.Length; i++)
+            {
+                _feet[i] = _animator.isHuman ? _animator.GetBoneTransform(FootBones[i]) : null;
+                _feetRest[i] = _feet[i] != null ? _feet[i].position.y - _model.position.y : 0f;
+            }
+        }
+
+        // Presentation only: the model goes down by the gap between its lowest sole and the ground. The bones already carry last
+        // frame's sink, so it is added back to measure the clip as authored.
+        private void SinkToGround(float dt)
+        {
+            if (!_sinkToGround || _feet[0] == null || _feet[1] == null)
+                return;
+
+            var lowest = float.MaxValue;
+            for (var i = 0; i < _feet.Length; i++)
+            {
+                if (_feet[i] != null)
+                    lowest = Mathf.Min(lowest, _feet[i].position.y - _feetRest[i]);
+            }
+
+            var target = 0f;
+            var origin = _body.position + Vector3.up * 0.45f;
+            if (Physics.Raycast(origin, Vector3.down, out var hit, 1f, _groundMask, QueryTriggerInteraction.Ignore))
+                target = Mathf.Clamp(lowest + _sink - hit.point.y, 0f, _maxSink);
+
+            _sink = Mathf.Lerp(_sink, target, 1f - Mathf.Exp(-_sinkSpeed * dt));
+            var local = _model.localPosition;
+            local.y = _modelY - _sink;
+            _model.localPosition = local;
         }
 
         // ---------------------------------------------------------------- state names (shared with the builder)

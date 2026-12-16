@@ -181,6 +181,7 @@ namespace BetterTogether.UI
         private Petrifiable _trackedGnome;
         private bool _lastStone;
         private int _lastPresses;
+        private float _pressRollSign = 1f;
         private int _lastReleases;
         private int _lastThreatLevel;
         private float _lastRingFill = -1f;
@@ -435,10 +436,16 @@ namespace BetterTogether.UI
             if (gnome.PressCount != _lastPresses)
             {
                 _lastPresses = gnome.PressCount;
-                _labelPunch.Shake(_shakePixels, _shakeDuration);
+                // Each press hits harder as the break nears: the shake, the fov kick and an alternating roll all grow with it.
+                var effort = 1f + _pressEscalation * gnome.BreakFraction;
+                _labelPunch.Shake(_shakePixels * effort, _shakeDuration);
                 PulseRing();
                 if (CameraPunch.Instance != null)
-                    CameraPunch.Instance.PunchFov(0.6f, 0.08f);
+                {
+                    _pressRollSign = -_pressRollSign;
+                    CameraPunch.Instance.PunchFov(0.6f * effort, 0.08f);
+                    CameraPunch.Instance.PunchRoll(_pressRoll * effort * _pressRollSign, 0.1f);
+                }
             }
 
             if (gnome.ReleaseCount == _lastReleases)
@@ -462,6 +469,11 @@ namespace BetterTogether.UI
 
             flash.Flash(UiTheme.WithAlpha(UiTheme.Safe.flash, peak), duration);
         }
+
+        [Tooltip("How much stronger the last press feels than the first (0 = all the same).")]
+        [SerializeField, Min(0f)] private float _pressEscalation = 2f;
+        [Tooltip("Camera roll (degrees) of a press while struggling or breaking stone; it alternates sides.")]
+        [SerializeField, Min(0f)] private float _pressRoll = 0.8f;
 
         private void PulseRing()
         {
@@ -750,6 +762,8 @@ namespace BetterTogether.UI
                 {
                     _lastRingFill = fill;
                     _ringImage.fillAmount = fill;
+                    // The ring heats up from ember to white as it fills: the break is close.
+                    _ringImage.color = Color.Lerp(UiTheme.Safe.ember, Color.white, fill * fill);
                 }
 
                 if (mode == 0 || mode == 3)
