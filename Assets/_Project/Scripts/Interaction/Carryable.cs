@@ -703,6 +703,9 @@ namespace BetterTogether.Interaction
             // No predicted pose: the item stays in the hands until the authority lets it go, then NetworkTransform shows it
             // flying from the release pose. A frozen predicted pose would hang in front of the view while the real item flies.
             RPC_RequestThrow(who.Id, direction);
+            // The thrower feels the throw at once; everyone else sees it when the master lets the item go (RPC_PlayThrow).
+            if (ThrowJuice.Instance != null)
+                ThrowJuice.Instance.ThrowLocal();
         }
 
         /// <summary>Authority only: makes every holder let go.</summary>
@@ -1001,13 +1004,22 @@ namespace BetterTogether.Interaction
             _hasPendingThrow = true;
             BeginFlight(who);
 
-            if (_throwSfx != null)
-                RPC_PlayThrow(transform.position);
+            RPC_PlayThrow(transform.position, who.Id);
             if (Telemetry.Enabled) Telemetry.Begin("drop", who).Str("object", _displayName).Int("holders", 0).Str("reason", ReasonName(DropReason.Throw)).Send();
         }
 
+        // Presentation of a throw on every peer: the item's own throw sound if it has one, and the trail and whoosh of ThrowJuice.
         [Rpc(RpcSources.StateAuthority, RpcTargets.All)]
-        private void RPC_PlayThrow(Vector3 position) => _throwSfx.PlayAt(position);
+        private void RPC_PlayThrow(Vector3 position, NetworkBehaviourId throwerId)
+        {
+            if (_throwSfx != null)
+                _throwSfx.PlayAt(position);
+            var juice = ThrowJuice.Instance;
+            if (juice == null)
+                return;
+            var localThrower = Runner.TryFindBehaviour(throwerId, out PlayerInteractor thrower) && PlayerCharacter.IsLocalHumanObject(thrower);
+            juice.Thrown(this, position, localThrower);
+        }
 
         // Authority only, right after the kinematic rule made the released item dynamic (that rule zeroes its velocity).
         private void ApplyPendingThrow()

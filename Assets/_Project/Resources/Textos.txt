@@ -235,6 +235,8 @@ red.tardo	La conexión tardó demasiado.	The connection took too long.	A conexã
 red.fallo_motivo	No se pudo conectar ({0})	Could not connect ({0})	Não foi possível conectar ({0})
 fx.ja	¡JA!	HA!	HA!
 fx.pfft	¡PFFT!	PFFT!	PFFT!
+fx.pum	¡PUM!	BONK!	POW!
+fx.toc	¡TOC!	THUNK!	TOC!
 torre.atrapado	Estás atrapado	You are caught	Você está preso
 torre.petrificado	Estás petrificado	You are petrified	Você está petrificado
 torre.torre_petrificada	La torre está petrificada	The tower is petrified	A torre está petrificada

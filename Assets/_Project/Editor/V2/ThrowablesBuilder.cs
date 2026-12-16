@@ -3,6 +3,8 @@
 // (stones, apples, pine cones, bananas) around the camp of Scenes/V2/AlturasRed.unity without touching the map prefab. Each one is a
 // scene Carryable made from Prefabs/Items/Matches (like the repair items): one gnome carries it, and its right click throws it
 // (Carryable.CanThrow / Carryable.Throw.cs: it knocks down a gnome it hits and angers the camper bot).
+// It also adds the game feel of throwing (ThrowJuice: trail, hit star, dust, words, hit stop, view kicks, sounds), wired to the
+// gnome's cartoon effect materials (GnoMore > V2 > Efectos cartoon del gnomo) and existing sounds.
 // Idempotent: the previous "Lanzables" root is removed and made again. Works with the scene open or closed (it opens it additively
 // and saves it). The spots are a first proposal on the current Alturas layout (constants below): move them here and run it again.
 using BetterTogether.Interaction;
@@ -84,6 +86,7 @@ namespace BetterTogether.EditorTools.V2
             var rootGo = new GameObject(RootName);
             SceneManager.MoveGameObjectToScene(rootGo, scene);
             var root = rootGo.transform;
+            AddJuice(root);
             var counts = new int[4];
             foreach (var (kind, at) in Spots)
             {
@@ -142,6 +145,33 @@ namespace BetterTogether.EditorTools.V2
             visual.GetComponent<MeshRenderer>().sharedMaterial = MaterialFor(kind, color);
             SetMasterClient(go.GetComponent<NetworkObject>());
             return go;
+        }
+
+        private const string FxFolder = "Assets/_Project/Materials/V2";
+
+        private static void AddJuice(Transform root)
+        {
+            var go = new GameObject("JuiceLanzables");
+            go.transform.SetParent(root, false);
+            var juice = new SerializedObject(go.AddComponent<ThrowJuice>());
+            Assign(juice, "_puffMaterial", $"{FxFolder}/M2_FxPolvo.mat");
+            Assign(juice, "_impactMaterial", $"{FxFolder}/M2_FxImpacto.mat");
+            Assign(juice, "_trailMaterial", $"{FxFolder}/M2_FxEstela.mat");
+            Assign(juice, "_sparkMaterial", $"{FxFolder}/M2_FxRaya.mat");
+            Assign(juice, "_font", "Assets/_Project/Fonts/LilitaOne/LilitaOne-Regular SDF.asset");
+            Assign(juice, "_fontMaterial", "Assets/_Project/Fonts/LilitaOne/LilitaOne-Regular SDF Outline.mat");
+            Assign(juice, "_throwSound", "Assets/_Project/Audio/SFX/SFX_KickSwing.asset");
+            Assign(juice, "_hitSound", "Assets/_Project/Audio/SFX/SFX_KickHit.asset");
+            Assign(juice, "_confirmSound", "Assets/_Project/Audio/SFX/SFX_PhotoHit.asset");
+            juice.ApplyModifiedPropertiesWithoutUndo();
+        }
+
+        private static void Assign(SerializedObject target, string property, string assetPath)
+        {
+            var asset = AssetDatabase.LoadAssetAtPath<Object>(assetPath);
+            if (asset == null)
+                Debug.LogWarning($"{LogPrefix} Missing {assetPath}: {property} stays empty (that part of the feel is skipped).");
+            target.FindProperty(property).objectReferenceValue = asset;
         }
 
         // Name in the hierarchy, name shown to the players, collider box (m), shape and colour of each kind.

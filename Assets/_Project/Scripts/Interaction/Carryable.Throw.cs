@@ -2,6 +2,7 @@ using BetterTogether.Bot;
 using BetterTogether.Combat;
 using BetterTogether.Diagnostics;
 using BetterTogether.Player;
+using Fusion;
 using UnityEngine;
 
 namespace BetterTogether.Interaction
@@ -157,7 +158,7 @@ namespace BetterTogether.Interaction
                     kickable.Kick(direction * _hitKnockSpeed + Vector3.up * _hitKnockLift, transform.position);
             }
 
-            EndHit(player.Role == PlayerRole.Gnome ? "gnome" : "camper", playImpact);
+            EndHit(player, player.Role == PlayerRole.Gnome, playImpact, player.Role == PlayerRole.Gnome ? "gnome" : "camper");
         }
 
         private void HitCamperBot(CampistaBot bot, bool playImpact)
@@ -165,20 +166,43 @@ namespace BetterTogether.Interaction
             // A little more rage, and he goes to look where it was thrown from (then back to work if nobody is there). The bot's
             // authority is the master, like this item's; HitByCan ignores the call on any other peer.
             bot.HitByCan(_flightFrom);
-            EndHit("camper_bot", playImpact);
+            EndHit(bot, false, playImpact, "camper_bot");
         }
 
-        // It bounces back off whoever it hit instead of flying through, and the flight ends.
-        private void EndHit(string target, bool playImpact)
+        // It bounces back off whoever it hit instead of flying through, the flight ends and every peer plays the hit's feel.
+        private void EndHit(NetworkBehaviour victim, bool gnomeVictim, bool playImpact, string target)
         {
             if (Telemetry.Enabled && _flightThrower != null)
                 Telemetry.Begin("throw_hit", _flightThrower).Str("object", _displayName).Str("target", target).Send();
 
             var velocity = _flightVelocity;
             _body.linearVelocity = new Vector3(-velocity.x * _hitBounce, Mathf.Max(0f, velocity.y) * _hitBounce + 0.5f, -velocity.z * _hitBounce);
-            if (playImpact && _impactSfx != null)
-                RPC_PlayImpact(transform.position);
+            var flat = Vector3.ProjectOnPlane(velocity, Vector3.up);
+            RPC_PlayThrowHit(transform.position, flat.sqrMagnitude > 1e-4f ? flat.normalized : Vector3.zero,
+                _flightThrower != null ? _flightThrower.Id : default, victim != null ? victim.Id : default, gnomeVictim, playImpact);
             EndFlight();
+        }
+
+        // Presentation of a hit on every peer (ThrowJuice). Without juice in the scene, the plain impact sound plays instead.
+        [Rpc(RpcSources.StateAuthority, RpcTargets.All)]
+        private void RPC_PlayThrowHit(Vector3 position, Vector3 direction, NetworkBehaviourId throwerId, NetworkBehaviourId victimId,
+            NetworkBool gnomeVictim, NetworkBool playImpact)
+        {
+            var juice = ThrowJuice.Instance;
+            if (juice == null)
+            {
+                if (playImpact && _impactSfx != null)
+                    _impactSfx.PlayAt(position);
+                return;
+            }
+
+            NetworkBehaviour victim = null;
+            if (victimId.IsValid)
+                Runner.TryFindBehaviour(victimId, out victim);
+            var localThrower = throwerId.IsValid && Runner.TryFindBehaviour(throwerId, out PlayerInteractor thrower)
+                && PlayerCharacter.IsLocalHumanObject(thrower);
+            var localVictim = victim != null && PlayerCharacter.IsLocalHumanObject(victim);
+            juice.Hit(this, position, direction, victim, gnomeVictim, localThrower, localVictim);
         }
     }
 }
