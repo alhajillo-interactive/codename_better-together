@@ -49,7 +49,8 @@ namespace BetterTogether.EditorTools.V2
         // Car-relative points (local to the Caravana root).
         private static readonly Vector3 HoodCentre = new(3.4f, 1.65f, 0f);
         private static readonly Vector3 HoodSize = new(2.3f, 0.9f, 2.6f);
-        private static readonly Vector3 EngineInCar = new(3.2f, 1.05f, 0f);
+        // Centred in the open bay (windscreen 2.92 to nose 3.95, the engine is 1.03 m long): it no longer cuts the windscreen.
+        private static readonly Vector3 EngineInCar = new(3.43f, 1.05f, 0f);
         private static readonly Vector3 ExhaustPoint = new(-2.7f, 2.75f, 1.2f); // Up on the snorkel at the back (design T2: needs a tower).
         private const float DoorOut = 0.12f;
         // The visible horn (RepairPropModels.Horn): on the roof, a little in from the door side; its pull cord hangs beside the
@@ -58,6 +59,9 @@ namespace BetterTogether.EditorTools.V2
         private const float CordBesideDoor = 0.15f;
         private const float CordBelowDoorTop = 0.1f;
         private const float HornKnobHeight = 0.85f;
+        // The open hood (RepairPropModels.OpenHood): bay half width (the engine is 0.75 m deep), lid angle from the hood.
+        private const float HoodBayHalfWidth = 0.52f;
+        private const float HoodOpenDegrees = 115f; // Past the vertical: the lid's hinge end clears the engine's front.
         // Where the camper stands to use each spot (car-relative, on the ground): in front of the car, beside the door, beside the
         // exhaust. The bench's is in front of its long side, towards the car.
         private static readonly Vector3 HoodStand = new(5.5f, 0f, 0f);
@@ -118,13 +122,12 @@ namespace BetterTogether.EditorTools.V2
                 return false;
             }
 
-            // The two points that ride with the car are scene additions to the map's prefab instance: remove the previous ones.
-            foreach (var added in new[] { "MotorEnCarro", "HumoEscape", "Claxon" })
-            {
-                var old = car.Find(added);
-                if (old != null)
-                    Object.DestroyImmediate(old.gameObject);
-            }
+            // What rides with the car is a scene addition to the map's prefab instance: remove every previous copy (the cone clue
+            // used to pile up, one per build).
+            var added = new[] { "MotorEnCarro", "HumoEscape", "Claxon", "PinaEnEscape", "CapoAbierto" };
+            for (var i = car.childCount - 1; i >= 0; i--)
+                if (System.Array.IndexOf(added, car.GetChild(i).name) >= 0)
+                    Object.DestroyImmediate(car.GetChild(i).gameObject);
 
             var environment = LayerMask.NameToLayer("Environment");
             var bodyMaterial = MaterialOf(car.Find("Carroceria"));
@@ -147,6 +150,8 @@ namespace BetterTogether.EditorTools.V2
             var door = Spot(root, "PuntoPuerta", RepairSpotKind.Door, doorPosition, car.rotation, new Vector3(1.0f, 1.4f, 0.3f), environment);
             // The visible horn a gnome honks at the door (look only: the door spot above stays the interaction).
             Horn(car, doorVisual);
+            // The hood stays open the whole match (Bryan, 2026-12-16): the engine at EngineInCar sits in a visible bay.
+            OpenHood(car);
 
             // B · the bench, with the engine's resting point on it.
             var benchFloor = Ground(BenchPosition);
@@ -353,6 +358,13 @@ namespace BetterTogether.EditorTools.V2
 
         // The horn: trumpets on the roof above the door, the pull cord from an eyelet beside the door's hinge. Measured from the
         // door's mesh and the car's colliders, so it follows the caravan if it changes.
+        // The open hood on the cab, from the caravan's own hood measures (prefab space = car space).
+        private static void OpenHood(Transform car)
+        {
+            var (back, front, top) = CaravanCartoonBuilder.Hood;
+            RepairPropModels.OpenHood(car, back, front, top, HoodBayHalfWidth, HoodOpenDegrees);
+        }
+
         private static void Horn(Transform car, Transform doorVisual)
         {
             var door = doorVisual != null ? doorVisual.GetComponent<MeshFilter>() : null;

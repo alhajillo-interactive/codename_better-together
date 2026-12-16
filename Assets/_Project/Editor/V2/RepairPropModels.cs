@@ -118,9 +118,9 @@ namespace BetterTogether.EditorTools.V2
             SoftBox(body.K(Mt("Blanco")), new Vector3(0f, 0.53f, 0f), new Vector3(0.83f, 0.15f, 0.55f), 0.06f);
             SoftBox(body.K(Mt("Naranja")), new Vector3(0f, 0.525f, 0f), new Vector3(0.842f, 0.04f, 0.562f), 0.015f);
             var bolt = body.K(Mt("Amarillo"));
-            SoftBox(bolt, new Vector3(0.012f, 0.575f, -0.281f), new Vector3(0.03f, 0.07f, 0.014f), 0.006f, Quaternion.Euler(0f, 0f, -22f), 8, 1);
-            SoftBox(bolt, new Vector3(0f, 0.545f, -0.282f), new Vector3(0.06f, 0.018f, 0.014f), 0.005f, Quaternion.identity, 8, 1);
-            SoftBox(bolt, new Vector3(-0.012f, 0.515f, -0.281f), new Vector3(0.03f, 0.07f, 0.014f), 0.006f, Quaternion.Euler(0f, 0f, -22f), 8, 1);
+            SoftBox(bolt, new Vector3(0.1f, 0.585f, -0.282f), new Vector3(0.045f, 0.1f, 0.018f), 0.008f, Quaternion.Euler(0f, 0f, -22f), 8, 1);
+            SoftBox(bolt, new Vector3(0.085f, 0.545f, -0.284f), new Vector3(0.09f, 0.026f, 0.018f), 0.007f, Quaternion.identity, 8, 1);
+            SoftBox(bolt, new Vector3(0.07f, 0.5f, -0.282f), new Vector3(0.045f, 0.1f, 0.018f), 0.008f, Quaternion.Euler(0f, 0f, -22f), 8, 1);
             var boltHead = Lathe("Perno", Disc(0.024f, 0.022f));
             foreach (var (x, z) in new[] { (-0.36f, -0.2f), (0.36f, -0.2f), (-0.36f, 0.2f), (0.36f, 0.2f) })
                 body.Add(Mt("Cromo"), boltHead, Matrix4x4.Translate(new Vector3(x, 0.6f, z)));
@@ -161,6 +161,57 @@ namespace BetterTogether.EditorTools.V2
             return root;
         }
 
+        /// <summary>The open hood on the car (look only, no colliders): a shallow engine bay on the flat hood (dark floor, white
+        /// side and front walls with a rubber seal; the windshield closes it at the back), the lid hinged at the nose and
+        /// swung up past upright (front-hinged, so it never meets the windshield or the engine) with the camper's orange
+        /// stripes, and the chrome check rod. Car-local measures: the hood spans x back..front at height top.
+        /// Pivots: CapoAbierto/Tapa (rotate about z: 0 = closed).</summary>
+        public static Transform OpenHood(Transform car, float back, float front, float top, float halfWidth, float openDegrees)
+        {
+            const float wall = 0.12f, sink = 0.05f, skin = 0.04f, inset = 0.06f;
+            var root = new GameObject("CapoAbierto").transform;
+            root.SetParent(car, false);
+            root.gameObject.layer = car.gameObject.layer;
+            var bayFront = front - inset;
+            var length = bayFront - back;
+            var mid = (back + bayFront) * 0.5f;
+            var wallY = top + (wall - sink) * 0.5f;
+
+            var bay = new Model();
+            SoftBox(bay.K(Mt("Tinta")), new Vector3(mid, top + 0.006f, 0f), new Vector3(length, 0.012f, halfWidth * 2f), 0.004f, Quaternion.identity, 12, 1);
+            foreach (var side in new[] { -1f, 1f })
+            {
+                SoftBox(bay.K(Mt("Blanco")), new Vector3(mid, wallY, side * halfWidth), new Vector3(length, wall + sink, skin), 0.012f, Quaternion.identity, 12, 1);
+                SoftBox(bay.K(Mt("Tinta")), new Vector3(mid, top + wall + 0.006f, side * halfWidth), new Vector3(length, 0.014f, skin + 0.012f), 0.005f, Quaternion.identity, 8, 1);
+            }
+
+            SoftBox(bay.K(Mt("Blanco")), new Vector3(bayFront, wallY, 0f), new Vector3(skin, wall + sink, halfWidth * 2f + skin), 0.012f, Quaternion.identity, 12, 1);
+            SoftBox(bay.K(Mt("Tinta")), new Vector3(bayFront, top + wall + 0.006f, 0f), new Vector3(skin + 0.012f, 0.014f, halfWidth * 2f + skin), 0.005f, Quaternion.identity, 8, 1);
+            bay.Bake(root, "Hueco", Vector3.zero);
+
+            // The lid, built closed along -x from its hinge at the nose, then swung up (negative z turns its back edge up).
+            var lidLength = front - back;
+            var lidWidth = halfWidth * 2f + 0.1f;
+            var lid = new Model();
+            SoftBox(lid.K(Mt("Blanco")), new Vector3(-lidLength * 0.5f, skin * 0.5f, 0f), new Vector3(lidLength, skin, lidWidth), 0.018f);
+            SoftBox(lid.K(Mt("Carter")), new Vector3(-lidLength * 0.5f, -0.002f, 0f), new Vector3(lidLength - 0.12f, 0.008f, lidWidth - 0.12f), 0.003f, Quaternion.identity, 12, 1);
+            foreach (var z in new[] { -0.26f, 0.26f })
+                SoftBox(lid.K(Mt("Naranja")), new Vector3(-lidLength * 0.5f, skin + 0.002f, z), new Vector3(lidLength - 0.04f, 0.008f, 0.09f), 0.003f, Quaternion.identity, 8, 1);
+            var hinge = new Vector3(bayFront, top + wall, 0f);
+            var turn = Quaternion.Euler(0f, 0f, -openDegrees);
+            var lidT = lid.Bake(root, "Tapa", hinge);
+            lidT.localRotation = turn;
+
+            // Check rod from the bay's side rim, behind the hinge, to the lid's underside a third of the way up.
+            var rodZ = halfWidth - 0.06f;
+            var rodFoot = new Vector3(bayFront - length * 0.35f, top + wall, rodZ);
+            var lidPoint = hinge + turn * new Vector3(-lidLength * 0.35f, -0.01f, 0f) + Vector3.forward * rodZ;
+            var rod = new Model();
+            rod.K(Mt("Cromo")).Tube(new[] { rodFoot, lidPoint }, 0.012f, 6);
+            rod.Bake(root, "Varilla", Vector3.zero);
+            return root;
+        }
+
         /// <summary>The visible horn on the car: two truck trumpets on the roof (trumpets along the car's +x) and, beside the door,
         /// a pull cord from a wall eyelet down to an orange knob. Pivots: Trompeta1, Trompeta2 (stretch along x), Cordon (at the
         /// eyelet: scale y to stretch it), Cordon/Pomo (the knob a gnome hangs from).</summary>
@@ -171,8 +222,8 @@ namespace BetterTogether.EditorTools.V2
             root.gameObject.layer = car.gameObject.layer;
 
             var mount = new Model();
-            SoftBox(mount.K(Mt("Acero")), new Vector3(0f, 0.04f, 0f), new Vector3(0.14f, 0.08f, 0.12f), 0.015f);
-            SoftBox(mount.K(Mt("Acero")), new Vector3(0.02f, 0.13f, 0f), new Vector3(0.2f, 0.11f, 0.24f), 0.025f);
+            SoftBox(mount.K(Mt("Acero")), new Vector3(0f, 0.05f, 0f), new Vector3(0.2f, 0.1f, 0.16f), 0.02f);
+            SoftBox(mount.K(Mt("Acero")), new Vector3(0.03f, 0.17f, 0f), new Vector3(0.28f, 0.15f, 0.36f), 0.035f);
             mount.Bake(root, "SoporteClaxon", roofLocal);
 
             var trumpet = Lathe("Trompeta", new[]
@@ -183,7 +234,7 @@ namespace BetterTogether.EditorTools.V2
             // Decreasing radius: the cone faces the mouth.
             var bell = Lathe("TrompetaBoca", new[] { new Vector2(0.118f, 0.503f), new Vector2(0.06f, 0.485f), new Vector2(0f, 0.47f) });
             var along = Quaternion.Euler(0f, 0f, -90f);
-            foreach (var (name, at, size) in new[] { ("Trompeta1", new Vector3(0.0f, 0.22f, 0.06f), 1f), ("Trompeta2", new Vector3(0.02f, 0.13f, -0.07f), 0.72f) })
+            foreach (var (name, at, size) in new[] { ("Trompeta1", new Vector3(0.0f, 0.3f, 0.09f), 1.7f), ("Trompeta2", new Vector3(0.03f, 0.17f, -0.11f), 1.25f) })
             {
                 var t = new Model();
                 t.Add(Mt("Cromo"), trumpet, Matrix4x4.TRS(Vector3.zero, along, Vector3.one * size));
@@ -292,6 +343,9 @@ namespace BetterTogether.EditorTools.V2
             foreach (var z in new[] { -0.215f, 0.215f })
                 SoftBox(plastic, new Vector3(0f, 0.2f, z), new Vector3(0.62f, 0.4f, 0.03f), 0.012f, Quaternion.identity, 12, 1);
             SoftBox(plastic, new Vector3(0.295f, 0.2f, 0f), new Vector3(0.03f, 0.4f, 0.46f), 0.012f, Quaternion.identity, 12, 1);
+            // Dark inside, so the open mouth reads as a hole.
+            SoftBox(m.K(Mt("TintaSuelo")), new Vector3(0.275f, 0.2f, 0f), new Vector3(0.012f, 0.34f, 0.4f), 0.004f, Quaternion.identity, 8, 1);
+            SoftBox(m.K(Mt("TintaSuelo")), new Vector3(0f, 0.034f, 0f), new Vector3(0.56f, 0.008f, 0.4f), 0.003f, Quaternion.identity, 8, 1);
             // Lip round the open mouth.
             SoftBox(plastic, new Vector3(-0.3f, 0.015f, 0f), new Vector3(0.05f, 0.04f, 0.5f), 0.012f, Quaternion.identity, 8, 1);
             SoftBox(plastic, new Vector3(-0.3f, 0.39f, 0f), new Vector3(0.05f, 0.04f, 0.5f), 0.012f, Quaternion.identity, 8, 1);
@@ -479,7 +533,8 @@ namespace BetterTogether.EditorTools.V2
         {
             var root = Pivot(parent, "Modelo", Vector3.zero);
             const float y0 = 0.05f, height = 0.66f, maxR = 0.27f;
-            float RadiusAt(float t) => maxR * Mathf.Pow(Mathf.Sin(Mathf.PI * Mathf.Clamp01(t)), 0.7f) * (1.06f - 0.22f * t);
+            // Max(0): sin(pi) is a hair below zero and Pow of a negative is NaN.
+            float RadiusAt(float t) => maxR * Mathf.Pow(Mathf.Max(0f, Mathf.Sin(Mathf.PI * Mathf.Clamp01(t))), 0.7f) * (1.06f - 0.22f * t);
 
             var core = new Model();
             var profile = new Vector2[15];

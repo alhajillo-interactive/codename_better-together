@@ -147,6 +147,29 @@ namespace BetterTogether.EditorTools.V2
         /// <summary>Front face of the nose block in prefab space (the bull bar). The hood boost route starts here.</summary>
         public static float NoseFrontX => FaceX + 0.42f;
 
+        /// <summary>The flat hood in prefab space, from the body sections that stay low (no higher than the cab hood
+        /// design box): back = foot of the windshield, front = the face, top = the hood surface past the windshield foot.</summary>
+        public static (float back, float front, float top) Hood
+        {
+            get
+            {
+                float back = float.PositiveInfinity, front = float.NegativeInfinity, top = float.NegativeInfinity;
+                foreach (var s in BodySections)
+                {
+                    if (s.top > HeightsBlockoutBuilder.CabHood + 0.1f)
+                        continue;
+                    if (s.x < back)
+                        back = s.x;
+                    front = Mathf.Max(front, s.x);
+                }
+
+                foreach (var s in BodySections)
+                    if (s.x > back && s.top <= HeightsBlockoutBuilder.CabHood + 0.1f)
+                        top = Mathf.Max(top, s.top);
+                return (back, front, top);
+            }
+        }
+
         /// <summary>Static boxes for the parts that stick out of the measured design colliders (which stay as they are): the
         /// off-road wheels and their flares, the bumpers, the spare wheel and the fold-out staircase. They live on a child that
         /// does not move (the wheels spin) and on the Environment layer, so players collide with them and the gnome NavMesh
