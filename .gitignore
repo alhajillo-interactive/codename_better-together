@@ -129,3 +129,6 @@ Thumbs.db
 
 # Worktrees de agentes (Claude Code)
 .claude/worktrees/
+
+# Captures and videos of QA sessions (heavy; kept local).
+/Docs/capturas/
