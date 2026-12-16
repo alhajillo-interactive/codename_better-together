@@ -259,6 +259,9 @@ namespace BetterTogether.Networking
         /// <summary>True while the door is open and the local gnome is still inside the house (the HUD shows the exit line then).</summary>
         public bool LocalStillInside => _spawned && DoorOpened && !HouseDisappearing && LocalInside();
 
+        /// <summary>Where the house's door is, for the HUD's arrow while the local player still has to walk out.</summary>
+        public Vector3 DoorPosition => _door != null ? _door.Centre : transform.position;
+
         private bool LocalInside()
         {
             var local = PlayerCharacter.Local;

@@ -1,4 +1,3 @@
-using BetterTogether.Environment;
 using BetterTogether.Interaction;
 using BetterTogether.Localization;
 using BetterTogether.Match;
@@ -11,12 +10,13 @@ using UnityEngine.UI;
 namespace BetterTogether.Repair
 {
     /// <summary>
-    /// The repair on screen. The camper sees one beacon (where to go now) and a 2–4 word instruction, a bar while something waits and
-    /// a red warning when a pressure is about to cost progress. Gnomes see what the camper is doing now (no beacon). It never says
-    /// whether something was sabotaged. Built in code on its own overlay canvas; everything is derived from <see cref="CarRepair"/>
+    /// The repair on screen. Each player sees their own objective: a short instruction at the top (what to do now), the objective list
+    /// top left (the side's goal, its lines with the current one marked; gnomes also read what the camper is doing) and one arrow with
+    /// the distance and the name of the place (<see cref="RepairHUD"/>'s Objectives part decides all three from the same answer). It
+    /// never says whether something was sabotaged. Built in code on its own overlay canvas; everything is derived from <see cref="CarRepair"/>
     /// every frame, and texts only change when the instruction does (no allocations per frame).
     /// </summary>
-    public sealed class RepairHUD : MonoBehaviour
+    public sealed partial class RepairHUD : MonoBehaviour
     {
         [Tooltip("Height of the beacon above its target (m).")]
         [SerializeField, Min(0f)] private float _beaconHeight = 1.6f;
@@ -38,14 +38,16 @@ namespace BetterTogether.Repair
         private RectTransform _beacon;
         private Image _beaconArrow;
         private TMP_Text _beaconDistance;
+        private TMP_Text _beaconLabel;
+        private string _lastBeaconLabel;
         private string _lastInstruction;
-        private bool _lastCamper;
         private TMP_Text _warningSeconds;
         private string _lastWarning;
         private int _lastWarningSecond = -1;
         private int _lastDistance = -1;
         private TMP_Text _disasters;
         private int _lastDisasters = -1;
+        private Language _lastDisastersLanguage;
         private Image _soot;
 
         private void Awake() => Build();
@@ -59,25 +61,19 @@ namespace BetterTogether.Repair
             if (_root.activeSelf != show)
                 _root.SetActive(show);
             if (!show)
+            {
+                _listKey = -1;
                 return;
+            }
 
+            // One objective for the local player (text, list row, arrow), from replicated state only: the top pill says what to do
+            // now, the list on the left shows the whole goal with the current line marked, and the arrow points where to go.
             var camper = local.Role == PlayerRole.Camper;
-            bool hasTarget;
-            Vector3 target;
-            string text;
-            var gnomeCarries = !camper && PlayerInteractor.Local != null ? PlayerInteractor.Local.Carried : null;
-            if (!camper && GnomeGuide(repair, gnomeCarries, out target, out text))
-            {
-                // A gnome with an ingredient in hand is shown where its trap goes (and whether it is the moment).
-                hasTarget = true;
-                SetInstruction(text, true);
-            }
-            else
-            {
-                // Otherwise gnomes read the camper's guide: it depends on what the camper carries, not on what the gnome carries.
-                hasTarget = Guide(repair, camper ? PlayerInteractor.Local : CamperInteractor(), out target, out text);
-                SetInstruction(text, camper);
-            }
+            var objective = camper
+                ? CamperObjective(repair, PlayerInteractor.Local, true)
+                : GnomeObjective(repair, local, PlayerInteractor.Local);
+            SetInstruction(objective.Text);
+            UpdateObjectiveList(repair, camper, objective);
 
             UpdateDisasters(repair.Disasters);
             var soot = camper ? Mathf.Clamp01(repair.SootRemaining / Mathf.Max(0.01f, repair.SootSeconds)) : 0f;
@@ -89,53 +85,8 @@ namespace BetterTogether.Repair
             if (_barBack.gameObject.activeSelf)
                 _barBack.gameObject.SetActive(false);
 
-            string label = null;
-            var left = 0f;
-            UpdateWarning(label, left);
-            // A gnome with empty hands gets a compass to the current mission: the door first, then an open trap, then the horn.
-            if (!camper && gnomeCarries == null)
-                hasTarget = GnomeMission(repair, local.transform.position, out target);
-
-            UpdateBeacon(hasTarget, target);
-        }
-
-        // The gnomes' current mission, from replicated state only: the burrow door while it is shut; then the nearest ingredient
-        // whose trap is open and not armed yet; then the horn while it may still sound. None: no compass.
-        private static bool GnomeMission(CarRepair repair, Vector3 from, out Vector3 target)
-        {
-            target = default;
-            var door = BurrowKeySlot.Current;
-            if (door != null && !door.IsOpen)
-            {
-                target = door.transform.position;
-                return true;
-            }
-
-            var best = float.MaxValue;
-            for (var trap = TrapKind.Honey; trap <= TrapKind.Cone; trap++)
-            {
-                var ingredient = repair.GetIngredient(trap);
-                if (ingredient == null || !repair.WindowOpen(trap) || repair.IsArmed(trap))
-                    continue;
-
-                var distance = (ingredient.transform.position - from).sqrMagnitude;
-                if (distance < best)
-                {
-                    best = distance;
-                    target = ingredient.transform.position;
-                }
-            }
-
-            if (best < float.MaxValue)
-                return true;
-
-            if (repair.Door != null && !repair.HornUsed && repair.Step >= RepairStep.Repair && repair.Step < RepairStep.Gone)
-            {
-                target = repair.Door.Position;
-                return true;
-            }
-
-            return false;
+            UpdateWarning(null, 0f);
+            UpdateBeacon(objective.HasTarget, objective.Target, objective.Label);
         }
 
         // What the camper should do now, and where. Tyres are a parallel task: they are suggested during the waits and before starting.
@@ -161,118 +112,24 @@ namespace BetterTogether.Repair
             return _camperInteractor;
         }
 
-        private static bool Guide(CarRepair repair, PlayerInteractor camper, out Vector3 target, out string text)
-        {
-            target = default;
-            var carried = camper != null && camper.Role == PlayerRole.Camper ? camper.Carried : null;
-
-            // Without trousers: get them back (a gnome may be running off with them).
-            if (repair.NoPants && repair.PantsItem != null && repair.Step < RepairStep.Gone)
-            {
-                target = repair.PantsItem.transform.position;
-                text = repair.PantsItem.IsHeldByGnomes ? Loc.FromSpanish("¡Un gnomo tiene tus pantalones!") : Loc.FromSpanish("Recupera tus pantalones");
-                return true;
-            }
-
-            // What a trap broke comes first: the car cannot start with it.
-            if (repair.IsClogged && repair.Step < RepairStep.Gone)
-            {
-                target = repair.Exhaust.Position;
-                text = Loc.FromSpanish("Destapa el escape");
-                return true;
-            }
-
-            switch (repair.Step)
-            {
-                case RepairStep.TakeEngine:
-                    var carriesEngine = carried != null && carried == repair.EngineItem;
-                    target = carriesEngine ? repair.Bench.Position : repair.EngineItem.transform.position;
-                    text = carriesEngine ? Loc.FromSpanish("Lleva el motor a la mesa") : Loc.FromSpanish("Saca el motor del carro");
-                    return true;
-                case RepairStep.Repair:
-                    if (carried != null && (carried == repair.OilItem && !repair.OilOnBench || carried == repair.ToolsItem && !repair.ToolsOnBench))
-                    {
-                        target = repair.Bench.Position;
-                        text = Loc.FromSpanish("Déjalo en la mesa");
-                        return true;
-                    }
-
-                    if (!repair.OilOnBench)
-                    {
-                        target = repair.OilItem.transform.position;
-                        text = Loc.FromSpanish("Trae el aceite");
-                        return true;
-                    }
-
-                    if (!repair.ToolsOnBench)
-                    {
-                        target = repair.ToolsItem.transform.position;
-                        text = Loc.FromSpanish("Trae las herramientas");
-                        return true;
-                    }
-
-                    target = repair.Bench.Position;
-                    text = Loc.FromSpanish("Repara el motor");
-                    return true;
-                case RepairStep.MountEngine:
-                    var holdsEngine = carried != null && carried == repair.EngineItem;
-                    target = holdsEngine ? repair.Hood.Position : repair.EngineItem.transform.position;
-                    text = holdsEngine ? Loc.FromSpanish("Monta el motor en el carro") : Loc.FromSpanish("Coge el motor reparado");
-                    return true;
-                case RepairStep.Start:
-                    target = repair.Door.Position;
-                    text = Loc.FromSpanish("Arranca el carro");
-                    return true;
-                default:
-                    text = Loc.FromSpanish("¡Se va!");
-                    return false;
-            }
-        }
-
-        // Where the ingredient a gnome carries is planted, and whether it is the moment (the trap's window).
-        private static bool GnomeGuide(CarRepair repair, Carryable carried, out Vector3 target, out string text)
-        {
-            target = default;
-            text = null;
-            if (carried == null || !carried.TryGetComponent<RepairItem>(out var item))
-                return false;
-
-            switch (item.Kind)
-            {
-                case RepairItemKind.Honey:
-                    target = repair.EngineSpot.Position;
-                    text = repair.WindowOpen(TrapKind.Honey) ? Loc.FromSpanish("Echa la miel en el motor") : Loc.FromSpanish("Miel: espera, ya no es el momento");
-                    return true;
-                case RepairItemKind.Cone:
-                    target = repair.Exhaust.Position;
-                    text = repair.WindowOpen(TrapKind.Cone) ? Loc.FromSpanish("Piña al escape: haced torre") : Loc.FromSpanish("Piña: el escape ya está caliente");
-                    return true;
-            }
-
-            return false;
-        }
-
         private void UpdateDisasters(int count)
         {
-            if (count == _lastDisasters)
+            if (count == _lastDisasters && Loc.Current == _lastDisastersLanguage)
                 return;
             _lastDisasters = count;
+            _lastDisastersLanguage = Loc.Current;
             // Plain digits: the HUD font has no dot glyphs (a fallback glyph would dirty the TMP fallback atlas).
             var needed = MatchManager.Instance != null ? MatchManager.Instance.DisastersToWin : 2;
-            _disasters.SetText(Loc.FromSpanish("Desastres") + " {0}/{1}", Mathf.Clamp(count, 0, needed), needed);
+            _disasters.SetText(Loc.T("objetivo.desastres"), Mathf.Clamp(count, 0, needed), needed);
         }
 
-        private static bool Is(Carryable carried, RepairItemKind kind) =>
-            carried != null && carried.TryGetComponent<RepairItem>(out var item) && item.Kind == kind;
-
-        // Gnomes read the same instruction with a prefix; the string is only built when the instruction changes.
-        private void SetInstruction(string text, bool camper)
+        // The top pill: what the local player does now. The string is only set when the instruction (or the language) changes.
+        private void SetInstruction(string text)
         {
-            if (camper == _lastCamper && (ReferenceEquals(text, _lastInstruction) || text == _lastInstruction))
+            if (ReferenceEquals(text, _lastInstruction))
                 return;
             _lastInstruction = text;
-            _lastCamper = camper;
-            _instruction.SetText(camper ? text : Loc.FromSpanish("El campista: ") + text);
+            _instruction.SetText(text ?? string.Empty);
         }
 
         private void UpdateWarning(string label, float left)
@@ -296,7 +153,7 @@ namespace BetterTogether.Repair
             _warningSeconds.SetText("{0} s", second);
         }
 
-        private void UpdateBeacon(bool on, Vector3 target)
+        private void UpdateBeacon(bool on, Vector3 target, string label)
         {
             var camera = Camera.main;
             on &= camera != null;
@@ -344,6 +201,12 @@ namespace BetterTogether.Repair
                 _lastDistance = distance;
                 _beaconDistance.SetText("{0} m", distance);
             }
+
+            if (!ReferenceEquals(label, _lastBeaconLabel))
+            {
+                _lastBeaconLabel = label;
+                _beaconLabel.SetText(label ?? string.Empty);
+            }
         }
 
         #region Build
@@ -373,10 +236,15 @@ namespace BetterTogether.Repair
             pillRect.anchorMin = pillRect.anchorMax = new Vector2(0.5f, 1f);
             pillRect.pivot = new Vector2(0.5f, 1f);
             pillRect.anchoredPosition = new Vector2(0f, -24f);
-            pillRect.sizeDelta = new Vector2(620f, 64f);
+            pillRect.sizeDelta = new Vector2(760f, 64f);
             pill.color = UiTheme.WithAlpha(theme.ink, 0.82f);
             _instruction = NewText("Instruction", pill.transform, theme, 34f, theme.cream);
             Stretch(_instruction.rectTransform);
+            _instruction.margin = new Vector4(16f, 0f, 16f, 0f);
+            // Long instructions (the gnomes' tower ones) shrink to fit instead of spilling out of the pill.
+            _instruction.enableAutoSizing = true;
+            _instruction.fontSizeMin = 22f;
+            _instruction.fontSizeMax = 34f;
 
             // Soot on the camper's face after the cone's backfire: a dark veil that fades.
             _soot = NewImage("Hollin", _root.transform, Color.clear);
@@ -430,6 +298,12 @@ namespace BetterTogether.Repair
             _beaconDistance = NewText("Distance", beaconGo.transform, theme, 24f, theme.cream);
             _beaconDistance.rectTransform.sizeDelta = new Vector2(120f, 30f);
             _beaconDistance.rectTransform.anchoredPosition = new Vector2(0f, -34f);
+            // What the arrow points at, in one or two words, under the distance.
+            _beaconLabel = NewText("Label", beaconGo.transform, theme, 24f, _beaconColor);
+            _beaconLabel.rectTransform.sizeDelta = new Vector2(260f, 30f);
+            _beaconLabel.rectTransform.anchoredPosition = new Vector2(0f, -64f);
+
+            BuildObjectiveList(theme);
 
             _root.SetActive(false);
         }

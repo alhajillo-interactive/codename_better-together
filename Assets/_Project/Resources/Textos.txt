@@ -392,3 +392,60 @@ sala.salir_casa	Salgan de la casa ({0}/{1} fuera)	Leave the house ({0}/{1} outsi
 sala.salir_casa_tiempo	Salgan de la casa ({0}/{1} fuera). Quien siga dentro saldrá en {2} s	Leave the house ({0}/{1} outside). Anyone still inside goes out in {2} s	Saiam da casa ({0}/{1} fora). Quem ficar dentro sai em {2} s
 sala.fuera_casa	Te llevamos afuera: la casa se va a cerrar	We moved you outside: the house is closing	Levamos você para fora: a casa vai fechar
 sala.puerta_pendiente	Preparando la salida…	Preparing to leave…	Preparando a saída…
+# Lista de objetivos y flecha de la reparación del carro (RepairHUD). objetivo.f_* = nombre corto bajo la flecha.
+objetivo.titulo	Objetivo	Objective	Objetivo
+objetivo.meta_campista	Arregla el carro y vete	Fix the car and drive away	Conserte o carro e vá embora
+objetivo.meta_gnomos	Provocad {0} Desastres antes de que se vaya	Cause {0} Disasters before he leaves	Causem {0} Desastres antes que ele vá embora
+objetivo.paso_motor	Lleva el motor a la mesa	Take the engine to the bench	Leve o motor para a bancada
+objetivo.paso_reparar	Repara el motor (aceite y herramientas)	Repair the engine (oil and tools)	Conserte o motor (óleo e ferramentas)
+objetivo.paso_montar	Monta el motor en el carro	Put the engine back in the car	Coloque o motor de volta no carro
+objetivo.paso_arrancar	Arranca y vete	Start it and drive away	Dê a partida e vá embora
+objetivo.desastres	Desastres {0}/{1}	Disasters {0}/{1}	Desastres {0}/{1}
+objetivo.sal_casa	Sal de la casa	Get out of the house	Saia da casa
+objetivo.espera_puerta	Espera: los gnomos abren su madriguera	Wait: the gnomes are opening their burrow	Espere: os gnomos estão abrindo a toca
+objetivo.pantalones_gnomo	¡Un gnomo tiene tus pantalones!	A gnome has your trousers!	Um gnomo está com suas calças!
+objetivo.recupera_pantalones	Recupera tus pantalones	Get your trousers back	Recupere suas calças
+objetivo.destapa_escape	Destapa el escape	Unblock the exhaust	Desentupa o escapamento
+objetivo.saca_motor	Saca el motor del carro	Take the engine out of the car	Tire o motor do carro
+objetivo.lleva_motor_mesa	Lleva el motor a la mesa	Take the engine to the bench	Leve o motor para a bancada
+objetivo.dejalo_mesa	Déjalo en la mesa	Put it on the bench	Deixe na bancada
+objetivo.trae_aceite	Trae el aceite	Bring the oil	Traga o óleo
+objetivo.trae_herramientas	Trae las herramientas	Bring the tools	Traga as ferramentas
+objetivo.repara_motor	Repara el motor	Repair the engine	Conserte o motor
+objetivo.coge_motor	Coge el motor reparado	Pick up the repaired engine	Pegue o motor consertado
+objetivo.monta_motor	Monta el motor en el carro	Put the engine back in the car	Coloque o motor de volta no carro
+objetivo.arranca	Arranca el carro	Start the car	Dê a partida no carro
+objetivo.se_va	¡Se va!	He's leaving!	Ele está indo embora!
+objetivo.coge_seta	Coged la seta llave	Get the key mushroom	Peguem o cogumelo chave
+objetivo.sube_seta	Torre de 3 junto al tronco: el de arriba pone la seta (E)	Tower of 3 by the trunk: the top one places the mushroom (E)	Torre de 3 junto ao tronco: o de cima coloca o cogumelo (E)
+objetivo.miel_echa	Echa la miel en el motor	Pour the honey on the engine	Jogue o mel no motor
+objetivo.miel_tarde	Miel: ya no es el momento	Honey: too late for that now	Mel: agora já não dá
+objetivo.pina_escape	Piña al escape: haced torre	Cone in the exhaust: make a tower	Pinha no escapamento: façam torre
+objetivo.pina_tarde	Piña: el escape ya está caliente	Cone: the exhaust is already hot	Pinha: o escapamento já está quente
+objetivo.rescata	Rescata a tu compañero de la jaula	Free your teammate from the cage	Liberte seu colega da jaula
+objetivo.coge_miel	Coge la miel del panal: haced torre de 2	Get the honey from the hive: tower of 2	Pegue o mel da colmeia: torre de 2
+objetivo.coge_pina	Coge la piña gigante	Get the giant pine cone	Pegue a pinha gigante
+objetivo.ayuda_pina	Ayuda con la piña: haced torre en el escape	Help with the cone: make a tower at the exhaust	Ajude com a pinha: façam torre no escapamento
+objetivo.bocina	Toca la bocina del carro para distraer al campista	Honk the car's horn to distract the camper	Toque a buzina do carro para distrair o campista
+objetivo.molesta	Estorba al campista y protege a los tuyos	Get in the camper's way and protect your team	Atrapalhe o campista e proteja seus colegas
+objetivo.trampa_miel	Miel en el motor	Honey on the engine	Mel no motor
+objetivo.trampa_pina	Piña en el escape	Cone in the exhaust	Pinha no escapamento
+objetivo.fila_bocina	Tocar la bocina	Honk the horn	Tocar a buzina
+objetivo.estado_puesta	puesta	planted	plantada
+objetivo.estado_ahora	¡ahora!	now!	agora!
+objetivo.estado_aun_no	aún no	not yet	ainda não
+objetivo.el_campista	El campista: {0}	The camper: {0}	O campista: {0}
+objetivo.f_puerta	Puerta	Door	Porta
+objetivo.f_pantalones	Pantalones	Trousers	Calças
+objetivo.f_escape	Escape	Exhaust	Escapamento
+objetivo.f_mesa	Mesa	Bench	Bancada
+objetivo.f_motor	Motor	Engine	Motor
+objetivo.f_aceite	Aceite	Oil	Óleo
+objetivo.f_herramientas	Herramientas	Tools	Ferramentas
+objetivo.f_carro	Carro	Car	Carro
+objetivo.f_tronco	Tronco	Trunk	Tronco
+objetivo.f_seta	Seta llave	Key mushroom	Cogumelo chave
+objetivo.f_jaula	Jaula	Cage	Jaula
+objetivo.f_miel	Miel	Honey	Mel
+objetivo.f_pina	Piña	Pine cone	Pinha
+objetivo.f_bocina	Bocina	Horn	Buzina
