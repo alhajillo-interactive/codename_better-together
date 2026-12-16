@@ -234,6 +234,13 @@ namespace BetterTogether.Player
         /// </summary>
         public bool DanceLatched { get; set; }
 
+        /// <summary>
+        /// Local owner only: "Estatua" picked on the emote wheel keeps the gnome crouched (read by <see cref="HumanMoveIntent"/>) so
+        /// <see cref="GardenDisguise"/> turns it into an ornament. Moving, jumping or the disguise ending clears it. Not networked: the crouch
+        /// and the disguise replicate on their own.
+        /// </summary>
+        public bool StatueLatched { get; set; }
+
         [Networked] private float AnimationMovement { get; set; }
         [Networked] private NetworkBool AnimationJump { get; set; }
         [Networked] private NetworkBool AnimationDancing { get; set; }
@@ -563,7 +570,11 @@ namespace BetterTogether.Player
             // FixedUpdateNetwork may not run every rendered frame, so buffer the press.
             // _jump is only assigned on the state authority (see Spawned).
             if (_jump != null && _jump.WasPressedThisFrame() && !IsRiding && !IsCaptured)
+            {
                 _jumpBufferTimer = Mathf.Max(_jumpBuffer, 0.001f);
+                // Jumping wakes a statue picked on the emote wheel.
+                StatueLatched = false;
+            }
         }
 
         // Owner only: remembers the capsule under the feet when it belongs to another player (Move calls this).

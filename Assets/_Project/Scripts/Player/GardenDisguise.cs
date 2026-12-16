@@ -13,6 +13,7 @@ namespace BetterTogether.Player
     /// Garden-gnome disguise. A gnome that stays crouched and still for a moment turns into a painted ceramic ornament:
     /// the camper's gaze can't pick it as a NEW lock target while it is disguised (a lock that already exists stays).
     /// Moving, standing up, interacting, carrying, riding, being petrified or being kicked ends it.
+    /// A person gets there with "Estatua" on the emote wheel (<see cref="PlayerMovement.StatueLatched"/> crouches for them; moving or jumping wakes it).
     /// Shared mode: only the owner writes <see cref="Disguised"/> (in FixedUpdateNetwork); the camper's gaze decides with
     /// that replicated bool, and every client presents the tint and the frozen pose in Render.
     /// Late joiner: Render snaps to the replicated state. Master change: irrelevant, the player owns the state.
@@ -24,6 +25,8 @@ namespace BetterTogether.Player
         [Header("Rules")]
         [Tooltip("Seconds the gnome must stay crouched and still before it disguises.")]
         [SerializeField] private float _holdStill = 1f;
+        [Tooltip("Seconds of stillness before the disguise when the player picked \"Estatua\" on the emote wheel (it crouches for them).")]
+        [SerializeField, Min(0f)] private float _holdStillOnRequest = 0.3f;
         [Tooltip("Speed (m/s) under which the gnome counts as still.")]
         [SerializeField] private float _stillSpeed = 0.1f;
         [Tooltip("Seconds after the disguise ends before the gnome can disguise again.")]
@@ -144,6 +147,14 @@ namespace BetterTogether.Player
             if (_cooldownLeft > 0f)
                 _cooldownLeft -= dt;
 
+            // "Estatua" from the emote wheel: drop the request when something forbids the ornament, so the gnome doesn't stay crouched.
+            var requested = _movement.StatueLatched;
+            if (requested && !Disguised && !CanBeStatue(stunned))
+            {
+                _movement.StatueLatched = false;
+                requested = false;
+            }
+
             if (Disguised)
             {
                 _disguisedFor += dt;
@@ -155,7 +166,7 @@ namespace BetterTogether.Player
 
             var eligible = _cooldownLeft <= 0f && speed < _stillSpeed && CanKeepDisguise(stunned);
             _stillTime = eligible ? _stillTime + dt : 0f;
-            if (_stillTime < _holdStill)
+            if (_stillTime < (requested ? _holdStillOnRequest : _holdStill))
                 return;
 
             _stillTime = 0f;
@@ -166,9 +177,12 @@ namespace BetterTogether.Player
         }
 
         // True while nothing forbids being disguised (crouched, empty hands, alone, free, not stunned).
-        private bool CanKeepDisguise(bool stunned)
+        private bool CanKeepDisguise(bool stunned) => _movement.IsCrouching && CanBeStatue(stunned);
+
+        // Everything but the crouch: empty hands, alone, free, not stunned, not stone.
+        private bool CanBeStatue(bool stunned)
         {
-            if (stunned || !_movement.IsCrouching || _petrifiable.IsStone)
+            if (stunned || _petrifiable.IsStone)
                 return false;
 
             if (_stack != null && (_stack.IsRiding || _stack.Rider != null))
@@ -201,6 +215,8 @@ namespace BetterTogether.Player
         private void EndDisguise(string reason)
         {
             Disguised = false;
+            // A statue picked on the emote wheel stands up again when its disguise ends.
+            _movement.StatueLatched = false;
             _cooldownLeft = _cooldown;
             _stillTime = 0f;
             if (!Telemetry.Enabled)

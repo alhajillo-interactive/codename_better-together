@@ -17,32 +17,41 @@ namespace BetterTogether.UI
         Dance,
         /// <summary>A laugh every player sees.</summary>
         Laugh,
+        /// <summary>Crouches and holds still until the gnome turns into a garden ornament (GardenDisguise); moving or jumping wakes it.</summary>
+        Statue,
     }
 
     /// <summary>
-    /// The emote wheel: seven option plates on a circle around the centre of the screen and a dot that follows the mouse (or stick) travel.
+    /// The emote wheel: eight option plates on a circle around the centre of the screen and a dot that follows the mouse (or stick) travel.
     /// Pure view: <see cref="BetterTogether.Player.GnomePing"/> reads the input, moves the selection and runs the option. Built at run time under
     /// the canvas of <see cref="BotFeedbackHUD"/> (1920x1080 reference). Clockwise from the top: ¡Ayuda!, Ven aquí, ¡Cuidado!, Distrae, Reír, Bailar,
-    /// Torre aquí. The chosen plate turns ember with ink text and grows 8 %. A plate that cannot be used right now (an order with no bot gnome, or
+    /// Estatua, Torre aquí. The chosen plate turns ember with ink text and grows 8 %. A plate that cannot be used right now (an order with no bot gnome, or
     /// with nothing aimed at) drops to <see cref="BotBarkTable.wheelInvalidAlpha"/>, and the centre reads "Apunta a un sitio" while such an order is
     /// under the dot.
     /// </summary>
     public sealed class PingWheelView
     {
         /// <summary>Number of options.</summary>
-        public const int Options = 7;
+        public const int Options = 8;
 
-        // The wheel was built for four plates; seven need a wider circle and slightly smaller plates.
-        private const float MinRadius = 250f;
+        // The wheel was built for four plates; eight need a wider circle and slightly smaller plates.
+        private const float MinRadius = 280f;
         private const float PlateScale = 0.82f;
 
-        private static readonly string[] Labels = { "ping.ayuda", "ping.ven", "ping.cuidado", "ping.distrae", "emote.reir", "emote.bailar", "ping.torre" };
+        private static readonly string[] Labels =
+            { "ping.ayuda", "ping.ven", "ping.cuidado", "ping.distrae", "emote.reir", "emote.bailar", "emote.estatua", "ping.torre" };
         private static readonly PingGlyph[] Glyphs =
-            { PingGlyph.RaisedHand, PingGlyph.ArrowDown, PingGlyph.Eye, PingGlyph.Eye, PingGlyph.Hand, PingGlyph.Hand, PingGlyph.Hand };
+            { PingGlyph.RaisedHand, PingGlyph.ArrowDown, PingGlyph.Eye, PingGlyph.Eye, PingGlyph.Hand, PingGlyph.Hand, PingGlyph.Hand, PingGlyph.Hand };
         private static readonly WheelAction[] Actions =
-            { WheelAction.Order, WheelAction.Order, WheelAction.Warn, WheelAction.Order, WheelAction.Laugh, WheelAction.Dance, WheelAction.Order };
+        {
+            WheelAction.Order, WheelAction.Order, WheelAction.Warn, WheelAction.Order, WheelAction.Laugh, WheelAction.Dance, WheelAction.Statue,
+            WheelAction.Order,
+        };
         private static readonly byte[] OrderKinds =
-            { BotOrderKind.Help, BotOrderKind.Come, BotOrderKind.Cancel, BotOrderKind.Distract, BotOrderKind.Cancel, BotOrderKind.Cancel, BotOrderKind.Tower };
+        {
+            BotOrderKind.Help, BotOrderKind.Come, BotOrderKind.Cancel, BotOrderKind.Distract, BotOrderKind.Cancel, BotOrderKind.Cancel,
+            BotOrderKind.Cancel, BotOrderKind.Tower,
+        };
 
         private readonly GameObject _root;
         private readonly Image[] _plates = new Image[Options];
@@ -58,6 +67,7 @@ namespace BetterTogether.UI
         private int _selected = -2;
         private bool _dirty = true;
         private bool _dancing;
+        private bool _statue;
         private float _ringDeadZone = -1f;
 
         public PingWheelView(RectTransform parent, BotBarkTable table, UiTheme theme)
@@ -174,6 +184,20 @@ namespace BetterTogether.UI
             {
                 if (Actions[i] == WheelAction.Dance)
                     _labels[i].SetText(Loc.T(dancing ? "emote.parar" : "emote.bailar"));
+            }
+        }
+
+        /// <summary>The statue plate reads "Despertar" while the gnome is (or is becoming) a statue.</summary>
+        public void SetStatue(bool statue)
+        {
+            if (_statue == statue)
+                return;
+
+            _statue = statue;
+            for (var i = 0; i < Options; i++)
+            {
+                if (Actions[i] == WheelAction.Statue)
+                    _labels[i].SetText(Loc.T(statue ? "emote.despertar" : "emote.estatua"));
             }
         }
 

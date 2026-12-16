@@ -21,7 +21,7 @@ namespace BetterTogether.Player
     /// marker of the last order cancels it. Markers carry one glyph per kind (eye, arrow down, hand, raised hand) so colour is not the only cue.
     /// <para>
     /// The emote wheel (Player/Emote: middle mouse button, F, d-pad up) is the same wheel with every option (<see cref="PingWheelView"/>): the orders
-    /// to the bot gnomes (¡Ayuda!, Ven aquí, Distrae, Torre aquí), the camper warning (¡Cuidado!) and the emotes (Bailar, Reír). Hold the key, move
+    /// to the bot gnomes (¡Ayuda!, Ven aquí, Distrae, Torre aquí), the camper warning (¡Cuidado!) and the emotes (Bailar, Reír, Estatua). Hold the key, move
     /// the mouse or stick to an option and release; a quick tap leaves the wheel open until the key, E or a click picks the option under the dot.
     /// Emotes work in the lobby and with no bot; an order needs a bot gnome, a running match and an aimed spot, otherwise its plate is dimmed.
     /// </para>
@@ -88,6 +88,7 @@ namespace BetterTogether.Player
         private float _openedAt;
         private bool _sticky;
         private PlayerMovement _movement;
+        private GardenDisguise _disguise;
         private bool _holding;
         private float _pressTime;
         private bool _wheelOpen;
@@ -114,6 +115,7 @@ namespace BetterTogether.Player
                 _look = InputSystem.actions.FindAction("Player/Look");
                 TryGetComponent(out _character);
                 TryGetComponent(out _movement);
+                TryGetComponent(out _disguise);
                 BotFeedbackHUD.EnsureExists(Runner);
             }
 
@@ -263,6 +265,12 @@ namespace BetterTogether.Player
             TrySendPing();
         }
 
+        // The statue picked on the wheel is on: still asked for, or already an ornament.
+        private bool IsStatueOn()
+        {
+            return _movement != null && (_movement.StatueLatched || (_disguise != null && _disguise.IsDisguised));
+        }
+
         // A free gnome with the cursor locked, in the lobby or in a match. The HUD is made again if a scene change took it away.
         private bool CanOpenEmoteWheel()
         {
@@ -351,6 +359,7 @@ namespace BetterTogether.Player
             }
 
             wheel.SetDancing(_movement != null && _movement.DanceLatched);
+            wheel.SetStatue(IsStatueOn());
             var option = PingWheelView.OptionAt(_selection, deadZone);
             wheel.SetSelection(_selection, option, deadZone);
 
@@ -468,6 +477,17 @@ namespace BetterTogether.Player
                     {
                         _movement.DanceLatched = false;
                         _movement.PlayCoopGesture(PlayerMovement.CoopGesture.Laugh);
+                    }
+
+                    break;
+                case WheelAction.Statue:
+                    if (_movement != null)
+                    {
+                        // A second pick wakes the statue (StatueLatched off = stand up, which ends the disguise).
+                        var on = !IsStatueOn();
+                        _movement.StatueLatched = on;
+                        if (on)
+                            _movement.DanceLatched = false;
                     }
 
                     break;

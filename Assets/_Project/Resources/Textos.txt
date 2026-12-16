@@ -266,6 +266,8 @@ ping.cuidado	¡Cuidado!	Watch out!	Cuidado!
 emote.bailar	Bailar	Dance	Dançar
 emote.reir	Reír	Laugh	Rir
 emote.parar	Parar baile	Stop dancing	Parar dança
+emote.estatua	Estatua	Statue	Estátua
+emote.despertar	Despertar	Wake up	Despertar
 bots.facil	Fácil	Easy	Fácil
 bots.normal	Normal	Normal	Normal
 bots.dificil	Difícil	Hard	Difícil
