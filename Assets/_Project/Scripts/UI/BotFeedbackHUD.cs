@@ -2,6 +2,7 @@ using BetterTogether.Audio;
 using BetterTogether.Bot;
 using BetterTogether.Match;
 using BetterTogether.Player;
+using Fusion;
 using PrimeTween;
 using TMPro;
 using UnityEngine;
@@ -75,13 +76,22 @@ namespace BetterTogether.UI
         /// <summary>The ping wheel view (built with the HUD).</summary>
         public PingWheelView Wheel { get; private set; }
 
-        /// <summary>Creates the HUD when it does not exist yet. Call from the local human gnome only.</summary>
-        public static BotFeedbackHUD EnsureExists()
+        /// <summary>
+        /// Creates the HUD when it does not exist yet. Call from the local human gnome only. The HUD lives outside the scenes, like the ping
+        /// markers: the local gnome spawns in the additive lobby (<see cref="BetterTogether.Networking.LobbyFlow"/>), which is unloaded after the
+        /// house exit and would take the HUD, and with it the emote wheel, along.
+        /// </summary>
+        public static BotFeedbackHUD EnsureExists(NetworkRunner runner = null)
         {
             if (Instance != null)
                 return Instance;
 
-            return new GameObject("BotFeedbackHUD").AddComponent<BotFeedbackHUD>();
+            var hud = new GameObject("BotFeedbackHUD").AddComponent<BotFeedbackHUD>();
+            if (runner != null)
+                runner.MakeDontDestroyOnLoad(hud.gameObject);
+            else
+                DontDestroyOnLoad(hud.gameObject);
+            return hud;
         }
 
         /// <summary>

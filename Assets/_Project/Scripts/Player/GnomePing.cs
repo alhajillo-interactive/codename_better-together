@@ -114,7 +114,7 @@ namespace BetterTogether.Player
                 _look = InputSystem.actions.FindAction("Player/Look");
                 TryGetComponent(out _character);
                 TryGetComponent(out _movement);
-                BotFeedbackHUD.EnsureExists();
+                BotFeedbackHUD.EnsureExists(Runner);
             }
 
             _holding = false;
@@ -263,12 +263,13 @@ namespace BetterTogether.Player
             TrySendPing();
         }
 
-        // A free gnome with the cursor locked, in the lobby or in a match.
+        // A free gnome with the cursor locked, in the lobby or in a match. The HUD is made again if a scene change took it away.
         private bool CanOpenEmoteWheel()
         {
             return Cursor.lockState == CursorLockMode.Locked && !FirstPersonCamera.IsTyping && _character != null
-                && _character.Role == PlayerRole.Gnome && BotFeedbackHUD.Instance != null
-                && Petrifiable.Local is not ({ IsStone: true } or { IsLockedInCage: true });
+                && _character.Role == PlayerRole.Gnome
+                && Petrifiable.Local is not ({ IsStone: true } or { IsLockedInCage: true })
+                && BotFeedbackHUD.EnsureExists(Runner) != null;
         }
 
         private bool HasBotGnomes()
