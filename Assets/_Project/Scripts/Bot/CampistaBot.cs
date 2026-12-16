@@ -297,6 +297,7 @@ namespace BetterTogether.Bot
             _kickTarget = null;
             _knockback = Vector3.zero;
             ResetRage();
+            ResetRoutine();
             _controller.enabled = false;
             transform.SetPositionAndRotation(_spawnPosition, _spawnRotation);
             if (_network != null)
@@ -698,31 +699,43 @@ namespace BetterTogether.Bot
                 return;
             }
 
+            // Every step starts with a short stop where he faces what he goes for and says it (CampistaBot.Routine).
             var engine = _repair.EngineItem;
             switch (step)
             {
                 case RepairStep.TakeEngine:
                     // The engine out of the car, to the bench.
-                    Deliver(engine, _repair.Bench);
+                    if (engine != null && !Anticipate(CampistaLinea.Motor, engine.transform.position))
+                        Deliver(engine, _repair.Bench);
                     return;
 
                 case RepairStep.Repair:
-                    // The oil, then the tools, to the bench; then the repair itself, empty-handed.
+                    // The oil (far away), then the tools (somewhere he has to search), to the bench; then the repair, empty-handed.
                     if (!_repair.OilOnBench)
-                        Deliver(_repair.OilItem, _repair.Bench);
+                    {
+                        var oil = _repair.OilItem;
+                        if (oil != null && !Anticipate(CampistaLinea.Aceite, oil.transform.position))
+                            Deliver(oil, _repair.Bench);
+                    }
                     else if (!_repair.ToolsOnBench)
-                        Deliver(_repair.ToolsItem, _repair.Bench);
-                    else
+                    {
+                        var tools = _repair.ToolsItem;
+                        if (tools != null && (_held == tools || FindTools()))
+                            Deliver(tools, _repair.Bench);
+                    }
+                    else if (!Anticipate(CampistaLinea.Reparar, _repair.Bench.Position))
                         UseSpotEmptyHanded(_repair.Bench);
                     return;
 
                 case RepairStep.MountEngine:
                     // The repaired engine back to the car.
-                    Deliver(engine, _repair.Hood);
+                    if (engine != null && !Anticipate(CampistaLinea.AlCarro, _repair.Hood.Position))
+                        Deliver(engine, _repair.Hood);
                     return;
 
                 default: // Start
-                    UseSpotEmptyHanded(_repair.Door);
+                    if (!Anticipate(CampistaLinea.Arrancar, _repair.Door.Position))
+                        UseSpotEmptyHanded(_repair.Door);
                     return;
             }
         }
@@ -760,8 +773,10 @@ namespace BetterTogether.Bot
             }
 
             var position = transform.position;
-            var walking = _movingNow && _performUntil < 0f && Time.time >= _stunUntil && !_airborneLatch;
-            if (!_stuck.Sample(Time.time, position.x, position.z, walking, 0.5f, 0.15f, _stuckSeconds))
+            var walking = _movingNow && _performUntil < 0f && Time.time >= _stunUntil && !_airborneLatch && !Resting;
+            // Sliding along a bench or a car is not progress: he must cover a share of what his speed would carry him.
+            var minMove = Mathf.Max(0.15f, _stuckProgress * _currentSpeed * 0.5f);
+            if (!_stuck.Sample(Time.time, position.x, position.z, walking, 0.5f, minMove, _stuckSeconds))
                 return false;
 
             // Stuck: a short walk to a free point beside him, on the ground rather than on top of a prop.
@@ -898,14 +913,29 @@ namespace BetterTogether.Bot
             if (spot == null)
                 return;
 
+            // He walks to the spot's ground point (the spot may be up on the car). While he holds, he stands still: walking on
+            // would move him in and out of reach and restart the hold forever.
             var position = spot.Position;
-            GoTo(position, WorkSpeed);
+            var stand = spot.StandPosition;
+            var holding = _performUntil >= 0f;
+            if (!holding)
+            {
+                GoTo(stand, WorkSpeed);
+                // He starts once he stands there, or once he stops getting closer (the car's body is wider than its hole in the
+                // NavMesh), not at the first edge of the reach.
+                if (_movingNow && !Near(stand, _standArrive) && Approaching(stand))
+                    return;
+            }
+
             if (!_repair.BotCanAct(transform.position, _held, spot))
             {
                 CancelPerform();
+                if (holding)
+                    GoTo(stand, WorkSpeed);
                 return;
             }
 
+            Stop();
             Face(position);
             if (!Perform(_repair.BotHoldTime(spot, _held), ActionAt(spot)))
                 return;
@@ -1268,7 +1298,8 @@ namespace BetterTogether.Bot
         private void Move(float dt)
         {
             var velocity = Vector3.zero;
-            if (Time.time >= _stunUntil && _movingNow)
+            // With the engine in his arms he stops every few metres to catch his breath (CampistaBot.Routine).
+            if (Time.time >= _stunUntil && _movingNow && !TickRest(_currentSpeed * RageSpeed * dt))
             {
                 while (_cornerIndex < _cornerCount - 1 && Near(_corners[_cornerIndex], 0.3f))
                     _cornerIndex++;
@@ -1348,7 +1379,7 @@ namespace BetterTogether.Bot
                 if (NetSuspicion != _shownSuspicion && NetSuspicion >= SuspicionLevel.Suspicious)
                     _noticeSfx.PlayAt(transform.position);
 
-                if (NetSuspicion != _shownSuspicion || NetGoal != _shownGoal)
+                if (LineChanged() | NetSuspicion != _shownSuspicion || NetGoal != _shownGoal)
                     ShowBark();
             }
 
@@ -1386,6 +1417,7 @@ namespace BetterTogether.Bot
                     BotGoal.Carry => Loc.T("campistabot.jaula"),
                     BotGoal.Eat => Loc.T("campistabot.cena"),
                     BotGoal.Recover => Loc.T("campistabot.ay"),
+                    BotGoal.Cook => LineText(NetLine),
                     _ => "",
                 },
             };

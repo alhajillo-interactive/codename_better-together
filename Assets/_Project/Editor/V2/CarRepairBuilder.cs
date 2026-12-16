@@ -25,14 +25,25 @@ namespace BetterTogether.EditorTools.V2
         // Layout on Alturas (world, metres). The car is the camp's Caravana at (0, 0, 5), front towards +x, driver's door at -z.
         private static readonly Vector3 BenchPosition = new(-1f, 0f, -7.5f);  // B: ~11 m from the car, towards the gnomes' side.
         private const float BenchYaw = 0f;                                    // The bench's long side faces the car (+z).
-        private static readonly Vector3 OilPosition = new(-6.6f, 0f, 5.3f);   // C: in front of the tent (-7.5, 0, 3.5).
-        private static readonly Vector3 ToolsPosition = new(-8.4f, 0f, 5.3f);
+        // The oil at the far end of the walkable camp, behind the car (~17 m walking from the bench): the engine waits alone on the
+        // bench while he fetches it (Docs/propuesta-flujo-campista.md §3).
+        private static readonly Vector3 OilPosition = new(9f, 0f, 8f);
+        // The tool box hides at one of these each match, towards the burrow (12-18 m walking from the bench); he searches them.
+        private static readonly Vector3[] ToolSpots =
+        {
+            new(-12f, 0f, 2f),
+            new(-18f, 0f, 0f),
+            new(-18f, 0f, -10f),
+            new(-12f, 0f, -12f),
+        };
         private const int DisastersToWin = 2;
         private static readonly Vector3 DepartEnd = new(26f, 0f, 5f);         // The car root drives here (out of the level, +x).
         private static readonly Vector3 PantsHome = new(-7.5f, 0f, 6.6f);     // The trousers rest hidden by the tent until they fly off.
         // The gnomes' ingredients (Docs/diseno-partida.md §6), on their side of the camp.
-        private static readonly Vector3 HivePosition = new(6f, 0f, -8f);      // T1: the honey jar up on a hive post (a tower reaches it).
-        private const float HiveHeight = 1.9f;
+        private static readonly Vector3 HivePosition = new(6f, 0f, -8f);      // T1: the honey jar on a hive stump (a gnome reaches it with a hop).
+        private const float HiveHeight = 1.0f;
+        // T2: a step of crates behind the car: from its top a gnome reaches the exhaust (CarRepair._exhaustMinFeet) without a tower.
+        private static readonly Vector3 ExhaustStepSize = new(1.2f, 0.3f, 1.2f); // Low enough for a gnome's hop (0.5 m) with a load.
         private static readonly Vector3 ConePosition = new(-8f, 0f, -9f);     // T2: the giant pine cone under a pine.
 
         // Car-relative points (local to the Caravana root).
@@ -41,6 +52,12 @@ namespace BetterTogether.EditorTools.V2
         private static readonly Vector3 EngineInCar = new(3.2f, 1.05f, 0f);
         private static readonly Vector3 ExhaustPoint = new(-2.7f, 2.75f, 1.2f); // Up on the snorkel at the back (design T2: needs a tower).
         private const float DoorOut = 0.12f;
+        // Where the camper stands to use each spot (car-relative, on the ground): in front of the car, beside the door, beside the
+        // exhaust. The bench's is in front of its long side, towards the car.
+        private static readonly Vector3 HoodStand = new(5.5f, 0f, 0f);
+        private static readonly Vector3 DoorStandOut = new(0f, 0f, -1.3f);
+        private static readonly Vector3 ExhaustStand = new(-2.7f, 0f, 2.5f);
+        private static readonly Vector3 BenchStand = new(0f, 0f, 1.2f);
 
         [MenuItem("GnoMore/V2/Reparación/Montar la reparación del carro en AlturasRed")]
         public static void Build()
@@ -149,10 +166,26 @@ namespace BetterTogether.EditorTools.V2
             Engine(engine, bodyMaterial, metalMaterial);
 
             // C · the tent: oil can and tool box.
-            var oil = Item(root, "LataAceite", "lata de aceite", RepairItemKind.Oil, Ground(OilPosition), new Vector3(0.36f, 0.48f, 0.36f));
+            var oil = Item(root, "LataAceite", "lata de aceite", RepairItemKind.Oil, OnNavMesh(OilPosition), new Vector3(0.36f, 0.48f, 0.36f));
             Cylinder(oil.transform, "Lata", new Vector3(0f, 0.22f, 0f), new Vector3(0.32f, 0.22f, 0.32f), coolerMaterial);
             Cylinder(oil.transform, "Pico", new Vector3(0.08f, 0.47f, 0.04f), new Vector3(0.06f, 0.04f, 0.06f), metalMaterial);
-            var tools = Item(root, "CajaHerramientas", "caja de herramientas", RepairItemKind.Tools, Ground(ToolsPosition), new Vector3(0.56f, 0.4f, 0.3f));
+            // The hiding places of the tool box: a point each, marked by a small open crate (no collider: the NavMesh stays as it is).
+            var hidingRoot = new GameObject("Escondites").transform;
+            hidingRoot.SetParent(root, false);
+            var toolSpots = new Transform[ToolSpots.Length];
+            for (var i = 0; i < ToolSpots.Length; i++)
+            {
+                var spot = Point(hidingRoot, "Escondite" + (i + 1), Vector3.zero);
+                spot.position = OnNavMesh(ToolSpots[i]);
+                var crate = Point(spot, "Cajon", new Vector3(0.7f, 0f, 0f));
+                Box(crate, "Fondo", new Vector3(0f, 0.03f, 0f), new Vector3(0.7f, 0.06f, 0.5f), woodMaterial, -1);
+                Box(crate, "LadoA", new Vector3(0f, 0.18f, 0.24f), new Vector3(0.7f, 0.3f, 0.04f), woodMaterial, -1);
+                Box(crate, "LadoB", new Vector3(0f, 0.18f, -0.24f), new Vector3(0.7f, 0.3f, 0.04f), woodMaterial, -1);
+                Box(crate, "LadoC", new Vector3(0.33f, 0.18f, 0f), new Vector3(0.04f, 0.3f, 0.5f), woodMaterial, -1);
+                toolSpots[i] = spot;
+            }
+
+            var tools = Item(root, "CajaHerramientas", "caja de herramientas", RepairItemKind.Tools, toolSpots[0].position, new Vector3(0.56f, 0.4f, 0.3f));
             Box(tools.transform, "Caja", new Vector3(0f, 0.14f, 0f), new Vector3(0.54f, 0.26f, 0.28f), bodyMaterial, -1);
             Box(tools.transform, "Asa", new Vector3(0f, 0.33f, 0f), new Vector3(0.3f, 0.05f, 0.05f), metalMaterial, -1);
             Box(tools.transform, "Llave", new Vector3(0.12f, 0.29f, 0.02f), new Vector3(0.05f, 0.04f, 0.24f), metalMaterial, -1).localRotation = Quaternion.Euler(0f, 35f, 0f);
@@ -183,7 +216,8 @@ namespace BetterTogether.EditorTools.V2
 
             var coneMaterial = Tinted(woodMaterial, new Color(0.45f, 0.28f, 0.14f), "Pina");
             var cone = Item(root, "PinaGigante", "piña gigante", RepairItemKind.Cone, Ground(ConePosition), new Vector3(0.6f, 0.8f, 0.6f));
-            cone.GetComponent<RepairItem>().Configure(RepairItemKind.Cone, 0.55f, true);
+            // Slow to carry, but a gnome can still hop onto the crate step with it (no tower needed any more).
+            cone.GetComponent<RepairItem>().Configure(RepairItemKind.Cone, 0.55f, false);
             Cylinder(cone.transform, "Pina", new Vector3(0f, 0.4f, 0f), new Vector3(0.55f, 0.4f, 0.55f), coneMaterial);
             var pantsMaterial = Tinted(coolerMaterial, new Color(0.55f, 0.45f, 0.3f), "Pantalones");
             var pants = Item(root, "Pantalones", "pantalones del campista", RepairItemKind.Pants, Ground(PantsHome), new Vector3(0.5f, 0.2f, 0.5f));
@@ -205,6 +239,21 @@ namespace BetterTogether.EditorTools.V2
             coneClue.SetActive(false);
             var oilSplash = Particles(root, "SalpicaduraAceite", new Color(0.12f, 0.1f, 0.06f), 0.18f, 0f, 3.5f);
 
+            // The ground points where the camper stands for each spot (the bot walks there, not to the spot up on the car).
+            Stand(hood, car.TransformPoint(HoodStand));
+            Stand(door, door.transform.position + car.rotation * DoorStandOut);
+            // The exhaust's stand is the top of the crate step (the camper climbs it too, to unplug the exhaust).
+            // On the car's own ground level (not the NavMesh: the previous build's step is still baked in it).
+            var stepFloor = car.TransformPoint(ExhaustStand);
+            var step = new GameObject("EscalonEscape").transform;
+            step.SetParent(root, false);
+            step.SetPositionAndRotation(stepFloor, car.rotation);
+            Box(step, "Cajas", new Vector3(0f, ExhaustStepSize.y * 0.5f, 0f), ExhaustStepSize, woodMaterial, environment);
+            var stepTop = Point(exhaustSpot.transform, "Pie", Vector3.zero);
+            stepTop.position = stepFloor + Vector3.up * ExhaustStepSize.y;
+            exhaustSpot.ConfigureStand(stepTop);
+            Stand(benchSpot, benchSpot.transform.position + Quaternion.Euler(0f, BenchYaw, 0f) * BenchStand);
+
             var pinPoints = new Transform[4];
             pinPoints[CarRepair.SlotEngineInCar] = inCar;
             pinPoints[CarRepair.SlotEngineOnBench] = onBench;
@@ -212,6 +261,7 @@ namespace BetterTogether.EditorTools.V2
             pinPoints[CarRepair.SlotTools] = toolsOnBench;
             repair.Configure(hood, benchSpot, door, exhaustSpot, pinPoints, engineItem.GetComponent<Carryable>(), oil.GetComponent<Carryable>(),
                 tools.GetComponent<Carryable>(), new[] { honey.GetComponent<Carryable>(), cone.GetComponent<Carryable>() }, pants.GetComponent<Carryable>());
+            repair.ConfigureToolSpots(toolSpots);
             view.Configure(car, departEnd, exhaust);
             view.ConfigureTraps(honeyClue, coneClue, oilSplash, Cue("SFX_StoneShatter"), Cue("SFX_Horn"));
             view.ConfigureSounds(
@@ -258,6 +308,13 @@ namespace BetterTogether.EditorTools.V2
             return Physics.Raycast(new Vector3(at.x, at.y + 20f, at.z), Vector3.down, out var hit, 60f, mask) ? hit.point : at;
         }
 
+        private static void Stand(RepairSpot spot, Vector3 at)
+        {
+            var stand = Point(spot.transform, "Pie", Vector3.zero);
+            stand.position = OnNavMesh(new Vector3(at.x, 0f, at.z));
+            spot.ConfigureStand(stand);
+        }
+
         private static RepairSpot Spot(Transform parent, string name, RepairSpotKind kind, Vector3 position, Quaternion rotation, Vector3 size, int layer)
         {
             var go = new GameObject(name);
@@ -276,6 +333,16 @@ namespace BetterTogether.EditorTools.V2
             Box(engine, "Culata", new Vector3(0f, 0.5f, 0f), new Vector3(0.78f, 0.14f, 0.5f), body, -1);
             Cylinder(engine, "Filtro", new Vector3(0.1f, 0.62f, 0f), new Vector3(0.34f, 0.05f, 0.34f), metal);
             Cylinder(engine, "Polea", new Vector3(0.48f, 0.22f, 0f), new Vector3(0.26f, 0.03f, 0.26f), body, Quaternion.Euler(0f, 0f, 90f));
+        }
+
+        // The walkable ground nearest to a layout point (under the camp's giant plants a ray from above would land on a leaf).
+        private static Vector3 OnNavMesh(Vector3 at)
+        {
+            if (UnityEngine.AI.NavMesh.SamplePosition(at + Vector3.up * 0.5f, out var hit, 2f, UnityEngine.AI.NavMesh.AllAreas))
+                return hit.position;
+
+            Debug.LogWarning($"{LogPrefix} No NavMesh near {at}: placed with a ray instead.");
+            return Ground(at);
         }
 
         private static Transform Point(Transform parent, string name, Vector3 localPosition)

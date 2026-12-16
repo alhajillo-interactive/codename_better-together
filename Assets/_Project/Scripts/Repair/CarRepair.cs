@@ -64,18 +64,20 @@ namespace BetterTogether.Repair
         [SerializeField] private Carryable _tools;
         [Tooltip("The gnomes' ingredients, in TrapKind order: honey jar, pine cone (scene Carryables with RepairItem).")]
         [SerializeField] private Carryable[] _ingredients = new Carryable[2];
+        [Tooltip("Hiding places of the tool box: each match the box starts at one of them, picked at random by the master. The camper knows the area, not the place, and searches them (Docs/propuesta-flujo-campista.md §3).")]
+        [SerializeField] private Transform[] _toolSpots = new Transform[0];
 
         [Header("Hold times (s)")]
-        [SerializeField, Min(0.2f), Tooltip("Hold to leave an item on the bench or the engine in the car.")] private float _holdPlace = 1f;
-        [SerializeField, Min(0.2f), Tooltip("Hold to repair the engine on the bench, with the oil and the tools.")] private float _holdRepair = 8f;
-        [SerializeField, Min(0.2f), Tooltip("Hold to put the engine back in the car.")] private float _holdMount = 4f;
-        [SerializeField, Min(0.2f), Tooltip("Hold to start the car.")] private float _holdStart = 3f;
+        [SerializeField, Min(0.2f), Tooltip("Hold to leave an item on the bench or the engine in the car.")] private float _holdPlace = 2f;
+        [SerializeField, Min(0.2f), Tooltip("Hold to repair the engine on the bench, with the oil and the tools.")] private float _holdRepair = 12f;
+        [SerializeField, Min(0.2f), Tooltip("Hold to put the engine back in the car.")] private float _holdMount = 6f;
+        [SerializeField, Min(0.2f), Tooltip("Hold to start the car.")] private float _holdStart = 5f;
 
         [Header("Traps")]
         [SerializeField, Min(0.2f), Tooltip("Hold for a gnome to plant a trap (it makes noise all along).")] private float _holdPlant = 3.5f;
         [SerializeField, Min(0.2f), Tooltip("Hold for the camper to remove a trap he spotted.")] private float _holdClean = 2f;
         [SerializeField, Min(0.2f), Tooltip("Hold for the camper to unplug the exhaust after the cone blew.")] private float _holdUnclog = 4f;
-        [SerializeField, Min(0f), Tooltip("A gnome planting in the exhaust must stand this high at least (m above the ground under the car): a tower.")] private float _exhaustMinFeet = 0.35f;
+        [SerializeField, Min(0f), Tooltip("A gnome planting in the exhaust must stand this high at least (m above the ground under the car): a tower.")] private float _exhaustMinFeet = 0.25f;
         [SerializeField, Min(0f), Tooltip("Seconds the camper's face stays black with soot (or oil) after a trap blows.")] private float _sootSeconds = 8f;
         [SerializeField, Min(1f), Tooltip("An ingredient dropped away from its source goes back after this many seconds.")] private float _ingredientReturn = 20f;
 
@@ -111,6 +113,8 @@ namespace BetterTogether.Repair
         [Networked] private TickTimer HornTimer { get; set; }
         [Networked] private NetworkBool HornHonked { get; set; }
         [Networked] private NetworkBool PantsOff { get; set; }
+        // Which hiding place the tool box starts at this match (index into _toolSpots).
+        [Networked] private byte ToolSpotIndex { get; set; }
 
         // Master only: an ingredient someone carried and then left lying around goes back to its source after a while.
         private readonly bool[] _ingredientTouched = new bool[2];
@@ -119,6 +123,8 @@ namespace BetterTogether.Repair
         private bool _pinEngineNextTick;
 
         private bool _isSpawned;
+        // Every peer: the hiding place whose position is the tool box's start pose here (-1: none applied yet).
+        private int _appliedToolSpot = -1;
 
         /// <summary>The spawned repair of the match, or null (a level without the car repair).</summary>
         public static CarRepair Current { get; private set; }
@@ -244,6 +250,7 @@ namespace BetterTogether.Repair
         {
             _isSpawned = true;
             Current = this;
+            ApplyToolSpot();
             if (HasStateAuthority && StepValue == RepairStep.TakeEngine && _engine != null && !_engine.IsPinned && !_engine.IsHeld)
                 _pinEngineNextTick = true;
         }
@@ -270,7 +277,44 @@ namespace BetterTogether.Repair
             _pinEngineNextTick = true;
             for (var i = 0; i < _ingredientTouched.Length; i++)
                 _ingredientTouched[i] = false;
+
+            // The tool box hides somewhere else every match.
+            if (ToolSpotCount > 0)
+            {
+                ToolSpotIndex = (byte)Random.Range(0, ToolSpotCount);
+                ApplyToolSpot();
+                if (_tools != null)
+                    _tools.PlaceAt(_tools.StartPosition, _tools.transform.rotation);
+            }
         }
+
+        /// <summary>Hiding places of the tool box (the camper searches them in his own order).</summary>
+        public int ToolSpotCount => _toolSpots != null ? Mathf.Min(_toolSpots.Length, 8) : 0;
+
+        /// <summary>Where hiding place <paramref name="index"/> is.</summary>
+        public Vector3 ToolSpot(int index) => _toolSpots[index].position;
+
+        public override void Render()
+        {
+            if (_isSpawned && ToolSpotIndex != _appliedToolSpot)
+                ApplyToolSpot();
+        }
+
+        // Every peer: this match's hiding place is the tool box's start pose, so a used or lost box comes back there (also after a
+        // master change). Late joiners apply it in Spawned.
+        private void ApplyToolSpot()
+        {
+            _appliedToolSpot = ToolSpotIndex;
+            if (_tools == null || ToolSpotIndex >= ToolSpotCount || _toolSpots[ToolSpotIndex] == null)
+                return;
+
+            _tools.SetStartPosition(_toolSpots[ToolSpotIndex].position);
+        }
+
+#if UNITY_EDITOR
+        /// <summary>Editor (CarRepairBuilder): the hiding places of the tool box.</summary>
+        public void ConfigureToolSpots(Transform[] spots) => _toolSpots = spots;
+#endif
 
         #region Rules (mirror predicate)
 

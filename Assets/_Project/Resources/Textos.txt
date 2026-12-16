@@ -270,6 +270,15 @@ campistabot.donde	¿Dónde te metiste?	Where did you go?	Onde você se meteu?
 campistabot.jaula	¡A la jaula!	Into the cage!	Para a jaula!
 campistabot.cena	¡Por fin, mi cena!	Finally, my dinner!	Finalmente, meu jantar!
 campistabot.ay	¡Ay!	Ouch!	Ai!
+campistabot.motor	A ver ese motor…	Let's see that engine…	Vamos ver esse motor…
+campistabot.aceite	Ahora, el aceite. ¡Está lejísimos!	Now, the oil. It's miles away!	Agora, o óleo. Está longe demais!
+campistabot.herramientas	¿Dónde dejé las herramientas?	Where did I leave my tools?	Onde deixei as ferramentas?
+campistabot.buscando	¿Aquí…?	Here…?	Aqui…?
+campistabot.encontradas	¡Ahí están!	There they are!	Ali estão!
+campistabot.uf	¡Uf! Cómo pesa…	Oof! So heavy…	Uf! Como pesa…
+campistabot.reparar	¡A reparar!	Time to fix it!	Hora de consertar!
+campistabot.al_carro	¡Al carro!	Back in the car!	Para o carro!
+campistabot.arrancar	¡Arranca, chatarra!	Start, you junk!	Liga, lata velha!
 tecla.clic	Clic	Click	Clique
 tecla.clic_der	Clic der.	Right click	Clique dir.
 tecla.clic_central	Clic central	Middle click	Clique central

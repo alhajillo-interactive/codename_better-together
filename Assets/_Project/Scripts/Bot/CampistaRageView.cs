@@ -121,6 +121,8 @@ namespace BetterTogether.Bot
         private SpriteRenderer _noPhotoIcon;
         private SpriteRenderer _hornBeacon;
         private SpriteRenderer _fireBeacon;
+        private SpriteRenderer _honeyBeacon;
+        private SpriteRenderer _coneBeacon;
         private byte _shownTantrum;
         private float _punchUntil;
         private bool _primed;
@@ -154,6 +156,8 @@ namespace BetterTogether.Bot
             _noPhotoIcon = MakeRenderer("SinFoto", _barRoot, _noPhoto, Color.white, 2);
             _hornBeacon = MakeRenderer("MolestiaBocina", null, _angryFace, Color.white, 3);
             _fireBeacon = MakeRenderer("MolestiaFogata", null, _angryFace, Color.white, 3);
+            _honeyBeacon = MakeRenderer("TravesuraMiel", null, _angryFace, Color.white, 3);
+            _coneBeacon = MakeRenderer("TravesuraPina", null, _angryFace, Color.white, 3);
             Show(false);
         }
 
@@ -175,6 +179,10 @@ namespace BetterTogether.Bot
                 Destroy(_hornBeacon.gameObject);
             if (_fireBeacon != null)
                 Destroy(_fireBeacon.gameObject);
+            if (_honeyBeacon != null)
+                Destroy(_honeyBeacon.gameObject);
+            if (_coneBeacon != null)
+                Destroy(_coneBeacon.gameObject);
         }
 
         private void LateUpdate()
@@ -203,6 +211,9 @@ namespace BetterTogether.Bot
             UpdateBar(rage, started, facing);
             UpdateBeacon(_hornBeacon, started && _bot.AnnoyanceAvailable(CamperAnnoyance.Horn), HornPoint(), facing);
             UpdateBeacon(_fireBeacon, started && _bot.AnnoyanceAvailable(CamperAnnoyance.Campfire), FirePoint(), facing);
+            // The car's traps: a face over the spot while its window is open (the honey on the engine, the cone in the exhaust).
+            UpdateBeacon(_honeyBeacon, started, TrapPoint(TrapKind.Honey), facing);
+            UpdateBeacon(_coneBeacon, started, TrapPoint(TrapKind.Cone), facing);
         }
 
         private void UpdateLight(float rage, bool started)
@@ -568,6 +579,15 @@ namespace BetterTogether.Bot
             return repair.Door.Position + Vector3.up * _hornHeight;
         }
 
+        private Vector3? TrapPoint(TrapKind trap)
+        {
+            var repair = CarRepair.Current;
+            if (repair == null || !repair.IsReady || !repair.WindowOpen(trap))
+                return null;
+            var spot = trap == TrapKind.Honey ? repair.EngineSpot : repair.Exhaust;
+            return spot != null ? spot.Position + Vector3.up * _hornHeight : null;
+        }
+
         private Vector3? FirePoint()
         {
             var fire = FireplaceManager.Instance;
@@ -590,6 +610,10 @@ namespace BetterTogether.Bot
                 _hornBeacon.gameObject.SetActive(on);
             if (_fireBeacon != null)
                 _fireBeacon.gameObject.SetActive(on);
+            if (_honeyBeacon != null)
+                _honeyBeacon.gameObject.SetActive(on);
+            if (_coneBeacon != null)
+                _coneBeacon.gameObject.SetActive(on);
         }
 
         private static SpriteRenderer MakeRenderer(string name, Transform parent, Sprite sprite, Color color, int order)

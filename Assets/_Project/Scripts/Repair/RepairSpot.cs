@@ -22,15 +22,23 @@ namespace BetterTogether.Repair
     {
         [Tooltip("Which repair action this spot is for.")]
         [SerializeField] private RepairSpotKind _kind;
+        [Tooltip("Ground point where the camper stands to use this spot (the spot itself may be up on the car). Empty: the spot's own position.")]
+        [SerializeField] private Transform _stand;
 
         public RepairSpotKind Kind => _kind;
         public Vector3 Position => transform.position;
+
+        /// <summary>Where the camper stands to use the spot (on the walkable ground in front of it).</summary>
+        public Vector3 StandPosition => _stand != null ? _stand.position : transform.position;
 
         /// <summary>Editor builder hook.</summary>
         public void Configure(RepairSpotKind kind)
         {
             _kind = kind;
         }
+
+        /// <summary>Editor builder hook: the ground point where the camper stands.</summary>
+        public void ConfigureStand(Transform stand) => _stand = stand;
 
         public string GetPrompt(PlayerInteractor interactor)
         {

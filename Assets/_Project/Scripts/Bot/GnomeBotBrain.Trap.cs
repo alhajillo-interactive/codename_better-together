@@ -34,7 +34,8 @@ namespace BetterTogether.Bot
         private const float CarrierWaitDistance = 8f;  // How far from the spot it waits, on the side away from the camper (m).
         private const float BaitRequestInterval = 8f;  // Seconds between two requests for a bait.
         private const float RetreatSeconds = 5f;       // Seconds it walks away after planting.
-        private const float ReachableHeight = 1.2f;    // An ingredient higher than this over the walkable ground needs a tower.
+        private const float ReachableHeight = 1.2f;
+        private const float OntoOvershoot = 0.9f;     // How far past a point to step onto the bot aims (over the navigator's arrive radius).    // An ingredient higher than this over the walkable ground needs a tower.
 
         // Who should carry each trap's ingredient (index = TrapKind); shared by the bots of this master.
         private static readonly CarrierHandoff[] Handoffs = { new(), new() };
@@ -160,7 +161,8 @@ namespace BetterTogether.Bot
                 return true;
             }
 
-            if (!MoveNear(spot.Position, now, dt))
+            // The cone is planted from the crate step behind the car (the spot's stand), the honey from the ground beside the engine.
+            if (!(trap == TrapKind.Cone ? MoveOnto(spot.StandPosition, now, dt) : MoveNear(spot.Position, now, dt)))
                 return true;
 
             // At the spot: wait for the window, then plant.
@@ -189,9 +191,8 @@ namespace BetterTogether.Bot
                     claimant.DropTrap("stale"); // Stranded (on a parasol, in a fight): the trap goes to another bot.
             }
 
-            // The honey jar (up on its post) and the exhaust (up on the snorkel) need a tower, which the bots do not build for a trap
-            // yet (tested 2026-12-14: a bot by the hive could not reach the jar). So a bot only carries an ingredient that lies where it
-            // can walk (a human took it down and left it), after the humans had their moment to take it.
+            // A bot only carries an ingredient that lies where it can walk or hop (the jar on its hive stump, the cone under its pine),
+            // after the humans had their moment to take it.
             var anyHuman = AnyHumanGnome();
             for (var i = 0; i < Handoffs.Length; i++)
             {
@@ -309,6 +310,32 @@ namespace BetterTogether.Bot
                 point = ground;
 
             _navigator.SetDestination(point, false);
+            if (_navigator.Tick(now, dt) is BotNavigator.Status.Unreachable or BotNavigator.Status.GaveUp)
+                _navigator.Stop();
+
+            return false;
+        }
+
+        // Walks onto a point (the top of the crate step): true once standing on it, at its height.
+        private bool MoveOnto(Vector3 point, float now, float dt)
+        {
+            var offset = point - _character.transform.position;
+            var dy = offset.y;
+            offset.y = 0f;
+            if (offset.sqrMagnitude <= 0.45f * 0.45f && Mathf.Abs(dy) <= 0.3f)
+            {
+                _navigator.Stop();
+                _navigator.ZeroIntent();
+                return true;
+            }
+
+            // The navigator counts as arrived within its arrive radius (flat), which is beside the step: it aims past the point, so it
+            // keeps walking (and hops) until it stands on top.
+            var aim = point;
+            if (offset.sqrMagnitude > 0.0001f)
+                aim += offset.normalized * OntoOvershoot;
+
+            _navigator.SetDestination(aim, false);
             if (_navigator.Tick(now, dt) is BotNavigator.Status.Unreachable or BotNavigator.Status.GaveUp)
                 _navigator.Stop();
 
