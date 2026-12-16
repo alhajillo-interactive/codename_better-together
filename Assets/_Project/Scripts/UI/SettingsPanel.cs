@@ -13,7 +13,7 @@ using UnityEngine.UI;
 namespace BetterTogether.UI
 {
     /// <summary>
-    /// Local player settings: volume per channel, mouse sensitivity, camera bob (motion sickness) and microphone mode.
+    /// Local player settings: volume per channel, look sensitivity, camera bob (motion sickness) and microphone mode.
     /// Changes apply at once and are saved in PlayerPrefs. Local only: nothing here touches the network.
     /// In the main menu it opens from a button; in a match it opens and closes with Esc (the game keeps running
     /// because it is online) and frees the cursor through <see cref="FirstPersonCamera.CursorFree"/>.
@@ -33,7 +33,7 @@ namespace BetterTogether.UI
         [SerializeField] private Slider _voiceSlider;
 
         [Header("Controls")]
-        [Tooltip("Slider range is the mouse sensitivity multiplier (1 = default).")]
+        [Tooltip("Mouse and gamepad look sensitivity multiplier (1 = default).")]
         [SerializeField] private Slider _sensitivitySlider;
         [Tooltip("0 = no head bob, 1 = full bob.")]
         [SerializeField] private Slider _bobSlider;

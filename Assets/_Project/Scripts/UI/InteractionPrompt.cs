@@ -231,8 +231,6 @@ namespace BetterTogether.UI
             }
 
             HudSupport.SetActive(_promptRoot, true);
-            UpdateButtonIcon();
-            _shownDenied = _resolvedDenied;
             if (string.Equals(text, _shownText))
                 return;
 

@@ -1,6 +1,7 @@
 using System;
 using System.Text;
 using BetterTogether.Environment;
+using BetterTogether.Fireplace;
 using BetterTogether.Interaction;
 using BetterTogether.Player;
 using UnityEngine;
@@ -47,9 +48,9 @@ namespace BetterTogether.UI
         private Vector3 _promptHome;
         private Component _target;
         private Renderer _targetRenderer;
+        private Collider _targetCollider;
         private Vector2 _markerPos;
         private bool _markerShown;
-        private bool _shownDenied;
         private Color _barColor;
         private Canvas _worldCanvas;
         private Image _buttonIcon;
@@ -173,8 +174,10 @@ namespace BetterTogether.UI
         private static string ReplaceButtonName(string text, string oldName, string newName)
         {
             if (string.IsNullOrEmpty(oldName) || string.Equals(oldName, newName, StringComparison.OrdinalIgnoreCase)) return text;
-            var at = text.IndexOf(oldName, StringComparison.OrdinalIgnoreCase);
-            return at < 0 ? text : text.Substring(0, at) + newName + text.Substring(at + oldName.Length);
+            if (string.Equals(text, oldName, StringComparison.OrdinalIgnoreCase)) return newName;
+            return text.EndsWith(" " + oldName, StringComparison.OrdinalIgnoreCase)
+                ? text.Substring(0, text.Length - oldName.Length) + newName
+                : text;
         }
 
         // Replaces "E" only as a whole word ("Segure E" keeps the e of "Segure").
@@ -190,14 +193,10 @@ namespace BetterTogether.UI
             return text;
         }
 
-        private void UpdateButtonIcon()
+        private void UpdateButtonIcon(string action)
         {
             if (_buttonIcon == null) return;
-            // Most things are used with the use key (E / west button) since the controls moved to E: its glyph comes first.
-            var action = ClickIntent.Use != ClickAction.None ? "Player/Interact"
-                : ClickIntent.Primary != ClickAction.None ? "Player/Primary"
-                : ClickIntent.Secondary != ClickAction.None ? "Player/Secondary" : null;
-            var sprite = _resolvedDenied || _inputGlyphs == null || action == null ? null : _inputGlyphs.ForAction(InputSystem.actions?.FindAction(action));
+            var sprite = _inputGlyphs == null || action == null ? null : _inputGlyphs.ForAction(InputSystem.actions?.FindAction(action));
             _buttonIcon.sprite = sprite;
             _buttonIcon.enabled = _worldPromptMode && sprite != null;
             if (_promptLayout != null && !_worldPromptMode)
@@ -217,16 +216,19 @@ namespace BetterTogether.UI
             if (_markerRoot == null)
                 return;
 
-            var target = _promptRoot.activeSelf && !_shownDenied ? PickTarget(local) : null;
+            var target = PickTarget(local, out var action);
+            if (!_promptRoot.activeSelf) target = null;
+            UpdateButtonIcon(target != null ? action : null);
             if (target != _target)
             {
                 _target = target;
                 // Once per change, never per frame.
                 _targetRenderer = target != null ? target.GetComponentInChildren<Renderer>() : null;
+                _targetCollider = target != null ? target.GetComponent<Collider>() : null;
                 _markerShown = false;
             }
 
-            var usable = target != null && !_shownDenied;
+            var usable = target != null;
             SetCrosshairFocus(usable);
             if (target == null)
             {
@@ -323,20 +325,37 @@ namespace BetterTogether.UI
         private Bounds TargetBounds(Component target)
         {
             if (target is BurrowDoor door) return new Bounds(door.Centre, Vector3.one * 0.8f);
+            if (_targetCollider != null && _targetCollider.enabled && !_targetCollider.isTrigger) return _targetCollider.bounds;
             return _targetRenderer != null && _targetRenderer.enabled
                 ? _targetRenderer.bounds
                 : new Bounds(target.transform.position + Vector3.up * 0.3f, Vector3.one * 0.5f);
         }
 
         // Mirrors the order ResolveText picks its branch in, for the branches that are about a thing in the world.
-        private static Component PickTarget(PlayerInteractor local)
+        private static Component PickTarget(PlayerInteractor local, out string action)
         {
-            if (local.CarriedOrPredicted != null)
+            action = "Player/Interact";
+            if (local.CarriedOrPredicted != null && local.Carried == null)
                 return null;
-            if (local.Focused is Component focused && focused != null)
+
+            if (ClickIntent.Use == ClickAction.Interact && local.Focused is Component focused && focused != null && local.Focused.CanInteract(local))
                 return focused;
+
+            if (ClickIntent.Use == ClickAction.UseCarried && local.Carried != null)
+            {
+                var slot = BurrowKeySlot.Current;
+                if (slot != null && local.Carried.TryGetComponent<BurrowKey>(out _) && slot.CanPlace(local)) return slot;
+                var fire = FireplaceManager.Instance;
+                if (fire != null && (fire.CanPlace(local) || fire.CanPour(local))) return fire;
+            }
+
+            var stack = GnomeStack.Local;
+            if (ClickIntent.Use == ClickAction.Climb && stack != null && stack.CanClimbAimed)
+                return stack.Aimed;
+
+            action = "Player/Secondary";
             var assist = GnomeAssist.Local;
-            if (assist != null)
+            if (ClickIntent.Secondary == ClickAction.Assist && assist != null)
             {
                 if (assist.PullTarget != null)
                     return assist.PullTarget;
@@ -344,10 +363,16 @@ namespace BetterTogether.UI
                     return assist.PullRequestTarget;
                 if (assist.HandsOfferTarget != null)
                     return assist.HandsOfferTarget;
+                return assist.BoostTarget;
             }
 
-            var stack = GnomeStack.Local;
-            return stack != null && stack.Aimed != null ? stack.Aimed : null;
+            if (ClickIntent.Secondary == ClickAction.ThrowRider && stack != null) return stack.Rider;
+            if (ClickIntent.Secondary == ClickAction.PassCarried && stack != null && local.Carried != null)
+            {
+                var recipient = stack.Rider != null ? stack.Rider : stack.Mount;
+                if (recipient != null && recipient.Interactor != null && local.Carried.CanHandOff(local, recipient.Interactor, out _)) return recipient;
+            }
+            return null;
         }
 
         // The target's bounds on screen: centre in the prompt's parent space and the bracket box size. False when off screen.

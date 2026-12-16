@@ -19,6 +19,8 @@ namespace BetterTogether.Player
 
         [Tooltip("Degrees per pixel of mouse delta.")]
         [SerializeField] private float _mouseSensitivity = 0.1f;
+        [Tooltip("Degrees per second at full stick tilt, before the player's sensitivity setting.")]
+        [SerializeField, Min(0f)] private float _gamepadLookSpeed = 180f;
         [SerializeField] private float _maxPitch = 85f;
         [Tooltip("Seconds the eye takes to move between standing and crouched height.")]
         [SerializeField, Min(0.01f)] private float _crouchEyeSmoothTime = 0.15f;
@@ -124,7 +126,7 @@ namespace BetterTogether.Player
         /// <summary>Movement of the local player this camera is mounted on, or null while it follows nobody.</summary>
         public PlayerMovement TargetMovement => _targetMovement;
 
-        /// <summary>Multiplies the mouse sensitivity, e.g. lowered while the camper focuses.</summary>
+        /// <summary>Multiplies look sensitivity, e.g. lowered while the camper focuses.</summary>
         public float SensitivityScale { get; set; } = 1f;
 
         /// <summary>While above 0 mouse look is held still. A counter (each lock must be released once), separate from <see cref="SensitivityScale"/>, which other scripts rewrite every frame.</summary>
@@ -141,7 +143,7 @@ namespace BetterTogether.Player
         // -1 = not read yet. Player setting from the settings panel, multiplies the sensitivity above; 1 = unchanged.
         private static float _sensitivityMultiplier = -1f;
 
-        /// <summary>Player mouse sensitivity multiplier (saved in PlayerPrefs «gm_sens»), 1 by default.</summary>
+        /// <summary>Player look sensitivity multiplier (saved in PlayerPrefs «gm_sens»), 1 by default.</summary>
         public static float SensitivityMultiplier
         {
             get
@@ -371,12 +373,15 @@ namespace BetterTogether.Player
         private void ApplyLook()
         {
             _look ??= InputSystem.actions.FindAction("Player/Look");
-            if (LookLocks > 0)
+            if (LookLocks > 0 || _look == null)
                 return;
 
             var delta = _look.ReadValue<Vector2>();
 
-            var sensitivity = _mouseSensitivity * SensitivityScale * SensitivityMultiplier;
+            // Pointer input is a per-frame distance; a stick is a direction held over time.
+            var device = _look.activeControl?.device;
+            var sensitivity = (device is Gamepad or Joystick ? _gamepadLookSpeed * Time.unscaledDeltaTime : _mouseSensitivity)
+                              * SensitivityScale * SensitivityMultiplier;
             Yaw += delta.x * sensitivity;
             _pitch = Mathf.Clamp(_pitch - delta.y * sensitivity, -_maxPitch, _maxPitch);
         }

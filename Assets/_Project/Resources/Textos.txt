@@ -30,7 +30,7 @@ ajustes.volumen	Volumen general	Master volume	Volume geral
 ajustes.musica	Música	Music	Música
 ajustes.efectos	Efectos	Effects	Efeitos
 ajustes.voces	Voces	Voices	Vozes
-ajustes.sensibilidad	Sensibilidad del ratón	Mouse sensitivity	Sensibilidade do mouse
+ajustes.sensibilidad	Sensibilidad de la cámara	Camera sensitivity	Sensibilidade da câmera
 ajustes.balanceo	Balanceo de cámara	Camera bob	Balanço da câmera
 ajustes.cerrar	Cerrar	Close	Fechar
 ajustes.mic_abierto	Micrófono: abierto	Microphone: open	Microfone: aberto
