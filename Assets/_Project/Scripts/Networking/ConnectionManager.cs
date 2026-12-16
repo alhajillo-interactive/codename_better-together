@@ -39,6 +39,12 @@ namespace BetterTogether.Networking
                  "needs no long load while connected, which is when a long frame can drop the connection. Off: the lobby " +
                  "loads after connecting, as before.")]
         [SerializeField] private bool _preloadLobbyInMenu = true;
+        [Tooltip("Shader variants the lobby draws, recorded in Project Settings > Graphics > Shader Loading > Save to asset. " +
+                 "Warmed up a few per frame while the player is in the menu, so the lobby's first frames compile nothing. " +
+                 "Empty: no warm-up.")]
+        [SerializeField] private ShaderVariantCollection _lobbyShaders;
+        [Tooltip("Variants warmed up per menu frame. Higher finishes sooner; lower keeps each frame shorter.")]
+        [SerializeField, Range(1, 64)] private int _shaderWarmupPerFrame = 8;
 
         /// <summary>Session property that marks a room as public (also the filter used by quick join).</summary>
         public const string PublicKey = "pub";
@@ -56,6 +62,7 @@ namespace BetterTogether.Networking
         private bool _holdsPreloadBudget;
         private Task<bool> _lobbyPreloadTask;
         private bool _holdsLobbyBudget;
+        private Task _shaderWarmupTask;
         // When the menu became the active scene; the lobby preload starts a moment later. Negative: not waiting.
         private float _menuShownAt = -1f;
         private string _startScenePath;
@@ -143,6 +150,8 @@ namespace BetterTogether.Networking
                 _menuShownAt = -1f;
                 // Starting a session preloads it too, so a player who joins at once only waits a little longer.
                 if (_preloadLobbyInMenu && _runner == null && !IsConnecting && !_leaving) _ = PreloadLobbyLocal();
+                // Warmed variants stay ready for the rest of the run, so this happens once per launch.
+                if (_lobbyShaders != null && _shaderWarmupTask == null) _shaderWarmupTask = WarmUpLobbyShaders();
             }
 
             if (IsConnected)
@@ -493,6 +502,31 @@ namespace BetterTogether.Networking
             {
                 SceneManager.sceneLoaded -= OnLoaded;
                 ReleaseLobbyBudget();
+            }
+        }
+
+        /// <summary>
+        /// Compiles the lobby's shader variants a few per frame (<see cref="ShaderVariantCollection.WarmUpProgressively"/>),
+        /// so the GPU programs exist before the lobby is shown. Local only. If the player joins first it carries on during
+        /// the connection, still a few per frame. Variants the build stripped are skipped by Unity.
+        /// </summary>
+        private async Task WarmUpLobbyShaders()
+        {
+            var collection = _lobbyShaders;
+            var startedAt = Time.realtimeSinceStartup;
+            try
+            {
+                while (!collection.WarmUpProgressively(_shaderWarmupPerFrame))
+                {
+                    await Task.Yield();
+                    if (this == null || collection == null) return;
+                }
+                Debug.Log($"[ConnectionManager] Warmed up {collection.warmedUpVariantCount} lobby shader variants in " +
+                          $"{Time.realtimeSinceStartup - startedAt:0.0}s.", this);
+            }
+            catch (Exception error)
+            {
+                Debug.LogWarning($"[ConnectionManager] Lobby shader warm-up stopped: {error.Message}", this);
             }
         }
 
