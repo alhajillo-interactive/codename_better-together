@@ -144,8 +144,19 @@ namespace BetterTogether.UI
         private int _lastWaitingKey = -1;
         private int _lastClockSecond = -1;
 
-        /// <summary>The HUD of this client, if one is in the scene.</summary>
-        public static MatchHUD Instance { get; private set; }
+        private static readonly List<MatchHUD> Huds = new();
+
+        /// <summary>The HUD this client is showing. While the players are still in the house the outside world's HUD is
+        /// already loaded but hidden, so the newest enabled HUD is returned first.</summary>
+        public static MatchHUD Instance
+        {
+            get
+            {
+                for (var i = Huds.Count - 1; i >= 0; i--)
+                    if (Huds[i] != null && Huds[i].isActiveAndEnabled) return Huds[i];
+                return Huds.Count > 0 ? Huds[Huds.Count - 1] : null;
+            }
+        }
 
         /// <summary>True while the end screen is up (other HUD parts must not show themselves then).</summary>
         public bool EndScreenShown => _endShown;
@@ -159,13 +170,13 @@ namespace BetterTogether.UI
 
         private void OnDestroy()
         {
-            if (Instance == this)
-                Instance = null;
+            Huds.Remove(this);
         }
 
         private void Awake()
         {
-            Instance = this;
+            Huds.Remove(this);
+            Huds.Add(this);
             // A scene with the car repair has its own panel (RepairHUD), also in the lobby before the repair is spawned.
             _sceneHasRepair = FindFirstObjectByType<BetterTogether.Repair.CarRepair>() != null;
             _clockPunch = UIPunch.Of(_clock);
@@ -830,16 +841,19 @@ namespace BetterTogether.UI
         private void UpdateWaiting(MatchManager match, MatchPhase phase)
         {
             // The lobby screen already says who is missing and who starts: the HUD's own line would sit on top of the room code.
-            var show = match != null && phase == MatchPhase.Waiting && !StartMatchUI.Visible;
+            var flow = LobbyFlow.Instance;
+            // Once the door is open, whoever is still inside sees how many are out and how long until they are moved out.
+            var exitLine = phase == MatchPhase.Playing && flow != null && flow.UsesDoor && flow.LocalStillInside;
+            var show = exitLine || (match != null && phase == MatchPhase.Waiting && !StartMatchUI.Visible);
             if (_waiting.gameObject.activeSelf != show)
                 _waiting.gameObject.SetActive(show);
 
             if (!show)
                 return;
 
-            if (LobbyFlow.Instance != null && LobbyFlow.Instance.UsesDoor)
+            if (flow != null && flow.UsesDoor)
             {
-                _waiting.text = LobbyFlow.Instance.StatusText;
+                _waiting.text = flow.StatusText;
                 return;
             }
 

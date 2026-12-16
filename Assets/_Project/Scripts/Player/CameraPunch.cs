@@ -40,7 +40,18 @@ namespace BetterTogether.Player
             }
         }
 
-        public static CameraPunch Instance { get; private set; }
+        // Every camera rig that is loaded. The outside world is loaded behind the lobby house with its own rig switched off,
+        // so the enabled rig is returned first.
+        private static readonly System.Collections.Generic.List<CameraPunch> Rigs = new();
+        public static CameraPunch Instance
+        {
+            get
+            {
+                for (var i = Rigs.Count - 1; i >= 0; i--)
+                    if (Rigs[i] != null && Rigs[i].isActiveAndEnabled) return Rigs[i];
+                return Rigs.Count > 0 ? Rigs[Rigs.Count - 1] : null;
+            }
+        }
 
         /// <summary>Field of view the punches add to; <see cref="CameraFocus"/> moves it for the focus zoom.</summary>
         public float BaseFieldOfView { get; set; }
@@ -52,7 +63,8 @@ namespace BetterTogether.Player
 
         private void Awake()
         {
-            Instance = this;
+            Rigs.Remove(this);
+            Rigs.Add(this);
             _camera = GetComponent<CinemachineCamera>();
             BaseFieldOfView = _camera.Lens.FieldOfView;
             _baseDutch = _camera.Lens.Dutch;
@@ -60,8 +72,7 @@ namespace BetterTogether.Player
 
         private void OnDestroy()
         {
-            if (Instance == this)
-                Instance = null;
+            Rigs.Remove(this);
         }
 
         /// <summary>Widens (positive) or narrows the field of view by <paramref name="degrees"/>, easing back to normal.</summary>

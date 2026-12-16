@@ -75,17 +75,28 @@ namespace BetterTogether.Player
         }
 
         /// <summary>The camera feel of the scene, or null when there is none.</summary>
-        public static CameraFeel Instance { get; private set; }
+        // Every camera rig that is loaded. The outside world is loaded behind the lobby house with its own rig switched off,
+        // so the enabled rig is returned first.
+        private static readonly System.Collections.Generic.List<CameraFeel> Rigs = new();
+        public static CameraFeel Instance
+        {
+            get
+            {
+                for (var i = Rigs.Count - 1; i >= 0; i--)
+                    if (Rigs[i] != null && Rigs[i].isActiveAndEnabled) return Rigs[i];
+                return Rigs.Count > 0 ? Rigs[Rigs.Count - 1] : null;
+            }
+        }
 
         private void OnDestroy()
         {
-            if (Instance == this)
-                Instance = null;
+            Rigs.Remove(this);
         }
 
         private void Awake()
         {
-            Instance = this;
+            Rigs.Remove(this);
+            Rigs.Add(this);
             _punch = GetComponent<CameraPunch>();
             _normalFov = GetComponent<CinemachineCamera>().Lens.FieldOfView;
             _noise = GetComponent<CinemachineBasicMultiChannelPerlin>();

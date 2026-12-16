@@ -24,22 +24,33 @@ namespace BetterTogether.Player
         private float _blend;
         private bool _focused;
 
-        public static CameraFocus Instance { get; private set; }
+        // Every camera rig that is loaded. The outside world is loaded behind the lobby house with its own rig switched off,
+        // so the enabled rig is returned first.
+        private static readonly System.Collections.Generic.List<CameraFocus> Rigs = new();
+        public static CameraFocus Instance
+        {
+            get
+            {
+                for (var i = Rigs.Count - 1; i >= 0; i--)
+                    if (Rigs[i] != null && Rigs[i].isActiveAndEnabled) return Rigs[i];
+                return Rigs.Count > 0 ? Rigs[Rigs.Count - 1] : null;
+            }
+        }
 
         /// <summary>0..1 eased focus amount (0 normal, 1 fully focused), for HUD effects.</summary>
         public float Amount { get; private set; }
 
         private void Awake()
         {
-            Instance = this;
+            Rigs.Remove(this);
+            Rigs.Add(this);
             _punch = GetComponent<CameraPunch>();
             _normalFov = GetComponent<CinemachineCamera>().Lens.FieldOfView;
         }
 
         private void OnDestroy()
         {
-            if (Instance == this)
-                Instance = null;
+            Rigs.Remove(this);
         }
 
         /// <summary>Starts or ends the focus zoom; call it every frame with the current state.</summary>

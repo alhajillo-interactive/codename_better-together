@@ -8,6 +8,7 @@ using PrimeTween;
 using System.Collections.Generic;
 using System.Threading.Tasks;
 using UnityEngine;
+using UnityEngine.AI;
 using UnityEngine.Rendering;
 using UnityEngine.SceneManagement;
 using UnityEngine.EventSystems;
@@ -23,6 +24,10 @@ namespace BetterTogether.Networking
         [SerializeField] private BurrowDoor _door;
         [SerializeField] private Transform _houseVisual;
         [SerializeField, Min(0f)] private float _sinkDepth = 2f;
+        [SerializeField, Tooltip("Loads the outside world in the background as soon as the house opens, so it is ready when the players reach the door. The world only joins the network session once someone reaches the door area.")]
+        private bool _preloadOnEnter = true;
+        [SerializeField, Min(5f), Tooltip("Seconds the players get to walk out once the door has opened. Anyone still inside after that is moved just outside the door, so the house can unload for everybody.")]
+        private float _maxExitSeconds = 20f;
         private const float ExitDelaySeconds = 3f;
         private const float HouseDisappearSeconds = 3f;
         [Networked] public NetworkBool Loading { get; private set; }
@@ -30,6 +35,8 @@ namespace BetterTogether.Networking
         [Networked] public NetworkBool DoorOpened { get; private set; }
         [Networked] private NetworkBool DoorRequested { get; set; }
         [Networked] private NetworkBool RegistrationRequested { get; set; }
+        [Networked] private NetworkBool DoorReached { get; set; }
+        [Networked] private TickTimer ExitDeadline { get; set; }
         [Networked] private TickTimer DoorTimer { get; set; }
         [Networked] private TickTimer ExitWaitTimer { get; set; }
         [Networked] private TickTimer HouseDisappearTimer { get; set; }
@@ -61,6 +68,7 @@ namespace BetterTogether.Networking
         private float _nextPreload;
         private int _statusKey = -1;
         private string _status;
+        private float _nextExitPush;
         private readonly List<(Volume volume, float weight)> _lobbyVolumes = new();
         private FirstPersonCamera _lobbyView;
         private Light _lobbySun, _worldSun;
@@ -243,6 +251,18 @@ namespace BetterTogether.Networking
 
         public bool HasLeftHouse(PlayerCharacter character) => character != null && _house != null && !_house.IsInside(character.transform.position);
 
+        /// <summary>True once the outside world has started joining the network session; the room panel is no longer offered from then on.</summary>
+        public bool WorldRegistering => _spawned && RegistrationRequested;
+
+        /// <summary>True while the door is open and the local gnome is still inside the house (the HUD shows the exit line then).</summary>
+        public bool LocalStillInside => _spawned && DoorOpened && !HouseDisappearing && LocalInside();
+
+        private bool LocalInside()
+        {
+            var local = PlayerCharacter.Local;
+            return local != null && local.Runner == Runner && !local.IsBot && _house != null && _house.IsInside(local.transform.position);
+        }
+
         private PlayerCharacter CharacterFor(PlayerRef player)
         {
             foreach (var character in PlayerCharacter.All)
@@ -310,11 +330,14 @@ namespace BetterTogether.Networking
                 var count = _waitingRoom != null ? _waitingRoom.PlayerCount : 0;
                 var people = opened ? PlayersOutsideHouse : PlayersAtDoor;
                 var minimum = _waitingRoom != null ? _waitingRoom.MinPlayers : 0;
-                var key = ((((people * 32 + count) * 32 + minimum) * 8 + (int)Loc.Current) * 8) +
-                          (opened ? 4 : 0) + (WorldReady ? 2 : 0) + (DoorRequested ? 1 : 0);
+                var seconds = opened && ExitDeadline.IsRunning ? Mathf.Clamp(Mathf.CeilToInt(ExitDeadline.RemainingTime(Runner) ?? 0f), 0, 63) : 0;
+                var key = (((((people * 32 + count) * 32 + minimum) * 8 + (int)Loc.Current) * 8) +
+                           (opened ? 4 : 0) + (WorldReady ? 2 : 0) + (DoorRequested ? 1 : 0)) * 64 + seconds;
                 if (_status != null && key == _statusKey) return _status;
                 _statusKey = key;
-                _status = opened ? Loc.T("sala.salir_casa", people, count) : DoorPrompt;
+                _status = !opened ? DoorPrompt
+                    : seconds > 0 ? Loc.T("sala.salir_casa_tiempo", people, count, seconds)
+                    : Loc.T("sala.salir_casa", people, count);
                 return _status;
             }
         }
@@ -421,6 +444,12 @@ namespace BetterTogether.Networking
                 _nextHouseAck = Time.unscaledTime + 0.5f;
                 RPC_HouseHidden(RosterVersion);
             }
+            // Each peer moves its own gnome (it has the state authority over it), so this works the same after a master change.
+            if (DoorOpened && !HouseDisappearing && ExitDeadline.Expired(Runner) && Time.unscaledTime >= _nextExitPush && LocalInside())
+            {
+                _nextExitPush = Time.unscaledTime + 1f;
+                PushLocalOutside();
+            }
             var connection = ConnectionManager.Instance;
             if (connection == null) return;
             if (_localPreload == null && Time.unscaledTime >= _nextPreload)
@@ -480,17 +509,42 @@ namespace BetterTogether.Networking
             RPC_MapLoaded(RosterVersion, stage);
         }
 
+        // Puts the local gnome just outside the door once the exit time is over, so one player left inside can't keep the
+        // house (and its scene) loaded for the whole match.
+        private void PushLocalOutside()
+        {
+            var local = PlayerCharacter.Local;
+            if (local == null || _house == null || !local.TryGetComponent<PlayerMovement>(out var movement)) return;
+            var centre = _house.Centre;
+            var outward = (_door != null ? _door.Centre : local.transform.position) - centre;
+            outward.y = 0f;
+            outward = outward.sqrMagnitude > 0.01f ? outward.normalized : Vector3.forward;
+            var target = centre + outward * (_house.CapRadius + 2f);
+            target.y = _door != null ? _door.Centre.y : local.transform.position.y;
+            if (NavMesh.SamplePosition(target, out var hit, 3f, NavMesh.AllAreas) && !_house.IsInside(hit.position))
+                target = hit.position;
+            else if (Physics.Raycast(target + Vector3.up * 20f, Vector3.down, out var ground, 40f, LayerMask.GetMask("Environment"),
+                         QueryTriggerInteraction.Ignore))
+                target = ground.point;
+            movement.Teleport(target + Vector3.up * 0.05f, Quaternion.LookRotation(outward, Vector3.up));
+            BetterTogether.UI.MatchHUD.AnnounceLocal(Loc.T("sala.fuera_casa"), BetterTogether.UI.UiTheme.Safe.ember);
+        }
+
         public override void FixedUpdateNetwork()
         {
             if (!HasStateAuthority || Started) return;
             var connection = ConnectionManager.Instance;
+            if (!DoorReached && PlayersAtDoor > 0) DoorReached = true;
             if (!Loading)
             {
-                // Entering the area starts the additive load while players are still in the house.
-                if (PlayersAtDoor > 0) Loading = true;
+                // The local additive load starts as soon as the house opens (or, with the preload off, when someone enters
+                // the door area) while the players are still inside.
+                if ((_preloadOnEnter && UsesDoor) || DoorReached) Loading = true;
                 return;
             }
-            if (!RegistrationRequested && AllClientsAtStage(1) && connection != null && connection.LoadGameplayAdditive())
+            // The world joins the session (and its match manager takes over) only once someone has reached the door, so the
+            // house keeps its own room panel and HUD while the players get ready.
+            if (!RegistrationRequested && DoorReached && AllClientsAtStage(1) && connection != null && connection.LoadGameplayAdditive())
                 RegistrationRequested = true;
             WorldReady = RegistrationRequested && AllClientsAtStage(2);
             var match = MatchManager.Instance;
@@ -507,6 +561,7 @@ namespace BetterTogether.Networking
                 {
                     DoorOpened = true;
                     DoorTimer = TickTimer.CreateFromSeconds(Runner, _door.OpenDuration);
+                    ExitDeadline = TickTimer.CreateFromSeconds(Runner, _door.OpenDuration + _maxExitSeconds);
                 }
             }
             if (HouseDisappearing)

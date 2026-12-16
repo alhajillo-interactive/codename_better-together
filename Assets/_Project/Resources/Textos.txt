@@ -381,4 +381,6 @@ sala.puerta_abrir	Abrir la puerta	Open the door	Abrir a porta
 sala.puerta_reunirse	Espera a los demás gnomos	Wait for the other gnomes	Espere os outros gnomos
 hud.cargando_mundo	Cargando el mundo…	Loading the world…	Carregando o mundo…
 sala.salir_casa	Salgan de la casa ({0}/{1} fuera)	Leave the house ({0}/{1} outside)	Saiam da casa ({0}/{1} fora)
+sala.salir_casa_tiempo	Salgan de la casa ({0}/{1} fuera). Quien siga dentro saldrá en {2} s	Leave the house ({0}/{1} outside). Anyone still inside goes out in {2} s	Saiam da casa ({0}/{1} fora). Quem ficar dentro sai em {2} s
+sala.fuera_casa	Te llevamos afuera: la casa se va a cerrar	We moved you outside: the house is closing	Levamos você para fora: a casa vai fechar
 sala.puerta_pendiente	Preparando la salida…	Preparing to leave…	Preparando a saída…

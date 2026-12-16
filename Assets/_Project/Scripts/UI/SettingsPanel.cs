@@ -165,7 +165,7 @@ namespace BetterTogether.UI
             _cameraFeel = null; // looked up again on the first bob change: the camera may have been recreated
             RefreshControls();
             var showLobby = Match.MatchManager.InLobby && Match.MatchManager.Instance.IsWaitingRoom &&
-                            (LobbyFlow.Instance == null || !LobbyFlow.Instance.Loading) && StartMatchUI.ShowForPause(true);
+                            (LobbyFlow.Instance == null || !LobbyFlow.Instance.WorldRegistering) && StartMatchUI.ShowForPause(true);
             if (_content != null)
                 _content.SetActive(!showLobby);
             // "Leave to menu" only means something inside a match.
