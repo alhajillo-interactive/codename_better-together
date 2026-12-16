@@ -140,6 +140,11 @@ namespace BetterTogether.UI
             var secondaryAction = InputSystem.actions?.FindAction("Player/Secondary");
             var primary = _inputGlyphs != null ? _inputGlyphs.InlineAction(_promptText, primaryAction) : ControlLabels.KeyText(primaryAction);
             var secondary = _inputGlyphs != null ? _inputGlyphs.InlineAction(_promptText, secondaryAction) : ControlLabels.KeyText(secondaryAction);
+            // The texts name the use key "E" ("[E]", "[Mantén E]"): on a gamepad it becomes its button.
+            var useAction = InputSystem.actions?.FindAction("Player/Interact");
+            var use = _inputGlyphs != null ? _inputGlyphs.InlineAction(_promptText, useAction) : null;
+            if (use == null || use.IndexOf("<sprite", StringComparison.Ordinal) < 0)
+                use = ControlLabels.KeyText(useAction);
             var result = new StringBuilder(text.Length + 64);
             var start = 0;
             while (start < text.Length)
@@ -152,10 +157,13 @@ namespace BetterTogether.UI
                 var secondaryName = BetterTogether.Localization.Loc.T("tecla.clic_der");
                 key = key.IndexOf(secondaryName, StringComparison.OrdinalIgnoreCase) >= 0
                     ? ReplaceButtonName(key, secondaryName, secondary)
-                    : ReplaceButtonName(key, BetterTogether.Localization.Loc.T("tecla.clic"), primary);
+                    : key.IndexOf(BetterTogether.Localization.Loc.T("tecla.clic"), StringComparison.OrdinalIgnoreCase) >= 0
+                        ? ReplaceButtonName(key, BetterTogether.Localization.Loc.T("tecla.clic"), primary)
+                        : ReplaceWord(key, "E", use);
                 if (key.IndexOf("<sprite", StringComparison.Ordinal) < 0 && _inputGlyphs != null)
                     key = _inputGlyphs.InlineKey(_promptText, key) ?? key;
-                if (key.IndexOf("<sprite", StringComparison.Ordinal) >= 0) result.Append(key);
+                // A bare button glyph goes as is; words around a glyph ("Mantén <glyph>") keep the bold cyan of the keys.
+                if (key.StartsWith("<sprite", StringComparison.Ordinal) && key.IndexOf('>') == key.Length - 1) result.Append(key);
                 else result.Append(KeyOpen).Append(key).Append(KeyClose);
                 start = close + 1;
             }
@@ -169,10 +177,25 @@ namespace BetterTogether.UI
             return at < 0 ? text : text.Substring(0, at) + newName + text.Substring(at + oldName.Length);
         }
 
+        // Replaces "E" only as a whole word ("Segure E" keeps the e of "Segure").
+        private static string ReplaceWord(string text, string word, string newWord)
+        {
+            if (string.IsNullOrEmpty(newWord) || string.Equals(word, newWord, StringComparison.OrdinalIgnoreCase)) return text;
+            for (var at = text.IndexOf(word, StringComparison.Ordinal); at >= 0; at = text.IndexOf(word, at + 1, StringComparison.Ordinal))
+            {
+                var end = at + word.Length;
+                if ((at == 0 || !char.IsLetter(text[at - 1])) && (end == text.Length || !char.IsLetter(text[end])))
+                    return text.Substring(0, at) + newWord + text.Substring(end);
+            }
+            return text;
+        }
+
         private void UpdateButtonIcon()
         {
             if (_buttonIcon == null) return;
-            var action = ClickIntent.Primary != ClickAction.None ? "Player/Primary"
+            // Most things are used with the use key (E / west button) since the controls moved to E: its glyph comes first.
+            var action = ClickIntent.Use != ClickAction.None ? "Player/Interact"
+                : ClickIntent.Primary != ClickAction.None ? "Player/Primary"
                 : ClickIntent.Secondary != ClickAction.None ? "Player/Secondary" : null;
             var sprite = _resolvedDenied || _inputGlyphs == null || action == null ? null : _inputGlyphs.ForAction(InputSystem.actions?.FindAction(action));
             _buttonIcon.sprite = sprite;
@@ -211,7 +234,13 @@ namespace BetterTogether.UI
                 return;
             }
 
-            PlaceWorldPrompt(target);
+            // The button alone above the thing only when it says everything: with no glyph, or while a hold fills (its
+            // progress lives in the text, e.g. freeing a caged teammate), the full text stays on the HUD.
+            if (_buttonIcon != null && _buttonIcon.sprite != null && local.HoldProgress <= 0f)
+                PlaceWorldPrompt(target);
+            else
+                LeaveWorldPrompt();
+
             if (!TryPlace(target, out var centre, out var size))
             {
                 HudSupport.SetActive(_markerRoot.gameObject, false);
@@ -258,6 +287,17 @@ namespace BetterTogether.UI
             _worldCanvas.worldCamera = camera;
             _worldCanvas.transform.SetPositionAndRotation(point, camera.transform.rotation);
             _worldCanvas.transform.localScale = Vector3.one * _worldPromptScale;
+        }
+
+        // Back to the HUD text under the crosshair (same as HideMarker, but the brackets stay on the target).
+        private void LeaveWorldPrompt()
+        {
+            SetWorldPromptMode(false);
+            if (_promptRect != null && _space != null && _promptRect.parent != _space)
+                _promptRect.SetParent(_space, false);
+            if (_worldCanvas != null) _worldCanvas.gameObject.SetActive(false);
+            if (_promptRect != null && _promptRect.localPosition != _promptHome)
+                _promptRect.localPosition = _promptHome;
         }
 
         private void SetWorldPromptMode(bool world)
