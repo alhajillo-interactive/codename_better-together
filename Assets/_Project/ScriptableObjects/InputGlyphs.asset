@@ -112,3 +112,51 @@ MonoBehaviour:
   - controlPath: <Keyboard>/numpadEnter
     sprite: {fileID: 21300000, guid: a25f3516ec4145b99cafe793dd890667, type: 3}
     playStation: {fileID: 0}
+  - controlPath: <Keyboard>/leftShift
+    sprite: {fileID: 21300000, guid: 6bf56f2163b840e192eecf10649864f0, type: 3}
+    playStation: {fileID: 0}
+  - controlPath: <Keyboard>/rightShift
+    sprite: {fileID: 21300000, guid: 6bf56f2163b840e192eecf10649864f0, type: 3}
+    playStation: {fileID: 0}
+  - controlPath: <Keyboard>/space
+    sprite: {fileID: 21300000, guid: d3cf2a53669340aa9e83fe12224f38ab, type: 3}
+    playStation: {fileID: 0}
+  - controlPath: <Keyboard>/escape
+    sprite: {fileID: 21300000, guid: b4489ca8350e40d78ea957f11ea999c2, type: 3}
+    playStation: {fileID: 0}
+  - controlPath: <Keyboard>/tab
+    sprite: {fileID: 21300000, guid: fea402ff92b4470f99d9de1e65af0e0e, type: 3}
+    playStation: {fileID: 0}
+  - controlPath: <Keyboard>/v
+    sprite: {fileID: 21300000, guid: 45818cfa3e6a404997f24bb8d622f24f, type: 3}
+    playStation: {fileID: 0}
+  - controlPath: <Keyboard>/upArrow
+    sprite: {fileID: 21300000, guid: 0c23eaa93a7b475da85649123b2e41ad, type: 3}
+    playStation: {fileID: 0}
+  - controlPath: <Keyboard>/downArrow
+    sprite: {fileID: 21300000, guid: a0386a0b346744a0a794f2102553ce9d, type: 3}
+    playStation: {fileID: 0}
+  - controlPath: <Keyboard>/leftArrow
+    sprite: {fileID: 21300000, guid: 58359dc962d64d879e78c9e2f871bb15, type: 3}
+    playStation: {fileID: 0}
+  - controlPath: <Keyboard>/rightArrow
+    sprite: {fileID: 21300000, guid: d8fc4cbd5fab4419a84b2dee8b5b5c50, type: 3}
+    playStation: {fileID: 0}
+  - controlPath: <Mouse>/rightButton
+    sprite: {fileID: 21300000, guid: 3cbfd5ead5284002b782d5a4f0aa1e18, type: 3}
+    playStation: {fileID: 0}
+  - controlPath: <Mouse>/middleButton
+    sprite: {fileID: 21300000, guid: 76cf1c963d1a45e5a836869d9a2fb37a, type: 3}
+    playStation: {fileID: 0}
+  - controlPath: <Mouse>/scroll
+    sprite: {fileID: 21300000, guid: 9dc024d13ef44d608abdde785c69763f, type: 3}
+    playStation: {fileID: 0}
+  - controlPath: <Mouse>/scroll/y
+    sprite: {fileID: 21300000, guid: 9dc024d13ef44d608abdde785c69763f, type: 3}
+    playStation: {fileID: 0}
+  - controlPath: <Mouse>/delta
+    sprite: {fileID: 21300000, guid: 5f9dbe9aea6443a496a176c5688c7e98, type: 3}
+    playStation: {fileID: 0}
+  - controlPath: <Mouse>/position
+    sprite: {fileID: 21300000, guid: 5f9dbe9aea6443a496a176c5688c7e98, type: 3}
+    playStation: {fileID: 0}
