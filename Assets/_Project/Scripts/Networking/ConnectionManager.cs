@@ -35,6 +35,10 @@ namespace BetterTogether.Networking
         [SerializeField] private SceneReference _menuScene;
         [Tooltip("Seconds to wait for the session to start before giving up.")]
         [SerializeField, Min(1f)] private float _connectTimeout = 15f;
+        [Tooltip("Loads the lobby in the background while the player is in the menu, hidden until a room starts. Joining then " +
+                 "needs no long load while connected, which is when a long frame can drop the connection. Off: the lobby " +
+                 "loads after connecting, as before.")]
+        [SerializeField] private bool _preloadLobbyInMenu = true;
 
         /// <summary>Session property that marks a room as public (also the filter used by quick join).</summary>
         public const string PublicKey = "pub";
@@ -50,6 +54,14 @@ namespace BetterTogether.Networking
         private bool _leaving;
         private Task<bool> _preloadTask;
         private bool _holdsPreloadBudget;
+        private Task<bool> _lobbyPreloadTask;
+        private bool _holdsLobbyBudget;
+        // When the menu became the active scene; the lobby preload starts a moment later. Negative: not waiting.
+        private float _menuShownAt = -1f;
+        private string _startScenePath;
+
+        // Lets the menu draw its first frames before the lobby load takes the disk and its long final frame.
+        private const float LobbyPreloadDelay = 1f;
 
         // Public rooms: only the Shared master client publishes the phase; late join stays allowed.
         private bool _isPublic;
@@ -96,9 +108,19 @@ namespace BetterTogether.Networking
             }
 
             Instance = this;
+            // The scene this manager lives in is the menu when no Menu Scene is assigned.
+            _startScenePath = gameObject.scene.path;
             DontDestroyOnLoad(gameObject);
             MatchManager.OnGameStarted += OnMatchStarted;
             MatchManager.OnLobby += OnMatchLobby;
+            SceneManager.activeSceneChanged += OnActiveSceneChanged;
+            OnActiveSceneChanged(default, SceneManager.GetActiveScene());
+        }
+
+        private void OnActiveSceneChanged(Scene previous, Scene next)
+        {
+            var menuPath = _menuScene != null && _menuScene.UnsafeReason == SceneReferenceUnsafeReason.None ? _menuScene.Path : _startScenePath;
+            _menuShownAt = next.IsValid() && next.path == menuPath ? Time.unscaledTime : -1f;
         }
 
         private void OnDestroy()
@@ -107,13 +129,22 @@ namespace BetterTogether.Networking
                 return;
 
             ReleasePreloadBudget();
+            ReleaseLobbyBudget();
 
             MatchManager.OnGameStarted -= OnMatchStarted;
             MatchManager.OnLobby -= OnMatchLobby;
+            SceneManager.activeSceneChanged -= OnActiveSceneChanged;
         }
 
         private void Update()
         {
+            if (_menuShownAt >= 0f && Time.unscaledTime - _menuShownAt >= LobbyPreloadDelay)
+            {
+                _menuShownAt = -1f;
+                // Starting a session preloads it too, so a player who joins at once only waits a little longer.
+                if (_preloadLobbyInMenu && _runner == null && !IsConnecting && !_leaving) _ = PreloadLobbyLocal();
+            }
+
             if (IsConnected)
             {
                 _wasConnected = true;
@@ -218,6 +249,15 @@ namespace BetterTogether.Networking
             // A runner can't be reused after shutdown, so each session gets its own GameObject.
             if (_preloadTask != null && !_preloadTask.IsCompleted) await _preloadTask;
             _preloadTask = null;
+            if (_preloadLobbyInMenu)
+            {
+                // The lobby's long first frame happens here, before any connection exists, and Fusion takes the loaded
+                // scene over instead of loading it while connected. The player is waiting now: full loading speed.
+                var lobbyPreload = PreloadLobbyLocal();
+                ReleaseLobbyBudget();
+                await lobbyPreload;
+                if (this == null) return false;
+            }
             var runnerObject = new GameObject("NetworkRunner");
             DontDestroyOnLoad(runnerObject);
             _runner = runnerObject.AddComponent<NetworkRunner>();
@@ -398,6 +438,69 @@ namespace BetterTogether.Networking
                 SceneManager.sceneLoaded -= OnLoaded;
                 ReleasePreloadBudget();
             }
+        }
+
+        /// <summary>
+        /// Loads the lobby additively before any session exists and hides it until Fusion takes it over as the room's
+        /// scene (<see cref="PathSceneManager.HideUntilTakenOver"/>). Shared while running; a failed or removed copy is
+        /// loaded again. Local only: nothing is sent, so late joiners, master changes and players leaving are unaffected.
+        /// A session whose scene is not the lobby (a match already past it) loads its own scene in single mode, which
+        /// unloads the hidden copy.
+        /// </summary>
+        private Task<bool> PreloadLobbyLocal()
+        {
+            if (_lobbyPreloadTask != null && _lobbyPreloadTask.IsCompleted &&
+                (_lobbyPreloadTask.Status != TaskStatus.RanToCompletion || !_lobbyPreloadTask.Result || !PathSceneManager.HasHiddenScene))
+                _lobbyPreloadTask = null;
+            return _lobbyPreloadTask ??= PreloadLobbyCore();
+        }
+
+        private async Task<bool> PreloadLobbyCore()
+        {
+            if (!TryGetSceneRef(_lobbyScene, out _, out _)) return false;
+            // Multi-peer runners share one process and isolate their scenes; Fusion loads the lobby for each of them.
+            if (NetworkProjectConfig.Global.PeerMode == NetworkProjectConfig.PeerModes.Multiple) return false;
+            var path = _lobbyScene.Path;
+            if (SceneManager.GetSceneByPath(path).IsValid()) return PathSceneManager.HasHiddenScene;
+            Scene loaded = default;
+            void OnLoaded(Scene scene, LoadSceneMode mode)
+            {
+                if (scene.path != path) return;
+                loaded = scene;
+                PathSceneManager.HideUntilTakenOver(scene);
+            }
+            SceneManager.sceneLoaded += OnLoaded;
+            // Low priority while the player is in the menu; StartSession lifts it when they are waiting for the room.
+            PathSceneManager.BeginLocalLoad();
+            _holdsLobbyBudget = true;
+            try
+            {
+                var operation = SceneManager.LoadSceneAsync(path, LoadSceneMode.Additive);
+                if (operation == null) return false;
+                while (!operation.isDone)
+                {
+                    if (this == null) return false;
+                    await Task.Yield();
+                }
+                return loaded.IsValid() && loaded.isLoaded;
+            }
+            catch (Exception error)
+            {
+                Debug.LogError($"[ConnectionManager] Lobby preload failed: {error.Message}", this);
+                return false;
+            }
+            finally
+            {
+                SceneManager.sceneLoaded -= OnLoaded;
+                ReleaseLobbyBudget();
+            }
+        }
+
+        private void ReleaseLobbyBudget()
+        {
+            if (!_holdsLobbyBudget) return;
+            _holdsLobbyBudget = false;
+            PathSceneManager.EndLocalLoad();
         }
 
         private void ReleasePreloadBudget()
