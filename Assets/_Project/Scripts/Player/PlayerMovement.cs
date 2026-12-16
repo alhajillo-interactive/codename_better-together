@@ -730,7 +730,8 @@ namespace BetterTogether.Player
             if (!_floating && (_verticalVelocity <= 0f || waterDepth <= 0f))
                 _swimJumped = false;
 
-            var sprinting = !locked && !AimHold && !crouching && !_floating && intent.Sprint;
+            // A gnome carrying something walks: it cannot sprint with an item in its hands (Bryan, 2026-12-16).
+            var sprinting = !locked && !AimHold && !crouching && !_floating && intent.Sprint && !(isGnome && _heldItem != null);
             var waterSpeed = 1f;
             if (_floating)
                 waterSpeed = _swimSpeedMultiplier;
