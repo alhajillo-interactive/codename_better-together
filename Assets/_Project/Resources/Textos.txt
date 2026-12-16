@@ -346,7 +346,7 @@ ladrido.sube_arriba	¡Súbete arriba del todo!	Climb right to the top!	Sobe lá 
 ladrido.ponlo	¡Ponlo en el tronco con clic!	Put it in the trunk with a click!	Coloque no tronco com um clique!
 ladrido.quieto	¡Quieto ahí, que subimos!	Stay there, we're climbing!	Fica aí, vamos subir!
 ladrido.abierta	¡Abierta! ¡Afuera!	It's open! Out!	Aberta! Pra fora!
-hud.sacudete	¡Clic en el verde!	Click in the green!	Clique no verde!
+hud.sacudete	¡{0} en el verde!	{0} in the green!	{0} no verde!
 hud.enfocado	¡Enfocado!	In focus!	Focado!
 hud.te_mira	¡El campista te está mirando! No te muevas	The camper is looking at you! Don't move	O campista está olhando para você! Não se mexa
 sala.esperando_empiece	Esperando a que empiece la partida…	Waiting for the game to start…	Esperando a partida começar…

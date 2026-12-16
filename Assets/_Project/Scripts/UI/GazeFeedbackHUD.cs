@@ -6,6 +6,7 @@ using BetterTogether.Player;
 using PrimeTween;
 using TMPro;
 using UnityEngine;
+using UnityEngine.InputSystem;
 using UnityEngine.UI;
 
 namespace BetterTogether.UI
@@ -64,6 +65,7 @@ namespace BetterTogether.UI
         [SerializeField] private Image _ringImage;
         [Tooltip("'Sacudete' label under the ring.")]
         [SerializeField] private TMP_Text _shakeLabel;
+        [SerializeField] private InputGlyphs _inputGlyphs;
 
         [Header("Audio")]
         [Tooltip("Played to the gnome when a camper's lock on it starts (threat level 2). Empty cue = silent.")]
@@ -188,6 +190,7 @@ namespace BetterTogether.UI
         private GnomeCapture _capture;
         private Petrifiable _captureOwner;
         private bool _cagedShown;
+        private bool _shakePromptInitialized;
 
         // Album.
         private Tween _albumTween;
@@ -239,6 +242,7 @@ namespace BetterTogether.UI
 
             CacheChildren();
             ApplyTheme();
+            if (_shakeLabel.TryGetComponent<LocalizedText>(out var localizedShake)) localizedShake.enabled = false;
 
             _viewfinderRoot.gameObject.SetActive(false);
             _platesRow.gameObject.SetActive(false);
@@ -251,9 +255,36 @@ namespace BetterTogether.UI
             Instance = this;
         }
 
-        private void OnEnable() => PhotoAlbum.PhotoTaken += ShowPhoto;
+        private void OnEnable()
+        {
+            PhotoAlbum.PhotoTaken += ShowPhoto;
+            InputDeviceWatcher.Changed += OnDeviceChanged;
+            InputSystem.onActionChange += OnActionChanged;
+            Loc.Changed += RefreshControlLabels;
+            RefreshControlLabels();
+        }
 
-        private void OnDisable() => PhotoAlbum.PhotoTaken -= ShowPhoto;
+        private void OnDisable()
+        {
+            PhotoAlbum.PhotoTaken -= ShowPhoto;
+            InputDeviceWatcher.Changed -= OnDeviceChanged;
+            InputSystem.onActionChange -= OnActionChanged;
+            Loc.Changed -= RefreshControlLabels;
+        }
+
+        private void OnDeviceChanged(bool gamepad) => RefreshControlLabels();
+
+        private void OnActionChanged(object source, InputActionChange change)
+        {
+            if (change == InputActionChange.BoundControlsChanged) RefreshControlLabels();
+        }
+
+        private void RefreshControlLabels()
+        {
+            _shootTexts = null;
+            _keyText = null;
+            _shakePromptInitialized = false;
+        }
 
         private void OnDestroy()
         {
@@ -634,7 +665,7 @@ namespace BetterTogether.UI
             if (_shootTexts == null || _shootTextsMax != max)
             {
                 _shootTextsMax = max;
-                _keyText ??= ControlLabels.FireKeyText();
+                _keyText ??= _inputGlyphs != null ? _inputGlyphs.InlineAction(_shootText, InputSystem.actions?.FindAction("Player/Primary")) : ControlLabels.FireKeyText();
                 _shootTexts = new string[max + 1];
                 _shootTexts[0] = Loc.T("camara.sin_placas");
                 for (var n = 1; n <= max; n++)
@@ -726,10 +757,12 @@ namespace BetterTogether.UI
 
             // Locked in the cage: mashing does nothing, so the ring gives way to a waiting message (written on change only).
             var caged = _capture != null && _capture.IsCaged;
-            if (caged != _cagedShown)
+            if (caged != _cagedShown || !_shakePromptInitialized)
             {
                 _cagedShown = caged;
-                _shakeLabel.text = Loc.T(caged ? "camara.enjaulado" : "hud.sacudete");
+                _shakePromptInitialized = true;
+                var button = _inputGlyphs != null ? _inputGlyphs.InlineAction(_shakeLabel, InputSystem.actions?.FindAction("Player/Primary")) : ControlLabels.FireKeyText();
+                _shakeLabel.text = caged ? Loc.T("camara.enjaulado") : Loc.T("hud.sacudete", button);
                 _ringRoot.gameObject.SetActive(!caged);
                 _frozenFrame.gameObject.SetActive(!caged); // Not a photo any more: the sepia frame stays for the stone.
             }

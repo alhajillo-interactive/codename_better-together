@@ -160,3 +160,4 @@ MonoBehaviour:
   - controlPath: <Mouse>/position
     sprite: {fileID: 21300000, guid: 5f9dbe9aea6443a496a176c5688c7e98, type: 3}
     playStation: {fileID: 0}
+  _spriteShader: {fileID: 4800000, guid: cf81c85f95fe47e1a27f6ae460cf182c, type: 3}

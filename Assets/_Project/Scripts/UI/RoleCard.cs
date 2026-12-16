@@ -6,6 +6,7 @@ using BetterTogether.Player;
 using PrimeTween;
 using TMPro;
 using UnityEngine;
+using UnityEngine.InputSystem;
 
 namespace BetterTogether.UI
 {
@@ -26,6 +27,7 @@ namespace BetterTogether.UI
         [SerializeField] private TMP_Text _title;
         [SerializeField] private TMP_Text _objective;
         [SerializeField] private TMP_Text _controls;
+        [SerializeField] private InputGlyphs _inputGlyphs;
 
         [Header("Timing")]
         [Tooltip("Seconds the card stays after the match starts.")]
@@ -58,13 +60,35 @@ namespace BetterTogether.UI
                 _card.SetActive(false);
         }
 
+        private void OnEnable()
+        {
+            InputDeviceWatcher.Changed += OnDeviceChanged;
+            InputSystem.onActionChange += OnActionChanged;
+            Loc.Changed += RefreshTexts;
+        }
+
         private void OnDisable()
         {
+            InputDeviceWatcher.Changed -= OnDeviceChanged;
+            InputSystem.onActionChange -= OnActionChanged;
+            Loc.Changed -= RefreshTexts;
             _sequence.Stop();
             _fade.Stop();
             _visible = false;
             if (_card != null)
                 _card.SetActive(false);
+        }
+
+        private void OnDeviceChanged(bool gamepad) => RefreshTexts();
+
+        private void OnActionChanged(object source, InputActionChange change)
+        {
+            if (change == InputActionChange.BoundControlsChanged) RefreshTexts();
+        }
+
+        private void RefreshTexts()
+        {
+            if (_visible) BuildTexts(_builtRole);
         }
 
         private void Update()
@@ -173,7 +197,7 @@ namespace BetterTogether.UI
             if (_controls != null)
             {
                 _builder.Clear();
-                ControlLabels.AppendAll(_builder, role, "  ·  ");
+                ControlLabels.AppendAll(_builder, role, "  ·  ", _inputGlyphs, _controls);
                 _controls.text = _builder.ToString();
             }
         }

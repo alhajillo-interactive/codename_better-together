@@ -1,4 +1,5 @@
 using BetterTogether.Diagnostics;
+using BetterTogether.Localization;
 using BetterTogether.Fireplace;
 using BetterTogether.Match;
 using BetterTogether.Player;
@@ -31,6 +32,7 @@ namespace BetterTogether.UI
 
         [Tooltip("One text per control line, top to bottom. Needs at least as many as the longest role list.")]
         [SerializeField] private TMP_Text[] _lines;
+        [SerializeField] private InputGlyphs _inputGlyphs;
 
         [Tooltip("Seconds after the match starts (for this player) before the whole list hides.")]
         [SerializeField] private float _hideAfterSeconds = 60f;
@@ -58,8 +60,18 @@ namespace BetterTogether.UI
                 _root.SetActive(false);
         }
 
+        private void OnEnable()
+        {
+            InputDeviceWatcher.Changed += OnDeviceChanged;
+            InputSystem.onActionChange += OnActionChanged;
+            Loc.Changed += RefreshLabels;
+        }
+
         private void OnDisable()
         {
+            InputDeviceWatcher.Changed -= OnDeviceChanged;
+            InputSystem.onActionChange -= OnActionChanged;
+            Loc.Changed -= RefreshLabels;
             _fade.Stop();
             _active = false;
             if (_root != null)
@@ -118,7 +130,8 @@ namespace BetterTogether.UI
             for (var i = 0; i < _count; i++)
             {
                 if (_state[i].Entry.Name == "primary" && _lines[i] != null)
-                    _lines[i].text = throwing ? ControlLabels.Format(_state[i].Entry, ControlLabels.ThrowVerb) : ControlLabels.Format(_state[i].Entry);
+                    _lines[i].text = throwing ? ControlLabels.Format(_state[i].Entry, ControlLabels.ThrowVerb, _inputGlyphs, _lines[i])
+                        : ControlLabels.Format(_state[i].Entry, _inputGlyphs, _lines[i]);
             }
         }
 
@@ -152,9 +165,26 @@ namespace BetterTogether.UI
                     continue;
 
                 _state[i] = new Line { Entry = entries[i], Action = ControlLabels.FindAction(entries[i]), Used = false };
-                text.text = ControlLabels.Format(entries[i]);
+                text.text = ControlLabels.Format(entries[i], _inputGlyphs, text);
                 text.alpha = 1f;
             }
+        }
+
+        private void OnDeviceChanged(bool gamepad) => RefreshLabels();
+
+        private void OnActionChanged(object source, InputActionChange change)
+        {
+            if (change == InputActionChange.BoundControlsChanged) RefreshLabels();
+        }
+
+        private void RefreshLabels()
+        {
+            if (!_active || _lines == null) return;
+            for (var i = 0; i < _count; i++)
+                if (_lines[i] != null)
+                    _lines[i].text = _throwShown && _state[i].Entry.Name == "primary"
+                        ? ControlLabels.Format(_state[i].Entry, ControlLabels.ThrowVerb, _inputGlyphs, _lines[i])
+                        : ControlLabels.Format(_state[i].Entry, _inputGlyphs, _lines[i]);
         }
 
         private void DetectUse()

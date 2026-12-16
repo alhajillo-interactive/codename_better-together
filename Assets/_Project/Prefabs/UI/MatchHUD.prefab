@@ -9579,6 +9579,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 6fa3016418c942f7a4592129ad5d61fe, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::BetterTogether.UI.GazeFeedbackHUD
+  _inputGlyphs: {fileID: 11400000, guid: 5e77fd4ac5384263854f30f3debd65a3, type: 2}
   _viewfinderRoot: {fileID: 4134944844781705423}
   _viewfinderGroup: {fileID: 7527275507659503186}
   _dimRoot: {fileID: 2308531994269505451}
@@ -9671,6 +9672,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: f83be3a8022347a5a02c0cff5c5c8e92, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::BetterTogether.UI.RoleCard
+  _inputGlyphs: {fileID: 11400000, guid: 5e77fd4ac5384263854f30f3debd65a3, type: 2}
   _card: {fileID: 8611429873629748451}
   _group: {fileID: 8344292608014592468}
   _title: {fileID: 3151801745169245841}
@@ -9692,6 +9694,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 0d4d7b7cfc264773899d8dd4a707a1d2, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::BetterTogether.UI.ControlsHint
+  _inputGlyphs: {fileID: 11400000, guid: 5e77fd4ac5384263854f30f3debd65a3, type: 2}
   _root: {fileID: 5971457885978825626}
   _group: {fileID: 1740313655010878289}
   _lines:
