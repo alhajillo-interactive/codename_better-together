@@ -267,6 +267,10 @@ namespace BetterTogether.UI
                 return Loc.T("prompt.tomando", carried.DisplayName);
             }
 
+            // Aiming a throw: only the release and the cancel matter (nothing else is used meanwhile).
+            if (carried != null && local.IsAimingThrow)
+                return Loc.T("prompt.apuntando_objeto", carried.DisplayName);
+
             var lines = LineBuffer;
             lines.Clear();
             if (carried != null)

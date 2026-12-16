@@ -999,7 +999,7 @@ namespace BetterTogether.Interaction
             Compact();
 
             var side = Vector3.Cross(Vector3.up, aim);
-            _pendingThrowVelocity = aim * _throwSpeed + Vector3.up * _throwLift;
+            _pendingThrowVelocity = ThrowVelocity(aim);
             _pendingThrowSpin = side.sqrMagnitude > 1e-4f ? side.normalized * _throwSpin : Vector3.zero;
             _hasPendingThrow = true;
             BeginFlight(who);

@@ -441,6 +441,12 @@ namespace BetterTogether.Player
         /// </summary>
         public bool IsFrozen { get; set; }
 
+        /// <summary>
+        /// Owner only, set by <see cref="BetterTogether.Interaction.PlayerInteractor"/> while a gnome aims a throw: it stands still
+        /// (no walking or sprinting) but still turns with the view, and can still jump, which cancels the aim.
+        /// </summary>
+        public bool AimHold { get; set; }
+
         /// <summary>Multiplies walk and sprint speed, e.g. lowered while the camper focuses its gaze.</summary>
         public float SpeedMultiplier { get; set; } = 1f;
 
@@ -691,7 +697,7 @@ namespace BetterTogether.Player
                 _jumpBufferTimer = Mathf.Max(_jumpBuffer, 0.001f);
 
             var yaw = intent.Yaw;
-            var move = stunned || locked ? Vector2.zero : intent.Move;
+            var move = stunned || locked || AimHold ? Vector2.zero : intent.Move;
             var direction = Vector3.ClampMagnitude(Quaternion.Euler(0f, yaw, 0f) * new Vector3(move.x, 0f, move.y), 1f);
             TickCrouch(stunned || locked, intent.Crouch);
             TickHeavyCarry(move, yaw, stunned || locked, dt);
@@ -706,7 +712,7 @@ namespace BetterTogether.Player
             if (!_floating && (_verticalVelocity <= 0f || waterDepth <= 0f))
                 _swimJumped = false;
 
-            var sprinting = !locked && !crouching && !_floating && intent.Sprint;
+            var sprinting = !locked && !AimHold && !crouching && !_floating && intent.Sprint;
             var waterSpeed = 1f;
             if (_floating)
                 waterSpeed = _swimSpeedMultiplier;

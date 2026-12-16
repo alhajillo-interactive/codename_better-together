@@ -5,6 +5,7 @@ using BetterTogether.Networking;
 using BetterTogether.Player;
 using Fusion;
 using UnityEngine;
+using UnityEngine.InputSystem;
 
 namespace BetterTogether.Interaction
 {
@@ -141,6 +142,15 @@ namespace BetterTogether.Interaction
         /// <summary>What the replicated state says this player holds. Game logic reads this one; it never includes a prediction.</summary>
         public Carryable Carried => Carryable.FindHeldBy(this);
 
+        /// <summary>Local player only: holding the right click to throw what the hands carry (standing still, arc shown).</summary>
+        public bool IsAimingThrow => _aimItem != null;
+
+        // Local player only: the item being aimed (Bryan, 2026-12-16: "el momento que empiezo a lanzar no me puedo mover hasta lanzar
+        // o hasta que cancele la acción con algo como un salto"). Pressing the right click starts the aim, releasing it throws, a jump
+        // cancels it. A quick click still throws at once (released on the next frame).
+        private Carryable _aimItem;
+        private InputAction _aimJump;
+
         /// <summary>
         /// HUD only: what the local presentation shows in the hands, counting a grab that is predicted but not confirmed yet
         /// and ignoring an item that was just released or placed. Never use it for game rules.
@@ -203,6 +213,8 @@ namespace BetterTogether.Interaction
         public override void Despawned(NetworkRunner runner, bool hasState)
         {
             _isSpawned = false;
+            if (_aimItem != null)
+                EndAim();
             if (Local == this)
                 Local = null;
         }
@@ -371,6 +383,9 @@ namespace BetterTogether.Interaction
             if (Local != this)
                 return;
 
+            // Before every early return below, so an aim never outlives the state that allowed it.
+            TickAim();
+
             // Every early return below clears Focused, which also cancels a hold in progress (a kick stuns, so it restarts it).
             if (Focused == null && _holdTarget != null)
                 ResetHold();
@@ -398,12 +413,15 @@ namespace BetterTogether.Interaction
                 return;
             }
 
-            // Right click with an item in the hands (ClickIntent gave the press to the throw): it flies along the view.
+            // Right click with an item in the hands (ClickIntent gave the press to the throw): aim while it is held (TickAim throws
+            // on release). While aiming nothing else is used.
             var held = Carried;
-            if (held != null && ClickIntent.SecondaryPressed(ClickAction.ThrowCarried))
+            if (held != null && _aimItem == null && ClickIntent.SecondaryPressed(ClickAction.ThrowCarried))
+                BeginAim(held);
+
+            if (_aimItem != null)
             {
                 Focused = null;
-                ThrowCarried(held);
                 return;
             }
 
@@ -767,6 +785,54 @@ namespace BetterTogether.Interaction
             }
 
             return true;
+        }
+
+        // Local owner, every frame while aiming: cancel when the throw is no longer possible or on a jump (the jump itself goes on in
+        // PlayerMovement, which never stopped reading it), throw when the right click is released.
+        private void TickAim()
+        {
+            if (_aimItem == null)
+                return;
+
+            var item = _aimItem;
+            var blocked = Carried != item || !item.CanThrow(this) || FirstPersonCamera.IsTyping || Cursor.lockState != CursorLockMode.Locked
+                          || (_movement != null && (_movement.IsStunned || _movement.IsFrozen)) || MatchManager.HoldsMovement(_character);
+            if (blocked || JumpPressed())
+            {
+                EndAim();
+                return;
+            }
+
+            if (ClickIntent.SecondaryHeld(ClickAction.ThrowCarried))
+                return;
+
+            EndAim();
+            ThrowCarried(item);
+        }
+
+        private void BeginAim(Carryable item)
+        {
+            _aimItem = item;
+            if (_movement != null)
+                _movement.AimHold = true;
+            if (ThrowAim.Instance != null)
+                ThrowAim.Instance.Begin(this, item);
+        }
+
+        private void EndAim()
+        {
+            _aimItem = null;
+            if (_movement != null)
+                _movement.AimHold = false;
+            if (ThrowAim.Instance != null)
+                ThrowAim.Instance.End();
+        }
+
+        private bool JumpPressed()
+        {
+            if (_aimJump == null && InputSystem.actions != null)
+                _aimJump = InputSystem.actions.FindAction("Player/Jump");
+            return _aimJump != null && _aimJump.WasPressedThisFrame();
         }
 
         // Local owner: the camper's interact jab or the gnome's throw gesture (both stateless RPCs of presentation), then the

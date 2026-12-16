@@ -4,7 +4,8 @@
 // scene Carryable made from Prefabs/Items/Matches (like the repair items): one gnome carries it, and its right click throws it
 // (Carryable.CanThrow / Carryable.Throw.cs: it knocks down a gnome it hits and angers the camper bot).
 // It also adds the game feel of throwing (ThrowJuice: trail, hit star, dust, words, hit stop, view kicks, sounds), wired to the
-// gnome's cartoon effect materials (GnoMore > V2 > Efectos cartoon del gnomo) and existing sounds.
+// gnome's cartoon effect materials (GnoMore > V2 > Efectos cartoon del gnomo) and existing sounds, and the aim arc (ThrowAim: the
+// curve and the landing ring drawn while a gnome holds the right click to aim).
 // Idempotent: the previous "Lanzables" root is removed and made again. Works with the scene open or closed (it opens it additively
 // and saves it). The spots are a first proposal on the current Alturas layout (constants below): move them here and run it again.
 using BetterTogether.Interaction;
@@ -164,6 +165,34 @@ namespace BetterTogether.EditorTools.V2
             Assign(juice, "_hitSound", "Assets/_Project/Audio/SFX/SFX_KickHit.asset");
             Assign(juice, "_confirmSound", "Assets/_Project/Audio/SFX/SFX_PhotoHit.asset");
             juice.ApplyModifiedPropertiesWithoutUndo();
+
+            // The aim arc and landing ring shown while a gnome holds the right click (ThrowAim, shaders GnoMore/ThrowArc and
+            // GnoMore/ThrowTarget). Their materials live next to the items' and are kept if they exist (tweak them there).
+            var aim = new SerializedObject(go.AddComponent<ThrowAim>());
+            aim.FindProperty("_arcMaterial").objectReferenceValue = ShaderMaterial("GnoMore/ThrowArc", "Mat_ArcoLanzamiento");
+            aim.FindProperty("_targetMaterial").objectReferenceValue = ShaderMaterial("GnoMore/ThrowTarget", "Mat_DianaLanzamiento");
+            aim.ApplyModifiedPropertiesWithoutUndo();
+        }
+
+        private static Material ShaderMaterial(string shaderName, string materialName)
+        {
+            var path = $"{MaterialFolder}/{materialName}.mat";
+            var material = AssetDatabase.LoadAssetAtPath<Material>(path);
+            if (material != null)
+                return material;
+
+            var shader = Shader.Find(shaderName);
+            if (shader == null)
+            {
+                Debug.LogWarning($"{LogPrefix} Shader {shaderName} not found: {materialName} not made (no aim arc).");
+                return null;
+            }
+
+            if (!AssetDatabase.IsValidFolder(MaterialFolder))
+                AssetDatabase.CreateFolder("Assets/_Project/Prefabs/Items", "Lanzables");
+            material = new Material(shader) { name = materialName };
+            AssetDatabase.CreateAsset(material, path);
+            return material;
         }
 
         private static void Assign(SerializedObject target, string property, string assetPath)

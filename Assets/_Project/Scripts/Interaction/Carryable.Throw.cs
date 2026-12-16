@@ -52,6 +52,23 @@ namespace BetterTogether.Interaction
             _flightThrower = null;
         }
 
+        /// <summary>
+        /// Local preview of a throw (the aim arc): where the item would leave the hands and with what velocity, the same formula
+        /// RPC_RequestThrow uses. The real start is the settled release pose, a few centimetres from the hold pose used here.
+        /// </summary>
+        public void GetThrowLaunch(PlayerInteractor who, Vector3 direction, out Vector3 start, out Vector3 velocity)
+        {
+            var aim = direction.sqrMagnitude > 1e-4f ? direction.normalized : who.transform.forward;
+            velocity = ThrowVelocity(aim);
+            if (!who.TryGetHoldPose(this, true, out start, out _))
+                start = transform.position;
+        }
+
+        /// <summary>Linear damping of the item's body, so the aim arc slows down like the real flight.</summary>
+        public float ThrowDamping => _body != null ? _body.linearDamping : 0f;
+
+        private Vector3 ThrowVelocity(Vector3 aim) => aim * _throwSpeed + Vector3.up * _throwLift;
+
         // Authority, every tick right after ApplyPendingThrow. No allocation: PlayerCharacter.All is a list kept by the players.
         private void TickFlight()
         {
