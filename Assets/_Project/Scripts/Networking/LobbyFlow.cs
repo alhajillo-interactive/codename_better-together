@@ -167,7 +167,7 @@ namespace BetterTogether.Networking
                 _worldLook.fogColor = RenderSettings.fogColor;
                 _worldLook.density = RenderSettings.fogDensity;
             }
-            if (DoorOpened && _blendStart < 0f) _blendStart = Time.unscaledTime;
+            if (WorldReady && DoorRequested && _blendStart < 0f) _blendStart = Time.unscaledTime;
             var t = _blendStart < 0f ? 0f : Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((Time.unscaledTime - _blendStart) / 1.5f));
             ApplyLighting(t);
             if (t < 1f || !_prepared) return;
@@ -266,7 +266,10 @@ namespace BetterTogether.Networking
             return true;
         }
 
-        public bool CanBeginMatch => AllClientsAtStage(3) && DoorOpened && _house != null &&
+        public bool CanBeginMatch => AllClientsAtStage(3) && DoorRequested && !DoorOpened &&
+            _waitingRoom != null && PlayersAtDoor == _waitingRoom.PlayerCount;
+
+        private bool CanUnloadHouse => AllClientsAtStage(3) && DoorOpened && _house != null &&
             PlayersOutsideHouse == _waitingRoom.PlayerCount && DoorTimer.Expired(Runner);
 
         public bool CanUseDoor(BurrowDoor door, PlayerInteractor who) => _spawned && !DoorOpened && door == _door &&
@@ -439,10 +442,21 @@ namespace BetterTogether.Networking
             if (!RegistrationRequested && AllClientsAtStage(1) && connection != null && connection.LoadGameplayAdditive())
                 RegistrationRequested = true;
             WorldReady = RegistrationRequested && AllClientsAtStage(2);
-            if (WorldReady && DoorRequested && !DoorOpened && _waitingRoom != null && PlayersAtDoor == _waitingRoom.PlayerCount)
+            var match = MatchManager.Instance;
+            if (match != null && !match.IsWaitingRoom && match.HasStateAuthority)
             {
-                DoorOpened = true;
-                DoorTimer = TickTimer.CreateFromSeconds(Runner, _door.OpenDuration);
+                // Every peer has switched to the world HUD before it shows the countdown and role card.
+                if (CanBeginMatch && match.Phase == MatchPhase.Waiting)
+                {
+                    match.SetBotDifficulty(_waitingRoom.BotDifficultyLevel);
+                    match.StartMatch();
+                }
+                // The players finish the countdown inside the house, then leave through the door.
+                if (WorldReady && DoorRequested && !DoorOpened && match.Phase == MatchPhase.Playing)
+                {
+                    DoorOpened = true;
+                    DoorTimer = TickTimer.CreateFromSeconds(Runner, _door.OpenDuration);
+                }
             }
             if (HouseDisappearing)
             {
@@ -452,7 +466,7 @@ namespace BetterTogether.Networking
                 if (connection != null && connection.UnloadLobby()) Started = true;
                 return;
             }
-            if (!CanBeginMatch)
+            if (!CanUnloadHouse)
             {
                 // Returning to the house resets the three-second wait.
                 ExitWaitTimer = default;
@@ -464,18 +478,8 @@ namespace BetterTogether.Networking
                 return;
             }
             if (!ExitWaitTimer.Expired(Runner) || Runner.SceneManager.IsBusy || !Runner.IsSceneAuthority || connection == null) return;
-            var match = MatchManager.Instance;
-            if (match == null || match.IsWaitingRoom || !match.HasStateAuthority) return;
-            if (match.Phase == MatchPhase.Waiting)
-            {
-                if (_waitingRoom != null) match.SetBotDifficulty(_waitingRoom.BotDifficultyLevel);
-                match.StartMatch();
-            }
-            if (match.Phase != MatchPhase.Waiting)
-            {
-                HouseDisappearing = true;
-                HouseDisappearTimer = TickTimer.CreateFromSeconds(Runner, HouseDisappearSeconds);
-            }
+            HouseDisappearing = true;
+            HouseDisappearTimer = TickTimer.CreateFromSeconds(Runner, HouseDisappearSeconds);
         }
 
         [Rpc(RpcSources.All, RpcTargets.StateAuthority)]
@@ -495,7 +499,7 @@ namespace BetterTogether.Networking
         private void RPC_MapLoaded(int version, int stage, RpcInfo info = default)
         {
             if (!Loading || version != RosterVersion || stage < 1 || stage > 3 ||
-                (stage >= 2 && !RegistrationRequested) || (stage == 3 && !DoorOpened)) return;
+                (stage >= 2 && !RegistrationRequested) || (stage == 3 && !DoorRequested)) return;
             var player = info.Source == PlayerRef.None ? Runner.LocalPlayer : info.Source;
             var active = false;
             foreach (var other in Runner.ActivePlayers)

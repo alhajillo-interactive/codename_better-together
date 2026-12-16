@@ -106,3 +106,9 @@ MonoBehaviour:
   - controlPath: <Mouse>/leftButton
     sprite: {fileID: 21300000, guid: a73e82bb98d34f0db2afa2281a43c07f, type: 3}
     playStation: {fileID: 0}
+  - controlPath: <Keyboard>/enter
+    sprite: {fileID: 21300000, guid: a25f3516ec4145b99cafe793dd890667, type: 3}
+    playStation: {fileID: 0}
+  - controlPath: <Keyboard>/numpadEnter
+    sprite: {fileID: 21300000, guid: a25f3516ec4145b99cafe793dd890667, type: 3}
+    playStation: {fileID: 0}
