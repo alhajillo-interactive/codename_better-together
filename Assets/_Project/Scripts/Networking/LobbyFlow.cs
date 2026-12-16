@@ -411,14 +411,17 @@ namespace BetterTogether.Networking
                     _prepared = camerasMoved;
                 }
                 var moved = _prepared;
-                var alreadyMoved = Loaded.TryGet(Runner.LocalPlayer, out var current) && current >= RosterVersion * 3 + 2;
-                if (!alreadyMoved)
-                    foreach (var obj in Runner.GetAllNetworkObjects())
-                    {
-                        if (obj == null || !obj.IsValid || obj.NetworkTypeId.IsSceneObject) continue;
-                        if (obj.transform.parent != null && obj.transform.parent.GetComponentInParent<NetworkObject>() != null) continue;
-                        if (!connection.MoveToGameplayScene(obj.gameObject)) moved = false;
-                    }
+                var gameplayScene = match.gameObject.scene;
+                var gameplayRoot = match.transform.root;
+                var multiplePeers = Runner.Config.PeerMode == NetworkProjectConfig.PeerModes.Multiple;
+                // Bots and other runtime objects can spawn after the first acknowledgement, during the countdown.
+                foreach (var obj in Runner.GetAllNetworkObjects())
+                {
+                    if (obj == null || !obj.IsValid || obj.NetworkTypeId.IsSceneObject) continue;
+                    if (obj.transform.parent != null && obj.transform.parent.GetComponentInParent<NetworkObject>() != null) continue;
+                    if (obj.gameObject.scene == gameplayScene && (!multiplePeers || obj.transform.IsChildOf(gameplayRoot))) continue;
+                    if (!connection.MoveToGameplayScene(obj.gameObject)) moved = false;
+                }
                 foreach (var player in Runner.ActivePlayers)
                     if (CharacterFor(player) == null) moved = false;
                 if (moved) stage = _presentationHandedOff ? 3 : 2;

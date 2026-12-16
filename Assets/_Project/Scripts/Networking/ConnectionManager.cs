@@ -310,7 +310,8 @@ namespace BetterTogether.Networking
                 Debug.LogError($"[ConnectionManager] {error}", this);
                 return false;
             }
-            _runner.LoadScene(sceneRef, LoadSceneMode.Additive);
+            // Fusion spawns prefabs in the active scene, including on remote peers and in multi-peer mode.
+            _runner.LoadScene(sceneRef, LoadSceneMode.Additive, setActiveOnLoad: true);
             return true;
         }
 
