@@ -66,6 +66,8 @@ namespace BetterTogether.Interaction
         [SerializeField, Min(0f)] private float _bodyCarryGap = 0.2f;
         [Tooltip("Camper body carry: how much the item follows his shoulders' bob (1 = it sags and heaves with the body, as a weight in his arms).")]
         [SerializeField, Range(0f, 1.5f)] private float _bodyCarryFollow = 1f;
+        [Tooltip("Gnome only: a held item is hugged against its belly, between its hands (GnomeHoldIK puts them on it), instead of in front of the eye. Unlike the camper's, this pose is also used for the release and the throw's start, so the item leaves from where it is drawn. In the gnome's own first-person view it stays in front of the eye.")]
+        [SerializeField] private bool _gnomeBodyCarry = true;
         [Tooltip("Layers a held item retracts from. The own player, the own item and other players are always ignored.")]
         [SerializeField] private LayerMask _holdObstacleMask = ~0;
         [Tooltip("Local presentation only: how fast the held item catches up with the view (higher = stiffer).")]
@@ -96,6 +98,7 @@ namespace BetterTogether.Interaction
         private GnomeStack _stack;
         private CamperAnimationCues _cues;
         private CamperIK _ik;
+        private GnomeHoldIK _gnomeHold;
         private BalloonThrower _balloon;
         private bool _isSpawned;
         private float _lastCameraPitch;
@@ -176,6 +179,9 @@ namespace BetterTogether.Interaction
             TryGetComponent(out _stack); // Only gnomes can stack.
             TryGetComponent(out _cues); // Only the camper turns his body towards where he walks.
             TryGetComponent(out _ik);
+            // Gnomes (the only ones that stack) hold items in their hands; the prefab needs no edit.
+            if (_stack != null && !TryGetComponent(out _gnomeHold))
+                _gnomeHold = gameObject.AddComponent<GnomeHoldIK>();
             TryGetComponent(out _balloon); // Only gnomes throw water balloons.
             TryGetComponent(out _controller);
             if (_eye == null)
@@ -280,6 +286,16 @@ namespace BetterTogether.Interaction
             var drop = eyeHeight * _holdDropFactor + half.y;
             position = eye + aim * new Vector3(0f, -drop, eyeHeight * _holdDistanceFactor + item.HoldRadius);
             rotation = aim * Quaternion.Euler(item.HoldEuler);
+
+            // Gnome: against its belly, in its hands, for drawing, release and the throw's start alike (the pose depends only on
+            // the replicated root, so the authority computes the same one). Only the holder's own first-person view keeps the
+            // item in front of the eye, where the player sees it; it blends with the third-person camera.
+            if (presentation && _gnomeBodyCarry && _gnomeHold != null && _gnomeHold.TryGetBodyHold(item, out var gnomePosition, out var gnomeRotation))
+            {
+                var bodyWeight = modelDrop && view != null ? view.ThirdPersonBlend : 1f;
+                position = Vector3.Lerp(position, gnomePosition, bodyWeight);
+                rotation = Quaternion.Slerp(rotation, gnomeRotation, bodyWeight);
+            }
 
             // Drawing only: the camper holds it against his chest, level with his body, so his arms can really reach its sides.
             if (presentation && modelDrop && _cues != null && _camperBodyCarry)
