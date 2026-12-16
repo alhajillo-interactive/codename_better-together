@@ -183,7 +183,7 @@ namespace BetterTogether.Interaction
         {
             // A little more rage, and he goes to look where it was thrown from (then back to work if nobody is there). The bot's
             // authority is the master, like this item's; HitByCan ignores the call on any other peer.
-            bot.HitByCan(_flightFrom);
+            bot.HitByThrow(_flightFrom);
             EndHit(bot, false, playImpact, "camper_bot");
         }
 

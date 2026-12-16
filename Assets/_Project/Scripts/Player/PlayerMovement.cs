@@ -32,6 +32,8 @@ namespace BetterTogether.Player
         [SerializeField, Min(0f)] private float _slideOffSpeed = 2.5f;
         [Tooltip("Speed multiplier while this player and another gnome carry a heavy item together.")]
         [SerializeField, Range(0.1f, 1f)] private float _pairCarrySpeedMultiplier = 0.7f;
+        [Tooltip("Speed multiplier while carrying any item (a stone, an apple...). Slower carries (in pairs, the heavy repair items) keep their own, slower speed.")]
+        [SerializeField, Range(0.1f, 1f)] private float _carrySpeedMultiplier = 0.85f;
         [Header("Kick")]
         [Tooltip("Speed multiplier during the camper's kick: 0 = he plants himself (wind-up and strike) instead of sliding on the planted foot.")]
         [SerializeField, Range(0f, 1f)] private float _kickSpeedMultiplier = 0f;
@@ -636,14 +638,19 @@ namespace BetterTogether.Player
         private float KickMultiplier =>
             _kickSlowTimer <= 0f ? 1f : Mathf.Lerp(_kickSpeedMultiplier, 1f, Mathf.SmoothStep(0f, 1f, 1f - Mathf.Min(_kickSlowTimer, _kickRecoverTime) / _kickRecoverTime));
 
-        // Owner only: slowed while carrying an item together with another gnome (item looked up once per tick in TickHeavyCarry).
+        // Owner only: slowed while carrying an item, more with another gnome or a heavy one (item looked up once per tick in TickHeavyCarry).
         private float PairCarryMultiplier
         {
             get
             {
-                var pair = _heldItem != null && _heldItem.IsPairCarry ? _pairCarrySpeedMultiplier : 1f;
+                if (_heldItem == null)
+                    return 1f;
+
+                var pair = _heldItem.IsPairCarry ? _pairCarrySpeedMultiplier : 1f;
                 // A heavy repair item (the gnomes' giant pine cone) slows its carrier too.
-                return _heldItem != null && _heldItem.TryGetComponent<BetterTogether.Repair.RepairItem>(out var repairItem) ? pair * repairItem.CarrySpeed : pair;
+                var heavy = _heldItem.TryGetComponent<BetterTogether.Repair.RepairItem>(out var repairItem) ? pair * repairItem.CarrySpeed : pair;
+                // Any carried item slows a little; the slower carries above keep their own speed.
+                return Mathf.Min(heavy, _carrySpeedMultiplier);
             }
         }
 

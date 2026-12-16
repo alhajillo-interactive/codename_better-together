@@ -284,6 +284,7 @@ campistabot.uf	¡Uf! Cómo pesa…	Oof! So heavy…	Uf! Como pesa…
 campistabot.reparar	¡A reparar!	Time to fix it!	Hora de consertar!
 campistabot.al_carro	¡Al carro!	Back in the car!	Para o carro!
 campistabot.arrancar	¡Arranca, chatarra!	Start, you junk!	Liga, lata velha!
+campistabot.quien_lanzo	¡Eh! ¿Quién me tiró eso?	Hey! Who threw that at me?	Ei! Quem jogou isso em mim?
 tecla.clic	Clic	Click	Clique
 tecla.clic_der	Clic der.	Right click	Clique dir.
 tecla.clic_central	Clic central	Middle click	Clique central

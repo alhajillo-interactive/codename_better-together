@@ -40,6 +40,12 @@ namespace BetterTogether.Bot
         [Tooltip("Extra kick strength at full rage (0.5 = 50% stronger).")]
         [SerializeField, Range(0f, 2f)] private float _rageKickBoost = 0.5f;
 
+        [Header("Thrown items")]
+        [Tooltip("Seconds he stands startled when a thrown item hits him (he drops what he was doing), before he goes to see who threw it.")]
+        [SerializeField, Min(0f)] private float _throwStartleSeconds = 0.8f;
+        [Tooltip("Seconds he keeps going to where a thrown item came from, ahead of the job, before he gives up and goes back to it.")]
+        [SerializeField, Min(1f)] private float _throwAlertSeconds = 10f;
+
         [Networked] private byte NetRage { get; set; }
         [Networked] private byte NetRageMilestones { get; set; }
         [Networked] private byte NetAnnoyancesUsed { get; set; }
@@ -53,6 +59,10 @@ namespace BetterTogether.Bot
         private byte _seenHonks;
         private int _seenFireOuts;
         private float _tantrumUntil = -1f;
+        private float _alertUntil;
+
+        // Hit by a thrown item and still on his way to see who threw it.
+        private bool Alerted => _hasInvestigatePoint && Time.time < _alertUntil;
 
         /// <summary>Presentation: rage 0..1 (replicated as a byte). 0 before Spawned.</summary>
         public float Rage01 => _isSpawned ? NetRage / CamperRage.Max : 0f;
@@ -240,6 +250,36 @@ namespace BetterTogether.Bot
             NetRage = (byte)Mathf.Clamp(Mathf.RoundToInt(_rage.Value), 0, 100);
             NetRageMilestones = (byte)_rage.MilestoneMask;
             SetInvestigatePoint(from);
+        }
+
+        /// <summary>
+        /// Authority: a gnome hit him with a carried item thrown from <paramref name="from"/> (<see cref="Interaction.Carryable"/>). The same
+        /// rage as a tin can, but he always reacts: he stops startled, drops what he was doing (light items), says it, and then leaves the
+        /// job to walk to where it came from; there he looks and goes back to work. A gnome he sees on the way can still be chased.
+        /// </summary>
+        public void HitByThrow(Vector3 from)
+        {
+            if (!_isSpawned || !HasStateAuthority || _rage == null || _annoyances == null || !CanWork(MatchManager.Instance))
+                return;
+
+            var milestone = _rage.Add(_annoyances.Can());
+            if (milestone > 0 && milestone < 3)
+            {
+                NetTantrumLevel = (byte)milestone;
+                NetTantrumSeq = (byte)(NetTantrumSeq + 1);
+                StopFor(_tantrumSeconds);
+            }
+            else
+            {
+                StopFor(_throwStartleSeconds);
+            }
+
+            NetRage = (byte)Mathf.Clamp(Mathf.RoundToInt(_rage.Value), 0, 100);
+            NetRageMilestones = (byte)_rage.MilestoneMask;
+            Say(CampistaLinea.QuienLanzo);
+            _hasInvestigatePoint = false;
+            SetInvestigatePoint(from);
+            _alertUntil = Time.time + _throwAlertSeconds;
         }
 
         // He stops where he is: whatever he did starts again after (a hold restarts, light items are put down).

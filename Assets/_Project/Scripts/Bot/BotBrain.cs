@@ -34,6 +34,8 @@ namespace BetterTogether.Bot
         public bool GnomeAtWork;
         /// <summary>It carries something heavy (the engine): chasing means dropping it.</summary>
         public bool HoldingHeavy;
+        /// <summary>Something thrown just hit him: he leaves the job to go and see where it came from.</summary>
+        public bool Alerted;
     }
 
     /// <summary>
@@ -69,6 +71,8 @@ namespace BetterTogether.Bot
             public float InvestigateWeight = 0.7f;
             [Tooltip("How much less curious he is as the job nears the end (times the progress).")]
             public float InvestigateHurry = 0.15f;
+            [Tooltip("How far over the job going to see who threw something at him stands (he drops the job for it; a gnome he can chase may still win).")]
+            public float AlertOverWork = 0.3f;
             [Tooltip("Score of eating the cooked sausage (levels with the campfire dinner).")]
             public float EatScore = 1.3f;
 
@@ -151,7 +155,7 @@ namespace BetterTogether.Bot
 
             var best = Goal;
             var bestScore = _scores[(int)Goal] + (_held[(int)Goal] ? 0f : _settings.Momentum);
-            var urgent = s.Stunned || s.CarryingGnome || s.SausageReady;
+            var urgent = s.Stunned || s.CarryingGnome || s.SausageReady || s.Alerted;
             for (var i = 0; i < Goals.Length; i++)
             {
                 if (_scores[i] > bestScore + (urgent ? 0f : _settings.SwitchMargin))
@@ -195,6 +199,9 @@ namespace BetterTogether.Bot
 
             _scores[(int)BotGoal.Chase] = Mathf.Max(0f, chase);
             _scores[(int)BotGoal.Investigate] = Mathf.Max(0f, s.InvestigateInterest * (w.InvestigateWeight - w.InvestigateHurry * hurry));
+            // Hit by something thrown: finding the thrower comes before the job, whatever the mission says.
+            if (s.Alerted)
+                _scores[(int)BotGoal.Investigate] = Mathf.Max(_scores[(int)BotGoal.Investigate], _scores[(int)BotGoal.Cook] + w.AlertOverWork);
 
             // Mission first: the job wins over a gnome that is not at the job nor in his face, and over any curiosity.
             System.Array.Clear(_held, 0, _held.Length);
@@ -204,7 +211,7 @@ namespace BetterTogether.Bot
             var work = _scores[(int)BotGoal.Cook];
             var chaseAllowed = MissionPriority.ChaseAllowed(s.GnomeAtWork, s.ChaseDistance, w.MissionChaseDistance, Goal == BotGoal.Chase, w.MissionChaseKeep);
             Hold(BotGoal.Chase, work, chaseAllowed, w.MissionMargin);
-            Hold(BotGoal.Investigate, work, false, w.MissionMargin);
+            Hold(BotGoal.Investigate, work, s.Alerted, w.MissionMargin);
         }
 
         private void Hold(BotGoal goal, float work, bool allowed, float margin)

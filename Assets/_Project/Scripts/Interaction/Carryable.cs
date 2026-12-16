@@ -23,6 +23,7 @@ namespace BetterTogether.Interaction
         Fall,
         Handoff,
         Throw,
+        Captured,
     }
 
     /// <summary>
@@ -1057,6 +1058,7 @@ namespace BetterTogether.Interaction
             DropReason.Fall => "fall",
             DropReason.Handoff => "handoff",
             DropReason.Throw => "throw",
+            DropReason.Captured => "captured",
             _ => "voluntary",
         };
 
@@ -1207,6 +1209,35 @@ namespace BetterTogether.Interaction
             return false;
         }
 
+        // Authority only. A gnome the camper photographed or grabbed (stone), carries or has caged lets go of what it holds: it
+        // falls in front of it, with the same safe placement as a drop.
+        private void DropCaughtHolders()
+        {
+            for (var i = HolderCount - 1; i >= 0; i--)
+            {
+                var who = Holder(i);
+                if (who == null || who.Role != PlayerRole.Gnome || !IsCaught(who))
+                    continue;
+
+                _releaseHandled = true;
+                if (HolderCount == 1 && IsMoving)
+                    PlaceForRelease(who, false, default);
+
+                NotePairReason(DropReason.Captured);
+                if (HolderA == who)
+                    HolderA = null;
+                else
+                    HolderB = null;
+
+                Compact();
+                if (Telemetry.Enabled) Telemetry.Begin("drop", who).Str("object", _displayName).Int("holders", HolderCount).Str("reason", ReasonName(DropReason.Captured)).Send();
+            }
+        }
+
+        private static bool IsCaught(PlayerInteractor who) =>
+            (who.TryGetComponent<Petrifiable>(out var petrifiable) && petrifiable.IsStone)
+            || (who.TryGetComponent<GnomeCapture>(out var capture) && capture.IsCaptured);
+
         // Authority only. The holder left without a release call (disconnected): the item is still in its last carried pose,
         // which may be inside a wall or the holder's capsule, so it gets the same safe placement before physics takes over.
         private void SettleAfterLostHolder()
@@ -1223,6 +1254,7 @@ namespace BetterTogether.Interaction
                 return;
 
             Compact();
+            DropCaughtHolders();
             if (HolderCount > 0)
             {
                 WasHandled = true;

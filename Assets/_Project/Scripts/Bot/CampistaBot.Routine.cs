@@ -17,6 +17,7 @@ namespace BetterTogether.Bot
         Reparar,
         AlCarro,
         Arrancar,
+        QuienLanzo,
     }
 
     /// <summary>
@@ -277,6 +278,7 @@ namespace BetterTogether.Bot
             CampistaLinea.Reparar => Loc.T("campistabot.reparar"),
             CampistaLinea.AlCarro => Loc.T("campistabot.al_carro"),
             CampistaLinea.Arrancar => Loc.T("campistabot.arrancar"),
+            CampistaLinea.QuienLanzo => Loc.T("campistabot.quien_lanzo"),
             _ => "",
         };
     }

@@ -3,6 +3,8 @@
 // (stones, apples, pine cones, bananas) around the camp of Scenes/V2/AlturasRed.unity without touching the map prefab. Each one is a
 // scene Carryable made from Prefabs/Items/Matches (like the repair items): one gnome carries it, and its right click throws it
 // (Carryable.CanThrow / Carryable.Throw.cs: it knocks down a gnome it hits and angers the camper bot).
+// Bryan (later that day): "agrega un poco mas de objetos que sean un poco mas grande todos": about half as big again, two more kinds
+// (coconut, corn cob) and 20 spots.
 // It also adds the game feel of throwing (ThrowJuice: trail, hit star, dust, words, hit stop, view kicks, sounds), wired to the
 // gnome's cartoon effect materials (GnoMore > V2 > Efectos cartoon del gnomo) and existing sounds, and the aim arc (ThrowAim: the
 // curve and the landing ring drawn while a gnome holds the right click to aim).
@@ -25,7 +27,7 @@ namespace BetterTogether.EditorTools.V2
         private const string RootName = "Lanzables";
         private const string LogPrefix = "[ThrowablesBuilder]";
 
-        private enum Kind { Stone, Apple, Cone, Banana }
+        private enum Kind { Stone, Apple, Cone, Banana, Coconut, Corn }
 
         // Where each item rests (world, metres; snapped to the NavMesh). Away from the car (0, 0, 5), the work bench (-1, 0, -7.5),
         // the oil (9, 0, 8), the hive (6, 0, -8) and the giant pine cone (-8, 0, -9), spread over both sides of the camp.
@@ -43,6 +45,14 @@ namespace BetterTogether.EditorTools.V2
             (Kind.Apple, new Vector3(-14f, 0f, -5f)),
             (Kind.Cone, new Vector3(7f, 0f, 14f)),
             (Kind.Banana, new Vector3(-15f, 0f, 10f)),
+            (Kind.Coconut, new Vector3(-6f, 0f, 3f)),
+            (Kind.Corn, new Vector3(3f, 0f, -12f)),
+            (Kind.Coconut, new Vector3(14f, 0f, 6f)),
+            (Kind.Corn, new Vector3(-11f, 0f, -1f)),
+            (Kind.Stone, new Vector3(1f, 0f, -4f)),
+            (Kind.Coconut, new Vector3(-1f, 0f, 14f)),
+            (Kind.Corn, new Vector3(10f, 0f, 11f)),
+            (Kind.Apple, new Vector3(-12f, 0f, -12f)),
         };
 
         [MenuItem("GnoMore/V2/Lanzables/Repartir objetos lanzables en AlturasRed")]
@@ -88,7 +98,7 @@ namespace BetterTogether.EditorTools.V2
             SceneManager.MoveGameObjectToScene(rootGo, scene);
             var root = rootGo.transform;
             AddJuice(root);
-            var counts = new int[4];
+            var counts = new int[System.Enum.GetValues(typeof(Kind)).Length];
             foreach (var (kind, at) in Spots)
             {
                 counts[(int)kind]++;
@@ -131,7 +141,7 @@ namespace BetterTogether.EditorTools.V2
             Object.DestroyImmediate(visual.GetComponent<Collider>());
             visual.transform.SetParent(go.transform, false);
             visual.layer = go.layer;
-            if (kind == Kind.Banana)
+            if (kind == Kind.Banana || kind == Kind.Corn)
             {
                 // A capsule lying along x: the built-in capsule is 1 m across and 2 m tall along y.
                 visual.transform.SetLocalPositionAndRotation(new Vector3(0f, box.y * 0.5f, 0f), Quaternion.Euler(0f, 0f, 90f));
@@ -203,13 +213,16 @@ namespace BetterTogether.EditorTools.V2
             target.FindProperty(property).objectReferenceValue = asset;
         }
 
-        // Name in the hierarchy, name shown to the players, collider box (m), shape and colour of each kind.
+        // Name in the hierarchy, name shown to the players, collider box (m), shape and colour of each kind (about 1.5 times the first
+        // sizes, Bryan wanted them all a bit bigger).
         private static (string name, string displayName, Vector3 box, PrimitiveType shape, Color color) Look(Kind kind) => kind switch
         {
-            Kind.Stone => ("Piedra", "piedra", new Vector3(0.16f, 0.11f, 0.14f), PrimitiveType.Sphere, new Color(0.52f, 0.5f, 0.47f)),
-            Kind.Apple => ("Manzana", "manzana", new Vector3(0.12f, 0.12f, 0.12f), PrimitiveType.Sphere, new Color(0.78f, 0.12f, 0.1f)),
-            Kind.Cone => ("Pina", "piña", new Vector3(0.11f, 0.16f, 0.11f), PrimitiveType.Capsule, new Color(0.45f, 0.29f, 0.14f)),
-            _ => ("Platano", "plátano", new Vector3(0.22f, 0.06f, 0.06f), PrimitiveType.Capsule, new Color(0.95f, 0.82f, 0.2f)),
+            Kind.Stone => ("Piedra", "piedra", new Vector3(0.24f, 0.17f, 0.21f), PrimitiveType.Sphere, new Color(0.52f, 0.5f, 0.47f)),
+            Kind.Apple => ("Manzana", "manzana", new Vector3(0.18f, 0.18f, 0.18f), PrimitiveType.Sphere, new Color(0.78f, 0.12f, 0.1f)),
+            Kind.Cone => ("Pina", "piña", new Vector3(0.17f, 0.24f, 0.17f), PrimitiveType.Capsule, new Color(0.45f, 0.29f, 0.14f)),
+            Kind.Coconut => ("Coco", "coco", new Vector3(0.26f, 0.24f, 0.26f), PrimitiveType.Sphere, new Color(0.36f, 0.22f, 0.12f)),
+            Kind.Corn => ("Mazorca", "mazorca", new Vector3(0.3f, 0.1f, 0.1f), PrimitiveType.Capsule, new Color(0.98f, 0.75f, 0.15f)),
+            _ => ("Platano", "plátano", new Vector3(0.32f, 0.09f, 0.09f), PrimitiveType.Capsule, new Color(0.95f, 0.82f, 0.2f)),
         };
 
         private static Material MaterialFor(Kind kind, Color color)

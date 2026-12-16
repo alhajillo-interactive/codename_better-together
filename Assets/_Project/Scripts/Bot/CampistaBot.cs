@@ -292,6 +292,7 @@ namespace BetterTogether.Bot
             _senses.Remember(_ornaments);
             _target = null;
             _hasInvestigatePoint = false;
+            _alertUntil = 0f;
             _stunUntil = 0f;
             _recoveryUntil = 0f;
             _chaseBlockedUntil = 0f;
@@ -348,6 +349,9 @@ namespace BetterTogether.Bot
             if (TickRage(dt))
             {
                 Stop();
+                // Startled by a thrown item: he turns to where it came from before going there.
+                if (Alerted)
+                    Face(_investigatePoint);
                 UpdateKick();
                 Move(dt);
                 Publish();
@@ -400,6 +404,7 @@ namespace BetterTogether.Bot
                 ChaseDistance = chased != null ? Vector3.Distance(chased.LastSeen, transform.position) : float.MaxValue,
                 GnomeAtWork = chased != null && NearWork(chased.LastSeen),
                 HoldingHeavy = _held != null && _repair != null && _held == _repair.EngineItem,
+                Alerted = Alerted,
             };
         }
 
@@ -428,6 +433,10 @@ namespace BetterTogether.Bot
         // Curiosity: a gnome half seen, a loud noise nearby or an ornament that was not there this morning.
         private float InvestigateInterest()
         {
+            // Hit by something thrown: he keeps going to where it came from (even while he still stands, startled).
+            if (Alerted)
+                return 1f;
+
             var suspect = _senses.Best(SuspicionLevel.Curious);
             if (suspect != null)
             {
@@ -1013,6 +1022,7 @@ namespace BetterTogether.Bot
             {
                 _senses.MarkChecked(_investigatePoint);
                 _hasInvestigatePoint = false;
+                _alertUntil = 0f;
                 GardenGnomeDecoy.NotifyKick(transform.position, transform.forward, _reach * 1.5f, 60f);
             }
         }
