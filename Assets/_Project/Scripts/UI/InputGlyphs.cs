@@ -22,8 +22,10 @@ namespace BetterTogether.UI
         [SerializeField] private Glyph[] _glyphs;
         [SerializeField] private Shader _spriteShader;
         private readonly Dictionary<int, string> _inlineTags = new();
+        private readonly Dictionary<int, TMP_SpriteAsset> _inlineAssetBySprite = new();
+        private readonly Dictionary<string, TMP_SpriteAsset> _inlineAssetByTag = new();
+        // One sprite asset per glyph; every asset falls back to all the others, so a label that shows two glyphs finds both.
         private readonly List<TMP_SpriteAsset> _inlineAssets = new();
-        private TMP_SpriteAsset _inlineRoot;
 
         public Sprite ForAction(InputAction action)
         {
@@ -70,18 +72,39 @@ namespace BetterTogether.UI
                 asset.spriteGlyphTable.Add(glyph);
                 asset.spriteCharacterTable.Add(new TMP_SpriteCharacter(0xFFFE, asset, glyph) { name = asset.name });
                 asset.UpdateLookupTables();
+                asset.fallbackSpriteAssets = _inlineAssets;
                 _inlineAssets.Add(asset);
-                if (_inlineRoot == null)
-                {
-                    _inlineRoot = asset;
-                    _inlineRoot.fallbackSpriteAssets = new List<TMP_SpriteAsset>();
-                }
-                else _inlineRoot.fallbackSpriteAssets.Add(asset);
                 tag = $"<sprite name=\"{asset.name}\" tint=0>";
                 _inlineTags.Add(id, tag);
+                _inlineAssetBySprite.Add(id, asset);
+                _inlineAssetByTag.Add(tag, asset);
             }
-            label.spriteAsset = _inlineRoot;
+            // The label's own sprite asset is the glyph's: TMP then finds it in the label's asset, not through a fallback.
+            // Before, every label used the first glyph ever built (usually E, from the controls hint) as its asset and
+            // reached the rest through fallbacks; the minigame prompt showed an E where Space should be.
+            label.spriteAsset = _inlineAssetBySprite[id];
             return tag;
+        }
+
+        /// <summary>
+        /// Gives <paramref name="label"/> the sprite asset of the first glyph in <paramref name="text"/>, for a text built from
+        /// several Inline calls (the last call would otherwise decide). Call it when the text changes, not per frame.
+        /// </summary>
+        public void BindFirstGlyph(TMP_Text label, string text)
+        {
+            if (label == null || string.IsNullOrEmpty(text))
+                return;
+
+            var start = text.IndexOf("<sprite", StringComparison.Ordinal);
+            if (start < 0)
+                return;
+
+            var end = text.IndexOf('>', start);
+            if (end < 0)
+                return;
+
+            if (_inlineAssetByTag.TryGetValue(text.Substring(start, end - start + 1), out var asset))
+                label.spriteAsset = asset;
         }
 
         private void OnDisable()
@@ -94,7 +117,8 @@ namespace BetterTogether.UI
             }
             _inlineAssets.Clear();
             _inlineTags.Clear();
-            _inlineRoot = null;
+            _inlineAssetBySprite.Clear();
+            _inlineAssetByTag.Clear();
         }
     }
 }

@@ -43,8 +43,12 @@ namespace BetterTogether.Gaze
         [SerializeField, Min(1f)] private float _stoneSeconds = 20f;
         [Tooltip("Sweeps per second of the needle across the bar (there and back is two).")]
         [SerializeField, Min(0.1f)] private float _needleSpeed = 0.9f;
-        [Tooltip("Extra needle speed for every miss (fraction of the base speed).")]
+        [Tooltip("Extra needle speed for every miss since the last hit (fraction of the base speed). A hit brings it back to the base speed.")]
         [SerializeField, Min(0f)] private float _missSpeedUp = 0.2f;
+        [Tooltip("Most extra speed misses can add in all (fraction of the base speed): 0.5 = never more than 1.5 times as fast.")]
+        [SerializeField, Min(0f)] private float _maxMissSpeedUp = 0.5f;
+        [Tooltip("Extra room on each side of the green zone for a press (fraction of the bar), so a press the player saw in the green is not lost to a frame of lag. Stone and cage.")]
+        [SerializeField, Range(0f, 0.1f)] private float _pressGrace = 0.03f;
         [Tooltip("Width of the green zone, as a fraction of the bar.")]
         [SerializeField, Range(0.05f, 0.9f)] private float _greenWidth = 0.22f;
         [Tooltip("Extra width of the green zone for every teammate's help (fraction of the bar), up to the cap below.")]
@@ -99,6 +103,8 @@ namespace BetterTogether.Gaze
         [SerializeField] private SoundCue _petrifySfx;
         [Tooltip("Each press while frozen. Only you hear it; set the cue to not Spatial.")]
         [SerializeField] private SoundCue _pressSfx;
+        [Tooltip("Each press outside the green in the needle minigames (stone and cage). Only you hear it; set the cue to not Spatial.")]
+        [SerializeField] private SoundCue _missSfx;
         [Tooltip("Heard by everyone when this player breaks free.")]
         [SerializeField] private SoundCue _releaseSfx;
 
@@ -199,7 +205,7 @@ namespace BetterTogether.Gaze
         public float GreenCenter => IsLockedInCage ? _cageGauge.GreenCenter : _stoneGauge.GreenCenter;
         public float GreenWidth => IsLockedInCage ? _cageGreenWidth : Mathf.Min(_maxGreenWidth, _greenWidth + _helpBonus);
 
-        /// <summary>Owner only: misses in this stone, for HUD feedback (a miss speeds the needle up).</summary>
+        /// <summary>Owner only: misses in the needle minigames (stone and cage), for HUD feedback (a miss speeds the needle up).</summary>
         public int MissCount { get; private set; }
 
         /// <summary>The camper gaze that currently locks this player, if any.</summary>
@@ -544,18 +550,21 @@ namespace BetterTogether.Gaze
         // Owner only, every frame while stone on the ground: the needle sweeps; a press in the green is a crack, a miss speeds it up.
         private void TickMinigame(float dt)
         {
-            _stoneGauge.Tick(dt, _needleSpeed, _missSpeedUp);
+            _stoneGauge.Tick(dt, _needleSpeed, _missSpeedUp, _maxMissSpeedUp);
             if (Local != this || !ClickIntent.PrimaryPressed(ClickAction.Minigame))
                 return;
 
-            if (_stoneGauge.Press(GreenWidth, Random.value))
+            if (_stoneGauge.Press(GreenWidth, Random.value, _pressGrace))
             {
                 _pendingHits++;
                 PressCount++;
                 _pressSfx.Play();
             }
             else
+            {
                 MissCount++;
+                _missSfx.Play();
+            }
         }
 
         // Owner only, every frame while the camper carries this stone: every press fills the meter, which drains by itself;
@@ -587,7 +596,7 @@ namespace BetterTogether.Gaze
             if (!CageMinigameReady)
                 return;
 
-            _cageGauge.Tick(dt, _cageNeedleSpeed, _missSpeedUp);
+            _cageGauge.Tick(dt, _cageNeedleSpeed, _missSpeedUp, _maxMissSpeedUp);
             // Enough hits: ask the cage to open (asked again every second until it does, in case a request was lost or refused).
             if (_cageGauge.Hits >= _cageHitsToEscape)
             {
@@ -603,13 +612,16 @@ namespace BetterTogether.Gaze
             if (!ClickIntent.PrimaryPressed(ClickAction.Minigame))
                 return;
 
-            if (_cageGauge.Press(_cageGreenWidth, Random.value))
+            if (_cageGauge.Press(_cageGreenWidth, Random.value, _pressGrace))
             {
                 PressCount++;
                 _pressSfx.Play();
             }
             else
+            {
                 MissCount++;
+                _missSfx.Play();
+            }
         }
 
         private void Release(float immunitySeconds, bool hop)

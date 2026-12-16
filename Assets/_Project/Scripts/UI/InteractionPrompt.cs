@@ -238,6 +238,8 @@ namespace BetterTogether.UI
 
             _shownText = text;
             _promptText.text = StyleKeys(text);
+            if (_inputGlyphs != null)
+                _inputGlyphs.BindFirstGlyph(_promptText, _promptText.text);
             if (Telemetry.Enabled && _resolvedDenied) Telemetry.Begin("prompt_denied").Str("text", text).Send();
         }
 

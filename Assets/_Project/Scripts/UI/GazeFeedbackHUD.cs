@@ -183,6 +183,7 @@ namespace BetterTogether.UI
         private Petrifiable _trackedGnome;
         private bool _lastStone;
         private int _lastPresses;
+        private int _lastMisses;
         private float _pressRollSign = 1f;
         private int _lastReleases;
         private int _lastThreatLevel;
@@ -195,6 +196,7 @@ namespace BetterTogether.UI
         private int _frozenMode = -1;
         // False after a device or binding change: the prompt is written again with the new button glyph.
         private bool _shakePromptInitialized;
+        private bool _shakePromptGamepad;
 
         // Album.
         private Tween _albumTween;
@@ -450,6 +452,7 @@ namespace BetterTogether.UI
                 {
                     _lastStone = gnome.IsStone;
                     _lastPresses = gnome.PressCount;
+                    _lastMisses = gnome.MissCount;
                     _lastReleases = gnome.ReleaseCount;
                 }
 
@@ -465,9 +468,18 @@ namespace BetterTogether.UI
                 FlashScreen(_flashAlpha, _flashDuration);
             _lastStone = stone;
 
+            // A miss in the needle minigames: the bar flashes red and shakes (the label only shakes on a hit).
+            if (gnome.MissCount != _lastMisses)
+            {
+                _lastMisses = gnome.MissCount;
+                FlashNeedleBar(true);
+            }
+
             if (gnome.PressCount != _lastPresses)
             {
                 _lastPresses = gnome.PressCount;
+                if (!gnome.IsStruggling)
+                    FlashNeedleBar(false);
                 // Each press hits harder as the break nears: the shake, the fov kick and an alternating roll all grow with it.
                 var effort = 1f + _pressEscalation * gnome.BreakFraction;
                 _labelPunch.Shake(_shakePixels * effort, _shakeDuration);
@@ -776,12 +788,12 @@ namespace BetterTogether.UI
                 // Stone on the ground: the needle. In the camper's hands: the ring fills while mashing Space. In the cage: a short
                 // wait, then the needle again (harder) to get out.
                 var mode = caged ? (gnome.CageMinigameReady ? 3 : 2) : gnome.IsStruggling ? 1 : 0;
-                if (mode != _frozenMode || !_shakePromptInitialized)
+                if (mode != _frozenMode || !_shakePromptInitialized || _shakePromptGamepad != InputDeviceWatcher.UsingGamepad)
                 {
                     _frozenMode = mode;
                     _shakePromptInitialized = true;
-                    // Every minigame plays on the jump button (Space / A): its glyph goes into the prompt.
-                    var button = _inputGlyphs != null ? _inputGlyphs.InlineAction(_shakeLabel, InputSystem.actions?.FindAction("Player/Jump")) : "Espacio";
+                    _shakePromptGamepad = InputDeviceWatcher.UsingGamepad;
+                    var button = MinigameButtonText();
                     _shakeLabel.text = mode == 2 ? Loc.T("camara.enjaulado")
                         : Loc.T(mode switch { 1 => "hud.machaca", 3 => "hud.jaula_escapa", _ => "hud.sacudete" }, button);
                     _ringRoot.gameObject.SetActive(mode <= 1);
@@ -822,11 +834,22 @@ namespace BetterTogether.UI
         [SerializeField] private Vector2 _needleBarSize = new(420f, 30f);
         [Tooltip("Vertical position of the needle bar from the screen centre (px at 1080p).")]
         [SerializeField] private float _needleBarY = -170f;
+        [Tooltip("Seconds the needle bar stays tinted after a press: red on a miss, green on a hit.")]
+        [SerializeField, Min(0.05f)] private float _pressFlashSeconds = 0.3f;
+        [Tooltip("Sideways shake of the needle bar on a miss (px at 1080p).")]
+        [SerializeField, Min(0f)] private float _missShakePixels = 14f;
+        [Tooltip("How much taller the green zone pops on a hit (0.4 = 40 % taller at the start of the flash).")]
+        [SerializeField, Range(0f, 1f)] private float _hitPopScale = 0.4f;
 
         private GameObject _needleBar;
         private RectTransform _needleBarRect;
         private RectTransform _greenZone;
         private RectTransform _needleMark;
+        private Image _needleBarImage;
+        private Color _needleBarColor;
+        private UIPunch _barPunch;
+        private float _barFlashAge = float.MaxValue;
+        private bool _barFlashMiss;
         private Image[] _crackDots;
         private int _shownHits = -1;
 
@@ -839,7 +862,10 @@ namespace BetterTogether.UI
             _needleBarRect.anchorMin = _needleBarRect.anchorMax = new Vector2(0.5f, 0.5f);
             _needleBarRect.sizeDelta = _needleBarSize;
             _needleBarRect.anchoredPosition = new Vector2(0f, _needleBarY);
-            _needleBar.GetComponent<Image>().color = UiTheme.WithAlpha(theme.ink, 0.8f);
+            _needleBarImage = _needleBar.GetComponent<Image>();
+            _needleBarColor = UiTheme.WithAlpha(theme.ink, 0.8f);
+            _needleBarImage.color = _needleBarColor;
+            _barPunch = UIPunch.Of(_needleBarRect);
 
             _greenZone = NewBarPart("Verde", new Color(0.35f, 0.8f, 0.35f, 0.95f)); // ui-color-ok: the green zone of the minigame
             _needleMark = NewBarPart("Aguja", theme.cream);
@@ -870,6 +896,45 @@ namespace BetterTogether.UI
             return rect;
         }
 
+        // Every minigame plays on the jump button (Space / A). The prompt always names it in words, with its glyph in front when
+        // there is one: the inline sprite alone can render as nothing, and then the player is never told which key to press.
+        // Built only when the prompt changes (mode or device), never per frame.
+        private string MinigameButtonText()
+        {
+            var jump = InputSystem.actions?.FindAction("Player/Jump");
+            var key = ControlLabels.KeyText(jump);
+            if (key == "?")
+                key = Loc.T("tecla.espacio");
+
+            var glyph = _inputGlyphs != null ? _inputGlyphs.InlineAction(_shakeLabel, jump) : null;
+            return glyph != null && glyph.StartsWith("<sprite", System.StringComparison.Ordinal) ? glyph + " " + key : key;
+        }
+
+        // Starts the short tint of the needle bar after a press: red with a shake on a miss, green with a pop of the green zone
+        // on a hit. UpdateNeedleBar plays it out.
+        private void FlashNeedleBar(bool miss)
+        {
+            if (_needleBar == null || !_needleBar.activeInHierarchy)
+                return;
+
+            _barFlashMiss = miss;
+            _barFlashAge = 0f;
+            if (miss)
+                _barPunch.Shake(_missShakePixels, _pressFlashSeconds);
+        }
+
+        private void UpdatePressFlash()
+        {
+            if (_barFlashAge >= _pressFlashSeconds)
+                return;
+
+            _barFlashAge += Time.unscaledDeltaTime;
+            var k = 1f - Mathf.Clamp01(_barFlashAge / _pressFlashSeconds);
+            var theme = UiTheme.Safe;
+            _needleBarImage.color = Color.Lerp(_needleBarColor, _barFlashMiss ? theme.hatDark : theme.leafLight, k);
+            _greenZone.localScale = new Vector3(1f, _barFlashMiss ? 1f : 1f + _hitPopScale * k, 1f);
+        }
+
         private void UpdateNeedleBar(Petrifiable gnome)
         {
             if (_needleBar == null)
@@ -880,6 +945,7 @@ namespace BetterTogether.UI
             _greenZone.sizeDelta = new Vector2(gnome.GreenWidth * width, _needleBarSize.y);
             _greenZone.anchoredPosition = new Vector2(gnome.GreenCenter * width, 0f);
             _needleMark.anchoredPosition = new Vector2(gnome.Needle * width, 0f);
+            UpdatePressFlash();
 
             var hits = gnome.StoneHits;
             if (hits == _shownHits)

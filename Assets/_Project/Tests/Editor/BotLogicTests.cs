@@ -254,6 +254,45 @@ namespace BetterTogether.Tests
         }
 
         [Test]
+        public void Needle_SpeedUpIsCapped_AndAHitClearsIt()
+        {
+            var gauge = new NeedleGauge();
+            gauge.Reset(0.9f);
+            for (var i = 0; i < 6; i++)
+                Assert.IsFalse(gauge.Press(0.1f, 0f)); // The needle sits at 0, far from the green.
+
+            var before = gauge.Needle;
+            gauge.Tick(0.1f, 1f, 0.2f, 0.5f);
+            Assert.AreEqual(0.15f, gauge.Needle - before, 0.001f, "six misses, but never more than 50 % faster");
+
+            gauge.Reset(0.5f);
+            gauge.Press(0.1f, 0f);
+            gauge.Press(0.1f, 0f);
+            gauge.Tick(0.5f / 1.4f, 1f, 0.2f); // Two misses: 40 % faster, so this lands on the middle.
+            Assert.IsTrue(gauge.Press(0.1f, 0f));
+            Assert.AreEqual(0, gauge.MissStreak);
+            Assert.AreEqual(2, gauge.Misses);
+            before = gauge.Needle;
+            gauge.Tick(0.1f, 1f, 0.2f);
+            Assert.AreEqual(0.1f, gauge.Needle - before, 0.001f, "after a hit: back to the base speed");
+        }
+
+        [Test]
+        public void Needle_CrossingTheGreenBetweenTwoFrames_CountsAsInTheGreen()
+        {
+            var gauge = new NeedleGauge();
+            gauge.Reset(0.5f);
+            gauge.Tick(0.4f, 1f, 0f);
+            gauge.Tick(0.2f, 1f, 0f); // 0.4 to 0.6 in one frame: it went over the whole green (0.45-0.55).
+            Assert.IsTrue(gauge.InGreen(0.1f));
+
+            gauge.Reset(0.5f);
+            gauge.Tick(0.38f, 1f, 0f);
+            Assert.IsFalse(gauge.InGreen(0.2f), "0.38 is short of the green (0.40-0.60)");
+            Assert.IsTrue(gauge.InGreen(0.2f, 0.03f), "but inside the grace");
+        }
+
+        [Test]
         public void Needle_BouncesAtTheEnds()
         {
             var gauge = new NeedleGauge();
