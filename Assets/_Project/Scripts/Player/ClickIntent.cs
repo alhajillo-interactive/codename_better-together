@@ -1,5 +1,6 @@
 using BetterTogether.Combat;
 using BetterTogether.Gaze;
+using BetterTogether.Environment;
 using BetterTogether.Interaction;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -286,6 +287,10 @@ namespace BetterTogether.Player
             var usable = focused != null && focused.CanInteract(interactor);
             if (camper && GnomeCarrier.Local is { IsCarrying: true })
                 return usable ? ClickAction.Interact : ClickAction.DropGnome;
+
+            // Gathering at the exit takes priority over climbing a teammate in the same small area.
+            if (focused is BurrowDoor)
+                return usable ? ClickAction.Interact : ClickAction.None;
 
             var carried = interactor.CarriedOrPredicted;
             if (carried != null)

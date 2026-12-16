@@ -27,11 +27,15 @@ namespace BetterTogether.Networking
         [SerializeField] private bool _lobbyAtGnomeSpawns = true;
 
         private bool _localRequested;
+        [SerializeField] private bool _isLobbySpawner;
+        public bool IsLobbySpawner => _isLobbySpawner;
 
         public static PlayerSpawner Instance { get; private set; }
 
         public override void Spawned()
         {
+            if (_isLobbySpawner && Instance != null && !Instance.IsLobbySpawner)
+                return;
             Instance = this;
             SpawnLocalIfMissing();
             // The coat rack where gnomes volunteer as the camper: local presentation, placed by every peer next to the burrow spawns.
@@ -218,6 +222,8 @@ namespace BetterTogether.Networking
 
         private void SpawnLocalIfMissing()
         {
+            if (_isLobbySpawner && Instance != this)
+                return;
             if (_localRequested || FindLocalCharacter() != null)
                 return;
 

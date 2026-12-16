@@ -181,6 +181,8 @@ namespace BetterTogether.Player
             Instance = this;
         }
 
+        public void MakeActive() => Instance = this;
+
         private void OnDestroy()
         {
             if (Instance == this)

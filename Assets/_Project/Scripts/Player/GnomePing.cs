@@ -63,6 +63,7 @@ namespace BetterTogether.Player
         public const byte KindOrder = 3;
         private const string OutlineMaterialPath = "Fonts & Materials/LiberationSans SDF - Outline";
 
+        private GameObject _markerRoot;
         private TextMeshPro[] _markers;
         private SpriteRenderer[] _glyphs;
         private string[] _prefix;
@@ -119,15 +120,14 @@ namespace BetterTogether.Player
             _holding = false;
             _wheelOpen = false;
             _hasOrder = false;
+            _orderMarker = -1;
+            _next = 0;
             BuildPool();
         }
 
         public override void Despawned(NetworkRunner runner, bool hasState)
         {
             CloseWheel(false);
-            if (_ghost != null)
-                Destroy(_ghost.gameObject);
-
             _isSpawned = false;
             _ping = null;
             _emote = null;
@@ -135,20 +135,26 @@ namespace BetterTogether.Player
             _primary = null;
             _wheelKey = null;
             _look = null;
-            if (_markers == null)
-                return;
+            ReleaseMarkers();
+        }
 
-            for (var i = 0; i < _markers.Length; i++)
-            {
-                if (_markers[i] != null)
-                    Destroy(_markers[i].gameObject);
-            }
+        private void OnDestroy() => ReleaseMarkers();
 
+        private void ReleaseMarkers()
+        {
+            if (_markerRoot != null) Destroy(_markerRoot);
+            _markerRoot = null;
+            _ghost = null;
             _markers = null;
+            _glyphs = null;
         }
 
         private void BuildPool()
         {
+            // Pings stay in world space and live as long as this player, across additive scene unloads.
+            // Fusion also places this root correctly when running multiple peers in the same editor.
+            _markerRoot = new GameObject("GnomePingMarkers");
+            Runner.MakeDontDestroyOnLoad(_markerRoot);
             _markers = new TextMeshPro[_poolSize];
             _glyphs = new SpriteRenderer[_poolSize];
             _prefix = new string[_poolSize];
@@ -161,8 +167,8 @@ namespace BetterTogether.Player
             var outline = theme.titleOutline != null ? theme.titleOutline : Resources.Load<Material>(OutlineMaterialPath);
             for (var i = 0; i < _poolSize; i++)
             {
-                // Parentless on purpose: the marker stays where the ping landed, whatever this gnome does.
                 var marker = new GameObject("PingMarker");
+                marker.transform.SetParent(_markerRoot.transform, false);
                 var text = marker.AddComponent<TextMeshPro>();
                 text.font = theme.titleFont != null ? theme.titleFont : TMP_Settings.defaultFontAsset;
                 if (outline != null)
@@ -390,6 +396,7 @@ namespace BetterTogether.Player
             if (_ghost == null)
             {
                 _ghost = new GameObject("PingGhost").AddComponent<SpriteRenderer>();
+                _ghost.transform.SetParent(_markerRoot.transform, false);
                 _ghost.sprite = PingGlyphs.Get(PingGlyph.RaisedHand);
                 _ghost.sortingOrder = 100;
             }
@@ -534,7 +541,8 @@ namespace BetterTogether.Player
         /// </summary>
         public void ReplyToLastOrder(string who, string line)
         {
-            if (!_hasOrder || _orderMarker < 0 || _markers == null || _orderMarker >= _markers.Length || !_markers[_orderMarker].enabled)
+            if (!_hasOrder || _orderMarker < 0 || _markers == null || _orderMarker >= _markers.Length ||
+                _markers[_orderMarker] == null || !_markers[_orderMarker].enabled)
                 return;
 
             // Replies pile up ("Pipo: ¡Voy! · Tina: ¡Y yo! 6 m"), capped so the marker stays short.
@@ -658,6 +666,8 @@ namespace BetterTogether.Player
             }
 
             var marker = _markers[index];
+            var glyph = _glyphs[index];
+            if (marker == null || glyph == null) return;
             marker.transform.position = point;
             var color = kind == KindCamper ? _camperColor : kind == KindObject ? _objectColor : kind == KindOrder ? UiTheme.Safe.leafLight : _placeColor;
             marker.color = color;
@@ -667,7 +677,6 @@ namespace BetterTogether.Player
             _shownMeters[index] = -1; // Forces the text to be written on the next LateUpdate.
             _expireTime[index] = Time.time + _markerDuration;
 
-            var glyph = _glyphs[index];
             glyph.sprite = PingGlyphs.Get(kind == KindCamper ? PingGlyph.Eye : kind == KindObject ? PingGlyph.Hand : kind == KindOrder ? PingGlyph.RaisedHand : PingGlyph.ArrowDown);
             glyph.color = color;
             glyph.enabled = true;
@@ -687,7 +696,7 @@ namespace BetterTogether.Player
 
         private void LateUpdate()
         {
-            if (_markers == null)
+            if (!_isSpawned || _markers == null)
                 return;
 
             var cam = Camera.main;
@@ -695,13 +704,13 @@ namespace BetterTogether.Player
             for (var i = 0; i < _markers.Length; i++)
             {
                 var marker = _markers[i];
-                if (!marker.enabled)
+                if (marker == null || !marker.enabled)
                     continue;
 
                 if (camTransform == null || Time.time >= _expireTime[i])
                 {
                     marker.enabled = false;
-                    _glyphs[i].enabled = false;
+                    if (_glyphs[i] != null) _glyphs[i].enabled = false;
                     continue;
                 }
 

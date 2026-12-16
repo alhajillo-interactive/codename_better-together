@@ -42,10 +42,7 @@ namespace BetterTogether.Player
             if (!PlayerCharacter.IsLocalHumanObject(this))
                 return;
 
-            if (FirstPersonCamera.Instance != null)
-                FirstPersonCamera.Instance.Follow(_cameraAnchor);
-            else
-                Debug.LogWarning("[LocalPlayerView] No FirstPersonCamera found in the scene.");
+            BindCamera();
 
             HideBody(_body);
             _bodyRenderers = _body != null ? _body.GetComponentsInChildren<Renderer>(true) : null;
@@ -57,6 +54,12 @@ namespace BetterTogether.Player
                 if (animator.transform.parent == transform && animator.transform != _body)
                     HideBody(animator.transform);
             }
+        }
+
+        public void BindCamera()
+        {
+            if (PlayerCharacter.IsLocalHumanObject(this) && FirstPersonCamera.Instance != null)
+                FirstPersonCamera.Instance.Follow(_cameraAnchor);
         }
 
         private static void HideBody(Transform body)

@@ -1,16 +1,18 @@
+using System;
+using System.Text;
+using BetterTogether.Environment;
 using BetterTogether.Interaction;
 using BetterTogether.Player;
 using UnityEngine;
+using UnityEngine.InputSystem;
+using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 
 namespace BetterTogether.UI
 {
     /// <summary>
-    /// Aim hints (Bryan 2026-12-02: "hay que mejorar los hints cuando apunto"; third person is the default). In third person the
-    /// thing in focus is often not under the crosshair (soft targeting, the camera metres behind), so the hint goes to the thing:
-    /// four corner brackets frame the target on screen and breathe, cyan when it can be used and coral when it can't; the prompt
-    /// pill sits right under them; the crosshair grows and turns cyan while something usable is in focus; the keys in the prompt
-    /// are drawn bold and cyan. Local presentation only: it reads what PlayerInteractor, GnomeStack and GnomeAssist already decided.
+    /// Shows device-specific button artwork above the focused object, using the existing prompt's image.
+    /// Keeps the screen brackets and crosshair feedback. All presentation is local to the observing player.
     /// </summary>
     public partial class InteractionPrompt
     {
@@ -21,8 +23,12 @@ namespace BetterTogether.UI
         [SerializeField] private Color _deniedColor = new(1f, 0.5f, 0.4f, 0.9f); // ui-color-ok: serialized default for a world/scene-space graphic (tunable in the prefab), not themed text
         [Tooltip("Smallest and largest bracket box (canvas units), whatever the target's size on screen.")]
         [SerializeField] private Vector2 _bracketSize = new(56f, 180f);
-        [Tooltip("Gap (canvas units) between the bracket box and the prompt under it.")]
-        [SerializeField] private float _promptGap = 18f;
+        [Tooltip("Button artwork selected from the current action binding and device.")]
+        [SerializeField] private InputGlyphs _inputGlyphs;
+        [Tooltip("World metres per UI unit for the existing interaction panel.")]
+        [SerializeField, Min(0.0001f)] private float _worldPromptScale = 0.0025f;
+        [Tooltip("Size of the button image above a world object, in UI units.")]
+        [SerializeField, Min(1f)] private float _worldIconSize = 64f;
         [Tooltip("How far (canvas units) the brackets breathe in and out.")]
         [SerializeField] private float _bracketBreath = 5f;
         [Tooltip("Crosshair scale while something usable is in focus.")]
@@ -45,8 +51,17 @@ namespace BetterTogether.UI
         private bool _markerShown;
         private bool _shownDenied;
         private Color _barColor;
+        private Canvas _worldCanvas;
+        private Image _buttonIcon;
+        private VerticalLayoutGroup _promptLayout;
+        private ContentSizeFitter _promptFitter;
+        private Image _promptBackground;
+        private Vector2 _hudPromptSize;
+        private bool _worldPromptMode;
+        private bool _hudTextEnabled, _hudBackgroundEnabled, _hudLayoutEnabled, _hudFitterEnabled;
+        private int _originalPadding;
 
-        // Called once from Awake: four corners of two bars each, under the prompt's parent so both share one space.
+        // One local world canvas and button image; the existing panel and label are reused.
         private void BuildMarker()
         {
             _promptRect = _promptRoot.transform as RectTransform;
@@ -55,6 +70,36 @@ namespace BetterTogether.UI
                 return;
 
             _promptHome = _promptRect.localPosition;
+            var world = new GameObject("AvisoInteraccionMundo", typeof(RectTransform), typeof(Canvas));
+            world.layer = gameObject.layer;
+            SceneManager.MoveGameObjectToScene(world, gameObject.scene);
+            _worldCanvas = world.GetComponent<Canvas>();
+            _worldCanvas.renderMode = RenderMode.WorldSpace;
+            ((RectTransform)world.transform).sizeDelta = new Vector2(560f, 160f);
+            world.SetActive(false);
+
+            var badge = new GameObject("BotonInteraccion", typeof(RectTransform), typeof(Image), typeof(LayoutElement));
+            badge.layer = _promptRoot.layer;
+            var badgeRect = (RectTransform)badge.transform;
+            badgeRect.SetParent(_promptRect, false);
+            badgeRect.anchorMin = badgeRect.anchorMax = new Vector2(0f, 0.5f);
+            badgeRect.anchoredPosition = new Vector2(34f, 0f);
+            badgeRect.sizeDelta = new Vector2(42f, 42f);
+            badge.GetComponent<LayoutElement>().ignoreLayout = true;
+            _buttonIcon = badge.GetComponent<Image>();
+            _buttonIcon.raycastTarget = false;
+            _buttonIcon.preserveAspect = true;
+            _buttonIcon.enabled = false;
+            _promptLayout = _promptRoot.GetComponent<VerticalLayoutGroup>();
+            if (_promptLayout != null) _originalPadding = _promptLayout.padding.left;
+            _promptFitter = _promptRoot.GetComponent<ContentSizeFitter>();
+            _promptBackground = _promptRoot.GetComponent<Image>();
+            _hudPromptSize = _promptRect.sizeDelta;
+            _hudTextEnabled = _promptText.enabled;
+            _hudBackgroundEnabled = _promptBackground != null && _promptBackground.enabled;
+            _hudLayoutEnabled = _promptLayout != null && _promptLayout.enabled;
+            _hudFitterEnabled = _promptFitter != null && _promptFitter.enabled;
+
             var go = new GameObject("MarcadorObjetivo", typeof(RectTransform));
             _markerRoot = (RectTransform)go.transform;
             _markerRoot.SetParent(_space, false);
@@ -88,7 +133,60 @@ namespace BetterTogether.UI
         }
 
         /// <summary>The prompt's keys ("[E]", "[Clic]") bold and cyan. Only runs when the text changes.</summary>
-        private static string StyleKeys(string text) => text.IndexOf('[') < 0 ? text : text.Replace("[", KeyOpen).Replace("]", KeyClose);
+        private string StyleKeys(string text)
+        {
+            if (text.IndexOf('[') < 0) return text;
+            var primaryAction = InputSystem.actions?.FindAction("Player/Primary");
+            var secondaryAction = InputSystem.actions?.FindAction("Player/Secondary");
+            var primary = _inputGlyphs != null ? _inputGlyphs.InlineAction(_promptText, primaryAction) : ControlLabels.KeyText(primaryAction);
+            var secondary = _inputGlyphs != null ? _inputGlyphs.InlineAction(_promptText, secondaryAction) : ControlLabels.KeyText(secondaryAction);
+            var result = new StringBuilder(text.Length + 64);
+            var start = 0;
+            while (start < text.Length)
+            {
+                var open = text.IndexOf('[', start);
+                var close = open < 0 ? -1 : text.IndexOf(']', open);
+                if (close < 0) { result.Append(text, start, text.Length - start); break; }
+                result.Append(text, start, open - start);
+                var key = text.Substring(open + 1, close - open - 1);
+                var secondaryName = BetterTogether.Localization.Loc.T("tecla.clic_der");
+                key = key.IndexOf(secondaryName, StringComparison.OrdinalIgnoreCase) >= 0
+                    ? ReplaceButtonName(key, secondaryName, secondary)
+                    : ReplaceButtonName(key, BetterTogether.Localization.Loc.T("tecla.clic"), primary);
+                if (key.IndexOf("<sprite", StringComparison.Ordinal) < 0 && _inputGlyphs != null)
+                    key = _inputGlyphs.InlineKey(_promptText, key) ?? key;
+                if (key.IndexOf("<sprite", StringComparison.Ordinal) >= 0) result.Append(key);
+                else result.Append(KeyOpen).Append(key).Append(KeyClose);
+                start = close + 1;
+            }
+            return result.ToString();
+        }
+
+        private static string ReplaceButtonName(string text, string oldName, string newName)
+        {
+            if (string.IsNullOrEmpty(oldName) || string.Equals(oldName, newName, StringComparison.OrdinalIgnoreCase)) return text;
+            var at = text.IndexOf(oldName, StringComparison.OrdinalIgnoreCase);
+            return at < 0 ? text : text.Substring(0, at) + newName + text.Substring(at + oldName.Length);
+        }
+
+        private void UpdateButtonIcon()
+        {
+            if (_buttonIcon == null) return;
+            var action = ClickIntent.Primary != ClickAction.None ? "Player/Primary"
+                : ClickIntent.Secondary != ClickAction.None ? "Player/Secondary" : null;
+            var sprite = _resolvedDenied || _inputGlyphs == null || action == null ? null : _inputGlyphs.ForAction(InputSystem.actions?.FindAction(action));
+            _buttonIcon.sprite = sprite;
+            _buttonIcon.enabled = _worldPromptMode && sprite != null;
+            if (_promptLayout != null && !_worldPromptMode)
+            {
+                var padding = _originalPadding;
+                if (_promptLayout.padding.left != padding)
+                {
+                    _promptLayout.padding.left = padding;
+                    LayoutRebuilder.MarkLayoutForRebuild(_promptRect);
+                }
+            }
+        }
 
         // Every frame: which thing the prompt is about, and where it is on screen.
         private void UpdateAimHint(PlayerInteractor local)
@@ -96,7 +194,7 @@ namespace BetterTogether.UI
             if (_markerRoot == null)
                 return;
 
-            var target = _promptRoot.activeSelf ? PickTarget(local) : null;
+            var target = _promptRoot.activeSelf && !_shownDenied ? PickTarget(local) : null;
             if (target != _target)
             {
                 _target = target;
@@ -107,9 +205,17 @@ namespace BetterTogether.UI
 
             var usable = target != null && !_shownDenied;
             SetCrosshairFocus(usable);
-            if (target == null || !TryPlace(target, out var centre, out var size))
+            if (target == null)
             {
                 HideMarker();
+                return;
+            }
+
+            PlaceWorldPrompt(target);
+            if (!TryPlace(target, out var centre, out var size))
+            {
+                HudSupport.SetActive(_markerRoot.gameObject, false);
+                _markerShown = false;
                 return;
             }
 
@@ -131,13 +237,55 @@ namespace BetterTogether.UI
                     _bars[i].color = colour;
             }
 
-            // The prompt under the brackets, kept on screen.
-            var area = _space.rect;
-            var pill = _promptRect.rect;
-            var at = new Vector2(_markerPos.x, _markerPos.y - size * 0.5f - _promptGap - pill.height * 0.5f);
-            at.x = Mathf.Clamp(at.x, area.xMin + pill.width * 0.5f, area.xMax - pill.width * 0.5f);
-            at.y = Mathf.Clamp(at.y, area.yMin + pill.height * 0.5f, area.yMax - pill.height * 0.5f);
-            _promptRect.localPosition = at;
+        }
+
+        private void PlaceWorldPrompt(Component target)
+        {
+            var camera = Camera.main;
+            if (_worldCanvas == null) return;
+            if (camera == null) { _worldCanvas.gameObject.SetActive(false); return; }
+            SetWorldPromptMode(true);
+            if (_promptRect.parent != _worldCanvas.transform)
+            {
+                _promptRect.SetParent(_worldCanvas.transform, false);
+                _promptRect.localPosition = Vector3.zero;
+            }
+            var bounds = TargetBounds(target);
+            var point = bounds.center;
+            point.y = bounds.max.y + 0.35f;
+            var visible = camera.WorldToViewportPoint(point);
+            _worldCanvas.gameObject.SetActive(visible.z > camera.nearClipPlane && visible.x >= 0f && visible.x <= 1f && visible.y >= 0f && visible.y <= 1f);
+            _worldCanvas.worldCamera = camera;
+            _worldCanvas.transform.SetPositionAndRotation(point, camera.transform.rotation);
+            _worldCanvas.transform.localScale = Vector3.one * _worldPromptScale;
+        }
+
+        private void SetWorldPromptMode(bool world)
+        {
+            if (_worldPromptMode == world || _promptRect == null) return;
+            _worldPromptMode = world;
+            _promptText.enabled = !world && _hudTextEnabled;
+            if (_promptBackground != null) _promptBackground.enabled = !world && _hudBackgroundEnabled;
+            if (_promptLayout != null) _promptLayout.enabled = !world && _hudLayoutEnabled;
+            if (_promptFitter != null) _promptFitter.enabled = !world && _hudFitterEnabled;
+            _promptRect.sizeDelta = world ? Vector2.one * _worldIconSize : _hudPromptSize;
+            if (_buttonIcon != null)
+            {
+                _buttonIcon.enabled = world && _buttonIcon.sprite != null;
+                var rect = _buttonIcon.rectTransform;
+                rect.anchorMin = rect.anchorMax = world ? new Vector2(0.5f, 0.5f) : new Vector2(0f, 0.5f);
+                rect.anchoredPosition = world ? Vector2.zero : new Vector2(34f, 0f);
+                rect.sizeDelta = Vector2.one * (world ? _worldIconSize : 42f);
+            }
+            if (!world) LayoutRebuilder.MarkLayoutForRebuild(_promptRect);
+        }
+
+        private Bounds TargetBounds(Component target)
+        {
+            if (target is BurrowDoor door) return new Bounds(door.Centre, Vector3.one * 0.8f);
+            return _targetRenderer != null && _targetRenderer.enabled
+                ? _targetRenderer.bounds
+                : new Bounds(target.transform.position + Vector3.up * 0.3f, Vector3.one * 0.5f);
         }
 
         // Mirrors the order ResolveText picks its branch in, for the branches that are about a thing in the world.
@@ -171,11 +319,7 @@ namespace BetterTogether.UI
             if (camera == null)
                 return false;
 
-            Bounds bounds;
-            if (_targetRenderer != null && _targetRenderer.enabled)
-                bounds = _targetRenderer.bounds;
-            else
-                bounds = new Bounds(target.transform.position + Vector3.up * 0.3f, Vector3.one * 0.5f);
+            var bounds = TargetBounds(target);
 
             var top = camera.WorldToScreenPoint(bounds.center + Vector3.up * bounds.extents.y);
             var bottom = camera.WorldToScreenPoint(bounds.center - Vector3.up * bounds.extents.y);
@@ -208,8 +352,12 @@ namespace BetterTogether.UI
         private void HideMarker()
         {
             _markerShown = false;
+            SetWorldPromptMode(false);
             if (_markerRoot != null)
                 HudSupport.SetActive(_markerRoot.gameObject, false);
+            if (_promptRect != null && _space != null && _promptRect.parent != _space)
+                _promptRect.SetParent(_space, false);
+            if (_worldCanvas != null) _worldCanvas.gameObject.SetActive(false);
             if (_promptRect != null && _promptRect.localPosition != _promptHome)
                 _promptRect.localPosition = _promptHome;
         }

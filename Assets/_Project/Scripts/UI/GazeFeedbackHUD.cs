@@ -6,6 +6,7 @@ using BetterTogether.Player;
 using PrimeTween;
 using TMPro;
 using UnityEngine;
+using UnityEngine.InputSystem;
 using UnityEngine.UI;
 
 namespace BetterTogether.UI
@@ -64,6 +65,7 @@ namespace BetterTogether.UI
         [SerializeField] private Image _ringImage;
         [Tooltip("'Sacudete' label under the ring.")]
         [SerializeField] private TMP_Text _shakeLabel;
+        [SerializeField] private InputGlyphs _inputGlyphs;
 
         [Header("Audio")]
         [Tooltip("Played to the gnome when a camper's lock on it starts (threat level 2). Empty cue = silent.")]
@@ -191,6 +193,8 @@ namespace BetterTogether.UI
         // What the frozen view shows (written on change only): 0 stone on the ground, 1 struggling in the camper's hands,
         // 2 caged and waiting, 3 caged with the minigame on. -1 = nothing yet.
         private int _frozenMode = -1;
+        // False after a device or binding change: the prompt is written again with the new button glyph.
+        private bool _shakePromptInitialized;
 
         // Album.
         private Tween _albumTween;
@@ -242,6 +246,7 @@ namespace BetterTogether.UI
 
             CacheChildren();
             ApplyTheme();
+            if (_shakeLabel.TryGetComponent<LocalizedText>(out var localizedShake)) localizedShake.enabled = false;
 
             _viewfinderRoot.gameObject.SetActive(false);
             _platesRow.gameObject.SetActive(false);
@@ -254,9 +259,36 @@ namespace BetterTogether.UI
             Instance = this;
         }
 
-        private void OnEnable() => PhotoAlbum.PhotoTaken += ShowPhoto;
+        private void OnEnable()
+        {
+            PhotoAlbum.PhotoTaken += ShowPhoto;
+            InputDeviceWatcher.Changed += OnDeviceChanged;
+            InputSystem.onActionChange += OnActionChanged;
+            Loc.Changed += RefreshControlLabels;
+            RefreshControlLabels();
+        }
 
-        private void OnDisable() => PhotoAlbum.PhotoTaken -= ShowPhoto;
+        private void OnDisable()
+        {
+            PhotoAlbum.PhotoTaken -= ShowPhoto;
+            InputDeviceWatcher.Changed -= OnDeviceChanged;
+            InputSystem.onActionChange -= OnActionChanged;
+            Loc.Changed -= RefreshControlLabels;
+        }
+
+        private void OnDeviceChanged(bool gamepad) => RefreshControlLabels();
+
+        private void OnActionChanged(object source, InputActionChange change)
+        {
+            if (change == InputActionChange.BoundControlsChanged) RefreshControlLabels();
+        }
+
+        private void RefreshControlLabels()
+        {
+            _shootTexts = null;
+            _keyText = null;
+            _shakePromptInitialized = false;
+        }
 
         private void OnDestroy()
         {
@@ -648,7 +680,7 @@ namespace BetterTogether.UI
             if (_shootTexts == null || _shootTextsMax != max)
             {
                 _shootTextsMax = max;
-                _keyText ??= ControlLabels.FireKeyText();
+                _keyText ??= _inputGlyphs != null ? _inputGlyphs.InlineAction(_shootText, InputSystem.actions?.FindAction("Player/Primary")) : ControlLabels.FireKeyText();
                 _shootTexts = new string[max + 1];
                 _shootTexts[0] = Loc.T("camara.sin_placas");
                 for (var n = 1; n <= max; n++)
@@ -744,10 +776,14 @@ namespace BetterTogether.UI
                 // Stone on the ground: the needle. In the camper's hands: the ring fills while mashing Space. In the cage: a short
                 // wait, then the needle again (harder) to get out.
                 var mode = caged ? (gnome.CageMinigameReady ? 3 : 2) : gnome.IsStruggling ? 1 : 0;
-                if (mode != _frozenMode)
+                if (mode != _frozenMode || !_shakePromptInitialized)
                 {
                     _frozenMode = mode;
-                    _shakeLabel.text = Loc.T(mode switch { 1 => "hud.machaca", 2 => "camara.enjaulado", 3 => "hud.jaula_escapa", _ => "hud.sacudete" });
+                    _shakePromptInitialized = true;
+                    // Every minigame plays on the jump button (Space / A): its glyph goes into the prompt.
+                    var button = _inputGlyphs != null ? _inputGlyphs.InlineAction(_shakeLabel, InputSystem.actions?.FindAction("Player/Jump")) : "Espacio";
+                    _shakeLabel.text = mode == 2 ? Loc.T("camara.enjaulado")
+                        : Loc.T(mode switch { 1 => "hud.machaca", 3 => "hud.jaula_escapa", _ => "hud.sacudete" }, button);
                     _ringRoot.gameObject.SetActive(mode <= 1);
                     _frozenFrame.gameObject.SetActive(!caged); // Not a photo any more: the sepia frame stays for the stone.
                     _lastRingFill = -1f;

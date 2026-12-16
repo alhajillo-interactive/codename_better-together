@@ -1,6 +1,7 @@
 using BetterTogether.Diagnostics;
 using BetterTogether.Fireplace;
 using BetterTogether.Match;
+using BetterTogether.Networking;
 using BetterTogether.Player;
 using Fusion;
 using UnityEngine;
@@ -803,6 +804,13 @@ namespace BetterTogether.Interaction
         {
             var previous = Focused;
             Focused = null;
+            // The gathering zone offers the door throughout its area, independently of aim and pickup reach.
+            var lobbyDoor = LobbyFlow.Instance != null ? LobbyFlow.Instance.DoorInteraction(this) : null;
+            if (lobbyDoor != null)
+            {
+                Focused = lobbyDoor;
+                return;
+            }
             var view = FirstPersonCamera.Instance;
             if (view == null)
                 return;

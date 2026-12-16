@@ -165,10 +165,10 @@ manual.campista_lenos	Lleva {0} leños a la fogata ({1} de {0})	Bring {0} logs t
 manual.campista_fosforos	Coge los fósforos y enciende el fuego	Grab the matches and light the fire	Pegue os fósforos e acenda o fogo
 manual.campista_parrilla	Pon la salchicha en la parrilla	Put the sausage on the grill	Coloque a salsicha na grelha
 manual.campista_comer	Cómetela cuando esté lista, antes de que se queme	Eat it when it is ready, before it burns	Coma quando estiver pronta, antes que queime
-manual.campista_ayuda	Clic derecho levanta la cámara y paraliza a los gnomos; clic izquierdo patea.\n<b>E</b> agarra al gnomo y lo suelta. Llévalo a la jaula. Con las manos llenas no hay cámara.\nCuidado: algunas estatuas explotan.	Right click raises the camera and freezes the gnomes; left click kicks.\n<b>E</b> grabs a gnome and drops it. Carry it to the cage. With your hands full there is no camera.\nCareful: some statues explode.	Clique direito ergue a câmera e paralisa os gnomos; clique esquerdo chuta.\n<b>E</b> agarra o gnomo e o solta. Leve-o até a jaula. Com as mãos ocupadas não há câmera.\nCuidado: algumas estátuas explodem.
+manual.campista_ayuda	Usa la cámara para paralizar a los gnomos.\nLleva al gnomo paralizado hasta la jaula. Con las manos llenas no puedes usar la cámara.\nCuidado: algunas estatuas explotan.	Use the camera to freeze the gnomes.\nCarry a frozen gnome to the cage. You cannot use the camera with your hands full.\nCareful: some statues explode.	Use a câmera para paralisar os gnomos.\nLeve o gnomo paralisado até a jaula. Com as mãos ocupadas você não pode usar a câmera.\nCuidado: algumas estátuas explodem.
 manual.gnomo_titulo	Manual del Gnomo	Gnome's Handbook	Manual do Gnomo
 manual.gnomo_objetivo	Vuestro objetivo: <b>completar {0} travesuras</b> antes de que el campista cene.	Your goal: <b>pull off {0} pranks</b> before the camper has dinner.	Seu objetivo: <b>completar {0} travessuras</b> antes que o campista jante.
-manual.gnomo_cuerpo	Solo hay una travesura activa. Al principio solo la lee el Jefe: ¡hablad!\nCada una necesita a dos gnomos distintos.\n\n<b>E</b>  Usar, agarrar, soltar y subirte a un compañero\n<b>Clic der.</b>  Aupar, lanzar y bajarte de la torre\n<b>F</b> o <b>clic central</b>  Emotes y órdenes: bailar, reír, ayuda, cuidado, ven aquí, torre\n<b>Espacio</b>  Saltar; en piedra, páralo en lo verde\nSi el campista te lleva, machaca <b>Espacio</b> para soltarte. En la jaula, para la aguja en lo verde con <b>Espacio</b>.\nMantén <b>E</b> sobre un compañero en piedra para liberarlo.	Only one prank is active at a time. At first only the Boss can read it: talk!\nEach one needs two different gnomes.\n\n<b>E</b>  Use, grab, drop and climb on a teammate\n<b>Right click</b>  Boost, throw and get down from the tower\n<b>F</b> or <b>middle click</b>  Emotes and orders: dance, laugh, help, careful, come here, tower\n<b>Space</b>  Jump; as stone, stop it in the green\nIf the camper carries you, mash <b>Space</b> to break free. In the cage, stop the needle in the green with <b>Space</b>.\nHold <b>E</b> on a teammate turned to stone to free them.	Só há uma travessura ativa por vez. No início só o Chefe consegue ler: conversem!\nCada uma precisa de dois gnomos diferentes.\n\n<b>E</b>  Usar, pegar, soltar e subir num colega\n<b>Clique dir.</b>  Impulsionar, lançar e descer da torre\n<b>F</b> ou <b>clique central</b>  Emotes e ordens: dançar, rir, ajuda, cuidado, vem aqui, torre\n<b>Espaço</b>  Pular; em pedra, pare no verde\nSe o campista te carregar, aperte <b>Espaço</b> várias vezes para escapar. Na jaula, pare a agulha no verde com <b>Espaço</b>.\nSegure <b>E</b> sobre um colega em pedra para libertá-lo.
+manual.gnomo_cuerpo	Solo hay una travesura activa. Al principio solo la lee el Jefe: ¡hablad!\nCada una necesita a dos gnomos distintos.\n\nUsa los botones indicados para interactuar con los objetos y ayudar a tus compañeros.\nSubid unos sobre otros para hacer una torre y llegar alto.\nMantén la interacción sobre un compañero en piedra para liberarlo. Si está enjaulado, id a la jaula.	Only one prank is active at a time. At first only the Boss can read it: talk!\nEach one needs two different gnomes.\n\nUse the indicated buttons to interact with objects and help your teammates.\nClimb on one another to build a tower and reach high places.\nHold the interaction on a teammate turned to stone to free them. If they are caged, go to the cage.	Só há uma travessura ativa por vez. No início só o Chefe consegue ler: conversem!\nCada uma precisa de dois gnomos diferentes.\n\nUse os botões indicados para interagir com os objetos e ajudar seus colegas.\nSubam uns sobre os outros para formar uma torre e chegar alto.\nSegure a interação sobre um colega em pedra para libertá-lo. Se estiver enjaulado, vá até a jaula.
 mision.gnomos_llevan	Los gnomos llevan {0} de {1}	The gnomes have {0} of {1}	Os gnomos têm {0} de {1}
 mision.lista	Lista de Travesuras: {0} / {1}	Prank list: {0} / {1}	Lista de Travessuras: {0} / {1}
 mision.disfruta	Disfruta de tu cena mientras puedas	Enjoy your dinner while you can	Aproveite seu jantar enquanto pode
@@ -192,11 +192,11 @@ comun.duende	Duende	Gnome	Duende
 comun.petrificado	(petrificado)	(petrified)	(petrificado)
 obj.ayudar_cargar	Ayudar a cargar {0}	Help carry {0}	Ajudar a carregar {0}
 obj.tomar	Tomar {0}	Take {0}	Pegar {0}
-obj.agarrar_entre	Agarrar {0} ({1} duendes)	Grab {0} ({1} gnomes)	Agarrar {0} ({1} duendes)
+obj.agarrar_entre	Agarrar {0} ({1} gnomos)	Grab {0} ({1} gnomes)	Agarrar {0} ({1} gnomos)
 obj.pesa_demasiado	Pesa demasiado: necesitas a otro gnomo	Too heavy: you need another gnome	Pesado demais: você precisa de outro gnomo
-obj.esperando_otro	Esperando otro duende...	Waiting for another gnome...	Esperando outro duende...
+obj.esperando_otro	Espera a otro gnomo para cargarlo	Wait for another gnome to carry it	Espere outro gnomo para carregá-lo
 obj.tu_mueves	Tú mueves	You move	Você move
-obj.tu_giras	Tú giras: A/D	You turn: A/D	Você gira: A/D
+obj.tu_giras	Tú giras el objeto	You turn the object	Você gira o objeto
 obj.manos_ocupadas_otro	{0} tiene las manos ocupadas	{0} has their hands full	{0} está com as mãos ocupadas
 obj.registrar	Registrar {0}	Search {0}	Revistar {0}
 obj.esconder_en	Esconder {0} en {1}	Hide {0} in {1}	Esconder {0} em {1}
@@ -361,9 +361,9 @@ ladrido.sube_arriba	¡Súbete arriba del todo!	Climb right to the top!	Sobe lá 
 ladrido.ponlo	¡Ponlo en el tronco con la E!	Put it in the trunk with E!	Coloque no tronco com o E!
 ladrido.quieto	¡Quieto ahí, que subimos!	Stay there, we're climbing!	Fica aí, vamos subir!
 ladrido.abierta	¡Abierta! ¡Afuera!	It's open! Out!	Aberta! Pra fora!
-hud.sacudete	¡Espacio en el verde!	Space in the green!	Espaço no verde!
-hud.machaca	¡Machaca Espacio para soltarte!	Mash Space to break free!	Aperte Espaço várias vezes para escapar!
-hud.jaula_escapa	¡Espacio en el verde para escapar!	Space in the green to escape!	Espaço no verde para escapar!
+hud.sacudete	¡{0} en el verde!	{0} in the green!	{0} no verde!
+hud.machaca	¡Machaca {0} para soltarte!	Mash {0} to break free!	Aperte {0} várias vezes para escapar!
+hud.jaula_escapa	¡{0} en el verde para escapar!	{0} in the green to escape!	{0} no verde para escapar!
 hud.enfocado	¡Enfocado!	In focus!	Focado!
 hud.te_mira	¡El campista te está mirando! No te muevas	The camper is looking at you! Don't move	O campista está olhando para você! Não se mexa
 sala.esperando_empiece	Esperando a que empiece la partida…	Waiting for the game to start…	Esperando a partida começar…
@@ -376,3 +376,9 @@ sala.un_voluntario	Un voluntario con las gafas: será el campista	One volunteer 
 sala.voluntarios	{0} voluntarios con las gafas: el campista se sortea entre ellos	{0} volunteers wearing the glasses: the camper is drawn among them	{0} voluntários com os óculos: o campista é sorteado entre eles
 sala.sorteo_perchero	Ponte las gafas del perchero para ser el campista (si nadie se las pone, se sortea)	Put on the glasses from the coat rack to be the camper (if nobody does, it's a draw)	Ponha os óculos do cabideiro para ser o campista (se ninguém puser, é sorteado)
 sala.campista_bot	El campista es un bot: todos sois gnomos	The camper is a bot: you are all gnomes	O campista é um bot: todos vocês são gnomos
+sala.todos_listos	Todos deben marcar Listo para empezar ({0}/{1}).	Everyone must be ready to start ({0}/{1}).	Todos precisam estar prontos para começar ({0}/{1}).
+sala.puerta_abrir	Abrir la puerta	Open the door	Abrir a porta
+sala.puerta_reunirse	Espera a los demás gnomos	Wait for the other gnomes	Espere os outros gnomos
+hud.cargando_mundo	Cargando el mundo…	Loading the world…	Carregando o mundo…
+sala.salir_casa	Salgan de la casa ({0}/{1} fuera)	Leave the house ({0}/{1} outside)	Saiam da casa ({0}/{1} fora)
+sala.puerta_pendiente	Preparando la salida…	Preparing to leave…	Preparando a saída…

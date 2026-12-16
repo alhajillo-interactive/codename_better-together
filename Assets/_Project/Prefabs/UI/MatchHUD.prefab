@@ -3677,7 +3677,7 @@ MonoBehaviour:
   m_fontMaterials: []
   m_fontColor32:
     serializedVersion: 2
-    rgba: 4294967295
+    rgba: 4292801791
   m_fontColor: {r: 1, g: 0.95686275, b: 0.87058824, a: 1}
   m_enableVertexGradient: 0
   m_colorMode: 3
@@ -3690,7 +3690,7 @@ MonoBehaviour:
   m_spriteAsset: {fileID: 0}
   m_tintAllSprites: 0
   m_StyleSheet: {fileID: 0}
-  m_TextStyleHashCode: 0
+  m_TextStyleHashCode: -1183493901
   m_overrideHtmlColors: 0
   m_faceColor:
     serializedVersion: 2
@@ -5181,7 +5181,7 @@ MonoBehaviour:
   m_fontMaterials: []
   m_fontColor32:
     serializedVersion: 2
-    rgba: 4294967295
+    rgba: 4279381086
   m_fontColor: {r: 0.36862746, g: 0.17254902, b: 0.07058824, a: 1}
   m_enableVertexGradient: 0
   m_colorMode: 3
@@ -5194,7 +5194,7 @@ MonoBehaviour:
   m_spriteAsset: {fileID: 0}
   m_tintAllSprites: 0
   m_StyleSheet: {fileID: 0}
-  m_TextStyleHashCode: 0
+  m_TextStyleHashCode: -1183493901
   m_overrideHtmlColors: 0
   m_faceColor:
     serializedVersion: 2
@@ -9310,7 +9310,7 @@ MonoBehaviour:
   m_spriteAsset: {fileID: 0}
   m_tintAllSprites: 0
   m_StyleSheet: {fileID: 0}
-  m_TextStyleHashCode: 0
+  m_TextStyleHashCode: -1183493901
   m_overrideHtmlColors: 0
   m_faceColor:
     serializedVersion: 2
@@ -9429,7 +9429,7 @@ RectTransform:
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
   m_AnchorMin: {x: 0, y: 0}
-  m_AnchorMax: {x: 0, y: 0}
+  m_AnchorMax: {x: 1, y: 1}
   m_AnchoredPosition: {x: 0, y: 0}
   m_SizeDelta: {x: 0, y: 0}
   m_Pivot: {x: 0.5, y: 0.5}
@@ -9556,7 +9556,8 @@ MonoBehaviour:
   _usableColor: {r: 0.48, g: 0.94, b: 1, a: 1}
   _deniedColor: {r: 1, g: 0.5, b: 0.4, a: 0.9}
   _bracketSize: {x: 56, y: 180}
-  _promptGap: 18
+  _inputGlyphs: {fileID: 11400000, guid: 5e77fd4ac5384263854f30f3debd65a3, type: 2}
+  _worldPromptScale: 0.0025
   _bracketBreath: 5
   _crosshairFocusScale: 1.7
   _crosshair: {fileID: 6397354557203429412}
@@ -9578,6 +9579,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 6fa3016418c942f7a4592129ad5d61fe, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::BetterTogether.UI.GazeFeedbackHUD
+  _inputGlyphs: {fileID: 11400000, guid: 5e77fd4ac5384263854f30f3debd65a3, type: 2}
   _viewfinderRoot: {fileID: 4134944844781705423}
   _viewfinderGroup: {fileID: 7527275507659503186}
   _dimRoot: {fileID: 2308531994269505451}
@@ -9627,6 +9629,8 @@ MonoBehaviour:
   _albumDropTime: 0.6
   _albumHoldTime: 3
   _albumFadeTime: 0.3
+  _needleBarSize: {x: 420, y: 30}
+  _needleBarY: -170
 --- !u!114 &1420632432107190126
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -9668,6 +9672,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: f83be3a8022347a5a02c0cff5c5c8e92, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::BetterTogether.UI.RoleCard
+  _inputGlyphs: {fileID: 11400000, guid: 5e77fd4ac5384263854f30f3debd65a3, type: 2}
   _card: {fileID: 8611429873629748451}
   _group: {fileID: 8344292608014592468}
   _title: {fileID: 3151801745169245841}
@@ -9689,6 +9694,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 0d4d7b7cfc264773899d8dd4a707a1d2, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::BetterTogether.UI.ControlsHint
+  _inputGlyphs: {fileID: 11400000, guid: 5e77fd4ac5384263854f30f3debd65a3, type: 2}
   _root: {fileID: 5971457885978825626}
   _group: {fileID: 1740313655010878289}
   _lines:
@@ -10300,7 +10306,7 @@ MonoBehaviour:
   m_fontMaterials: []
   m_fontColor32:
     serializedVersion: 2
-    rgba: 4294967295
+    rgba: 4292801791
   m_fontColor: {r: 1, g: 0.95686275, b: 0.87058824, a: 1}
   m_enableVertexGradient: 0
   m_colorMode: 3
@@ -12161,7 +12167,7 @@ MonoBehaviour:
   m_spriteAsset: {fileID: 0}
   m_tintAllSprites: 0
   m_StyleSheet: {fileID: 0}
-  m_TextStyleHashCode: 0
+  m_TextStyleHashCode: -1183493901
   m_overrideHtmlColors: 0
   m_faceColor:
     serializedVersion: 2
@@ -13446,7 +13452,7 @@ MonoBehaviour:
   m_spriteAsset: {fileID: 0}
   m_tintAllSprites: 0
   m_StyleSheet: {fileID: 0}
-  m_TextStyleHashCode: 0
+  m_TextStyleHashCode: -1183493901
   m_overrideHtmlColors: 0
   m_faceColor:
     serializedVersion: 2
@@ -13808,7 +13814,7 @@ MonoBehaviour:
   m_spriteAsset: {fileID: 0}
   m_tintAllSprites: 0
   m_StyleSheet: {fileID: 0}
-  m_TextStyleHashCode: 0
+  m_TextStyleHashCode: -1183493901
   m_overrideHtmlColors: 0
   m_faceColor:
     serializedVersion: 2

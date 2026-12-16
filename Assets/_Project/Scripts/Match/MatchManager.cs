@@ -28,12 +28,17 @@ namespace BetterTogether.Match
 
         [Tooltip("The game plays the camper and everybody is a gnome. Needs a CampistaBot in the scene.")]
         [SerializeField] private bool _botCamper;
+        [Tooltip("Human gnomes keep their current position when the match starts, including after leaving the additive lobby.")]
+        [SerializeField] private bool _keepGnomesInPlace;
 
         [Tooltip("Each rematch the next player (by PlayerId) becomes the camper; off picks a random player every time.")]
         [SerializeField] private bool _rotateCamper = true;
 
         [Tooltip("The lobby is playable: while waiting, players walk around (as gnomes in the burrow) with mouse look. Off: the full-screen lobby screen, players held still and the cursor free to use it.")]
         [SerializeField] private bool _playableLobby = false;
+        [Tooltip("Waiting-room copy of this manager. Gameplay is handled by the manager in the additive map.")]
+        [SerializeField] private bool _waitingRoom;
+        public bool IsWaitingRoom => _waitingRoom;
 
         [Tooltip("Seconds of countdown before the match starts.")]
         [SerializeField] private float _countdown = 3f;
@@ -136,7 +141,9 @@ namespace BetterTogether.Match
         public static bool PlayableLobby => Instance != null && Instance._playableLobby;
 
         /// <summary>True when there is no match system (free play) or the match is running.</summary>
-        public static bool AllowsInteraction => Instance == null || Instance.Phase == MatchPhase.Playing;
+        public static bool AllowsInteraction => Instance == null || Instance.Phase == MatchPhase.Playing ||
+                                                (Instance.Phase == MatchPhase.Waiting &&
+                                                 (Instance._waitingRoom || LobbyFlow.Instance != null));
 
         /// <summary>Players can't move in the lobby or during the countdown, i.e. until <see cref="OnGameStarted"/>.</summary>
         public static bool AllowsMovement => Instance == null || Instance.Phase == MatchPhase.Playing || Instance.Phase == MatchPhase.Ended ||
@@ -446,6 +453,29 @@ namespace BetterTogether.Match
 
         public int MinPlayers => _allowSoloStart || _botCamper || _fillWithBots ? 1 : _minPlayers;
 
+        public int ReadyPlayerCount
+        {
+            get
+            {
+                if (!_isSpawned) return 0;
+                var ready = 0;
+                foreach (var player in Runner.ActivePlayers)
+                {
+                    foreach (var character in PlayerCharacter.All)
+                    {
+                        if (character == null || character.Runner != Runner || character.IsBot ||
+                            character.Object == null || !character.Object.IsValid || character.Object.StateAuthority != player)
+                            continue;
+                        if (character.IsReady) ready++;
+                        break;
+                    }
+                }
+                return ready;
+            }
+        }
+
+        public bool AllHumansReady => PlayerCount > 0 && ReadyPlayerCount == PlayerCount;
+
         /// <summary>True when the game plays the camper.</summary>
         public bool HasBotCamper => _botCamper;
 
@@ -455,7 +485,8 @@ namespace BetterTogether.Match
         public override void Spawned()
         {
             _isSpawned = true;
-            Instance = this;
+            if (!_waitingRoom || Instance == null || Instance._waitingRoom)
+                Instance = this;
             // The first authority seeds the default; late joiners and new masters keep the replicated value.
             if (HasStateAuthority && BotDifficultyValue == 0)
                 BotDifficultyValue = (byte)(Mathf.Min(_defaultBotDifficulty, (byte)2) + 1);
@@ -490,12 +521,20 @@ namespace BetterTogether.Match
 
         private void DoStartMatch()
         {
+            if (_waitingRoom)
+            {
+                return;
+            }
+            if (LobbyFlow.Instance != null && !LobbyFlow.Instance.CanBeginMatch)
+                return;
             if (CurrentPhase == MatchPhase.Waiting && PlayerCount >= MinPlayers)
                 BeginCountdown();
         }
 
         public override void FixedUpdateNetwork()
         {
+            if (_waitingRoom)
+                return;
             if (!HasStateAuthority)
             {
                 DropBotAuthorityState();
@@ -508,7 +547,7 @@ namespace BetterTogether.Match
             switch (CurrentPhase)
             {
                 case MatchPhase.Waiting:
-                    if (_autoStart && PlayerCount >= MinPlayers)
+                    if (_autoStart && PlayerCount >= MinPlayers && (LobbyFlow.Instance == null || LobbyFlow.Instance.CanBeginMatch))
                         BeginCountdown();
                     break;
                 case MatchPhase.Countdown:
@@ -607,6 +646,8 @@ namespace BetterTogether.Match
                 return;
 
             PhaseTimer = default;
+            // The bots now join during the countdown; include them in the initial scoreboard.
+            ResetScores();
             CurrentPhase = MatchPhase.Playing;
             StartMatchClock();
             if (Telemetry.Enabled) Telemetry.Begin("match_start").Int("players", PlayerCount).Int("camper", CurrentCamper.PlayerId).Send();
@@ -691,10 +732,12 @@ namespace BetterTogether.Match
 
         public override void Render()
         {
+            if (_waitingRoom && Instance != this)
+                return;
             ApplySeedLocally();
             var phase = CurrentPhase;
             MatchProgress = ComputeProgress(phase);
-            if (phase != MatchPhase.Countdown)
+            if (phase != MatchPhase.Countdown && phase != MatchPhase.Playing)
                 _roleApplied = false;
             else if (!_roleApplied)
                 ApplyLocalRole();
@@ -755,6 +798,9 @@ namespace BetterTogether.Match
 
             _roleApplied = true;
             var role = Runner.LocalPlayer == camper ? PlayerRole.Camper : PlayerRole.Gnome;
+            if (role == PlayerRole.Gnome && _keepGnomesInPlace && PlayerCharacter.Local != null &&
+                PlayerCharacter.Local.Runner == Runner && PlayerCharacter.Local.Role == PlayerRole.Gnome)
+                return;
             spawner.RespawnLocal(role);
         }
     }

@@ -9,12 +9,13 @@ using BetterTogether.Interaction;
 using BetterTogether.Player;
 using TMPro;
 using UnityEngine;
+using UnityEngine.InputSystem;
 using UnityEngine.UI;
 
 namespace BetterTogether.UI
 {
     /// <summary>
-    /// Crosshair and interaction hint for the local player, drawn with uGUI/TMP on the HUD canvas.
+    /// Crosshair and interaction hint for the local player, reusing uGUI/TMP in the HUD and above focused world objects.
     /// The text is resolved a few times per second and only written to the label when it changes.
     /// </summary>
     public partial class InteractionPrompt : MonoBehaviour
@@ -64,6 +65,8 @@ namespace BetterTogether.UI
         private float _nextRefresh;
         private string _shownText;
 
+        internal Transform PromptTransform => _promptRoot != null ? _promptRoot.transform : null;
+
         private void Awake()
         {
             _valid = HudSupport.Require(this, _crosshair, nameof(_crosshair))
@@ -80,6 +83,35 @@ namespace BetterTogether.UI
             _promptRoot.SetActive(false);
             _watchedWarning.gameObject.SetActive(false);
             BuildMarker();
+        }
+
+        private void OnEnable()
+        {
+            InputDeviceWatcher.Changed += OnPromptDeviceChanged;
+            InputSystem.onActionChange += OnPromptActionChanged;
+        }
+
+        private void OnDisable()
+        {
+            InputDeviceWatcher.Changed -= OnPromptDeviceChanged;
+            InputSystem.onActionChange -= OnPromptActionChanged;
+            if (_valid) HideAll();
+        }
+
+        private void OnDestroy()
+        {
+            if (_worldCanvas != null) Destroy(_worldCanvas.gameObject);
+        }
+
+        private void OnPromptDeviceChanged(bool gamepad)
+        {
+            _shownText = null;
+            _nextRefresh = 0f;
+        }
+
+        private void OnPromptActionChanged(object source, InputActionChange change)
+        {
+            if (change == InputActionChange.BoundControlsChanged) OnPromptDeviceChanged(InputDeviceWatcher.UsingGamepad);
         }
 
         private void Update()
@@ -199,11 +231,12 @@ namespace BetterTogether.UI
             }
 
             HudSupport.SetActive(_promptRoot, true);
+            UpdateButtonIcon();
+            _shownDenied = _resolvedDenied;
             if (string.Equals(text, _shownText))
                 return;
 
             _shownText = text;
-            _shownDenied = _resolvedDenied;
             _promptText.text = StyleKeys(text);
             if (Telemetry.Enabled && _resolvedDenied) Telemetry.Begin("prompt_denied").Str("text", text).Send();
         }
@@ -214,12 +247,25 @@ namespace BetterTogether.UI
         {
             _resolvedDenied = false;
             if (local.TryGetComponent<Kickable>(out var kickable) && kickable.IsStunned)
+            {
+                _resolvedDenied = true;
                 return Loc.T("prompt.aturdido");
+            }
+
+            // Waiting at the exit is a status, not an instruction to click.
+            if (local.Focused is BurrowDoor door && !door.CanInteract(local))
+            {
+                _resolvedDenied = true;
+                return door.GetPrompt(local);
+            }
 
             var carried = local.CarriedOrPredicted;
             // Grab not confirmed yet: the click does nothing, so no key is shown until the authority answers.
             if (carried != null && local.Carried == null)
+            {
+                _resolvedDenied = true;
                 return Loc.T("prompt.tomando", carried.DisplayName);
+            }
 
             var lines = LineBuffer;
             lines.Clear();
@@ -247,11 +293,14 @@ namespace BetterTogether.UI
             {
                 case ClickAction.Interact:
                     var focused = local.Focused;
-                    if (focused == null)
+                    if (focused == null || !focused.CanInteract(local))
+                        return null;
+                    var prompt = focused.GetPrompt(local);
+                    if (string.IsNullOrWhiteSpace(prompt))
                         return null;
                     return focused is IHoldInteractable hold && hold.GetHoldTime(local) > 0f
-                        ? HoldText(local, focused.GetPrompt(local))
-                        : Loc.T("prompt.clic") + " " + focused.GetPrompt(local);
+                        ? HoldText(local, prompt)
+                        : Loc.T("prompt.clic") + " " + prompt;
                 case ClickAction.UseCarried:
                     return carried != null ? CarriedUseLine(local, carried) : null;
                 case ClickAction.DropGnome:
@@ -369,7 +418,7 @@ namespace BetterTogether.UI
 
         private static void AddLine(List<string> lines, string line)
         {
-            if (line != null)
+            if (!string.IsNullOrWhiteSpace(line))
                 lines.Add(line);
         }
 

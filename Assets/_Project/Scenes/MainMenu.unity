@@ -5040,6 +5040,9 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::BetterTogether.Networking.ConnectionManager
   _maxPlayers: 8
+  _lobbyScene:
+    asset: {fileID: 102900000, guid: 1550bf47b2dc440b8f7c4e9e3701b9cd, type: 3}
+    guid: 1550bf47b2dc440b8f7c4e9e3701b9cd
   _gameplayScene:
     asset: {fileID: 102900000, guid: 40e7ebe7ca2e6e94e8100445f50673fd, type: 3}
     guid: 40e7ebe7ca2e6e94e8100445f50673fd

@@ -26,8 +26,10 @@ namespace BetterTogether.Networking
 
         [Tooltip("Players per room: one camper, the rest gnomes. Fusion caps it at the Player Count of NetworkProjectConfig.")]
         [SerializeField, Range(2, 10)] private int _maxPlayers = 8;
-        [Tooltip("Gameplay scene to load after connecting. Must be in Build Settings.")]
+        [Tooltip("Gameplay scene loaded additively when the lobby starts the match. Must be in Build Settings.")]
         [SerializeField] private SceneReference _gameplayScene;
+        [Tooltip("Playable waiting scene loaded when joining a room. Must be in Build Settings.")]
+        [SerializeField] private SceneReference _lobbyScene;
         [Tooltip("Scene to go back to when leaving the room or losing the connection. Optional; must be in Build Settings.")]
         [SerializeField] private SceneReference _menuScene;
         [Tooltip("Seconds to wait for the session to start before giving up.")]
@@ -44,6 +46,8 @@ namespace BetterTogether.Networking
         private NetworkRunner _runner;
         private bool _wasConnected;
         private bool _leaving;
+        private Task<bool> _preloadTask;
+        private bool _holdsPreloadBudget;
 
         // Public rooms: only the Shared master client publishes the phase; late join stays allowed.
         private bool _isPublic;
@@ -99,6 +103,8 @@ namespace BetterTogether.Networking
         {
             if (Instance != this)
                 return;
+
+            ReleasePreloadBudget();
 
             MatchManager.OnGameStarted -= OnMatchStarted;
             MatchManager.OnLobby -= OnMatchLobby;
@@ -184,9 +190,16 @@ namespace BetterTogether.Networking
 
             LastError = null;
 
-            if (!TryGetSceneRef(_gameplayScene, out var gameplaySceneRef, out var sceneError))
+            if (!TryGetSceneRef(_gameplayScene, out _, out var sceneError))
             {
                 Debug.LogError($"[ConnectionManager] Gameplay Scene: {sceneError}", this);
+                LastError = Loc.T("red.escena_invalida", sceneError);
+                return false;
+            }
+
+            if (!TryGetSceneRef(_lobbyScene, out var lobbySceneRef, out sceneError))
+            {
+                Debug.LogError($"[ConnectionManager] Lobby Scene: {sceneError}", this);
                 LastError = Loc.T("red.escena_invalida", sceneError);
                 return false;
             }
@@ -198,6 +211,8 @@ namespace BetterTogether.Networking
             await StopBrowsing();
 
             // A runner can't be reused after shutdown, so each session gets its own GameObject.
+            if (_preloadTask != null && !_preloadTask.IsCompleted) await _preloadTask;
+            _preloadTask = null;
             var runnerObject = new GameObject("NetworkRunner");
             DontDestroyOnLoad(runnerObject);
             _runner = runnerObject.AddComponent<NetworkRunner>();
@@ -209,7 +224,7 @@ namespace BetterTogether.Networking
             var sceneManager = runnerObject.AddComponent<PathSceneManager>();
 
             var sceneInfo = new NetworkSceneInfo();
-            sceneInfo.AddSceneRef(gameplaySceneRef, LoadSceneMode.Single);
+            sceneInfo.AddSceneRef(lobbySceneRef, LoadSceneMode.Single);
 
             var startTask = _runner.StartGame(new StartGameArgs
             {
@@ -283,6 +298,99 @@ namespace BetterTogether.Networking
             }
 
             _runner.LoadScene(sceneRef, LoadSceneMode.Single);
+            return true;
+        }
+
+        public bool LoadGameplayAdditive()
+        {
+            if (!IsConnected || !_runner.IsSceneAuthority || _runner.SceneManager.IsBusy)
+                return false;
+            if (!TryGetSceneRef(_gameplayScene, out var sceneRef, out var error))
+            {
+                Debug.LogError($"[ConnectionManager] {error}", this);
+                return false;
+            }
+            // Fusion spawns prefabs in the active scene, including on remote peers and in multi-peer mode.
+            _runner.LoadScene(sceneRef, LoadSceneMode.Additive, setActiveOnLoad: true);
+            return true;
+        }
+
+        public Task<bool> PreloadGameplayLocal() => _preloadTask ??= PreloadGameplayCore();
+
+        private async Task<bool> PreloadGameplayCore()
+        {
+            if (!IsConnected || !TryGetSceneRef(_gameplayScene, out _, out _)) return false;
+            // Multi-peer runners share one process; let Fusion manage their isolated scenes.
+            if (_runner.Config.PeerMode == NetworkProjectConfig.PeerModes.Multiple) return true;
+            var existing = SceneManager.GetSceneByPath(_gameplayScene.Path);
+            if (existing.IsValid() && existing.isLoaded)
+            {
+                LobbyFlow.Instance?.PrepareWorldPresentation(existing);
+                return true;
+            }
+            var runner = _runner;
+            var path = _gameplayScene.Path;
+            Scene loaded = default;
+            void OnLoaded(Scene scene, LoadSceneMode mode)
+            {
+                if (scene.path != path) return;
+                loaded = scene;
+                if (runner != null && _runner == runner && runner.IsRunning)
+                    LobbyFlow.Instance?.PrepareWorldPresentation(scene);
+                else
+                    foreach (var root in scene.GetRootGameObjects()) root.SetActive(false);
+            }
+            SceneManager.sceneLoaded += OnLoaded;
+            PathSceneManager.BeginLocalLoad();
+            _holdsPreloadBudget = true;
+            try
+            {
+                var operation = SceneManager.LoadSceneAsync(path, LoadSceneMode.Additive);
+                if (operation == null) return false;
+                operation.priority = -10;
+                while (!operation.isDone)
+                {
+                    if (this == null) return false;
+                    await Task.Yield();
+                }
+                if (runner == null || _runner != runner || !runner.IsRunning)
+                {
+                    if (loaded.IsValid() && loaded.isLoaded) SceneManager.UnloadSceneAsync(loaded);
+                    return false;
+                }
+                return loaded.IsValid() && loaded.isLoaded;
+            }
+            catch (Exception error)
+            {
+                Debug.LogError($"[ConnectionManager] Local world preload failed: {error.Message}", this);
+                return false;
+            }
+            finally
+            {
+                SceneManager.sceneLoaded -= OnLoaded;
+                ReleasePreloadBudget();
+            }
+        }
+
+        private void ReleasePreloadBudget()
+        {
+            if (!_holdsPreloadBudget) return;
+            _holdsPreloadBudget = false;
+            PathSceneManager.EndLocalLoad();
+        }
+
+        public bool MoveToGameplayScene(GameObject target)
+        {
+            return IsConnected && TryGetSceneRef(_gameplayScene, out var sceneRef, out _) &&
+                   _runner.MoveGameObjectToScene(target, sceneRef);
+        }
+
+        public bool UnloadLobby()
+        {
+            if (!IsConnected || !_runner.IsSceneAuthority || _runner.SceneManager.IsBusy ||
+                !TryGetSceneRef(_lobbyScene, out var sceneRef, out _))
+                return false;
+            _runner.UnloadScene(sceneRef);
             return true;
         }
 

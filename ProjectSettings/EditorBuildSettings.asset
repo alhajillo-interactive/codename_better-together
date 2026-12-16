@@ -11,6 +11,9 @@ EditorBuildSettings:
   - enabled: 1
     path: Assets/_Project/Scenes/V2/AlturasRed.unity
     guid: 40e7ebe7ca2e6e94e8100445f50673fd
+  - enabled: 1
+    path: Assets/_Project/Scenes/V2/Lobby.unity
+    guid: 1550bf47b2dc440b8f7c4e9e3701b9cd
   m_configObjects:
     com.unity.input.settings.actions: {fileID: -944628639613478452, guid: 052faaac586de48259a63d0c4782560b, type: 3}
   m_UseUCBPForAssetBundles: 0

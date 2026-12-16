@@ -86,7 +86,7 @@ namespace BetterTogether.Tests
         }
 
         [UnityTest, Timeout(180000)]
-        public IEnumerator OnePeer_WithFill_GetsThreeBotsWithSeatsAndNames()
+        public IEnumerator OnePeer_WithFill_GetsMissingBotsWithSeatsAndNames()
         {
             yield return StartPeer();
             var runner = _runners[0];

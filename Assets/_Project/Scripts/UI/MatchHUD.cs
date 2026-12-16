@@ -4,6 +4,7 @@ using BetterTogether.Environment;
 using BetterTogether.Fireplace;
 using BetterTogether.Interaction;
 using BetterTogether.Match;
+using BetterTogether.Networking;
 using BetterTogether.Player;
 using PrimeTween;
 using TMPro;
@@ -836,6 +837,12 @@ namespace BetterTogether.UI
             if (!show)
                 return;
 
+            if (LobbyFlow.Instance != null && LobbyFlow.Instance.UsesDoor)
+            {
+                _waiting.text = LobbyFlow.Instance.StatusText;
+                return;
+            }
+
             var ready = match.PlayerCount >= match.MinPlayers;
             var key = match.PlayerCount * 1000 + match.MinPlayers * 2 + (ready ? 1 : 0);
             if (key == _lastWaitingKey)
@@ -1045,6 +1052,8 @@ namespace BetterTogether.UI
             {
                 _endHiddenAlpha[i] = -1f;
                 var part = transform.Find(HiddenOnEnd[i]);
+                if (part == null && HiddenOnEnd[i] == "Prompt")
+                    part = GetComponentInChildren<InteractionPrompt>(true)?.PromptTransform;
                 if (part == null)
                     continue;
 

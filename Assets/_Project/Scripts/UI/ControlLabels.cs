@@ -1,6 +1,7 @@
 using BetterTogether.Localization;
 using System.Text;
 using BetterTogether.Player;
+using TMPro;
 using UnityEngine.InputSystem;
 
 namespace BetterTogether.UI
@@ -11,6 +12,35 @@ namespace BetterTogether.UI
     /// </summary>
     public static class ControlLabels
     {
+        /// <summary>Resolves only controls already bound to an action, on the last used device.</summary>
+        public static InputControl BoundControl(InputAction action)
+        {
+            if (action == null) return null;
+            foreach (var control in action.controls)
+            {
+                if (InputDeviceWatcher.UsingGamepad)
+                {
+                    if (control.device == InputDeviceWatcher.Device) return control;
+                }
+                else if (control.device is Keyboard or Mouse) return control;
+            }
+            return null;
+        }
+
+        public static string KeyText(InputAction action)
+        {
+            var control = BoundControl(action);
+            if (control == null) return "?";
+            if (control.device is Mouse)
+            {
+                if (control.name == "leftButton") return Loc.T("tecla.clic");
+                if (control.name == "rightButton") return Loc.T("tecla.clic_der");
+                if (control.name == "middleButton") return Loc.T("tecla.clic_central");
+            }
+            if (control.device is Keyboard && control.name == "space") return Loc.T("tecla.espacio");
+            return control.shortDisplayName ?? control.displayName;
+        }
+
         /// <summary>One taught control: an action of the Input System asset, or a bare key when it is not an action (mute).</summary>
         public readonly struct Entry
         {
@@ -101,13 +131,19 @@ namespace BetterTogether.UI
         }
 
         /// <summary>"[E] usar".</summary>
-        public static string Format(in Entry entry) => $"[{KeyText(entry)}] {Loc.FromSpanish(entry.Verb)}";
+        public static string Format(in Entry entry, InputGlyphs glyphs = null, TMP_Text label = null) => Format(entry, entry.Verb, glyphs, label);
 
         /// <summary>Same as <see cref="Format(in Entry)"/> with another verb (e.g. "[Clic] lanzar").</summary>
-        public static string Format(in Entry entry, string verb) => $"[{KeyText(entry)}] {Loc.FromSpanish(verb)}";
+        public static string Format(in Entry entry, string verb, InputGlyphs glyphs = null, TMP_Text label = null)
+        {
+            var key = glyphs == null ? $"[{KeyText(entry)}]"
+                : entry.Key != Key.None ? glyphs.InlineKey(label, entry.Key.ToString()) ?? $"[{KeyText(entry)}]"
+                : glyphs.InlineAction(label, FindAction(entry));
+            return $"{key} {Loc.FromSpanish(verb)}";
+        }
 
         /// <summary>"[E] usar · [Clic] patear · ..." for a whole role, appended into a reusable builder.</summary>
-        public static void AppendAll(StringBuilder builder, PlayerRole role, string separator)
+        public static void AppendAll(StringBuilder builder, PlayerRole role, string separator, InputGlyphs glyphs = null, TMP_Text label = null)
         {
             var entries = For(role);
             for (var i = 0; i < entries.Length; i++)
@@ -115,7 +151,7 @@ namespace BetterTogether.UI
                 if (i > 0)
                     builder.Append(separator);
 
-                builder.Append(Format(entries[i]));
+                builder.Append(Format(entries[i], glyphs, label));
             }
         }
     }

@@ -31,7 +31,7 @@ namespace BetterTogether.Match
         [SerializeField] private NetworkObject _botCamperPrefab;
         [Tooltip("Names of the bots by seat: element 0 is seat 1. A missing name falls back to \"Gnomo N\".")]
         [SerializeField] private string[] _botNames = { "Ramón", "Tina", "Pipo" };
-        [Tooltip("During a match, seconds a seat has to stay empty before a bot fills it (in the lobby it is filled at once).")]
+        [Tooltip("During a match, seconds a seat has to stay empty before a bot fills it. Initial bots appear during the countdown.")]
         [Min(0f)] [SerializeField] private float _fillDelaySeconds = 5f;
         [Tooltip("During a match, seconds after which a surplus bot leaves as soon as it is free even if a human is near.")]
         [Min(0f)] [SerializeField] private float _handoverMaxSeconds = 20f;
@@ -295,13 +295,19 @@ namespace BetterTogether.Match
             switch (phase)
             {
                 case MatchPhase.Waiting:
+                    _fillTimer = default;
+                    _handoverTimer = default;
+                    if (present > 0)
+                        RetireBot(HighestFreeSeat());
+                    break;
                 case MatchPhase.Countdown:
                     _fillTimer = default;
                     _handoverTimer = default;
                     if (present > wanted)
                         RetireBot(HighestFreeSeat());
-                    else if (present < wanted)
-                        CreateBot(LowestFreeSeat(), phase);
+                    else
+                        for (var missing = wanted - present; missing > 0; missing--)
+                            CreateBot(LowestFreeSeat(), phase);
 
                     if (phase == MatchPhase.Countdown && !_botsPlaced)
                     {
