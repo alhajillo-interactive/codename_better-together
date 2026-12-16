@@ -225,6 +225,7 @@ salchicha.lista	Lista	Ready	Pronta
 salchicha.quemada	Quemada	Burnt	Queimada
 salchicha.cruda	Cruda	Raw	Crua
 red.perdida	Se perdió la conexión con la sala.	Lost the connection to the room.	A conexão com a sala foi perdida.
+red.perdida_motivo	Se perdió la conexión con la sala ({0}).	Lost the connection to the room ({0}).	A conexão com a sala foi perdida ({0}).
 red.campamento_n	Campamento {0}	Camp {0}	Acampamento {0}
 red.no_existe	La sala ya no existe	The room no longer exists	A sala não existe mais
 red.llena	La sala está llena	The room is full	A sala está cheia

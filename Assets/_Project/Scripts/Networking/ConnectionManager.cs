@@ -9,6 +9,7 @@ using BetterTogether.Diagnostics;
 using BetterTogether.Match;
 using Eflatun.SceneReference;
 using Fusion;
+using Fusion.Sockets;
 using Photon.Voice.Fusion;
 using UnityEngine;
 using UnityEngine.SceneManagement;
@@ -44,6 +45,7 @@ namespace BetterTogether.Networking
         public const string PhaseGame = "juego";
 
         private NetworkRunner _runner;
+        private RunnerWatcher _watcher;
         private bool _wasConnected;
         private bool _leaving;
         private Task<bool> _preloadTask;
@@ -120,7 +122,10 @@ namespace BetterTogether.Networking
             {
                 // The runner stopped without us asking (kicked, network drop, session closed).
                 _wasConnected = false;
-                _ = ReturnToMenu(Loc.T("red.perdida"));
+                var reason = _watcher != null ? _watcher.Reason : null;
+                Debug.LogWarning($"[ConnectionManager] Lost the session ({reason ?? "no reason reported"}) in scene " +
+                                 $"'{SceneManager.GetActiveScene().name}'.", this);
+                _ = ReturnToMenu(reason != null ? Loc.T("red.perdida_motivo", reason) : Loc.T("red.perdida"));
             }
         }
 
@@ -217,6 +222,9 @@ namespace BetterTogether.Networking
             DontDestroyOnLoad(runnerObject);
             _runner = runnerObject.AddComponent<NetworkRunner>();
             _runner.ProvideInput = true;
+            // Keeps why the runner stopped, so a dropped connection says why in the log and in the menu.
+            _watcher = new RunnerWatcher();
+            _runner.AddCallbacks(_watcher);
             // Joins the matching voice room automatically; players' VoiceNetworkObject uses it.
             runnerObject.AddComponent<FusionVoiceClient>();
 
@@ -240,6 +248,13 @@ namespace BetterTogether.Networking
             });
 
             var finished = await Task.WhenAny(startTask, Task.Delay(Mathf.RoundToInt(_connectTimeout * 1000f)));
+            if (finished != startTask && _runner != null && _runner.IsRunning)
+            {
+                // Already in the room and still loading the lobby (a slow disk or PC): giving up here would drop a
+                // connection that works, so it gets twice as long again before it counts as failed.
+                Debug.LogWarning($"[ConnectionManager] Session start still running after {_connectTimeout:0}s; waiting longer.");
+                finished = await Task.WhenAny(startTask, Task.Delay(Mathf.RoundToInt(_connectTimeout * 2000f)));
+            }
             if (finished != startTask)
             {
                 Debug.LogError($"[ConnectionManager] Timed out after {_connectTimeout:0}s starting the session.");
@@ -566,6 +581,36 @@ namespace BetterTogether.Networking
         }
 
         #endregion
+
+        /// <summary>Remembers why the game runner stopped (main thread, Fusion callbacks); every other callback is empty.</summary>
+        private sealed class RunnerWatcher : INetworkRunnerCallbacks
+        {
+            /// <summary>Last reason reported, as a name for the log and the menu; null while none was reported.</summary>
+            public string Reason { get; private set; }
+
+            public void OnShutdown(NetworkRunner runner, ShutdownReason shutdownReason)
+            {
+                if (shutdownReason != ShutdownReason.Ok || Reason == null) Reason = shutdownReason.ToString();
+            }
+
+            public void OnDisconnectedFromServer(NetworkRunner runner, NetDisconnectReason reason) => Reason = reason.ToString();
+            public void OnObjectExitAOI(NetworkRunner runner, NetworkObject obj, PlayerRef player) { }
+            public void OnObjectEnterAOI(NetworkRunner runner, NetworkObject obj, PlayerRef player) { }
+            public void OnPlayerJoined(NetworkRunner runner, PlayerRef player) { }
+            public void OnPlayerLeft(NetworkRunner runner, PlayerRef player) { }
+            public void OnInput(NetworkRunner runner, NetworkInput input) { }
+            public void OnInputMissing(NetworkRunner runner, PlayerRef player, NetworkInput input) { }
+            public void OnConnectedToServer(NetworkRunner runner) { }
+            public void OnConnectRequest(NetworkRunner runner, NetworkRunnerCallbackArgs.ConnectRequest request, byte[] token) { }
+            public void OnConnectFailed(NetworkRunner runner, NetAddress remoteAddress, NetConnectFailedReason reason) => Reason = reason.ToString();
+            public void OnCustomAuthenticationResponse(NetworkRunner runner, Dictionary<string, object> data) { }
+            public void OnHostMigration(NetworkRunner runner, HostMigrationToken hostMigrationToken) { }
+            public void OnReliableDataReceived(NetworkRunner runner, PlayerRef player, ReliableKey key, ReadOnlySpan<byte> data) { }
+            public void OnReliableDataProgress(NetworkRunner runner, PlayerRef player, ReliableKey key, float progress) { }
+            public void OnSceneLoadDone(NetworkRunner runner) { }
+            public void OnSceneLoadStart(NetworkRunner runner) { }
+            public void OnSessionListUpdated(NetworkRunner runner, List<SessionInfo> sessionList) { }
+        }
 
         public async Task Disconnect()
         {

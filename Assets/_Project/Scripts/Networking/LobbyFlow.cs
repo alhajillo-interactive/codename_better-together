@@ -69,6 +69,8 @@ namespace BetterTogether.Networking
         private int _statusKey = -1;
         private string _status;
         private float _nextExitPush;
+        private float _localSeenAt = -1f;
+        private const float PreloadSettleSeconds = 6f;
         private readonly List<(Volume volume, float weight)> _lobbyVolumes = new();
         private FirstPersonCamera _lobbyView;
         private Light _lobbySun, _worldSun;
@@ -452,7 +454,7 @@ namespace BetterTogether.Networking
             }
             var connection = ConnectionManager.Instance;
             if (connection == null) return;
-            if (_localPreload == null && Time.unscaledTime >= _nextPreload)
+            if (_localPreload == null && Time.unscaledTime >= _nextPreload && PreloadMayStart())
             {
                 CaptureLobbyPresentation();
                 _localPreload = connection.PreloadGameplayLocal();
@@ -507,6 +509,23 @@ namespace BetterTogether.Networking
             _sentAck = ack;
             _nextReady = Time.unscaledTime + 0.5f;
             RPC_MapLoaded(RosterVersion, stage);
+        }
+
+        // Loading the world while this peer is still joining adds a long frame on top of the lobby's own load; a stall
+        // longer than the network timeout (10 s in NetworkProjectConfig) drops the peer. So the preload waits until this
+        // peer's gnome has been in the house for a few seconds, unless someone has already reached the door.
+        private bool PreloadMayStart()
+        {
+            if (DoorReached) return true;
+            if (Runner.SceneManager != null && Runner.SceneManager.IsBusy) return false;
+            var local = PlayerCharacter.Local;
+            if (local == null || local.Runner != Runner)
+            {
+                _localSeenAt = -1f;
+                return false;
+            }
+            if (_localSeenAt < 0f) _localSeenAt = Time.unscaledTime;
+            return Time.unscaledTime - _localSeenAt >= PreloadSettleSeconds;
         }
 
         // Puts the local gnome just outside the door once the exit time is over, so one player left inside can't keep the
