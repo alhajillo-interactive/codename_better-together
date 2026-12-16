@@ -906,6 +906,18 @@ namespace BetterTogether.UI
             _endGroup.alpha = 0f;
             _endScreen.SetActive(true);
 
+            if (result == MatchResult.Draw)
+            {
+                // Car repair by acts: one act each (ActRules). Same card for both sides, neither victory nor defeat.
+                _endTitle.text = Loc.T("hud.empate");
+                _endSubtitle.text = Loc.T("hud.empate_sub");
+                _endSubtitle.color = Theme.inkSoft; // sits on the paper end card
+                _titlePunch.Pop(0.6f, 1.1f, 0.4f);
+                BuildScoreboard();
+                Flash(UiTheme.WithAlpha(Theme.ember, 0.3f), 0.6f);
+                return;
+            }
+
             var camperWon = result == MatchResult.CamperWins;
             var local = PlayerCharacter.Local;
             var isCamper = local == null || local.Role == PlayerRole.Camper;

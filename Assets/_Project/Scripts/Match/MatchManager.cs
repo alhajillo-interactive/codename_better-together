@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using BetterTogether.Bot.Logic;
 using BetterTogether.Diagnostics;
 using BetterTogether.Fireplace;
 using BetterTogether.Networking;
@@ -46,12 +47,13 @@ namespace BetterTogether.Match
         [Tooltip("Seconds the match lasts; the gnomes win when it runs out.")]
         [Min(10)] [SerializeField] private float _matchDuration = 300f;
 
-        [Header("Car repair")]
-        [Tooltip("Disasters the gnomes need to win when the level has the car repair.")]
-        [Min(1)] [SerializeField] private int _disastersToWin = 2;
+        /// <summary>
+        /// Disasters the gnomes need to win (the HUD shows it): one per act, so the number of acts (<see cref="ActRules"/>).
+        /// One sabotaged act is a draw.
+        /// </summary>
+        public int DisastersToWin => ActRules.ActCount;
 
-        /// <summary>Disasters the gnomes need to win (the HUD shows it).</summary>
-        public int DisastersToWin => _disastersToWin;
+        [Header("Car repair")]
         [Tooltip("Day progress (0-1) the sky reaches when the car repair is done; the sky follows the repair instead of a timer.")]
         [Range(0f, 1f)] [SerializeField] private float _repairSkyEnd = 0.8f;
 
@@ -655,17 +657,28 @@ namespace BetterTogether.Match
 
         private void UpdatePlaying()
         {
-            // The car repair (Docs/diseno-partida.md): no match timer; the camper wins by driving away, the gnomes by enough disasters (_disastersToWin).
+            // The car repair (Docs/diseno-partida.md): no match timer. Two acts (ActRules): the match ends when act 2 is sabotaged or when
+            // the car has left, and the acts sabotaged decide: 2 the gnomes, 1 a draw, 0 the camper.
             var repair = BetterTogether.Repair.CarRepair.Current;
             if (repair != null && repair.IsReady)
             {
                 // The camper waits outside while gnomes are still in the burrow (the tutorial hold); the repair clock is not used.
                 UpdateTutorialHold();
-                if (repair.HasLeft)
-                    End(MatchResult.CamperWins, "car_left");
-                else if (repair.Disasters >= _disastersToWin)
-                    End(MatchResult.GnomesWin, "disasters");
-                else if (!_botCamper && !IsActive(CurrentCamper))
+                var cause = repair.HasLeft ? "car_left" : "acts";
+                switch (ActRules.Outcome(repair.Sabotage, repair.HasLeft))
+                {
+                    case ActOutcome.GnomesWin:
+                        End(MatchResult.GnomesWin, cause);
+                        return;
+                    case ActOutcome.Draw:
+                        End(MatchResult.Draw, cause);
+                        return;
+                    case ActOutcome.CamperWins:
+                        End(MatchResult.CamperWins, cause);
+                        return;
+                }
+
+                if (!_botCamper && !IsActive(CurrentCamper))
                     End(MatchResult.GnomesWin, "camper_left"); // Nobody else can repair the car: without this the match would never end.
                 return;
             }
@@ -686,9 +699,16 @@ namespace BetterTogether.Match
             return false;
         }
 
+        private static string ResultName(MatchResult result) => result switch
+        {
+            MatchResult.CamperWins => "camper_wins",
+            MatchResult.Draw => "draw",
+            _ => "gnomes_win",
+        };
+
         private void End(MatchResult result, string cause)
         {
-            if (Telemetry.Enabled) Telemetry.Begin("match_end").Str("result", result == MatchResult.CamperWins ? "camper_wins" : "gnomes_win").Str("cause", cause).Float("duration", Telemetry.T).Send();
+            if (Telemetry.Enabled) Telemetry.Begin("match_end").Str("result", ResultName(result)).Str("cause", cause).Float("duration", Telemetry.T).Send();
             CurrentResult = result;
             MatchTimer = default;
             ClearTutorialHold();

@@ -6,5 +6,7 @@ namespace BetterTogether.Match
         None,
         CamperWins,
         GnomesWin,
+        /// <summary>Car repair: one act sabotaged, the other clean (ActRules).</summary>
+        Draw,
     }
 }

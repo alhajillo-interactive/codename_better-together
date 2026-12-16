@@ -3,7 +3,7 @@
 // client object with CarRepair + CarRepairView, the camper's spots (hood, bench, door, exhaust), a work bench with the resting
 // points of the engine, the oil and the tools, and the items (engine, oil can, tool box, the gnomes' honey and pine cone, the
 // camper's trousers: scene Carryables made from Prefabs/Items/Matches, like the burrow key), the exhaust smoke and the repair HUD.
-// It also sets the gnomes' winning count of Disasters on the scene's MatchManager (2). It turns off the old list of pranks (scene root "Travesuras"), which the repair replaces. Idempotent: the previous
+// The gnomes' winning count is no longer set here: it is the number of acts (ActRules, 2). It turns off the old list of pranks (scene root "Travesuras"), which the repair replaces. Idempotent: the previous
 // "ReparacionCarro" root is removed and made again. Works with the scene open or closed (it opens it additively and saves it).
 // The positions are a first proposal on the current Alturas layout (constants below): move them here and run it again.
 using BetterTogether.Interaction;
@@ -36,7 +36,6 @@ namespace BetterTogether.EditorTools.V2
             new(-18f, 0f, -10f),
             new(-12f, 0f, -12f),
         };
-        private const int DisastersToWin = 2;
         private static readonly Vector3 DepartEnd = new(26f, 0f, 5f);         // The car root drives here (out of the level, +x).
         private static readonly Vector3 PantsHome = new(-7.5f, 0f, 6.6f);     // The trousers rest hidden by the tent until they fly off.
         // The gnomes' ingredients (Docs/diseno-partida.md §6), on their side of the camp.
@@ -299,8 +298,6 @@ namespace BetterTogether.EditorTools.V2
             var juice = rootGo.AddComponent<RepairJuice>();
             juice.Configure(dust, sparks, cough, Cue("SFX_LogDrop"), Cue("SFX_CeramicClink"), Cue("SFX_LandCamper"), Cue("SFX_FireExtinguish"));
 
-            SetDisastersToWin(scene);
-
             var hud = new GameObject("RepairHUD");
             hud.transform.SetParent(root, false);
             hud.AddComponent<RepairHUD>();
@@ -434,18 +431,6 @@ namespace BetterTogether.EditorTools.V2
             point.SetParent(parent, false);
             point.localPosition = localPosition;
             return point;
-        }
-
-        // The gnomes win with this many Disasters (Bryan, 2026-12-15): the scene's MatchManager is set here, not by hand.
-        private static void SetDisastersToWin(Scene scene)
-        {
-            foreach (var sceneRoot in scene.GetRootGameObjects())
-            foreach (var manager in sceneRoot.GetComponentsInChildren<BetterTogether.Match.MatchManager>(true))
-            {
-                var serialized = new SerializedObject(manager);
-                serialized.FindProperty("_disastersToWin").intValue = DisastersToWin;
-                serialized.ApplyModifiedPropertiesWithoutUndo();
-            }
         }
 
         private static GameObject Item(Transform parent, string name, string displayName, RepairItemKind kind, Vector3 position, Vector3 box)

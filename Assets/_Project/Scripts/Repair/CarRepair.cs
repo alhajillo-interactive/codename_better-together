@@ -1,3 +1,4 @@
+using BetterTogether.Bot.Logic;
 using BetterTogether.Interaction;
 using BetterTogether.Localization;
 using BetterTogether.Match;
@@ -7,7 +8,10 @@ using UnityEngine;
 
 namespace BetterTogether.Repair
 {
-    /// <summary>The repair, in order (Docs/campista-bot-secuencia.md).</summary>
+    /// <summary>
+    /// The repair, in order (Docs/campista-bot-secuencia.md). <see cref="ActRules"/> reads these values as ints to split the match
+    /// into acts (TakeEngine and Repair: act 1; MountEngine and Start: act 2): keep the order, or update ActRules and its tests.
+    /// </summary>
     public enum RepairStep : byte
     {
         /// <summary>The engine is in the car: carry it to the bench.</summary>
@@ -27,7 +31,8 @@ namespace BetterTogether.Repair
     /// to the bench, repair the engine there, carry it back to the car and start it. The engine, the oil and the tools are scene
     /// Carryables pinned to this object (<see cref="IPinSpot"/>); where they rest is the state, so nothing is duplicated.
     /// The gnomes' traps: honey on the engine blows when it is repaired (oil in the camper's face, the oil is lost) and a pine cone
-    /// in the exhaust blows when the car starts (it must be unplugged). Each blast is a Disaster.
+    /// in the exhaust blows when the car starts (it must be unplugged). Each blast is a Disaster. The match is split into two acts
+    /// (<see cref="ActRules"/>): the honey belongs to act 1 and the pine cone to act 2, and each act is sabotaged at most once.
     /// <para>
     /// Master client object. Only the state authority writes the replicated state, in <see cref="FixedUpdateNetwork"/> and in the RPCs;
     /// a player's step is <see cref="RequestAct"/> → RPC → validated with the same <see cref="CanAct"/> the prompt shows, and the bot
@@ -99,6 +104,8 @@ namespace BetterTogether.Repair
         [Networked] private RepairStep StepValue { get; set; }
         [Networked] private TickTimer DepartTimer { get; set; }
         [Networked] private byte DisasterCount { get; set; }
+        // Acts sabotaged: bit 0 act 1 (the honey blew), bit 1 act 2 (the pine cone blew). See ActRules.
+        [Networked] private byte SabotageMask { get; set; }
         // Traps: which are armed (bit per TrapKind) and the clogged exhaust.
         [Networked] private byte ArmedMask { get; set; }
         [Networked] private NetworkBool Clogged { get; set; }
@@ -135,7 +142,13 @@ namespace BetterTogether.Repair
         /// <summary>Disasters the gnomes have set off (the match manager decides how many win).</summary>
         public int Disasters => _isSpawned ? DisasterCount : 0;
 
-        /// <summary>True once the car has driven away (the camper wins).</summary>
+        /// <summary>Which acts the gnomes sabotaged (one bit per act, <see cref="ActRules"/>).</summary>
+        public byte Sabotage => _isSpawned ? SabotageMask : (byte)0;
+
+        /// <summary>Whether act 1 or 2 was sabotaged.</summary>
+        public bool ActSabotaged(int act) => _isSpawned && ActRules.IsSabotaged(SabotageMask, act);
+
+        /// <summary>True once the car has driven away (the match ends; who wins depends on the acts sabotaged).</summary>
         public bool HasLeft => _isSpawned && StepValue == RepairStep.Gone && DepartTimer.Expired(Runner);
 
         public float DepartSeconds => _departSeconds;
@@ -205,9 +218,11 @@ namespace BetterTogether.Repair
 
             return trap switch
             {
-                // On the engine while it rests (in the car or on the bench), before it is repaired.
-                TrapKind.Honey => StepValue == RepairStep.TakeEngine && EngineInCar || StepValue == RepairStep.Repair && EngineOnBench,
-                _ => StepValue <= RepairStep.Start && !Clogged,
+                // Act 1: on the engine while it rests (in the car or on the bench), before it is repaired; closed once it blew.
+                TrapKind.Honey => (StepValue == RepairStep.TakeEngine && EngineInCar || StepValue == RepairStep.Repair && EngineOnBench)
+                                  && !ActSabotaged(1),
+                // Act 2: from the moment the engine is to be mounted until the car starts.
+                _ => (StepValue == RepairStep.MountEngine || StepValue == RepairStep.Start) && !Clogged && !ActSabotaged(2),
             };
         }
 
@@ -268,6 +283,7 @@ namespace BetterTogether.Repair
             StepValue = RepairStep.TakeEngine;
             DepartTimer = default;
             DisasterCount = 0;
+            SabotageMask = 0;
             ArmedMask = 0;
             Clogged = false;
             SootTimer = default;
@@ -508,7 +524,9 @@ namespace BetterTogether.Repair
                 RepairItemKind.Honey when (spot.Kind == RepairSpotKind.Hood || spot.Kind == RepairSpotKind.Bench) && spot == EngineSpot =>
                     WindowOpen(TrapKind.Honey) ? Loc.FromSpanish("Echar miel al motor") : Loc.FromSpanish("Ahora no: la miel ya está o no es su momento"),
                 RepairItemKind.Cone when spot.Kind == RepairSpotKind.Exhaust =>
-                    WindowOpen(TrapKind.Cone) ? Loc.FromSpanish("Meter la piña en el escape") : Loc.FromSpanish("Ahora no: el escape está caliente"),
+                    WindowOpen(TrapKind.Cone) ? Loc.FromSpanish("Meter la piña en el escape")
+                    : StepValue < RepairStep.MountEngine ? Loc.T("reparacion.pina_acto2")
+                    : Loc.FromSpanish("Ahora no: el escape está caliente"),
                 _ => string.Empty,
             };
         }
@@ -733,6 +751,7 @@ namespace BetterTogether.Repair
         private void Burst(TrapKind trap)
         {
             DisasterCount++;
+            SabotageMask = ActRules.MarkSabotaged(SabotageMask, ActRules.ActForStep((int)StepValue));
             LastBurst = trap;
             BurstSeq++;
         }
