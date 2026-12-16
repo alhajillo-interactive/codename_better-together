@@ -34,7 +34,7 @@ namespace BetterTogether.Interaction
     /// An item lost below the level (or left outside <see cref="LevelBounds"/> for too long) returns to its start pose.
     /// </summary>
     [RequireComponent(typeof(Rigidbody))]
-    public class Carryable : NetworkBehaviour, IInteractable, IMatchResettable, IStateAuthorityChanged
+    public partial class Carryable : NetworkBehaviour, IInteractable, IMatchResettable, IStateAuthorityChanged
     {
         private static readonly List<Carryable> All = new();
 
@@ -520,6 +520,7 @@ namespace BetterTogether.Interaction
 
             // The loss timers only run on the authority; a new authority must not inherit a stale countdown or throw.
             _hasPendingThrow = false;
+            EndFlight();
             _freeSince = -1f;
             _outsideSince = -1f;
 
@@ -543,6 +544,7 @@ namespace BetterTogether.Interaction
         {
             _isSpawned = false;
             _hasPendingThrow = false;
+            EndFlight();
             ClearPrediction(false);
             _blending = false;
             _reconcileBlend = false;
@@ -682,13 +684,13 @@ namespace BetterTogether.Interaction
             RPC_RequestRelease(who.Id, true, dropPoint, reason);
 
         /// <summary>
-        /// Mirror predicate of <see cref="RPC_RequestThrow"/>: <paramref name="who"/> carries this item alone and it moves with
-        /// them (a two-gnome load held by one gnome cannot be thrown). <see cref="ClickIntent"/> reads it for the right click and
+        /// Mirror predicate of <see cref="RPC_RequestThrow"/>: <paramref name="who"/> is a gnome (only gnomes throw), carries this
+        /// item alone and it moves with them (a two-gnome load held by one gnome cannot be thrown). <see cref="ClickIntent"/> reads it for the right click and
         /// its prompt; the authority checks it again. The holder's stun is checked by the holder's own client (it is not replicated).
         /// </summary>
         public bool CanThrow(PlayerInteractor who) =>
             _throwable && _isSpawned && MatchManager.AllowsInteraction && !Inert && !IsPinned && who != null
-            && HolderCount == 1 && IsHeldBy(who) && IsMoving;
+            && who.Role == PlayerRole.Gnome && HolderCount == 1 && IsHeldBy(who) && IsMoving;
 
         /// <summary>Local holder: asks the authority to throw the item along <paramref name="direction"/> (the view).</summary>
         public void RequestThrow(PlayerInteractor who, Vector3 direction)
@@ -810,6 +812,7 @@ namespace BetterTogether.Interaction
             ForceReleaseAll();
             Unpin();
             _hasPendingThrow = false;
+            EndFlight();
             _freeSince = -1f;
             _outsideSince = -1f;
 
@@ -996,6 +999,7 @@ namespace BetterTogether.Interaction
             _pendingThrowVelocity = aim * _throwSpeed + Vector3.up * _throwLift;
             _pendingThrowSpin = side.sqrMagnitude > 1e-4f ? side.normalized * _throwSpin : Vector3.zero;
             _hasPendingThrow = true;
+            BeginFlight(who);
 
             if (_throwSfx != null)
                 RPC_PlayThrow(transform.position);
@@ -1014,7 +1018,10 @@ namespace BetterTogether.Interaction
             _hasPendingThrow = false;
             // Grabbed, pinned or reset in between: the throw is dropped.
             if (_body.isKinematic || HolderCount > 0 || IsPinned || Inert)
+            {
+                EndFlight();
                 return;
+            }
 
             _body.linearVelocity = _pendingThrowVelocity;
             _body.angularVelocity = _pendingThrowSpin;
@@ -1239,6 +1246,7 @@ namespace BetterTogether.Interaction
 
             ApplyAuthorityKinematic();
             ApplyPendingThrow();
+            TickFlight();
             ApplyBuoyancy();
 
             // Loose and falling under physics: the campfire waits for it to settle before snapping it in.
@@ -1414,6 +1422,8 @@ namespace BetterTogether.Interaction
         // Only the authority simulates the physics; the impact is announced to everyone.
         private void OnCollisionEnter(Collision collision)
         {
+            if (_isSpawned && HasStateAuthority)
+                FlightCollision(collision);
             if (!_isSpawned || !HasStateAuthority || _impactSfx == null || HolderCount > 0 || IsPinned || _body.isKinematic)
                 return;
 
