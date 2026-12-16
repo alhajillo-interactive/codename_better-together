@@ -39,6 +39,8 @@ namespace BetterTogether.Player
         Assist,
         /// <summary>Gnome holding a tin can with the camper in the crosshair: throw it at him (TinCan).</summary>
         ThrowCan,
+        /// <summary>Camper or gnome on foot carrying an item alone: throw it along the view (Carryable.RequestThrow, PlayerInteractor).</summary>
+        ThrowCarried,
     }
 
     /// <summary>
@@ -212,7 +214,12 @@ namespace BetterTogether.Player
         {
             if (interactor.Role == PlayerRole.Camper)
             {
-                // Carrying (an item or a gnome) there is no camera; throwing them is a later task.
+                // An item in the hands alone: the right click throws it (there is no camera while carrying). Throwing a
+                // carried gnome is a later task: with a gnome the right click does nothing.
+                var held = interactor.Carried;
+                if (held != null && !OutOfAction(interactor) && GnomeCarrier.Local is not { IsCarrying: true } && held.CanThrow(interactor))
+                    return ClickAction.ThrowCarried;
+
                 var gaze = CamperGaze.Local;
                 return gaze != null && gaze.CanRaise && !OutOfAction(interactor) && GnomeCarrier.Local is not { IsCarrying: true }
                     ? ClickAction.Camera
@@ -242,6 +249,10 @@ namespace BetterTogether.Player
                 if (can.TargetFor(interactor, eye.position, eye.forward) != null)
                     return ClickAction.ThrowCan;
             }
+
+            // On foot with an item alone (a tower passes it instead, above): throw it where the view points.
+            if (carried != null && carried.CanThrow(interactor))
+                return ClickAction.ThrowCarried;
 
             var assist = GnomeAssist.Local;
             if (interactor.CarriedOrPredicted == null && assist != null

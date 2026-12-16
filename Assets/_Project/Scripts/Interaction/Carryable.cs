@@ -22,6 +22,7 @@ namespace BetterTogether.Interaction
         Respawn,
         Fall,
         Handoff,
+        Throw,
     }
 
     /// <summary>
@@ -107,6 +108,18 @@ namespace BetterTogether.Interaction
         [SerializeField, Min(1f)] private float _bounceScale = 1.15f;
         [Tooltip("Seconds of the bounce.")]
         [SerializeField, Min(0.02f)] private float _bounceTime = 0.12f;
+
+        [Header("Throw (right click)")]
+        [Tooltip("Whether a player carrying it alone can throw it with the right click.")]
+        [SerializeField] private bool _throwable = true;
+        [Tooltip("Speed (m/s) along the thrower's view with which the item leaves the hands.")]
+        [SerializeField, Min(0f)] private float _throwSpeed = 9f;
+        [Tooltip("Upward speed (m/s) added to every throw, so a level throw still draws an arc.")]
+        [SerializeField, Min(0f)] private float _throwLift = 2.5f;
+        [Tooltip("Spin (rad/s) a thrown item tumbles forward with. 0 keeps it from spinning.")]
+        [SerializeField, Min(0f)] private float _throwSpin = 6f;
+        [Tooltip("Heard by everyone, from the hands, when the item is thrown. May be empty.")]
+        [SerializeField] private SoundCue _throwSfx;
 
         [Header("Water")]
         [Tooltip("Buoyancy of a loose item in water: upward acceleration at full submersion as a multiple of gravity. Above 1 it floats; the equilibrium sits at 1 / this fraction submerged.")]
@@ -202,6 +215,12 @@ namespace BetterTogether.Interaction
         private float _pairStartTime;
         private bool _hasPairReason;
         private DropReason _pairReason;
+
+        // Authority only: a throw accepted by RPC_RequestThrow, applied in the next FixedUpdateNetwork once the body is dynamic.
+        private bool _hasPendingThrow;
+        private Vector3 _pendingThrowVelocity;
+        private Vector3 _pendingThrowSpin;
+
         private CarryTension _tension;
         private bool _releaseHandled;
 
@@ -499,7 +518,8 @@ namespace BetterTogether.Interaction
             if (!_isSpawned)
                 return;
 
-            // The loss timers only run on the authority; a new authority must not inherit a stale countdown.
+            // The loss timers only run on the authority; a new authority must not inherit a stale countdown or throw.
+            _hasPendingThrow = false;
             _freeSince = -1f;
             _outsideSince = -1f;
 
@@ -522,6 +542,7 @@ namespace BetterTogether.Interaction
         public override void Despawned(NetworkRunner runner, bool hasState)
         {
             _isSpawned = false;
+            _hasPendingThrow = false;
             ClearPrediction(false);
             _blending = false;
             _reconcileBlend = false;
@@ -660,6 +681,28 @@ namespace BetterTogether.Interaction
         public void RequestRelease(PlayerInteractor who, Vector3 dropPoint, DropReason reason = DropReason.Kick) =>
             RPC_RequestRelease(who.Id, true, dropPoint, reason);
 
+        /// <summary>
+        /// Mirror predicate of <see cref="RPC_RequestThrow"/>: <paramref name="who"/> carries this item alone and it moves with
+        /// them (a two-gnome load held by one gnome cannot be thrown). <see cref="ClickIntent"/> reads it for the right click and
+        /// its prompt; the authority checks it again. The holder's stun is checked by the holder's own client (it is not replicated).
+        /// </summary>
+        public bool CanThrow(PlayerInteractor who) =>
+            _throwable && _isSpawned && MatchManager.AllowsInteraction && !Inert && !IsPinned && who != null
+            && HolderCount == 1 && IsHeldBy(who) && IsMoving;
+
+        /// <summary>Local holder: asks the authority to throw the item along <paramref name="direction"/> (the view).</summary>
+        public void RequestThrow(PlayerInteractor who, Vector3 direction)
+        {
+            // A press while a release or placement is still in flight changes nothing (the authority would ignore it anyway).
+            UpdatePrediction();
+            if (_prediction == PredictionKind.Release || _prediction == PredictionKind.Place || !CanThrow(who))
+                return;
+
+            // No predicted pose: the item stays in the hands until the authority lets it go, then NetworkTransform shows it
+            // flying from the release pose. A frozen predicted pose would hang in front of the view while the real item flies.
+            RPC_RequestThrow(who.Id, direction);
+        }
+
         /// <summary>Authority only: makes every holder let go.</summary>
         public void ForceReleaseAll()
         {
@@ -766,6 +809,7 @@ namespace BetterTogether.Interaction
             LastHeldByCamper = false;
             ForceReleaseAll();
             Unpin();
+            _hasPendingThrow = false;
             _freeSince = -1f;
             _outsideSince = -1f;
 
@@ -928,6 +972,55 @@ namespace BetterTogether.Interaction
             if (Telemetry.Enabled) Telemetry.Begin("drop", who).Str("object", _displayName).Int("holders", HolderCount).Str("reason", ReasonName(reason)).Send();
         }
 
+        [Rpc(RpcSources.All, RpcTargets.StateAuthority)]
+        private void RPC_RequestThrow(NetworkBehaviourId interactorId, Vector3 direction, RpcInfo info = default)
+        {
+            if (!Runner.TryFindBehaviour(interactorId, out PlayerInteractor who) || !CanThrow(who))
+                return;
+            // Only the holder's own client throws in its name. A call made on this very peer (master holder, bot) has no remote source.
+            var owner = who.Object.StateAuthority;
+            if (info.Source != owner && !(info.Source == PlayerRef.None && Runner.LocalPlayer == owner))
+                return;
+
+            var aim = direction.sqrMagnitude > 1e-4f ? direction.normalized : who.transform.forward;
+
+            // Same safe release pose as a drop (in front of the holder, outside its capsule and out of geometry), then it flies.
+            _releaseHandled = true;
+            PlaceForRelease(who, false, default);
+            NotePairReason(DropReason.Throw);
+            HolderA = null;
+            HolderB = null;
+            Compact();
+
+            var side = Vector3.Cross(Vector3.up, aim);
+            _pendingThrowVelocity = aim * _throwSpeed + Vector3.up * _throwLift;
+            _pendingThrowSpin = side.sqrMagnitude > 1e-4f ? side.normalized * _throwSpin : Vector3.zero;
+            _hasPendingThrow = true;
+
+            if (_throwSfx != null)
+                RPC_PlayThrow(transform.position);
+            if (Telemetry.Enabled) Telemetry.Begin("drop", who).Str("object", _displayName).Int("holders", 0).Str("reason", ReasonName(DropReason.Throw)).Send();
+        }
+
+        [Rpc(RpcSources.StateAuthority, RpcTargets.All)]
+        private void RPC_PlayThrow(Vector3 position) => _throwSfx.PlayAt(position);
+
+        // Authority only, right after the kinematic rule made the released item dynamic (that rule zeroes its velocity).
+        private void ApplyPendingThrow()
+        {
+            if (!_hasPendingThrow)
+                return;
+
+            _hasPendingThrow = false;
+            // Grabbed, pinned or reset in between: the throw is dropped.
+            if (_body.isKinematic || HolderCount > 0 || IsPinned || Inert)
+                return;
+
+            _body.linearVelocity = _pendingThrowVelocity;
+            _body.angularVelocity = _pendingThrowSpin;
+            _body.WakeUp();
+        }
+
         // Telemetry only. Authority: one drop row per current holder, before they let go.
         private void LogDropAll(DropReason reason)
         {
@@ -944,6 +1037,7 @@ namespace BetterTogether.Interaction
             DropReason.Respawn => "respawn",
             DropReason.Fall => "fall",
             DropReason.Handoff => "handoff",
+            DropReason.Throw => "throw",
             _ => "voluntary",
         };
 
@@ -1144,6 +1238,7 @@ namespace BetterTogether.Interaction
             CheckLost(HolderCount == 0 && !IsPinned && !Inert);
 
             ApplyAuthorityKinematic();
+            ApplyPendingThrow();
             ApplyBuoyancy();
 
             // Loose and falling under physics: the campfire waits for it to settle before snapping it in.

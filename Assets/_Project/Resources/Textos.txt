@@ -134,6 +134,7 @@ prompt.bajarte	[Clic der.] Bajarte	[Right click] Get down	[Clique dir.] Descer
 prompt.lanzar_lata	[Clic der.] Lanzar la lata al campista	[Right click] Throw the can at the camper	[Clique dir.] Jogar a lata no campista
 prompt.pedir_lanzamiento	[Clic der.] Pedir lanzamiento	[Right click] Ask for a throw	[Clique dir.] Pedir lançamento
 prompt.lanzar_a	[Clic der.] Lanzar a {0}	[Right click] Throw {0}	[Clique dir.] Lançar {0}
+prompt.lanzar_objeto	[Clic der.] Lanzar {0}	[Right click] Throw {0}	[Clique dir.] Jogar {0}
 prompt.aupar_a	[Clic der.] Aupar a {0}	[Right click] Boost {0}	[Clique dir.] Impulsionar {0}
 prompt.subir_a	[Clic der.] Subir a {0}	[Right click] Lift {0} up	[Clique dir.] Levantar {0}
 prompt.que_te_suba	[Clic der.] Que {0} te suba	[Right click] Ask {0} to lift you	[Clique dir.] Pedir para {0} te levantar

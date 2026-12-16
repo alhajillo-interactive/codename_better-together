@@ -340,6 +340,8 @@ namespace BetterTogether.UI
                     return Loc.T("prompt.bajarte");
                 case ClickAction.ThrowCan:
                     return Loc.T("prompt.lanzar_lata");
+                case ClickAction.ThrowCarried:
+                    return carried != null ? Loc.T("prompt.lanzar_objeto", carried.DisplayName) : null;
                 case ClickAction.AskThrow:
                     return Loc.T("prompt.pedir_lanzamiento");
                 case ClickAction.ThrowRider:

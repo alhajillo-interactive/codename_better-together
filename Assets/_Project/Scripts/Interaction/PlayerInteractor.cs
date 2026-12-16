@@ -398,6 +398,15 @@ namespace BetterTogether.Interaction
                 return;
             }
 
+            // Right click with an item in the hands (ClickIntent gave the press to the throw): it flies along the view.
+            var held = Carried;
+            if (held != null && ClickIntent.SecondaryPressed(ClickAction.ThrowCarried))
+            {
+                Focused = null;
+                ThrowCarried(held);
+                return;
+            }
+
             // Riding on another gnome's head: what is already in the hands can still be used; with empty hands only items can be
             // taken (raised loot is reached from a tower), nothing else is used from up there.
             var riding = _stack != null && _stack.IsRiding;
@@ -758,6 +767,18 @@ namespace BetterTogether.Interaction
             }
 
             return true;
+        }
+
+        // Local owner: the camper's interact jab or the gnome's throw gesture (both stateless RPCs of presentation), then the
+        // authority throws the item along the camera's forward, which is where the crosshair points.
+        private void ThrowCarried(Carryable carried)
+        {
+            NoteInteraction();
+            if (Role == PlayerRole.Gnome && _movement != null)
+                _movement.PlayCoopGesture(PlayerMovement.CoopGesture.Throw);
+
+            var view = FirstPersonCamera.Instance;
+            carried.RequestThrow(this, view != null ? view.transform.forward : transform.forward);
         }
 
         // The item's own use first (e.g. fill the bucket), then put the log on the campfire or pour the bucket on it
