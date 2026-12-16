@@ -1,3 +1,4 @@
+using BetterTogether.Audio;
 using BetterTogether.Bot;
 using BetterTogether.Combat;
 using BetterTogether.Diagnostics;
