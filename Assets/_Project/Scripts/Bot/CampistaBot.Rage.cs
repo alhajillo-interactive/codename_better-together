@@ -284,12 +284,14 @@ namespace BetterTogether.Bot
         /// </summary>
         private bool DoFireErrand()
         {
-            if (_fire == null || !_fire.IsReady || _fire.IsLit || IsHeavy(_held))
+            if (_fire == null || !_fire.IsReady || _fire.IsLit || IsRepairItem(_held))
                 return false;
 
             if (!_fire.HasEnoughWood)
             {
-                if (_held == null && NearestWood() == null)
+                // No log left to fetch: the errand is impossible, so it never interrupts the repair (it used to drop the oil can
+                // here and pick it up again forever, Docs/propuesta-flujo-campista.md §2).
+                if (!(_held != null && _held.TryGetComponent<FireplaceWood>(out _)) && NearestWood() == null)
                     return false;
 
                 KeepOnly<FireplaceWood>();

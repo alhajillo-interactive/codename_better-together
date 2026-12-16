@@ -843,6 +843,11 @@ namespace BetterTogether.Bot
 
         private bool IsHeavy(Carryable item) => item != null && _repair != null && item == _repair.EngineItem;
 
+        // An item of the repair (engine, oil, tools, trousers): nothing else makes him put it down on the way.
+        private bool IsRepairItem(Carryable item) =>
+            item != null && _repair != null
+                         && (item == _repair.EngineItem || item == _repair.OilItem || item == _repair.ToolsItem || item == _repair.PantsItem);
+
         // Walking speed with what it carries: the engine slows it down.
         private float WorkSpeed => IsHeavy(_held) ? _carrySpeed : _walkSpeed;
 

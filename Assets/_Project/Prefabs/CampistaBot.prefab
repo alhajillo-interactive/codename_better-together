@@ -509,6 +509,15 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 50d5f25207414e4478a2acb67c2f92dc, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::BetterTogether.Bot.CampistaBot
+  _rageStage: 35
+  _rageDisasterBonus: 20
+  _rageHorn: 10
+  _rageCampfire: 8
+  _rageDancePerSecond: 3
+  _tantrumSeconds: 2.5
+  _disasterPauseSeconds: 3
+  _rageSpeedBoost: 0.3
+  _rageKickBoost: 0.5
   _controller: {fileID: 1567137586922724117}
   _eye: {fileID: 3502877562073580945}
   _hand: {fileID: 7375209056243333464}
@@ -541,6 +550,12 @@ MonoBehaviour:
   _chaseCooldown: 4
   _noiseMemory: 6
   _takeSlack: 0.6
+  _stuckSeconds: 2.5
+  _detourSeconds: 1.5
+  _detourRadius: 2
+  _stuckReachBonus: 1.4
+  _grabRange: 1.5
+  _grabCooldown: 0.75
   _kickRange: 1.4
   _kickWindup: 0.35
   _kickCooldown: 3
@@ -784,10 +799,12 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::BetterTogether.Player.CampistaV2Animator
   _animator: {fileID: 7961833222369975536}
   _body: {fileID: 2105382007178892870}
-  _walkStrideSpeeds: {x: 0.8611681, y: 1.0098027, z: 1.1705555}
-  _runStrideSpeed: 1.1939763
-  _carryStrideSpeed: 0.991682
+  _walkStrideSpeeds: {x: 1.0574868, y: 0.9334176, z: 0.915043}
+  _runStrideSpeed: 0.860386
+  _carryStrideSpeed: 0.7518322
   _cadenceRange: {x: 0.6, y: 2.6}
+  _maxCadence: 1.4
+  _measuredAtScale: 1
   _actionBlend: 0.06
   _loopExitBlend: 0.15
   _wobbleDegrees: {x: 4, y: 7, z: 13}

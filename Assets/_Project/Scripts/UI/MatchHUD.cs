@@ -102,6 +102,7 @@ namespace BetterTogether.UI
 
         private readonly Queue<Announcement> _queue = new();
         private Line[] _lines;
+        private bool _sceneHasRepair;
         private DayNightCycle _dayCycle;
         private float _nextDaySearch;
         private UIPunch _clockPunch;
@@ -164,6 +165,8 @@ namespace BetterTogether.UI
         private void Awake()
         {
             Instance = this;
+            // A scene with the car repair has its own panel (RepairHUD), also in the lobby before the repair is spawned.
+            _sceneHasRepair = FindFirstObjectByType<BetterTogether.Repair.CarRepair>() != null;
             _clockPunch = UIPunch.Of(_clock);
             _titlePunch = UIPunch.Of(_endTitle);
             _titlePlate = _objectivesTitle != null ? _objectivesTitle.GetComponentInParent<ElasticPlate>(true) : null;
@@ -327,7 +330,7 @@ namespace BetterTogether.UI
         private void UpdateObjectives(bool playing)
         {
             // A level with a list of pranks or the car repair has its own panel: this one would tell the old goals.
-            if (TravesuraLayout.Current != null || BetterTogether.Repair.CarRepair.Current != null)
+            if (_sceneHasRepair || TravesuraLayout.Current != null || BetterTogether.Repair.CarRepair.Current != null)
             {
                 var root = _objectivesTitle.transform.parent.parent.gameObject;
                 if (root.activeSelf)
