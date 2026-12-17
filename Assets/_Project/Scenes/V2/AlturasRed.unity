@@ -39457,7 +39457,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 5815272859348726942, guid: 8d3a1e68bf789ddcaa22018563a38ef4, type: 3}
       propertyPath: _matchDuration
-      value: 360
+      value: 600
       objectReference: {fileID: 0}
     - target: {fileID: 5815272859348726942, guid: 8d3a1e68bf789ddcaa22018563a38ef4, type: 3}
       propertyPath: _playableLobby
