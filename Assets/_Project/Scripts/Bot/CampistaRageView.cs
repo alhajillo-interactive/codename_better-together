@@ -57,6 +57,9 @@ namespace BetterTogether.Bot
         [SerializeField, Min(0f)] private float _flareSize = 0.35f;
         [Tooltip("Seconds the torch takes to fade in or out when he picks something up or puts it down.")]
         [SerializeField, Min(0f)] private float _torchFadeSeconds = 0.25f;
+        [Tooltip("Seconds the torch's colour and pulse take to follow his rage. A prank raises his rage at once; his torch lights a big " +
+                 "part of the scene, so without this the whole place changes colour the moment the prank lands.")]
+        [SerializeField, Min(0f)] private float _torchRageSeconds = 2f;
         [Tooltip("How much the beam breathes at full rage (0 = steady).")]
         [SerializeField, Range(0f, 0.6f)] private float _furiousPulse = 0.25f;
         [Tooltip("Transparent shader with vertex colours for the beam (BetterTogether/Gaze Cone). Empty: found by name, then Sprites/Default.")]
@@ -105,6 +108,7 @@ namespace BetterTogether.Bot
         private Light _light;
         private Transform _torch;
         private float _torchLevel;
+        private float _torchRage;
         private Transform _beam;
         private Material _beamMaterial;
         private Mesh _beamMesh;
@@ -259,8 +263,9 @@ namespace BetterTogether.Bot
             _light.range = Mathf.Max(_lightMinRange, _bot.SightRange + 2f);
             _light.spotAngle = Mathf.Clamp(_bot.SightHalfAngle * 2f, 10f, 170f);
             _light.innerSpotAngle = _light.spotAngle * 0.6f;
-            var color = Color.Lerp(_lightCalm, _lightFurious, rage);
-            var pulse = FlashlightShape.RagePulse(rage, _furiousPulse, Mathf.Sin(Time.time * 6f)) * _torchLevel;
+            _torchRage = LightEase.Toward(_torchRage, rage, Time.deltaTime, _torchRageSeconds);
+            var color = Color.Lerp(_lightCalm, _lightFurious, _torchRage);
+            var pulse = FlashlightShape.RagePulse(_torchRage, _furiousPulse, Mathf.Sin(Time.time * 6f)) * _torchLevel;
             _light.color = color;
             _light.intensity = _lightIntensity * pulse;
             Tint(_beamMaterial, color, _beamOpacity * pulse);

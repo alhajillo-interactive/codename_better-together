@@ -19,6 +19,24 @@ Documento de contexto para la sesión que lo implementa. Fecha: 2026-12-15. Rama
 - **Los gnomos ganan con 2 Desastres** (antes 3).
 - El bot decide con **pesos y prioridades configurables** (Inspector, no constantes en el código): si ve gnomos, debe poder ir a **atraparlos** (patear/foto/jaula) según el peso; si no, sigue la secuencia. Ejemplos de lo que se ajusta: peso de reparar por paso, peso de perseguir según distancia/certeza, peso de vigilar el sitio donde hay una trampa, cansancio (presión) tras perseguir, prioridad de lo urgente (aturdido, gnomo en brazos).
 
+## Decisiones de Bryan (2026-12-17): el desayuno con miel en el primer acto
+
+Pedido por llamada; reemplaza los 35 s del desayuno.
+
+1. El campista coge el motor y lo deja en la mesa.
+2. Regresa al carro, saca su miel, se sienta a desayunar y la deja en la mesita al lado de su silla.
+3. Se queda sentado vigilándola. Para quitársela, los gnomos tienen que distraerlo y alejarlo de la silla.
+4. Si los gnomos cogen la miel, al regresar ve que ya no está («¿¡Mi miel!? Bah…») y sigue con el aceite. Con la miel robada los gnomos pueden preparar la trampa del motor.
+5. Si en **2 minutos sentado** nadie se la quitó, se la come: los gnomos pierden esa travesura y él sigue con el aceite. Solo cuenta el tiempo en la silla; mientras lo distraen el reloj se para. A los 20 s del final avisa («Un ratito más y me la como…»).
+
+En código: `CampistaBot._honeyWatchSeconds` (120) y `_honeyWarnSeconds` (20), con la regla en `Bot/Logic/HoneyWait.cs` y sus pruebas en `Tests/Editor/HoneyWaitAndLightEaseTests.cs`.
+
+### Luz de la escena
+
+- El cielo sigue el avance de la reparación (`MatchManager._repairSkyEnd`). Cada paso movía el día de golpe al dejar el motor, el aceite o las herramientas, o cuando una travesura cambiaba el paso; ahora el cielo llega al nuevo punto en unos 6 s (`_repairSkyEaseSeconds`).
+- La linterna del campista ilumina buena parte de la escena: se apaga y se prende en 0,25 s al cargar algo, y su color y su pulso siguen la rabia en unos 2 s en lugar de saltar con cada travesura (`CampistaRageView`).
+- El flash de la foto (al fotografiar a un gnomo) sigue siendo un destello a propósito.
+
 ## Lo que ya existe
 
 - `BotBrain` (utility AI, metas Cook/Eat/Investigate/Chase/Carry/Recover; pesos fijos en `Score`): convertir los pesos en `Settings` serializados y cambiar Cook/Eat por metas de la secuencia (o una meta Reparar con subpasos).

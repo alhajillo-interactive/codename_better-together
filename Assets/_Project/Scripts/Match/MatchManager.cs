@@ -56,6 +56,12 @@ namespace BetterTogether.Match
         [Header("Car repair")]
         [Tooltip("Day progress (0-1) the sky reaches when the car repair is done; the sky follows the repair instead of a timer.")]
         [Range(0f, 1f)] [SerializeField] private float _repairSkyEnd = 0.8f;
+        [Tooltip("Seconds the sky takes to follow a step of the repair (or a prank that sets it back). Each step moves the day by a " +
+                 "big share, so without this the sun, the ambient and the fog would jump the moment the camper puts something down.")]
+        [SerializeField, Min(0f)] private float _repairSkyEaseSeconds = 6f;
+        // Every peer: whether the sky already follows the repair this match (the first frame takes the repair's progress at once, so a
+        // late joiner does not watch the day go by from sunrise).
+        private bool _repairSkyPrimed;
 
         [Tooltip("Seconds the result stays on screen before the next match.")]
         [SerializeField] private float _endScreen = 6f;
@@ -778,12 +784,21 @@ namespace BetterTogether.Match
                 return MatchProgress > 0f ? MatchProgress : 1f;
 
             if (phase != MatchPhase.Playing)
+            {
+                _repairSkyPrimed = false;
                 return 0f;
+            }
 
-            // No timer with the car repair: the day goes by as the repair advances (it never reaches night by itself).
+            // No timer with the car repair: the day goes by as the repair advances (it never reaches night by itself). The repair
+            // moves in steps, so the sky eases toward each one instead of jumping.
             var repair = BetterTogether.Repair.CarRepair.Current;
             if (repair != null && repair.IsReady)
-                return repair.Progress01 * _repairSkyEnd;
+            {
+                var target = repair.Progress01 * _repairSkyEnd;
+                var eased = _repairSkyPrimed ? LightEase.Toward(MatchProgress, target, Time.deltaTime, _repairSkyEaseSeconds) : target;
+                _repairSkyPrimed = true;
+                return eased;
+            }
 
             var remaining = MatchTimer.RemainingTime(Runner);
             return remaining.HasValue ? Mathf.Clamp01(1f - remaining.Value / _matchDuration) : 0f;

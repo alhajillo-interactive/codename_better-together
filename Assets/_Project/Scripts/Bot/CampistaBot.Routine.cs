@@ -1,3 +1,4 @@
+using BetterTogether.Bot.Logic;
 using BetterTogether.Interaction;
 using BetterTogether.Localization;
 using BetterTogether.Player;
@@ -274,12 +275,13 @@ namespace BetterTogether.Bot
         [Header("Honey break")]
         [Tooltip("At the start of the repair step he takes his honey out of the caravan, sets it on the side table by his chair and sits to watch it. The gnomes must lure him away to steal it.")]
         [SerializeField, FormerlySerializedAs("_honeyBreakfast")] private bool _honeyBreak = true;
-        [Tooltip("Seconds he sits watching his honey before he eats it (counted only while he sits). Then no honey trap in act 1.")]
-        [SerializeField, Min(5f)] private float _honeyWatchSeconds = 35f;
+        [Tooltip("Longest he sits watching his honey (counted only while he sits). He waits there until the gnomes lure him away and " +
+                 "steal it; if they have not by then, he eats it, the gnomes lose the honey prank and he goes on with the repair.")]
+        [SerializeField, Min(5f)] private float _honeyWatchSeconds = 120f;
         [Tooltip("Seconds he eats his honey, standing by the table (the gnomes' last chance).")]
         [SerializeField, Min(0f)] private float _eatHoneySeconds = 3f;
         [Tooltip("Seconds of watching left when he says he is about to eat it (the gnomes' warning).")]
-        [SerializeField, Min(0f)] private float _honeyWarnSeconds = 10f;
+        [SerializeField, Min(0f)] private float _honeyWarnSeconds = 20f;
         [Tooltip("Metres around his honey (on the table, or in a thief's hands) where a gnome he sees counts as at work: he chases.")]
         [SerializeField, Min(0.5f)] private float _honeyGuardRadius = 2.5f;
 
@@ -335,7 +337,7 @@ namespace BetterTogether.Bot
         private void StopHoneyWatchClock() => FoldHoneyWatchClock(false);
 
         /// <summary>Presentation: his watch is over and he is about to eat it (the gnomes' last chance).</summary>
-        public bool HoneyAboutToEat => _isSpawned && HoneySat >= _honeyWatchSeconds;
+        public bool HoneyAboutToEat => _isSpawned && HoneyWait.TimeUp(HoneySat, _honeyWatchSeconds);
 
         /// <summary>Presentation: where he is seen: on his chair while he sits (the capsule stands beside it), else his body.</summary>
         public Vector3 PresentedPosition
@@ -706,7 +708,7 @@ namespace BetterTogether.Bot
 
             var stand = _repair.SeatStandPosition;
             var table = _repair.HoneyTablePoint;
-            if (HoneySat >= _honeyWatchSeconds)
+            if (HoneyWait.TimeUp(HoneySat, _honeyWatchSeconds))
             {
                 // Time to eat: he stands at the table, says it, and eats (the hold is the gnomes' last chance).
                 if (Anticipate(CampistaLinea.ComoMiel, table))
@@ -767,8 +769,7 @@ namespace BetterTogether.Bot
                 FoldHoneyWatchClock(true);
             var before = HoneySat;
             // The gnomes' warning: a little longer and he eats it.
-            var warnAt = _honeyWatchSeconds - _honeyWarnSeconds;
-            if (before < warnAt && before + Runner.DeltaTime >= warnAt)
+            if (HoneyWait.WarnNow(before, Runner.DeltaTime, _honeyWatchSeconds, _honeyWarnSeconds))
                 Say(CampistaLinea.CasiMiel);
             return true;
         }
