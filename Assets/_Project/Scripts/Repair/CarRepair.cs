@@ -14,6 +14,7 @@ namespace BetterTogether.Repair
     /// draw him away (throw something at him, or one of them lets himself be chased) and steal it; then they pour it on the engine.
     /// Only used when the scene has the honey's pin points (<see cref="CarRepair.HoneyRoutine"/>).
     /// </summary>
+    // Order matters: the HUD and CarRepair compare stages (before OnTable = still the camper's, out of the gnomes' reach).
     public enum HoneyStage : byte
     {
         /// <summary>Hidden in the caravan: nobody can take it. A human camper's honey goes to the side table by itself.</summary>
@@ -159,8 +160,8 @@ namespace BetterTogether.Repair
         // Master only: an ingredient someone carried and then left lying around goes back to its source after a while.
         private readonly bool[] _ingredientTouched = new bool[2];
         private readonly float[] _ingredientRestSince = new float[2];
-        // Master only: the engine is pinned in the car on the first tick after a match reset (after every item has reset itself), and
-        // the honey hidden in the caravan the same way.
+        // Master only: the engine is pinned in the car on the first tick after a match reset (after every item has reset itself). (The
+        // honey is put where its stage says every tick, by KeepHoneyInPlace.)
         private bool _pinEngineNextTick;
 
         private bool _isSpawned;
@@ -1049,6 +1050,11 @@ namespace BetterTogether.Repair
                 case HoneyStage.OnTable when !honey.IsPinnedTo(this, SlotHoneyTable):
                     PinHoney(SlotHoneyTable, HoneyActOn);
                     break;
+                // The "his jar" mark lives on the master only: a new master marks the jar already on his table again, or the first steal
+                // after a host change would not score.
+                case HoneyStage.OnTable when HoneyActOn && !honey.LastHeldByCamper:
+                    honey.MarkCamperOwned();
+                    break;
                 case HoneyStage.Carried or HoneyStage.Taken when !honey.IsPinned && NearHoneyHome(honey.transform.position):
                     PinHoney(SlotHoneyTable, HoneyActOn);
                     HoneyStageValue = HoneyStage.OnTable;
@@ -1071,8 +1077,13 @@ namespace BetterTogether.Repair
             return Mathf.Abs(offset.y) < 0.4f && offset.x * offset.x + offset.z * offset.z < 0.5f * 0.5f;
         }
 
-        // Whether the bot camper plays the honey break (else the honey comes out to the table by itself at the Repair step). Any peer:
-        // the switch is serialized on the bot's prefab.
+        /// <summary>
+        /// Any peer: the bot camper plays the honey break in this match (else the honey comes out to the table by itself at the Repair
+        /// step). The one place this is decided: the HUD, the camper's prompts and the gnome bots all read it. The switch is serialized
+        /// on the bot's prefab, so every peer agrees.
+        /// </summary>
+        public bool HoneyBreakByBot => HoneyRoutine && BotPlaysHoneyBreak;
+
         private static bool BotPlaysHoneyBreak =>
             MatchManager.Instance != null && MatchManager.Instance.HasBotCamper && BetterTogether.Bot.CampistaBot.Instance != null
             && BetterTogether.Bot.CampistaBot.Instance.PlaysHoneyBreak;

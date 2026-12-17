@@ -290,7 +290,8 @@ namespace BetterTogether.Bot
         private HoneyStage _honeyLegStage;
         private float _honeyLastSeat = -1f;
         private bool _honeyNoChair;
-        private float _honeyLastNear = -1f;   // Last tick he was by his table while the honey was on it (Time.time).
+        private float _honeyLastNear = -1f;   // Last tick he was by his table while the honey was on it (SimNow).
+        private float _honeyLastCarry = -1f;  // Last tick the carried honey was in his hands or at his feet (SimNow).
         private HoneyStage _honeyLastStage;
         // Master only, written each tick by the honey break: he sits this tick (published as NetSeated).
         private bool _seatedNow;
@@ -329,6 +330,9 @@ namespace BetterTogether.Bot
         /// <summary>Presentation: he sits on a real chair (seated, and the scene has one), so his body is drawn on it, not at his capsule.</summary>
         public bool SitsOnChair => Seated && _repair != null && _repair.Seat != null;
 
+        /// <summary>How close to his honey he counts as guarding it (m): a gnome bot grabs it only once he is past this.</summary>
+        public float HoneyGuardRadius => _honeyGuardRadius;
+
         /// <summary>Whether this bot plays the honey break (CarRepair puts the honey on the table by itself otherwise).</summary>
         public bool PlaysHoneyBreak => _honeyBreak;
 
@@ -357,6 +361,7 @@ namespace BetterTogether.Bot
             _honeyLegSince = -1f;
             _honeyLastTick = -1f;
             _honeyLastNear = -1f;
+            _honeyLastCarry = -1f;
             if (_isSpawned && HasStateAuthority)
             {
                 HoneySat = 0f;
@@ -381,8 +386,7 @@ namespace BetterTogether.Bot
                 return false;
             if (!_honeyBreak)
             {
-                _repair.PutHoneyOnTable(); // No break: the honey just waits on his table for the gnomes.
-                HoneyGuard = false;
+                HoneyGuard = false; // No break: CarRepair puts the honey on his table by itself, for the gnomes.
                 return false;
             }
 
@@ -416,14 +420,15 @@ namespace BetterTogether.Bot
             }
         }
 
-        // The stage, noticing changes since the last look: back on his table he guards it again; gone from under his nose (he sat by
-        // it a moment ago) he hears it and turns to look where it went (the thief he then sees by his honey is chased).
+        // Authority: he is not guarding his honey right now (on another step, or carrying a repair item first).
         private void StopGuardingHoney()
         {
             if (HoneyGuard)
                 HoneyGuard = false;
         }
 
+        // The stage, noticing changes since the last look: back on his table he guards it again; gone from under his nose (he was by
+        // it a moment ago) he hears it and turns to look where it went (the thief he then sees by his honey is chased).
         private HoneyStage HoneyStageNow()
         {
             var stage = _repair.HoneyState;
@@ -460,8 +465,8 @@ namespace BetterTogether.Bot
             var honey = _repair.GetIngredient(TrapKind.Honey);
             if (honey == null || honey.IsPinned)
                 return false;
-            return _honeyLastStage == HoneyStage.Carried && _honeyLastTick >= 0f && Time.time - _honeyLastTick < 0.5f
-                   || _honeyLastStage == HoneyStage.OnTable && _honeyLastNear >= 0f && Time.time - _honeyLastNear < 0.5f;
+            return _honeyLastStage == HoneyStage.Carried && _honeyLastCarry >= 0f && SimNow - _honeyLastCarry < SameRunGap
+                   || _honeyLastStage == HoneyStage.OnTable && _honeyLastNear >= 0f && SimNow - _honeyLastNear < SameRunGap;
         }
 
         // Authority, every tick he works (a tantrum too): the stage is watched even while the brain is busy elsewhere, so a theft right
@@ -471,13 +476,22 @@ namespace BetterTogether.Bot
             if (_repair == null || !_repair.IsReady || !_repair.HoneyRoutine || !_honeyBreak)
                 return;
 
-            if (_repair.HoneyState == HoneyStage.OnTable)
+            var near = _honeyGuardRadius + 1f;
+            var stage = _repair.HoneyState;
+            if (stage == HoneyStage.OnTable)
             {
                 var offset = PresentedPosition - _repair.HoneyTablePoint;
                 offset.y = 0f;
-                var near = _honeyGuardRadius + 1f;
                 if (offset.sqrMagnitude <= near * near)
-                    _honeyLastNear = Time.time;
+                    _honeyLastNear = SimNow;
+            }
+            else if (stage == HoneyStage.Carried)
+            {
+                // In his hands, or dropped at his feet (a throw made him let go): a grab right then is under his nose.
+                var offset = _repair.GetIngredient(TrapKind.Honey).transform.position - transform.position;
+                offset.y = 0f;
+                if (offset.sqrMagnitude <= near * near)
+                    _honeyLastCarry = SimNow;
             }
 
             HoneyStageNow();
@@ -490,10 +504,21 @@ namespace BetterTogether.Bot
             _honeyLegSince = -1f;
             _honeyLastTick = -1f;
             _honeyLastNear = -1f;
+            _honeyLastCarry = -1f;
             _honeyNoChair = false;
             _honeyLastStage = _repair != null && _repair.IsReady ? _repair.HoneyState : HoneyStage.InCamper;
-            _honeyLastSeat = NetSeated ? Time.time : -1f;
+            _honeyLastSeat = Seated ? SimNow : -1f;
+            // The holds and the lines from an earlier mastership of this peer: a stale timer would end an eat at once, a stale line skip
+            // a walk the line dedupe thinks was done.
+            CancelPerform();
+            _workBranch = 0;
+            _anticipateUntil = 0f;
+            _task = NetLine;
         }
+
+        // The honey break's "was this run a tick ago" windows run on the simulation clock: a host frame hitch must not read as an absence.
+        private float SimNow => Runner.SimulationTime;
+        private const float SameRunGap = 0.5f;
 
         // Back from wherever the gnomes took him, his honey is gone: he walks back to his chair, looks at the empty table and says it once.
         // Then on to the oil.
@@ -529,14 +554,14 @@ namespace BetterTogether.Bot
         private bool HoneyLegOnTime()
         {
             var stage = _repair.HoneyState;
-            if (_honeyLegSince < 0f || stage != _honeyLegStage || Time.time - _honeyLastTick > 0.5f)
+            if (_honeyLegSince < 0f || stage != _honeyLegStage || SimNow - _honeyLastTick > SameRunGap)
             {
                 _honeyLegStage = stage;
-                _honeyLegSince = Time.time;
+                _honeyLegSince = SimNow;
             }
 
-            _honeyLastTick = Time.time;
-            return Time.time - _honeyLegSince <= _stepTimeout * 2f;
+            _honeyLastTick = SimNow;
+            return SimNow - _honeyLegSince <= _stepTimeout * 2f;
         }
 
         // Walks to the caravan's door, says it, and takes his honey out (it appears in his hand).
@@ -546,7 +571,9 @@ namespace BetterTogether.Bot
             if (door == null || !HoneyLegOnTime())
             {
                 // The caravan is out of reach: his honey is on the table anyway, so the act is not lost.
-                Debug.LogWarning("[CampistaBot] No route to the caravan's door: the honey goes to the table by itself.");
+                Debug.LogWarning(door == null
+                    ? "[CampistaBot] The car repair has no caravan door: the honey goes to the table by itself."
+                    : "[CampistaBot] No route to the caravan's door: the honey goes to the table by itself.");
                 _repair.PutHoneyOnTable();
                 return true;
             }
@@ -665,7 +692,7 @@ namespace BetterTogether.Bot
 
             // At his chair: there, or still sitting from the last tick even if the route stopped him a little short. Only the walk there is
             // timed (a route that never arrives); sitting is not.
-            var sitting = _honeyLastSeat >= 0f && Time.time - _honeyLastSeat < 0.5f;
+            var sitting = _honeyLastSeat >= 0f && SimNow - _honeyLastSeat < SameRunGap;
             if (!Near(stand, SeatArrive) && !(sitting && Near(stand, SeatArrive + 0.6f)))
             {
                 if (Anticipate(CampistaLinea.AMiSilla, table))
@@ -691,9 +718,9 @@ namespace BetterTogether.Bot
             var seat = _repair.Seat;
             Face(seat != null ? transform.position + seat.forward : table);
             // Sitting down again (first time, or back from a real absence, not a glance): he says it once.
-            if (_honeyLastSeat < 0f || Time.time - _honeyLastSeat > SeatAgainSeconds)
+            if (_honeyLastSeat < 0f || SimNow - _honeyLastSeat > SeatAgainSeconds)
                 Say(CampistaLinea.Sentado);
-            _honeyLastSeat = Time.time;
+            _honeyLastSeat = SimNow;
             _seatedNow = true;
             var before = HoneySat;
             HoneySat += Runner.DeltaTime;

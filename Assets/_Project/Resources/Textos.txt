@@ -293,7 +293,7 @@ campistabot.mi_miel	Primero, mi miel…	First, my honey…	Primeiro, meu mel…
 campistabot.como_miel	¡Mmm, mi miel!	Mmm, my honey!	Hum, meu mel!
 campistabot.a_mi_silla	A mi silla, con mi miel	To my chair, with my honey	Para a minha cadeira, com meu mel
 campistabot.sentado	Aquí nadie me quita la miel	Nobody takes my honey here	Aqui ninguém tira meu mel
-campistabot.sin_miel	¿¡Mi miel!? Bah…	My honey?! Bah…	Meu mel?! Ah…
+campistabot.sin_miel	¿¡Mi miel!? Bah…	My honey?! Bah…	Meu mel?! Aff…
 campistabot.casi_miel	Un ratito más y me la como…	A little longer and I'll eat it…	Mais um pouquinho e eu como…
 campistabot.ladrones	¿¡Mi miel!? ¡Ladrones!	My honey?! Thieves!	Meu mel?! Ladrões!
 tecla.clic	Clic	Click	Clique
@@ -415,7 +415,8 @@ reparacion.pina_acto2	Ahora no: la piña es para el Acto 2	Not now: the pine con
 reparacion.miel_espera	Espera: el motor va a la mesa	Wait: the engine is going to the bench	Espere: o motor está indo para a mesa
 reparacion.sabotea_miel	Sabotea el motor con la miel del campista	Sabotage the engine with the camper's honey	Sabote o motor com o mel do campista
 reparacion.sabotea_miel_espera	Aquí va la miel: espera a que el campista la saque	The honey goes here: wait till he takes it out	O mel vai aqui: espere ele tirar o mel
-reparacion.sabotea_miel_pronto	Aquí va la miel: saldrá a la mesita del campista cuando el motor esté en el banco	The honey goes here: it comes out to the camper's side table once the engine is on the bench	O mel vai aqui: ele sai para a mesinha do campista quando o motor estiver na bancada
+reparacion.sabotea_miel_pronto	Aquí va la miel: saldrá cuando el motor esté en la mesa	Honey goes here: it comes out once the engine is on the bench	O mel vai aqui: ele sai quando o motor estiver na bancada
+objeto.miel_campista	miel del campista	the camper's honey	o mel do campista
 reparacion.miel_puesta	La miel ya está puesta	The honey is already on	O mel já está colocado
 reparacion.miel_estallo	Ya estalló: el Acto 1 es vuestro	It already blew: Act 1 is yours	Já explodiu: o Ato 1 é de vocês
 reparacion.miel_tarde	Ahora no: el motor ya está reparado	Not now: the engine is already repaired	Agora não: o motor já está consertado
@@ -453,7 +454,7 @@ objetivo.coge_miel	Agarra la miel	Grab the honey	Pegue o mel
 objetivo.coge_miel_panal	Agarra la miel del panal: hagan torre de 2	Get the honey from the hive: tower of 2	Pegue o mel da colmeia: façam torre de 2
 objetivo.miel_guardada	El campista va por su miel al carro: síguelo	The camper is getting his honey: follow him	O campista vai buscar o mel no carro: siga-o
 objetivo.miel_la_lleva	Lánzale algo al campista para que suelte su miel	Throw something at the camper so he drops it	Jogue algo no campista para ele soltar o mel
-objetivo.miel_distrae	Distrae al campista: lánzale algo o haz que te persiga	Distract the camper: throw something or get chased	Distraia o campista: jogue algo ou se faça perseguir
+objetivo.miel_distrae	Distrae al campista: lánzale algo o haz que te persiga	Distract the camper: throw something or get chased	Distraia o campista: jogue algo ou faça ele te perseguir
 objetivo.miel_se_la_come	¡Se la va a comer! Roba la miel ya	He is about to eat it! Steal the honey now	Ele vai comer! Roube o mel já
 objetivo.miel_roba_ya	¡Se levantó! Roba la miel de su mesita	He got up! Steal the honey from his side table	Ele levantou! Roube o mel da mesinha
 objetivo.miel_roba	Roba la miel de la mesita del campista	Steal the honey from the camper's side table	Roube o mel da mesinha do campista

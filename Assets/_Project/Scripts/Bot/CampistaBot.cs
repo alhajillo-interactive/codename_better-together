@@ -1021,9 +1021,9 @@ namespace BetterTogether.Bot
             NetActionSeq = (byte)(NetActionSeq + 1);
         }
 
-        // A hold interrupted (the goal changed, the spot is no longer usable): the timer restarts and a looping action stops.
         // Which piece of work he is on (the fire errand, the trousers, the honey break by stage, a step...): a hold started by one never
         // finishes for another (the fire would light the instant he got there with the eat's timer, or the eat end at once).
+        // WorkHoney + stage takes 10..19: HoneyStage must stay under 10 values.
         private const int WorkFire = 1, WorkPants = 2, WorkClog = 3, WorkSuspect = 4, WorkHoney = 10, WorkStep = 20;
         private int _workBranch;
 
@@ -1035,6 +1035,7 @@ namespace BetterTogether.Bot
             CancelPerform();
         }
 
+        // A hold interrupted (the goal changed, the spot is no longer usable): the timer restarts and a looping action stops.
         private void CancelPerform()
         {
             _performUntil = -1f;
@@ -1442,7 +1443,7 @@ namespace BetterTogether.Bot
                 var held = LineHeld;
                 if (LineChanged() | NetSuspicion != _shownSuspicion || NetGoal != _shownGoal || held != _lineWasHeld)
                     ShowBark();
-                _lineWasHeld = LineHeld;
+                _lineWasHeld = held;
             }
 
             // A late joiner (or the first frame) starts from the line already said: an old bark is not shown again.
@@ -1480,7 +1481,22 @@ namespace BetterTogether.Bot
         /// Presentation: how far what floats over his head (the speech bubble, the rage bar) moves from his body: onto the chair and
         /// lower while he sits, nothing otherwise.
         /// </summary>
-        public Vector3 PresentedOffset => Seated ? PresentedPosition - transform.position + Vector3.down * SeatedBarkDrop : Vector3.zero;
+        public Vector3 PresentedOffset
+        {
+            get
+            {
+                // With the V2 model: as far as the model has slid onto the chair (no pop while it slides either way; no sit clip, no
+                // slide). Without it: seated or not.
+                var blend = _v2 != null ? _v2.SeatBlend : Seated ? 1f : 0f;
+                if (blend <= 0f)
+                    return Vector3.zero;
+                var seat = _repair != null ? _repair.Seat : null;
+                var toSeat = seat != null
+                    ? new Vector3(seat.position.x - transform.position.x, 0f, seat.position.z - transform.position.z)
+                    : Vector3.zero;
+                return (toSeat + Vector3.down * SeatedBarkDrop) * blend;
+            }
+        }
 
         private void ShowBark()
         {

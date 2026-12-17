@@ -11,7 +11,7 @@ namespace BetterTogether.Repair
         Tools,
         /// <summary>The car's engine: heavy, carried in both arms from the car to the bench and back.</summary>
         Engine,
-        /// <summary>Gnome ingredient of the honey trap: a jar of honey from the hive up a post (needs a tower).</summary>
+        /// <summary>Gnome ingredient of the honey trap: the camper's jar of honey (hidden in his caravan, then on his side table).</summary>
         Honey,
         /// <summary>Gnome ingredient of the exhaust trap: a giant pine cone (heavy).</summary>
         Cone,

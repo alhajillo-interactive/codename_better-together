@@ -97,7 +97,7 @@ namespace BetterTogether.EditorTools.V2
                 {
                     EditorSceneManager.MarkSceneDirty(scene);
                     EditorSceneManager.SaveScene(scene);
-                    Debug.Log($"{LogPrefix} Car repair built in {ScenePath}. Bake the NavMesh of the scene again: the old hive left a hole in it.");
+                    Debug.Log($"{LogPrefix} Car repair built in {ScenePath}. The first build after the honey break needs a new NavMesh bake (the old hive on its post left a hole); later rebuilds don't.");
                 }
             }
             finally
@@ -243,6 +243,8 @@ namespace BetterTogether.EditorTools.V2
             honeyHome.gameObject.layer = car.gameObject.layer;
             honeyHome.SetPositionAndRotation(door.transform.position + car.rotation * HoneyInCar + Vector3.down * 0.3f, car.rotation);
             var chair = FindNamed(map.transform, ChairName, ChairFallback);
+            if (chair == null)
+                Debug.LogWarning($"{LogPrefix} No {ChairName} under MapaAlturas: he guards his honey standing, and the chair points use {ChairFallback}.");
             var chairPosition = chair != null ? chair.position : ChairFallback;
             var chairRotation = chair != null ? Quaternion.Euler(0f, chair.eulerAngles.y, 0f) : Quaternion.Euler(0f, -90f, 0f);
             var seatBoard = chair != null ? FindNamed(chair, ChairSeatName, chairPosition) : null;
@@ -252,9 +254,14 @@ namespace BetterTogether.EditorTools.V2
                 Debug.LogWarning($"{LogPrefix} The seat of {ChairName} measures {seatTop - chairPosition.y:0.00} m high: using 0.40 m.");
                 seatTop = chairPosition.y + 0.4f;
             }
-            var seat = Point(root, "SillaCampista", Vector3.zero);
-            seat.SetPositionAndRotation(new Vector3(seatBoard != null ? seatBoard.position.x : chairPosition.x, seatTop + HipsOverSeat,
-                seatBoard != null ? seatBoard.position.z : chairPosition.z), chairRotation);
+            // The seat point only with a real chair (with none he stands guard by the table: CarRepair.Seat stays null).
+            Transform seat = null;
+            if (chair != null)
+            {
+                seat = Point(root, "SillaCampista", Vector3.zero);
+                seat.SetPositionAndRotation(new Vector3(seatBoard != null ? seatBoard.position.x : chairPosition.x, seatTop + HipsOverSeat,
+                    seatBoard != null ? seatBoard.position.z : chairPosition.z), chairRotation);
+            }
             var honeyOnTable = Point(root, "MielEnMesa", Vector3.zero);
             honeyOnTable.position = TablePoint(map.transform, chairPosition, chairRotation);
             // He stands beside the chair on the side away from the table (the table's end may sit at either side of it). With the
@@ -265,8 +272,6 @@ namespace BetterTogether.EditorTools.V2
                 side = -side;
             var seatStand = Point(root, "PieSilla", Vector3.zero);
             seatStand.position = OnNavMesh(chairPosition + side * StandBesideChair);
-            if (chair == null)
-                Debug.LogWarning($"{LogPrefix} No {ChairName} under MapaAlturas: the chair points use {ChairFallback}.");
             var sitClip = AssetDatabase.LoadAssetAtPath<AnimationClip>(SitClipPath);
             if (sitClip == null)
                 Debug.LogWarning($"{LogPrefix} No seated clip at {SitClipPath}: he will watch his honey standing.");
@@ -332,7 +337,7 @@ namespace BetterTogether.EditorTools.V2
             pinPoints[CarRepair.SlotHoneyTable] = honeyOnTable;
             repair.Configure(hood, benchSpot, door, exhaustSpot, pinPoints, engineItem.GetComponent<Carryable>(), oil.GetComponent<Carryable>(),
                 tools.GetComponent<Carryable>(), new[] { honey.GetComponent<Carryable>(), cone.GetComponent<Carryable>() }, pants.GetComponent<Carryable>());
-            repair.ConfigureHoneyBreak(chair != null ? seat : null, seatStand, sitClip);
+            repair.ConfigureHoneyBreak(seat, seatStand, sitClip);
             repair.ConfigureToolSpots(toolSpots);
             view.Configure(car, departEnd, exhaust);
             view.ConfigureTraps(honeyClue, coneClue, oilSplash, Cue("SFX_StoneShatter"), Cue("SFX_Horn"));

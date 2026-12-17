@@ -152,7 +152,7 @@ namespace BetterTogether.Bot
                 // The honey break: while the camper guards his jar from the chair (or stands by it), wait beside him, out of his fear
                 // radius and out of the cone he looks along, for a lure (TickHoneyLure, or a human's throw). The wait does not count
                 // against the run. Once there (and not hiding: hiding does not run this), the lurer may throw.
-                if (trap == TrapKind.Honey && HoneyGuardedFrom(repair, ingredient.transform.position, out _))
+                if (trap == TrapKind.Honey && HoneyGuarded(repair, ingredient.transform.position))
                 {
                     _trapStart = now;
                     if (MoveNear(HoneyWaitPoint(repair), now, dt, HoneyWaitArrive))
@@ -291,7 +291,6 @@ namespace BetterTogether.Bot
         private const float HoneyThiefMargin = 2f;     // The thief waits this far past his close fear radius (m), from his capsule...
         private const float HoneyWaitArrive = 1f;      // ...and stops within this of its point, so 1 m past the radius at worst.
         private const float HoneyThiefSide = 30f;      // ...and this far outside the cone he looks along (degrees), to his side.
-        private const float HoneyStealClear = 3.5f; // He must be this far from the jar (past his 2.5 m guard) before the grab (m).
 
         private Vector3 _honeyWait;
         private Vector3 _honeyWaitFor;
@@ -319,7 +318,7 @@ namespace BetterTogether.Bot
                 facing = Vector3.forward;
             facing.Normalize();
             var balance = BotBalance.Current;
-            var distance = balance.closeThreatDistance * BotDifficulty.Current.fearDistanceMultiplier + HoneyThiefMargin;
+            var distance = CloseFearRadius + HoneyThiefMargin;
             var angle = balance.facingThreatAngle + HoneyThiefSide;
             var mine = Flat(_character.transform.position - from);
             var first = Vector3.Cross(facing, mine).y >= 0f ? 1f : -1f;
@@ -340,18 +339,21 @@ namespace BetterTogether.Bot
             return _honeyWait = from + Quaternion.Euler(0f, first * angle, 0f) * facing * distance;
         }
 
-        // The camper bot guards the jar right now: seated by it, or standing within reach of it. Where he is, for the wait point.
-        private static bool HoneyGuardedFrom(CarRepair repair, Vector3 jar, out Vector3 guard)
+        // The camper bot guards the jar right now: seated by it, or standing near it. Standing, it is clear once he is past his own
+        // guard radius and the bot can reach the jar without walking into his close fear radius (else it hides on the way).
+        private static bool HoneyGuarded(CarRepair repair, Vector3 jar)
         {
-            guard = default;
             var camper = CampistaBot.Instance;
-            if (camper == null || !camper.IsPresentable || !camper.PlaysHoneyBreak || repair.HoneyState != HoneyStage.OnTable)
+            if (camper == null || !camper.IsPresentable || !repair.HoneyBreakByBot || repair.HoneyState != HoneyStage.OnTable)
                 return false;
-            guard = camper.PresentedPosition;
-            // Standing: clear once the bot can reach the jar without walking into his close fear radius (else it hides on the way).
-            var clear = Mathf.Max(HoneyStealClear, BotBalance.Current.closeThreatDistance * BotDifficulty.Current.fearDistanceMultiplier + 0.5f);
-            return camper.Seated || Flat(camper.transform.position - jar).sqrMagnitude < clear * clear;
+            if (camper.Seated)
+                return true;
+            var clear = Mathf.Max(camper.HoneyGuardRadius + 1f, CloseFearRadius + 0.5f);
+            return Flat(camper.transform.position - jar).sqrMagnitude < clear * clear;
         }
+
+        // How close the camper scares a bot whichever way he looks (BotTeamSense.ThreatFor's close threat), for this match's difficulty.
+        private static float CloseFearRadius => BotBalance.Current.closeThreatDistance * BotDifficulty.Current.fearDistanceMultiplier;
 
         private Vector3 WaitPoint(Vector3 spot)
         {

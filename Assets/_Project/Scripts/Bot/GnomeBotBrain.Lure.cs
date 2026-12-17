@@ -23,6 +23,7 @@ namespace BetterTogether.Bot
         private const float LureFearMargin = 1.3f;     // The throwing point is this far past his close fear radius...
         private const float LureArrive = 1f;           // ...and the bot stops within this of it (so never inside the radius).
         private const float LureStaleSeconds = 2f;     // A lurer that stopped ticking (hiding, caught) frees the role after this.
+        private const float LureAimHeight = 0.6f;      // Aim over his feet (m): the chest of the seated body on a chair 0.4 m high.
 
         private static GnomeBotBrain _honeyLurer;
         private static float _honeyLurerTick;
@@ -43,6 +44,7 @@ namespace BetterTogether.Bot
         private Vector3 _lureFrom;
         private Vector3 _lureFromFor;
         private bool _lureFromSet;
+        private float _lureFromSide;
 
         private bool IsHoneyLurer => ReferenceEquals(_honeyLurer, this);
 
@@ -109,7 +111,7 @@ namespace BetterTogether.Bot
             if (!MoveNear(LureThrowPoint(repair, camper, thief), now, dt, LureArrive))
                 return true;
 
-            var target = camper.PresentedPosition + Vector3.up * 0.6f;
+            var target = camper.PresentedPosition + Vector3.up * LureAimHeight;
             _navigator.Stop();
             _navigator.ZeroIntent();
             _navigator.Face(YawOf(Flat(target - _lureItem.transform.position)), dt);
@@ -124,7 +126,7 @@ namespace BetterTogether.Bot
 
         // The honey break needs a lure: on his table, the camper bot guarding it from his chair.
         private static bool HoneyNeedsLure(CarRepair repair, CampistaBot camper) =>
-            camper != null && camper.IsPresentable && camper.PlaysHoneyBreak && repair.HoneyRoutine && repair.HoneyActOn
+            camper != null && camper.IsPresentable && repair.HoneyBreakByBot && repair.HoneyActOn
             && repair.HoneyState == HoneyStage.OnTable && camper.HoneyGuarding && camper.Seated;
 
         private void EndLure(float now, float cooldown)
@@ -145,7 +147,8 @@ namespace BetterTogether.Bot
         private Vector3 LureThrowPoint(CarRepair repair, CampistaBot camper, GnomeBotBrain thief)
         {
             var from = camper.transform.position;
-            if (_lureFromSet && Flat(from - _lureFromFor).sqrMagnitude < 1f)
+            var side = thief._honeyWaitSide;
+            if (_lureFromSet && side == _lureFromSide && Flat(from - _lureFromFor).sqrMagnitude < 1f)
                 return _lureFrom;
 
             var away = Flat(camper.PresentedPosition - repair.HoneyTablePoint);
@@ -154,9 +157,8 @@ namespace BetterTogether.Bot
             if (away.sqrMagnitude < 0.01f)
                 away = Flat(_character.transform.position - from);
             away = away.sqrMagnitude > 0.0001f ? away.normalized : Vector3.back;
-            var distance = Mathf.Clamp(BotBalance.Current.closeThreatDistance * BotDifficulty.Current.fearDistanceMultiplier + LureFearMargin,
-                LureThrowMin, LureThrowMax);
-            var side = thief._honeyWaitSide;
+            var distance = Mathf.Clamp(CloseFearRadius + LureFearMargin, LureThrowMin, LureThrowMax);
+            _lureFromSide = side;
             _lureFromFor = from;
             _lureFromSet = true;
             for (var k = 0; k < 5; k++)
@@ -182,7 +184,7 @@ namespace BetterTogether.Bot
         {
             var from = _character.transform.position;
             var him = camper.transform.position;
-            var fear = BotBalance.Current.closeThreatDistance * BotDifficulty.Current.fearDistanceMultiplier + 1f;
+            var fear = CloseFearRadius + 1f;
             Carryable best = null;
             var bestDistance = LureItemSearch * LureItemSearch;
             var items = Carryable.AllItems;

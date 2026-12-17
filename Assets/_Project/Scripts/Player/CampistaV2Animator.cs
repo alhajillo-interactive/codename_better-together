@@ -311,7 +311,12 @@ namespace BetterTogether.Player
         /// <summary>Presentation: he stands up (the model goes back under his body). Harmless when he is not seated.</summary>
         public void StandUp() => _seated = false;
 
-        public bool IsSeated => _seatShown;
+        /// <summary>
+        /// Presentation: how far the model has gone onto the chair, 0 (under his body) to 1 (seated), easing both ways over the slide.
+        /// The bubble and the rage bar follow it, so they move with the body instead of jumping.
+        /// </summary>
+        public float SeatBlend => _seatShown ? Mathf.Clamp01(_seatTime / SeatSlideSeconds)
+            : _seatSlide != Vector3.zero ? 1f - Mathf.Clamp01(_standTime / SeatSlideSeconds) : 0f;
 
         private void PresentSeat(float dt)
         {
@@ -332,6 +337,8 @@ namespace BetterTogether.Player
                 local.z = _modelLocal.z;
                 _model.localPosition = local;
                 _model.position += _seatSlide * w;
+                // And turns back from the chair's facing to where his body looks over the same moment (Present just wrote that).
+                _model.rotation = Quaternion.Slerp(_model.rotation, _seatShownRotation, w);
                 if (w <= 0f)
                     _seatSlide = Vector3.zero;
                 return;
@@ -367,9 +374,12 @@ namespace BetterTogether.Player
                 _model.position += offset;
                 _seatSlide = new Vector3(offset.x, 0f, offset.z);
             }
+
+            _seatShownRotation = _model.rotation;
         }
 
         private Quaternion _seatFacing = Quaternion.identity;
+        private Quaternion _seatShownRotation = Quaternion.identity; // The model's facing last shown seated (eased back on standing up).
         private Vector3 _seatSlide;   // The horizontal slide onto the chair last applied (eased back on standing up).
         private float _standTime;
         private const float SeatSlideSeconds = 0.25f;

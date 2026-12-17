@@ -234,9 +234,7 @@ namespace BetterTogether.Repair
         }
 
         // The bot camper is the one playing the honey break (a human camper's honey simply waits on the side table).
-        private static bool BotHoneyBreak(CarRepair repair) =>
-            repair.HoneyRoutine && MatchManager.Instance != null && MatchManager.Instance.HasBotCamper
-            && BetterTogether.Bot.CampistaBot.Instance != null && BetterTogether.Bot.CampistaBot.Instance.PlaysHoneyBreak;
+        private static bool BotHoneyBreak(CarRepair repair) => repair.HoneyBreakByBot;
 
         // Seated, or up for less than a moment: a stand-up of a tick or two (a startle) does not flip the signs back and forth.
         private static float _lastSeatedAt = -10f;
