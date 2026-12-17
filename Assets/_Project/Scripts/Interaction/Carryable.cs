@@ -817,7 +817,7 @@ namespace BetterTogether.Interaction
         /// <summary>Every peer: moves the start pose to this match's spot, so a lost item comes back here, also after a master change.</summary>
         public void SetStartPosition(Vector3 position)
         {
-            _startPosition = position;
+            _startPosition = IntoGnomeArea(position);
             _startPoseValid = ComputeStartPoseValid();
         }
 
@@ -1316,6 +1316,7 @@ namespace BetterTogether.Interaction
             ApplyAuthorityKinematic();
             ApplyPendingThrow();
             TickFlight();
+            TickGnomeArea();
             ApplyBuoyancy();
 
             // Loose and falling under physics: the campfire waits for it to settle before snapping it in.

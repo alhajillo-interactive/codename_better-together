@@ -244,10 +244,16 @@ namespace BetterTogether.EditorTools.V2
             return material;
         }
 
+        // On the gnomes' NavMesh (the floor they walk; nothing starts where a gnome cannot get it): a spot that is off it moves onto
+        // the nearest gnome ground within 10 m. A downward ray on the Environment layer only where no NavMesh is baked yet.
         private static Vector3 OnNavMesh(Vector3 at)
         {
-            if (UnityEngine.AI.NavMesh.SamplePosition(at + Vector3.up * 0.5f, out var hit, 2f, UnityEngine.AI.NavMesh.AllAreas))
-                return hit.position;
+            if (GnomeArea.Nearest(at + Vector3.up * 0.5f, 2f, out var near) || GnomeArea.Nearest(at, 10f, out near))
+            {
+                if ((near - at).sqrMagnitude > 1f)
+                    Debug.LogWarning($"{LogPrefix} {at} is outside the gnomes' area: placed at {near} instead.");
+                return near;
+            }
 
             Debug.LogWarning($"{LogPrefix} No NavMesh near {at}: placed with a ray instead.");
             var mask = LayerMask.GetMask("Environment");

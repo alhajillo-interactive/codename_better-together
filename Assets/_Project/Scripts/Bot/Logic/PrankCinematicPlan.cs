@@ -170,6 +170,77 @@ namespace BetterTogether.Bot.Logic
             return 4f * peak * k * (1f - k);
         }
 
+        /// <summary>
+        /// Speed (0..1) of the honey show's own clock around the hit, for a short local slow motion ("hit-stop") on the splat: 1
+        /// before the hit, <paramref name="slowRate"/> for <paramref name="holdSeconds"/> after it, then eased back to 1 over
+        /// <paramref name="recoverSeconds"/>. Presentation only: Time.timeScale is never touched (the match and the network run on).
+        /// </summary>
+        public static float ShowRate(float sinceHit, float holdSeconds, float recoverSeconds, float slowRate)
+        {
+            if (sinceHit < 0f)
+                return 1f;
+            var hold = Positive(holdSeconds);
+            var recover = Positive(recoverSeconds);
+            var slow = slowRate < 0f ? 0f : slowRate > 1f ? 1f : slowRate;
+            if (sinceHit < hold)
+                return slow;
+            if (recover <= 0f)
+                return 1f;
+            return slow + (1f - slow) * SmootherStep((sinceHit - hold) / recover);
+        }
+
+        /// <summary>
+        /// A quick punch (0..1) that rises over <paramref name="attackSeconds"/> after the hit and eases back to 0 over
+        /// <paramref name="releaseSeconds"/>: drives the lens zoom kick at the splat (a zoom, not a shake: the frame never jerks).
+        /// </summary>
+        public static float Punch(float sinceHit, float attackSeconds, float releaseSeconds)
+        {
+            if (sinceHit < 0f)
+                return 0f;
+            var attack = Positive(attackSeconds);
+            if (sinceHit < attack)
+                return SmootherStep(sinceHit / attack);
+            var release = Positive(releaseSeconds);
+            if (release <= 0f)
+                return 0f;
+            return 1f - SmootherStep((sinceHit - attack) / release);
+        }
+
+        /// <summary>
+        /// A damped wobble (-1..1) for squash and stretch: 1 at the hit, swinging <paramref name="cycles"/> times while it dies out over
+        /// <paramref name="seconds"/>; 0 before and after.
+        /// </summary>
+        public static float Wobble(float t, float seconds, float cycles)
+        {
+            if (t < 0f || seconds <= 0f || t >= seconds)
+                return 0f;
+            var k = t / seconds;
+            var envelope = (1f - k) * (1f - k);
+            return envelope * (float)System.Math.Cos(k * Positive(cycles) * 2.0 * System.Math.PI);
+        }
+
+        /// <summary>
+        /// Weight (0..1) of a moment that lasts <paramref name="seconds"/> from <paramref name="start"/>, eased in and out over
+        /// <paramref name="edgeSeconds"/> at each end (the bees' stare before the chase).
+        /// </summary>
+        public static float Window(float t, float start, float seconds, float edgeSeconds)
+        {
+            if (seconds <= 0f || t <= start || t >= start + seconds)
+                return 0f;
+            var edge = edgeSeconds < seconds * 0.5f ? edgeSeconds : seconds * 0.5f;
+            if (edge <= 0f)
+                return 1f;
+            var rise = SmootherStep((t - start) / edge);
+            var fall = SmootherStep((start + seconds - t) / edge);
+            return rise < fall ? rise : fall;
+        }
+
+        /// <summary>
+        /// Scale of the comic stamp that slams onto the screen at the end: <paramref name="from"/> times its size at the start, past 1
+        /// (a little smaller) on the slam, settling at 1. <paramref name="k"/> runs 0..1 over the slam.
+        /// </summary>
+        public static float StampScale(float k, float from) => 1f + (from - 1f) * (1f - Splat(k));
+
         private static float Positive(float value) => value > 0f ? value : 0f;
     }
 }

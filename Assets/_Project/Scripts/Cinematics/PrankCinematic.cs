@@ -1,5 +1,6 @@
 using System.Collections;
 using BetterTogether.Bot;
+using BetterTogether.Audio;
 using BetterTogether.Bot.Logic;
 using BetterTogether.Localization;
 using BetterTogether.Player;
@@ -67,8 +68,15 @@ namespace BetterTogether.Cinematics
         [SerializeField, Min(0f)] private float _hitAt = 0.6f;
         [Tooltip("Height (m) of the middle of his face above his head bone (the bone sits at the base of the skull).")]
         [SerializeField] private float _faceHeight = 0.08f;
-        [Tooltip("One soft bump of the camera when the honey hits (0 = none).")]
-        [SerializeField, Min(0f)] private float _hitShake = 0.1f;
+        [Tooltip("One soft bump of the camera when the honey hits (0 = none). Small: on this long lens a bump is magnified, and the " +
+                 "zoom kick below already sells the hit without shaking the frame.")]
+        [SerializeField, Min(0f)] private float _hitShake = 0.035f;
+        [Tooltip("Zoom kick at the hit: degrees the lens narrows for a moment (0 = none). Reads as an impact with no shake.")]
+        [SerializeField, Range(0f, 10f)] private float _hitZoom = 3.5f;
+        [Tooltip("Seconds the zoom kick takes to go in (x) and to ease back out (y).")]
+        [SerializeField] private Vector2 _hitZoomTiming = new(0.05f, 0.45f);
+        [Tooltip("Gamepad rumble at the splat (low motor, high motor, seconds). Only on a peer whose camera is in the cinematic.")]
+        [SerializeField] private Vector3 _hitRumble = new(0.35f, 0.6f, 0.16f);
 
         [Header("Shot 2: the bees arrive (medium)")]
         [Tooltip("Seconds of the medium shot.")]
@@ -101,6 +109,28 @@ namespace BetterTogether.Cinematics
         [SerializeField, Range(0f, 1f)] private float _widePan = 0.6f;
         [Tooltip("Seconds the pan lags behind him (higher = calmer).")]
         [SerializeField, Min(0.05f)] private float _wideLag = 0.45f;
+
+        [Header("Comic stamp at the end (honey only)")]
+        [Tooltip("A word stamped onto the screen near the end of the chase, before the fade out and the gnomes' win.")]
+        [SerializeField] private bool _stamp = true;
+        [Tooltip("Text key of the stamp in Resources/Textos.txt.")]
+        [SerializeField] private string _stampKey = "cinematica.sello_miel";
+        [Tooltip("Seconds before the end of the shots when the stamp slams in.")]
+        [SerializeField, Min(0.1f)] private float _stampLead = 1.15f;
+        [Tooltip("Seconds of the slam (big to its size, a little past it, settling).")]
+        [SerializeField, Min(0.05f)] private float _stampSlam = 0.32f;
+        [Tooltip("How big it starts, times its size.")]
+        [SerializeField, Min(1f)] private float _stampFrom = 2.4f;
+        [Tooltip("Tilt of the stamp (degrees).")]
+        [SerializeField, Range(-30f, 30f)] private float _stampTilt = -8f;
+        [Tooltip("Font size of the stamp (reference 1080p).")]
+        [SerializeField, Min(10f)] private float _stampSize = 150f;
+        [Tooltip("Where the stamp sits on the screen (0..1, from the bottom left).")]
+        [SerializeField] private Vector2 _stampAnchor = new(0.5f, 0.62f);
+        [Tooltip("Sound of the stamp (optional; Resources/PrankCinematicSounds when empty).")]
+        [SerializeField] private SoundCue _stampCue;
+        [Tooltip("Gamepad rumble when the stamp lands (low motor, high motor, seconds).")]
+        [SerializeField] private Vector3 _stampRumble = new(0.4f, 0.2f, 0.12f);
 
         [Header("Transitions")]
         [Tooltip("Seconds of the fade in from black into the close-up.")]
@@ -140,6 +170,8 @@ namespace BetterTogether.Cinematics
         private Image _fade;
         private GameObject _overlay;
         private TMP_Text _skipHint;
+        private TMP_Text _stampText;
+        private float _stampAt = -1f;
 
         // The shots, chosen once at the start of each (angle and room), and the smoothed points they follow.
         private Vector3 _facing;
@@ -293,6 +325,14 @@ namespace BetterTogether.Cinematics
             hint.sizeDelta = new Vector2(600f, 60f);
             _skipHint.alignment = TextAlignmentOptions.Right;
 
+            // The comic stamp (under the fade, so it goes out with the shot).
+            var theme = UiTheme.Safe;
+            _stampText = BotFeedbackHUD.MakeText(root, "Sello", _stampSize, theme.ember, theme);
+            var stamp = _stampText.rectTransform;
+            stamp.anchorMin = stamp.anchorMax = _stampAnchor;
+            stamp.sizeDelta = new Vector2(1600f, 260f);
+            _stampText.enabled = false;
+
             // Full-screen black for the fades in and out and the dips between shots (on top of everything of the cinematic).
             var fade = new GameObject("Fundido", typeof(RectTransform), typeof(Image));
             var fadeRect = (RectTransform)fade.transform;
@@ -329,6 +369,8 @@ namespace BetterTogether.Cinematics
             _savedBlend = _brain.DefaultBlend;
             _skipHint.text = Loc.T("cinematica.saltar");
             _skipHint.enabled = false;
+            _stampAt = -1f;
+            _stampText.enabled = false;
             SetFade(1f);
             SetBars(0f);
             _overlay.SetActive(true);
@@ -341,6 +383,9 @@ namespace BetterTogether.Cinematics
             _aim = _follow = face;
             _aimVelocity = _followVelocity = Vector3.zero;
             _closeDirection = ChooseDirection(face, _facing, _closeYaw, _closeDistance.x, _closeHeight, camper, out _closeRoom);
+            // The angle may not be the planned one (something in the way): the honey goes on the side the camera really sees.
+            if (_playing == TrapKind.Honey)
+                AimHoney(face, _facing, _closeDirection);
             _brain.DefaultBlend = new CinemachineBlendDefinition(CinemachineBlendDefinition.Styles.Cut, 0f);
             _close.gameObject.SetActive(true);
             _closeLive = true;
@@ -453,6 +498,11 @@ namespace BetterTogether.Cinematics
                         _impulse.GenerateImpulseWithVelocity(-_closeDirection * _hitShake);
                 }
 
+                // The stamp near the end of the chase, before the fade out and the gnomes' win.
+                if (_stampAt < 0f && _stamp && _playing == TrapKind.Honey && t >= end - _stampLead)
+                    ShowStamp(t);
+                UpdateStamp(t);
+
                 SetBars(PrankCinematicPlan.Progress(t, 0f, 0.35f));
                 SetFade(PrankCinematicPlan.Fade(t, fadeStart, fadeSeconds, fadeFrom, fadeTo));
                 PlaceShots(t, camper, head, Time.deltaTime);
@@ -509,7 +559,8 @@ namespace BetterTogether.Cinematics
                 var k = PrankCinematicPlan.Progress(t, 0f, _closeSeconds + _blendToMedium);
                 var room = _closeRoom / Mathf.Max(0.01f, _closeDistance.x);
                 var distance = Mathf.Lerp(_closeDistance.x, _closeDistance.y, k) * Mathf.Min(1f, room);
-                Place(_close, _follow + _closeDirection * distance + Vector3.up * _closeHeight, _aim, _closeFov);
+                var kick = _hitZoom * PrankCinematicPlan.Punch(t - _hitAt, _hitZoomTiming.x, _hitZoomTiming.y);
+                Place(_close, _follow + _closeDirection * distance + Vector3.up * _closeHeight, _aim, _closeFov - kick);
             }
 
             if (_mediumLive)
@@ -561,6 +612,36 @@ namespace BetterTogether.Cinematics
                 return true;
             var pad = Gamepad.current;
             return pad != null && (pad.buttonSouth.wasPressedThisFrame || pad.startButton.wasPressedThisFrame);
+        }
+
+        private void ShowStamp(float t)
+        {
+            _stampAt = t;
+            var text = Loc.T(_stampKey);
+            if (string.IsNullOrEmpty(text) || text == _stampKey)
+                return; // No text for it: no stamp (and no sound for nothing).
+            _stampText.text = text;
+            _stampText.fontSize = _stampSize;
+            _stampText.enabled = true;
+            var cue = _stampCue != null ? _stampCue : PrankCinematicSounds.Defaults != null ? PrankCinematicSounds.Defaults.Stamp : null;
+            if (cue != null)
+                cue.Play();
+            Rumble.Pulse(_stampRumble.x, _stampRumble.y, _stampRumble.z);
+        }
+
+        // Slams in from big with a small overshoot, a little tilted; fades in over the first part of the slam.
+        private void UpdateStamp(float t)
+        {
+            if (_stampAt < 0f || !_stampText.enabled)
+                return;
+            var k = (t - _stampAt) / _stampSlam;
+            var scale = PrankCinematicPlan.StampScale(k, _stampFrom);
+            var rect = _stampText.rectTransform;
+            rect.localScale = new Vector3(scale, scale, 1f);
+            rect.localRotation = Quaternion.Euler(0f, 0f, _stampTilt);
+            var color = _stampText.color;
+            color.a = Mathf.Clamp01(k * 3f);
+            _stampText.color = color;
         }
 
         private void SetBars(float amount)
@@ -638,6 +719,9 @@ namespace BetterTogether.Cinematics
                 _brain.enabled = _brainWasEnabled;
             }
 
+            if (_stampText != null)
+                _stampText.enabled = false;
+            _stampAt = -1f;
             if (_overlay != null)
                 _overlay.SetActive(false);
             var wasRunning = _running != null;

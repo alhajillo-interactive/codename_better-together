@@ -99,7 +99,7 @@ namespace BetterTogether.Match
             for (var i = 0; i < _items.Length; i++)
             {
                 if (TryGetSpot(i, seed, out var item, out var spot))
-                    item.PlaceAt(spot, item.transform.rotation);
+                    item.PlaceAt(item.SpawnPointFor(spot), item.transform.rotation);
             }
         }
 

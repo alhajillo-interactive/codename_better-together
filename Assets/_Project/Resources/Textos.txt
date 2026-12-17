@@ -556,6 +556,7 @@ reparacion.miel_motor_carro	El motor aún está en el carro	The engine is still 
 reparacion.miel_motor_mesa	El motor está en la mesa	The engine is on the bench	O motor está na bancada
 objetivo.miel_sigue_motor	Sigue el motor: ahí le echarán la miel	Follow the engine: that is where the honey goes	Siga o motor: é nele que vai o mel
 cinematica.saltar	Espacio: saltar	Space: skip	Espaço: pular
+cinematica.sello_miel	¡ENMIELADO!	HONEYED!	MELADO!
 reparacion.sabotea_miel_luego	Aquí va la miel cuando el motor esté en la mesa	Honey goes here once the engine is on the bench	O mel vai aqui quando o motor estiver na bancada
 reparacion.miel_aun_no	Aún no: escóndela hasta que el motor esté en la mesa	Not yet: hide it till the engine is on the bench	Ainda não: esconda até o motor estar na bancada
 objetivo.trampa_miel_roba	Roba la miel y ponla en un lugar seguro	Steal the honey and put it somewhere safe	Roube o mel e coloque em um lugar seguro

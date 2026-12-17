@@ -119,5 +119,63 @@ namespace BetterTogether.Tests
             Assert.AreEqual(0.3f, PrankCinematicPlan.Arc(0.5f, 0.3f), 1e-5f);
             Assert.Less(PrankCinematicPlan.Arc(0.25f, 0.3f), 0.3f);
         }
+        [Test]
+        public void HitStopSlowsThenEasesBack()
+        {
+            Assert.AreEqual(1f, PrankCinematicPlan.ShowRate(-0.01f, 0.12f, 0.2f, 0.15f), 1e-5f, "before the hit");
+            Assert.AreEqual(0.15f, PrankCinematicPlan.ShowRate(0f, 0.12f, 0.2f, 0.15f), 1e-5f, "on the hit");
+            Assert.AreEqual(0.15f, PrankCinematicPlan.ShowRate(0.11f, 0.12f, 0.2f, 0.15f), 1e-5f);
+            var mid = PrankCinematicPlan.ShowRate(0.22f, 0.12f, 0.2f, 0.15f);
+            Assert.Greater(mid, 0.15f);
+            Assert.Less(mid, 1f);
+            Assert.AreEqual(1f, PrankCinematicPlan.ShowRate(0.4f, 0.12f, 0.2f, 0.15f), 1e-5f, "back to normal");
+            Assert.AreEqual(1f, PrankCinematicPlan.ShowRate(0.05f, 0f, 0f, 0.15f), 1e-5f, "off");
+            Assert.AreEqual(0f, PrankCinematicPlan.ShowRate(0.05f, 0.1f, 0.1f, -2f), 1e-5f, "rate clamped");
+        }
+
+        [Test]
+        public void ZoomPunchRisesAndReleases()
+        {
+            Assert.AreEqual(0f, PrankCinematicPlan.Punch(-0.1f, 0.05f, 0.45f), 1e-5f);
+            Assert.AreEqual(1f, PrankCinematicPlan.Punch(0.05f, 0.05f, 0.45f), 1e-5f, "peak at the end of the attack");
+            Assert.Greater(PrankCinematicPlan.Punch(0.2f, 0.05f, 0.45f), 0f);
+            Assert.AreEqual(0f, PrankCinematicPlan.Punch(0.5f, 0.05f, 0.45f), 1e-5f, "released");
+            Assert.AreEqual(1f, PrankCinematicPlan.Punch(0f, 0f, 0.45f), 1e-5f, "no attack: full at once");
+        }
+
+        [Test]
+        public void WobbleDiesOut()
+        {
+            Assert.AreEqual(1f, PrankCinematicPlan.Wobble(0f, 0.45f, 2.5f), 1e-5f);
+            Assert.AreEqual(0f, PrankCinematicPlan.Wobble(0.45f, 0.45f, 2.5f), 1e-5f);
+            Assert.AreEqual(0f, PrankCinematicPlan.Wobble(-0.1f, 0.45f, 2.5f), 1e-5f);
+            Assert.Less(PrankCinematicPlan.Wobble(0.09f, 0.45f, 2.5f), 0f, "swings past rest");
+            Assert.LessOrEqual(System.Math.Abs(PrankCinematicPlan.Wobble(0.4f, 0.45f, 2.5f)), 0.02f);
+        }
+
+        [Test]
+        public void WindowEasesInAndOut()
+        {
+            Assert.AreEqual(0f, PrankCinematicPlan.Window(2.9f, 3f, 0.5f, 0.12f), 1e-5f);
+            Assert.AreEqual(1f, PrankCinematicPlan.Window(3.25f, 3f, 0.5f, 0.12f), 1e-5f);
+            var rising = PrankCinematicPlan.Window(3.05f, 3f, 0.5f, 0.12f);
+            Assert.Greater(rising, 0f);
+            Assert.Less(rising, 1f);
+            Assert.AreEqual(0f, PrankCinematicPlan.Window(3.5f, 3f, 0.5f, 0.12f), 1e-5f);
+            Assert.AreEqual(1f, PrankCinematicPlan.Window(3.2f, 3f, 0.5f, 0f), 1e-5f, "hard edges");
+            Assert.AreEqual(0f, PrankCinematicPlan.Window(3.2f, 3f, 0f, 0.12f), 1e-5f, "no window");
+        }
+
+        [Test]
+        public void StampSlamsAndSettles()
+        {
+            Assert.AreEqual(2.4f, PrankCinematicPlan.StampScale(0f, 2.4f), 1e-5f, "starts big");
+            Assert.AreEqual(1f, PrankCinematicPlan.StampScale(1f, 2.4f), 1e-5f, "settles at 1");
+            var least = 2.4f;
+            for (var k = 0f; k <= 1f; k += 0.01f)
+                least = System.Math.Min(least, PrankCinematicPlan.StampScale(k, 2.4f));
+            Assert.Less(least, 1f, "the slam goes past its size");
+            Assert.Greater(least, 0.5f, "but not by much");
+        }
     }
 }

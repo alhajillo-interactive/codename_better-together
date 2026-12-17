@@ -1,0 +1,19 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 99913a87c5d64699b5993315538ea3ed, type: 3}
+  m_Name: PrankCinematicSounds
+  m_EditorClassIdentifier: Assembly-CSharp::BetterTogether.Cinematics.PrankCinematicSounds
+  Splat: {fileID: 11400000, guid: 21ad293af7b996e4892977b272748726, type: 2}
+  Drip: {fileID: 0}
+  Yelp: {fileID: 11400000, guid: 790d799f419f5844987d1cd9933c77b4, type: 2}
+  Stamp: {fileID: 11400000, guid: b0c0417b3bd141448921a639f296f078, type: 2}
+  BuzzLoop: {fileID: 8300000, guid: f52be8a46e0090e429387899b28d2741, type: 3}

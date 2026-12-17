@@ -45,6 +45,7 @@ namespace BetterTogether.Interaction
             _flightFrom = thrower.transform.position;
             _flightUntil = Time.time + _flightHitWindow;
             _flightVelocity = _pendingThrowVelocity;
+            StartAreaFlight();
         }
 
         private void EndFlight()
