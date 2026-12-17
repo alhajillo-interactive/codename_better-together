@@ -104,7 +104,7 @@ namespace BetterTogether.Bot
 
             DropTrap("order");
             if (IsHoneyLurer)
-                EndLure(now);
+                EndLure(now, LureCooldown);
             ClearMischiefLocal();
             if (_interactor != null && _interactor.Carried != null)
                 _interactor.TryRelease();

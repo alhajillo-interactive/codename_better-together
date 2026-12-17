@@ -290,6 +290,7 @@ namespace BetterTogether.Bot
         private HoneyStage _honeyLegStage;
         private float _honeyLastSeat = -1f;
         private bool _honeyNoChair;
+        private float _honeyLastNear = -1f;   // Last tick he was by his table while the honey was on it (Time.time).
         private HoneyStage _honeyLastStage;
         // Master only, written each tick by the honey break: he sits this tick (published as NetSeated).
         private bool _seatedNow;
@@ -325,6 +326,9 @@ namespace BetterTogether.Bot
             }
         }
 
+        /// <summary>Presentation: he sits on a real chair (seated, and the scene has one), so his body is drawn on it, not at his capsule.</summary>
+        public bool SitsOnChair => Seated && _repair != null && _repair.Seat != null;
+
         /// <summary>Whether this bot plays the honey break (CarRepair puts the honey on the table by itself otherwise).</summary>
         public bool PlaysHoneyBreak => _honeyBreak;
 
@@ -352,6 +356,7 @@ namespace BetterTogether.Bot
         {
             _honeyLegSince = -1f;
             _honeyLastTick = -1f;
+            _honeyLastNear = -1f;
             if (_isSpawned && HasStateAuthority)
             {
                 HoneySat = 0f;
@@ -432,8 +437,7 @@ namespace BetterTogether.Bot
                 _honeyNoChair = false;
                 HoneyGoneSaid = false;
             }
-            else if (stage == HoneyStage.Taken && (_honeyLastStage == HoneyStage.Carried
-                     || _honeyLastStage == HoneyStage.OnTable && _honeyLastSeat >= 0f && Time.time - _honeyLastSeat < 0.5f))
+            else if (stage == HoneyStage.Taken && TheftUnderHisNose())
             {
                 var honey = _repair.GetIngredient(TrapKind.Honey);
                 Say(CampistaLinea.Ladrones);
@@ -448,6 +452,48 @@ namespace BetterTogether.Bot
         }
 
         private const float HoneyTheftAlertSeconds = 4f;
+
+        // A theft he notices at once: the jar is in a gnome's hands (not already poured and hidden) and he was right there a moment ago,
+        // carrying it on a leg of his break, or by his table (seated, eating, or in a tantrum by it). Later he only finds it gone.
+        private bool TheftUnderHisNose()
+        {
+            var honey = _repair.GetIngredient(TrapKind.Honey);
+            if (honey == null || honey.IsPinned)
+                return false;
+            return _honeyLastStage == HoneyStage.Carried && _honeyLastTick >= 0f && Time.time - _honeyLastTick < 0.5f
+                   || _honeyLastStage == HoneyStage.OnTable && _honeyLastNear >= 0f && Time.time - _honeyLastNear < 0.5f;
+        }
+
+        // Authority, every tick he works (a tantrum too): the stage is watched even while the brain is busy elsewhere, so a theft right
+        // in front of him is heard when it happens.
+        private void WatchHoneyStage()
+        {
+            if (_repair == null || !_repair.IsReady || !_repair.HoneyRoutine || !_honeyBreak)
+                return;
+
+            if (_repair.HoneyState == HoneyStage.OnTable)
+            {
+                var offset = PresentedPosition - _repair.HoneyTablePoint;
+                offset.y = 0f;
+                var near = _honeyGuardRadius + 1f;
+                if (offset.sqrMagnitude <= near * near)
+                    _honeyLastNear = Time.time;
+            }
+
+            HoneyStageNow();
+        }
+
+        // A new master (Shared mode): his honey break goes on from the networked state, not from what this peer last saw (a peer that
+        // was master earlier keeps old values). Seated now: he stays seated, without a second "Sentado".
+        private void AdoptHoneyState()
+        {
+            _honeyLegSince = -1f;
+            _honeyLastTick = -1f;
+            _honeyLastNear = -1f;
+            _honeyNoChair = false;
+            _honeyLastStage = _repair != null && _repair.IsReady ? _repair.HoneyState : HoneyStage.InCamper;
+            _honeyLastSeat = NetSeated ? Time.time : -1f;
+        }
 
         // Back from wherever the gnomes took him, his honey is gone: he walks back to his chair, looks at the empty table and says it once.
         // Then on to the oil.

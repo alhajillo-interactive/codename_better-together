@@ -6,35 +6,50 @@ namespace BetterTogether.Bot
 {
     /// <summary>
     /// The honey break for the bots (Bryan, 2026-12-17): while the camper bot sits by his honey, one gnome bot gets him off his chair by
-    /// throwing something at him (a hit startles him, he looks for who threw it), and the bot that claimed the honey waits out of his way
-    /// on the far side of the jar (GnomeBotBrain.Trap) until he is up and clear of it. The thrower then simply runs: its own fear
-    /// takes over once he comes. Master-local, nothing networked; the scan for an item runs once per lure, nothing allocates per tick.
+    /// throwing something at him (a hit startles him, he looks for who threw it), and the bot that claimed the honey waits beside him,
+    /// out of his fear (GnomeBotBrain.Trap), until he is up and clear of it. The thrower fetches an item and walks to a point behind his
+    /// chair, on the side away from the thief, then throws only once the thief stands ready; after that it simply runs (its own fear
+    /// takes over once he comes). Master-local, nothing networked; the item scan and the throwing point are worked out once per lure,
+    /// nothing allocates per tick.
     /// </summary>
     public sealed partial class GnomeBotBrain
     {
         private const float LureItemSearch = 14f;      // How far the thrower looks for a loose item to throw (m).
         private const float LureGiveUp = 25f;          // A lure that has not thrown by then ends (seconds).
-        private const float LureCooldown = 8f;         // Seconds before the same bot lures again.
-        private const float LureThrowMin = 5f;         // From where it throws (m from him): out of his close threat, within a throw.
-        private const float LureThrowMax = 9.2f;
+        private const float LureCooldown = 8f;         // Seconds before the same bot lures again after giving up.
+        private const float LureRetry = 4f;            // ...or after a throw (a miss leaves him seated: try again soon).
+        private const float LureThrowMin = 5f;         // From where it throws (m from his capsule): past his close fear, within a throw.
+        private const float LureThrowMax = 9.7f;
+        private const float LureFearMargin = 1.3f;     // The throwing point is this far past his close fear radius...
+        private const float LureArrive = 1f;           // ...and the bot stops within this of it (so never inside the radius).
         private const float LureStaleSeconds = 2f;     // A lurer that stopped ticking (hiding, caught) frees the role after this.
 
         private static GnomeBotBrain _honeyLurer;
         private static float _honeyLurerTick;
+        private static bool _lureNoGroundLogged;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void ResetLureStatics()
         {
             _honeyLurer = null;
             _honeyLurerTick = 0f;
+            _lureNoGroundLogged = false;
         }
 
         private Carryable _lureItem;
         private float _lureStart;
         private float _lureNextTry;
         private float _lureCooldownUntil;
+        private Vector3 _lureFrom;
+        private Vector3 _lureFromFor;
+        private bool _lureFromSet;
 
         private bool IsHoneyLurer => ReferenceEquals(_honeyLurer, this);
+
+        // Someone else holds the role and still ticks it. A lurer from an old session (its character gone, or a clock from before this
+        // session's restarted simulation time) does not count.
+        private static bool LurerBusy(float now) =>
+            _honeyLurer != null && _honeyLurer._character != null && now >= _honeyLurerTick && now - _honeyLurerTick < LureStaleSeconds;
 
         /// <summary>From the base behaviour, before the trap run: lures the seated camper off his honey. True when it moved the bot.</summary>
         private bool TickHoneyLure(float now, float dt)
@@ -42,19 +57,16 @@ namespace BetterTogether.Bot
             var repair = CarRepair.Current;
             var camper = CampistaBot.Instance;
             var wanted = _trap < 0 && repair != null && repair.IsReady && HoneyNeedsLure(repair, camper);
+            // Only for a bot that claimed the honey (a human gnome never claims: a human steals on their own and lures on their own).
+            var thief = wanted ? TrapClaims[(int)TrapKind.Honey] : null;
+            if (thief == this)
+                thief = null;
             if (!IsHoneyLurer)
             {
-                if (!wanted || now < _lureCooldownUntil || _interactor == null
-                    || (_honeyLurer != null && now - _honeyLurerTick < LureStaleSeconds))
+                if (thief == null || now < _lureCooldownUntil || _interactor == null || LurerBusy(now))
                     return false;
 
-                // Only when another bot waits to steal it (or a human carries out the steal): a throw with nobody to take the chance
-                // only angers him.
-                var thief = TrapClaims[(int)TrapKind.Honey];
-                if (thief == null || thief == this)
-                    return false;
-
-                _lureItem = NearestThrowable(repair);
+                _lureItem = NearestThrowable(camper);
                 if (_lureItem == null)
                 {
                     _lureCooldownUntil = now + LureCooldown;
@@ -64,13 +76,14 @@ namespace BetterTogether.Bot
                 _honeyLurer = this;
                 _lureStart = now;
                 _lureNextTry = 0f;
+                _lureFromSet = false;
             }
 
             _honeyLurerTick = now;
-            if (!wanted || now - _lureStart > LureGiveUp || _lureItem == null || (!_lureItem.IsHeldBy(_interactor) && _lureItem.IsHeld)
+            if (thief == null || now - _lureStart > LureGiveUp || _lureItem == null || (!_lureItem.IsHeldBy(_interactor) && _lureItem.IsHeld)
                 || _lureItem.IsPinned)
             {
-                EndLure(now);
+                EndLure(now, LureCooldown);
                 return false;
             }
 
@@ -92,31 +105,20 @@ namespace BetterTogether.Bot
                 return true;
             }
 
-            // Then to a throwing place on the far side from his honey (so his look for the thrower leads him away from it), and throw.
-            var target = camper.PresentedPosition + Vector3.up * 0.6f;
-            var away = Flat(camper.PresentedPosition - repair.HoneyTablePoint);
-            if (away.sqrMagnitude < 0.01f)
-                away = Flat(_character.transform.position - camper.PresentedPosition);
-            var distance = Mathf.Clamp(BotBalance.Current.closeThreatDistance * BotDifficulty.Current.fearDistanceMultiplier + 0.8f,
-                LureThrowMin, LureThrowMax);
-            var throwFrom = camper.PresentedPosition + away.normalized * distance;
-            var fromHim = Flat(_character.transform.position - camper.PresentedPosition).magnitude;
-            if (fromHim < distance - 1.6f || fromHim > distance + 1.6f || Flat(_character.transform.position - throwFrom).magnitude > 2.5f)
-            {
-                MoveNear(throwFrom, now, dt);
+            // Then to the throwing point behind his chair, and hold there until the thief stands ready.
+            if (!MoveNear(LureThrowPoint(repair, camper, thief), now, dt, LureArrive))
                 return true;
-            }
 
+            var target = camper.PresentedPosition + Vector3.up * 0.6f;
             _navigator.Stop();
             _navigator.ZeroIntent();
-            var flat = Flat(target - _lureItem.transform.position);
-            _navigator.Face(YawOf(flat), dt);
-            if (now < _lureNextTry || !_lureItem.CanThrow(_interactor))
+            _navigator.Face(YawOf(Flat(target - _lureItem.transform.position)), dt);
+            if (!thief.HoneyThiefReady(now) || now < _lureNextTry || !_lureItem.CanThrow(_interactor))
                 return true;
 
             _lureNextTry = now + VerbRetry;
             _lureItem.BotRequestThrow(_interactor, ThrowDirection(_lureItem, target));
-            EndLure(now);
+            EndLure(now, LureRetry);
             return true;
         }
 
@@ -125,18 +127,62 @@ namespace BetterTogether.Bot
             camper != null && camper.IsPresentable && camper.PlaysHoneyBreak && repair.HoneyRoutine && repair.HoneyActOn
             && repair.HoneyState == HoneyStage.OnTable && camper.HoneyGuarding && camper.Seated;
 
-        private void EndLure(float now)
+        private void EndLure(float now, float cooldown)
         {
             if (IsHoneyLurer)
                 _honeyLurer = null;
+            // An item it never threw is put down (not walked around with).
+            if (_lureItem != null && _interactor != null && _interactor.Carried == _lureItem)
+                _interactor.TryRelease();
             _lureItem = null;
-            _lureCooldownUntil = now + LureCooldown;
+            _lureFromSet = false;
+            _lureCooldownUntil = now + cooldown;
         }
 
-        // The nearest loose item it may throw: not a repair item or an ingredient, not pinned, held or inert. Once per lure.
-        private Carryable NearestThrowable(CarRepair repair)
+        // Behind his chair (his look for the thrower leads him away from the jar), turned 45 degrees to the side away from the thief so
+        // the backrest is out of the arc; then the other 45, 90 either side, straight behind: the first with ground under it. Measured
+        // from his capsule (what the fear reads), past his close radius. Kept while he stays put.
+        private Vector3 LureThrowPoint(CarRepair repair, CampistaBot camper, GnomeBotBrain thief)
+        {
+            var from = camper.transform.position;
+            if (_lureFromSet && Flat(from - _lureFromFor).sqrMagnitude < 1f)
+                return _lureFrom;
+
+            var away = Flat(camper.PresentedPosition - repair.HoneyTablePoint);
+            if (away.sqrMagnitude < 0.01f)
+                away = -Flat(camper.transform.forward);
+            if (away.sqrMagnitude < 0.01f)
+                away = Flat(_character.transform.position - from);
+            away = away.sqrMagnitude > 0.0001f ? away.normalized : Vector3.back;
+            var distance = Mathf.Clamp(BotBalance.Current.closeThreatDistance * BotDifficulty.Current.fearDistanceMultiplier + LureFearMargin,
+                LureThrowMin, LureThrowMax);
+            var side = thief._honeyWaitSide;
+            _lureFromFor = from;
+            _lureFromSet = true;
+            for (var k = 0; k < 5; k++)
+            {
+                var degrees = k switch { 0 => 45f * side, 1 => -45f * side, 2 => 90f * side, 3 => -90f * side, _ => 0f };
+                var point = from + Quaternion.Euler(0f, degrees, 0f) * away * distance;
+                if (_navigator.TrySample(point, 1.5f, out var sampled))
+                    return _lureFrom = sampled;
+            }
+
+            if (!_lureNoGroundLogged)
+            {
+                _lureNoGroundLogged = true;
+                Debug.LogWarning("[GnomeBotBrain] No ground to throw from around the camper's chair: the bots cannot lure him off his honey.");
+            }
+
+            return _lureFrom = from + Quaternion.Euler(0f, 45f * side, 0f) * away * distance;
+        }
+
+        // The nearest loose item it may throw: not a repair item or an ingredient, not pinned, held or inert, and not inside his fear
+        // radius (fetching it would send the bot into hiding). Once per lure.
+        private Carryable NearestThrowable(CampistaBot camper)
         {
             var from = _character.transform.position;
+            var him = camper.transform.position;
+            var fear = BotBalance.Current.closeThreatDistance * BotDifficulty.Current.fearDistanceMultiplier + 1f;
             Carryable best = null;
             var bestDistance = LureItemSearch * LureItemSearch;
             var items = Carryable.AllItems;
@@ -145,8 +191,11 @@ namespace BetterTogether.Bot
                 var item = items[i];
                 if (item == null || !item.Throwable || item.IsHeld || item.IsPinned || item.Inert || item.TryGetComponent<RepairItem>(out _))
                     continue;
-                var d = (item.transform.position - from).sqrMagnitude;
-                if (d < bestDistance && Mathf.Abs(item.transform.position.y - from.y) < ReachableHeight)
+                var position = item.transform.position;
+                if (Flat(position - him).sqrMagnitude < fear * fear)
+                    continue;
+                var d = (position - from).sqrMagnitude;
+                if (d < bestDistance && Mathf.Abs(position.y - from.y) < ReachableHeight)
                 {
                     bestDistance = d;
                     best = item;

@@ -166,6 +166,8 @@ namespace BetterTogether.Bot
             LeaveCarry();
             ResetPrank();
             CancelInterrupts();
+            if (IsHoneyLurer || _lureItem != null)
+                EndLure(0f, 0f);
             ResetFeedback();
             _wasStone = false;
             _pressedThisFreeze = false;

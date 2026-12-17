@@ -322,8 +322,9 @@ namespace BetterTogether.Repair
                 return false;
 
             // The honey: never out of the caravan by hand; off the side table only by a gnome (the camper watches it from his chair).
+            // Once the act is over (planted, blown, eaten, the engine repaired) nobody lifts it again: a steal is scored once per act.
             if (item != null && item == GetIngredient(TrapKind.Honey))
-                return role == PlayerRole.Gnome && item.IsPinnedTo(this, SlotHoneyTable);
+                return role == PlayerRole.Gnome && HoneyActOn && item.IsPinnedTo(this, SlotHoneyTable);
 
             if (role != PlayerRole.Camper)
                 return false;
@@ -596,6 +597,8 @@ namespace BetterTogether.Repair
                 if (spot == EngineSpot && HoneyActOn && HoneyRoutine && !IsArmed(TrapKind.Honey))
                     return HoneyStageValue switch
                     {
+                        // A human camper (or a bot without the break) never takes it out: it comes out by itself at the Repair step.
+                        HoneyStage.InCamper or HoneyStage.Carried when !BotPlaysHoneyBreak => Loc.T("reparacion.sabotea_miel_pronto"),
                         HoneyStage.InCamper or HoneyStage.Carried => Loc.T("reparacion.sabotea_miel_espera"),
                         HoneyStage.Eaten => Loc.T("reparacion.miel_comida"),
                         _ => Loc.T("reparacion.sabotea_miel"),
@@ -754,7 +757,7 @@ namespace BetterTogether.Repair
                     // again; his watch time goes on from where it was, so this ends).
                     if (HoneyRoutine)
                     {
-                        PinHoney(SlotHoneyTable);
+                        PinHoney(SlotHoneyTable, true);
                         HoneyStageValue = HoneyStage.OnTable;
                     }
                     return;
@@ -909,7 +912,7 @@ namespace BetterTogether.Repair
                 || HoneyStageValue != HoneyStage.Carried)
                 return false;
 
-            PinHoney(SlotHoneyTable);
+            PinHoney(SlotHoneyTable, true);
             HoneyStageValue = HoneyStage.OnTable;
             return true;
         }
@@ -923,7 +926,7 @@ namespace BetterTogether.Repair
             if (!_isSpawned || !HasStateAuthority || !HoneyRoutine || HoneyStageValue > HoneyStage.Carried)
                 return;
 
-            PinHoney(SlotHoneyTable);
+            PinHoney(SlotHoneyTable, true);
             HoneyStageValue = HoneyStage.OnTable;
         }
 
@@ -949,15 +952,16 @@ namespace BetterTogether.Repair
         }
 
         // Authority: the honey jar leaves any hands and rests in one of its slots (hidden in the caravan, or on the side table).
-        private void PinHoney(int slot)
+        // <paramref name="owned"/>: he set it there himself (or it went back to him while the act is on), so a gnome taking it off is
+        // a steal (score), like taking what a camper player held. Never on a return after the act, or a steal could be farmed.
+        private void PinHoney(int slot, bool owned = false)
         {
             var honey = GetIngredient(TrapKind.Honey);
             if (honey == null)
                 return;
 
             PinHere(honey, slot);
-            // On his table it is the camper's: a gnome taking it off is a steal (score), like taking what a camper player held.
-            if (slot == SlotHoneyTable)
+            if (owned && slot == SlotHoneyTable)
                 honey.MarkCamperOwned();
             _ingredientTouched[(int)TrapKind.Honey] = false;
             _ingredientRestSince[(int)TrapKind.Honey] = -1f;
@@ -1016,9 +1020,7 @@ namespace BetterTogether.Repair
 
             // A human camper has no honey break: once the engine is on the bench his honey is on the side table, for the gnomes. The same
             // when no bot plays it (none spawned, or his honey break is switched off).
-            if (HoneyRoutine && StepValue == RepairStep.Repair && HoneyStageValue == HoneyStage.InCamper
-                && (!MatchManager.Instance.HasBotCamper || BetterTogether.Bot.CampistaBot.Instance == null
-                    || !BetterTogether.Bot.CampistaBot.Instance.PlaysHoneyBreak))
+            if (HoneyRoutine && StepValue == RepairStep.Repair && HoneyStageValue == HoneyStage.InCamper && !BotPlaysHoneyBreak)
                 PutHoneyOnTable();
 
             UpdateIngredients();
@@ -1045,14 +1047,35 @@ namespace BetterTogether.Repair
                     PinHoney(SlotHoneyHome);
                     break;
                 case HoneyStage.OnTable when !honey.IsPinnedTo(this, SlotHoneyTable):
-                    PinHoney(SlotHoneyTable);
+                    PinHoney(SlotHoneyTable, HoneyActOn);
                     break;
                 case HoneyStage.Carried or HoneyStage.Taken when !honey.IsPinned && NearHoneyHome(honey.transform.position):
-                    PinHoney(SlotHoneyTable);
+                    PinHoney(SlotHoneyTable, HoneyActOn);
+                    HoneyStageValue = HoneyStage.OnTable;
+                    break;
+                // A stolen jar dropped back on his table (resting there half a second) is simply his honey on the table again, not
+                // "gone" for the 20 s return.
+                case HoneyStage.Taken when HoneyActOn && !honey.IsPinned && RestingOnHoneyTable(honey):
+                    PinHoney(SlotHoneyTable, true);
                     HoneyStageValue = HoneyStage.OnTable;
                     break;
             }
         }
+
+        private bool RestingOnHoneyTable(Carryable honey)
+        {
+            var since = _ingredientRestSince[(int)TrapKind.Honey];
+            if (since < 0f || Time.time - since < 0.5f)
+                return false;
+            var offset = honey.transform.position - HoneyTablePoint;
+            return Mathf.Abs(offset.y) < 0.4f && offset.x * offset.x + offset.z * offset.z < 0.5f * 0.5f;
+        }
+
+        // Whether the bot camper plays the honey break (else the honey comes out to the table by itself at the Repair step). Any peer:
+        // the switch is serialized on the bot's prefab.
+        private static bool BotPlaysHoneyBreak =>
+            MatchManager.Instance != null && MatchManager.Instance.HasBotCamper && BetterTogether.Bot.CampistaBot.Instance != null
+            && BetterTogether.Bot.CampistaBot.Instance.PlaysHoneyBreak;
 
         // The hidden home is inside the caravan's body: only a jar that really came back there (a respawn) is that close; one dropped
         // against the caravan's side by its door is not.
@@ -1101,11 +1124,13 @@ namespace BetterTogether.Repair
                     _ingredientRestSince[i] = Time.time;
                 else if (Time.time - _ingredientRestSince[i] >= _ingredientReturn)
                 {
-                    if (i == (int)TrapKind.Honey && HoneyRoutine)
+                    if (i == (int)TrapKind.Honey && HoneyRoutine && HoneyActOn)
                     {
-                        PinHoney(SlotHoneyTable); // Back on his table: he guards it again.
+                        PinHoney(SlotHoneyTable, true); // Back on his table: he guards it again.
                         HoneyStageValue = HoneyStage.OnTable;
                     }
+                    else if (i == (int)TrapKind.Honey && HoneyRoutine)
+                        PinHoney(SlotHoneyHome); // The act is over: it goes back into the caravan, out of reach (no second steal).
                     else
                         item.ResetForMatch();
                     _ingredientTouched[i] = false;

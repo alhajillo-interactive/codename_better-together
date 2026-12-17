@@ -415,6 +415,7 @@ reparacion.pina_acto2	Ahora no: la piña es para el Acto 2	Not now: the pine con
 reparacion.miel_espera	Espera: el motor va a la mesa	Wait: the engine is going to the bench	Espere: o motor está indo para a mesa
 reparacion.sabotea_miel	Sabotea el motor con la miel del campista	Sabotage the engine with the camper's honey	Sabote o motor com o mel do campista
 reparacion.sabotea_miel_espera	Aquí va la miel: espera a que el campista la saque	The honey goes here: wait till he takes it out	O mel vai aqui: espere ele tirar o mel
+reparacion.sabotea_miel_pronto	Aquí va la miel: saldrá a la mesita del campista cuando el motor esté en el banco	The honey goes here: it comes out to the camper's side table once the engine is on the bench	O mel vai aqui: ele sai para a mesinha do campista quando o motor estiver na bancada
 reparacion.miel_puesta	La miel ya está puesta	The honey is already on	O mel já está colocado
 reparacion.miel_estallo	Ya estalló: el Acto 1 es vuestro	It already blew: Act 1 is yours	Já explodiu: o Ato 1 é de vocês
 reparacion.miel_tarde	Ahora no: el motor ya está reparado	Not now: the engine is already repaired	Agora não: o motor já está consertado

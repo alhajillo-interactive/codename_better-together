@@ -95,7 +95,8 @@ namespace BetterTogether.Interaction
             // The camper bot is not a PlayerCharacter (CampistaBot prefab): it is checked on its own.
             var bot = CampistaBot.Instance;
             // Seated, his capsule stands beside the chair while the body is on it: only the seated body counts then.
-            if (bot != null && (bot.Seated ? bot.SeatedBodyTouches(centre, reach) : Touches(bot.transform, centre, reach)))
+            // (With no chair in the scene he stands guard by the table: his capsule is his body then.)
+            if (bot != null && (bot.SitsOnChair ? bot.SeatedBodyTouches(centre, reach) : Touches(bot.transform, centre, reach)))
             {
                 HitCamperBot(bot, true);
                 return;

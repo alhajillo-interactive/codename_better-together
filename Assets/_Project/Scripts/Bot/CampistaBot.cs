@@ -265,8 +265,10 @@ namespace BetterTogether.Bot
 
         public void StateAuthorityChanged()
         {
-            if (HasStateAuthority)
-                RebuildBrain();
+            if (!HasStateAuthority)
+                return;
+            RebuildBrain();
+            AdoptHoneyState();
         }
 
         private void RebuildBrain()
@@ -347,6 +349,7 @@ namespace BetterTogether.Bot
                 statues[i].CheckBot(this);
 
             var dt = Runner.DeltaTime;
+            WatchHoneyStage();
             // A tantrum (a stage edge of the rage) or a disaster's reaction: he stands there, then goes on.
             if (TickRage(dt))
             {
@@ -1442,6 +1445,9 @@ namespace BetterTogether.Bot
                 _lineWasHeld = LineHeld;
             }
 
+            // A late joiner (or the first frame) starts from the line already said: an old bark is not shown again.
+            if (!_feedbackReady)
+                _shownLineSeq = NetLineSeq;
             _feedbackReady = true;
             _shownFlash = NetFlashSeq;
             _shownGoal = NetGoal;

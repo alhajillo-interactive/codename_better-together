@@ -589,7 +589,7 @@ namespace BetterTogether.Bot
             if (repair == null || !repair.IsReady || !repair.WindowOpen(trap))
                 return null;
             // The honey is the camper's until a gnome takes it: the face over the engine shows once the gnomes can bring it.
-            if (trap == TrapKind.Honey && repair.HoneyRoutine && repair.HoneyState != HoneyStage.Taken)
+            if (trap == TrapKind.Honey && repair.HoneyRoutine && (repair.HoneyState != HoneyStage.Taken || !repair.HoneyActOn))
                 return null;
             var spot = trap == TrapKind.Honey ? repair.EngineSpot : repair.Exhaust;
             return spot != null ? spot.Position + Vector3.up * _hornHeight : null;
