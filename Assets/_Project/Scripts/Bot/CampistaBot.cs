@@ -721,7 +721,10 @@ namespace BetterTogether.Bot
                     return;
 
                 case RepairStep.Repair:
-                    // The oil (far away), then the tools (somewhere he has to search), to the bench; then the repair, empty-handed.
+                    // His honey from the hive to the bench (his breakfast); the oil (far away), then the tools (somewhere he has to
+                    // search), to the bench; he eats the honey; then the repair, empty-handed.
+                    if (FetchHoney())
+                        return;
                     if (!_repair.OilOnBench)
                     {
                         var oil = _repair.OilItem;
@@ -734,7 +737,7 @@ namespace BetterTogether.Bot
                         if (tools != null && (_held == tools || FindTools()))
                             Deliver(tools, _repair.Bench);
                     }
-                    else if (!Anticipate(CampistaLinea.Reparar, _repair.Bench.Position))
+                    else if (!EatHoney() && !Anticipate(CampistaLinea.Reparar, _repair.Bench.Position))
                         UseSpotEmptyHanded(_repair.Bench);
                     return;
 

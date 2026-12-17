@@ -1,4 +1,6 @@
 using BetterTogether.Localization;
+using BetterTogether.Player;
+using BetterTogether.Repair;
 using Fusion;
 using UnityEngine;
 
@@ -18,6 +20,8 @@ namespace BetterTogether.Bot
         AlCarro,
         Arrancar,
         QuienLanzo,
+        MiMiel,
+        ComoMiel,
     }
 
     /// <summary>
@@ -107,6 +111,7 @@ namespace BetterTogether.Bot
             _heavyWalked = 0f;
             _restSaid = false;
             ResetSearch();
+            ResetHoney();
         }
 
         private void ResetSearch()
@@ -257,6 +262,100 @@ namespace BetterTogether.Bot
             }
         }
 
+        // ---- The honey breakfast (CarRepair.HoneyStage): his own honey, which the gnomes must take from him ----
+
+        [Header("Honey breakfast")]
+        [Tooltip("The bot camper takes the honey from the hive for his breakfast once the engine is on the bench, leaves it on the bench and eats it just before the repair (then no honey trap in act 1).")]
+        [SerializeField] private bool _honeyBreakfast = true;
+        [Tooltip("Seconds he eats his honey, standing at the bench (the gnomes' last chance).")]
+        [SerializeField, Min(0f)] private float _eatHoneySeconds = 3f;
+
+        // Master only: when he started going for the honey, and whether he gave up on it this match.
+        private float _honeySince = -1f;
+        private bool _honeyGaveUp;
+
+        private void ResetHoney()
+        {
+            _honeySince = -1f;
+            _honeyGaveUp = false;
+        }
+
+        /// <summary>
+        /// Authority, at the start of the repair step: true while he goes for his honey on the hive and leaves it on the bench. He does
+        /// it once, only while the honey is free on its hive (a gnome holding it, or the honey already on the engine, and he goes on).
+        /// </summary>
+        private bool FetchHoney()
+        {
+            var honey = _repair.GetIngredient(TrapKind.Honey);
+            if (!_honeyBreakfast || _honeyGaveUp || honey == null || _repair.HoneyState != HoneyStage.AtHive)
+                return false;
+
+            if (_held == honey)
+            {
+                var stand = _repair.Bench.StandPosition;
+                GoTo(stand, _walkSpeed);
+                if (_movingNow && !Near(stand, _standArrive) && Approaching(stand))
+                    return true;
+
+                Face(_repair.HoneyRestPoint);
+                if (Perform(_useSeconds, CampistaAccion.Dejar) && _repair.BotKeepHoney(honey))
+                    _held = null;
+                return true;
+            }
+
+            if (honey.IsHeld || honey.Inert || !_repair.WindowOpen(TrapKind.Honey))
+                return false;
+
+            if (_honeySince < 0f)
+                _honeySince = Time.time;
+            else if (Time.time - _honeySince > _stepTimeout * 2f)
+            {
+                // Out of reach (or the route fails): no breakfast this match.
+                _honeyGaveUp = true;
+                return false;
+            }
+
+            if (!Anticipate(CampistaLinea.MiMiel, honey.transform.position))
+            {
+                KeepOnly(honey);
+                Take(honey);
+            }
+
+            return true;
+        }
+
+        /// <summary>
+        /// Authority, right before the repair: true while he eats the honey he left on the bench. Once eaten, the honey trap is over
+        /// for act 1. If a gnome took it, he goes on with the repair.
+        /// </summary>
+        private bool EatHoney()
+        {
+            var honey = _repair.GetIngredient(TrapKind.Honey);
+            if (honey == null || _repair.HoneyState != HoneyStage.Kept || honey.IsHeld || honey.Inert)
+                return false;
+
+            if (_held != null)
+            {
+                DropHeld();
+                return true;
+            }
+
+            var reach = _reach + _takeSlack;
+            if (!Near(honey.transform.position, reach))
+            {
+                GoTo(honey.transform.position, _walkSpeed);
+                return true;
+            }
+
+            if (Anticipate(CampistaLinea.ComoMiel, honey.transform.position))
+                return true;
+
+            Face(honey.transform.position);
+            if (Perform(_eatHoneySeconds, CampistaAccion.Agarrar))
+                _repair.BotEatHoney(transform.position, reach);
+            return true;
+        }
+
         // Every peer, from Render: a new line is shown when its sequence changes.
         private bool LineChanged()
         {
@@ -279,6 +378,8 @@ namespace BetterTogether.Bot
             CampistaLinea.AlCarro => Loc.T("campistabot.al_carro"),
             CampistaLinea.Arrancar => Loc.T("campistabot.arrancar"),
             CampistaLinea.QuienLanzo => Loc.T("campistabot.quien_lanzo"),
+            CampistaLinea.MiMiel => Loc.T("campistabot.mi_miel"),
+            CampistaLinea.ComoMiel => Loc.T("campistabot.como_miel"),
             _ => "",
         };
     }

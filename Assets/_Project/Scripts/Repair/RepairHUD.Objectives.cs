@@ -202,7 +202,9 @@ namespace BetterTogether.Repair
             }
 
             if (bestTrap == (int)TrapKind.Honey)
-                return new Objective(Loc.T("objetivo.coge_miel"), RowHoney, Loc.T("objetivo.f_miel"), bestPosition);
+                return repair.HoneyState == HoneyStage.Kept
+                    ? new Objective(Loc.T("objetivo.quita_miel"), RowHoney, Loc.T("objetivo.f_miel"), bestPosition)
+                    : new Objective(Loc.T("objetivo.coge_miel"), RowHoney, Loc.T("objetivo.f_miel"), bestPosition);
             if (bestTrap == (int)TrapKind.Cone)
                 return new Objective(Loc.T("objetivo.coge_pina"), RowCone, Loc.T("objetivo.f_pina"), bestPosition);
             if (helpCone)
@@ -318,7 +320,7 @@ namespace BetterTogether.Repair
             }
         }
 
-        private const int TrapLater = 0, TrapNow = 1, TrapPlanted = 2, TrapBlew = 3, TrapMissed = 4;
+        private const int TrapLater = 0, TrapNow = 1, TrapPlanted = 2, TrapBlew = 3, TrapMissed = 4, TrapEaten = 5;
 
         // How a trap's line reads. The honey stays "now" for its whole act (the window only shuts while the engine is carried, and
         // flickering "not yet" there read as broken); a trap that blew says so, and one whose act passed without it says it was missed.
@@ -330,6 +332,8 @@ namespace BetterTogether.Repair
             var act = trap == TrapKind.Honey ? 1 : 2;
             if (repair.ActSabotaged(act))
                 return TrapBlew;
+            if (trap == TrapKind.Honey && repair.HoneyState == HoneyStage.Eaten)
+                return TrapEaten;
             if (repair.WindowOpen(trap) || trap == TrapKind.Honey && repair.HoneyActOn)
                 return TrapNow;
 
@@ -393,10 +397,11 @@ namespace BetterTogether.Repair
                 TrapNow => Loc.T("objetivo.estado_ahora"),
                 TrapBlew => Loc.T("objetivo.estado_estallo"),
                 TrapMissed => Loc.T("objetivo.estado_escapo"),
+                TrapEaten => Loc.T("objetivo.estado_comida"),
                 _ => Loc.T("objetivo.estado_aun_no"),
             };
             var look = state == TrapBlew ? RowLook.Done
-                : gone || state == TrapMissed ? RowLook.Closed
+                : gone || state == TrapMissed || state == TrapEaten ? RowLook.Closed
                 : current ? RowLook.Current
                 : state == TrapPlanted ? RowLook.Planted
                 : state == TrapNow ? RowLook.Pending

@@ -9,6 +9,22 @@ using UnityEngine;
 namespace BetterTogether.Repair
 {
     /// <summary>
+    /// The camper's honey breakfast: it starts on the hive; the bot camper takes it for his breakfast and
+    /// leaves it on his bench, and eats it right before the repair. The gnomes must take it from him before that to pour it on the engine.
+    /// </summary>
+    public enum HoneyStage : byte
+    {
+        /// <summary>On the hive (or anywhere, nobody claimed it): the gnomes fetch it as before.</summary>
+        AtHive,
+        /// <summary>On the camper's bench, his: it does not go back to the hive, and he eats it before the repair.</summary>
+        Kept,
+        /// <summary>A gnome took it from the camper (or planted it): he forgets it.</summary>
+        Taken,
+        /// <summary>He ate it: no honey trap for the rest of act 1.</summary>
+        Eaten,
+    }
+
+    /// <summary>
     /// The repair, in order (Docs/campista-bot-secuencia.md). <see cref="ActRules"/> reads these values as ints to split the match
     /// into acts (TakeEngine and Repair: act 1; MountEngine and Start: act 2): keep the order, or update ActRules and its tests.
     /// </summary>
@@ -85,6 +101,7 @@ namespace BetterTogether.Repair
         [SerializeField, Min(0f), Tooltip("A gnome planting in the exhaust must stand this high at least (m above the ground under the car): a tower.")] private float _exhaustMinFeet = 0.25f;
         [SerializeField, Min(0f), Tooltip("Seconds the camper's face stays black with soot (or oil) after a trap blows.")] private float _sootSeconds = 8f;
         [SerializeField, Min(1f), Tooltip("An ingredient dropped away from its source goes back after this many seconds.")] private float _ingredientReturn = 20f;
+        [SerializeField, Tooltip("Metres from the oil's place on the bench, towards the camper's side, where he leaves his honey.")] private Vector3 _honeyOnBenchOffset = new(0f, 0.05f, 0.35f);
 
         [Header("Molestias: no Disaster, they cost the camper time")]
         [SerializeField, Min(0.2f), Tooltip("Hold for a gnome to honk the horn (a false alarm).")] private float _holdHorn = 0.8f;
@@ -120,6 +137,8 @@ namespace BetterTogether.Repair
         [Networked] private TickTimer HornTimer { get; set; }
         [Networked] private NetworkBool HornHonked { get; set; }
         [Networked] private NetworkBool PantsOff { get; set; }
+        // The camper's honey breakfast (HoneyStage).
+        [Networked] private HoneyStage HoneyStageValue { get; set; }
         // Which hiding place the tool box starts at this match (index into _toolSpots).
         [Networked] private byte ToolSpotIndex { get; set; }
 
@@ -161,6 +180,21 @@ namespace BetterTogether.Repair
         public bool IsDeparting => _isSpawned && StepValue == RepairStep.Gone;
 
         public bool IsArmed(TrapKind trap) => _isSpawned && (ArmedMask & (1 << (int)trap)) != 0;
+
+        /// <summary>Where the camper's honey is in its story (<see cref="Repair.HoneyStage"/>).</summary>
+        public HoneyStage HoneyState => _isSpawned ? HoneyStageValue : HoneyStage.AtHive;
+
+        /// <summary>Where the camper leaves his honey on the bench (beside the oil's place, on his side).</summary>
+        public Vector3 HoneyRestPoint
+        {
+            get
+            {
+                var oil = GetPinPoint(SlotOil);
+                var basis = oil != null ? oil : _bench != null ? _bench.transform : transform;
+                var frame = _bench != null ? _bench.transform.rotation : basis.rotation;
+                return basis.position + frame * _honeyOnBenchOffset;
+            }
+        }
         public bool IsClogged => _isSpawned && Clogged;
         public float SootRemaining => _isSpawned && SootTimer.IsRunning ? SootTimer.RemainingTime(Runner) ?? 0f : 0f;
         public float SootSeconds => _sootSeconds;
@@ -220,7 +254,7 @@ namespace BetterTogether.Repair
             {
                 // Act 1: on the engine while it rests (in the car or on the bench), before it is repaired; closed once it blew.
                 TrapKind.Honey => (StepValue == RepairStep.TakeEngine && EngineInCar || StepValue == RepairStep.Repair && EngineOnBench)
-                                  && !ActSabotaged(1),
+                                  && !ActSabotaged(1) && HoneyStageValue != HoneyStage.Eaten,
                 // Act 2: from the moment the engine is to be mounted until the car starts.
                 _ => (StepValue == RepairStep.MountEngine || StepValue == RepairStep.Start) && !Clogged && !ActSabotaged(2),
             };
@@ -230,7 +264,8 @@ namespace BetterTogether.Repair
         /// The honey's act is still to be played (not planted, not blown, the engine not repaired yet). Its window can still be shut for
         /// a moment, while the camper carries the engine from the car to the bench: the hints wait for it instead of giving up.
         /// </summary>
-        public bool HoneyActOn => _isSpawned && !IsArmed(TrapKind.Honey) && !ActSabotaged(1) && StepValue <= RepairStep.Repair;
+        public bool HoneyActOn => _isSpawned && !IsArmed(TrapKind.Honey) && !ActSabotaged(1) && StepValue <= RepairStep.Repair
+                                  && HoneyStageValue != HoneyStage.Eaten;
 
         /// <summary>The cone's act has not started yet (Act 1 still running): the cone can be fetched and kept for it.</summary>
         public bool ConeActAhead => _isSpawned && !IsArmed(TrapKind.Cone) && !ActSabotaged(2) && StepValue < RepairStep.MountEngine;
@@ -299,6 +334,7 @@ namespace BetterTogether.Repair
             HornTimer = default;
             HornHonked = false;
             PantsOff = false;
+            HoneyStageValue = HoneyStage.AtHive;
             _pinEngineNextTick = true;
             for (var i = 0; i < _ingredientTouched.Length; i++)
                 _ingredientTouched[i] = false;
@@ -543,6 +579,7 @@ namespace BetterTogether.Repair
                     WindowOpen(TrapKind.Honey) ? Loc.FromSpanish("Echar miel al motor")
                     : IsArmed(TrapKind.Honey) ? Loc.T("reparacion.miel_puesta")
                     : ActSabotaged(1) ? Loc.T("reparacion.miel_estallo")
+                    : HoneyStageValue == HoneyStage.Eaten ? Loc.T("reparacion.miel_comida")
                     : HoneyActOn ? Loc.T("reparacion.miel_espera")
                     : Loc.T("reparacion.miel_tarde"),
                 RepairItemKind.Cone when spot.Kind == RepairSpotKind.Exhaust =>
@@ -720,6 +757,8 @@ namespace BetterTogether.Repair
                 return;
 
             var trap = item.Kind == RepairItemKind.Honey ? TrapKind.Honey : TrapKind.Cone;
+            if (trap == TrapKind.Honey && HoneyStageValue == HoneyStage.Kept)
+                HoneyStageValue = HoneyStage.Taken;
             UseUp(carried);
             ArmedMask |= (byte)(1 << (int)trap);
         }
@@ -769,6 +808,39 @@ namespace BetterTogether.Repair
 
             PantsOff = false;
             UseUp(_pants);
+        }
+
+        /// <summary>
+        /// Master only, for the bot camper: he leaves the honey he carries on his bench for his breakfast (only the first time, from the
+        /// hive). From then on it is his: it does not go back to the hive, and he eats it before the repair (<see cref="BotEatHoney"/>).
+        /// </summary>
+        public bool BotKeepHoney(Carryable held)
+        {
+            var honey = GetIngredient(TrapKind.Honey);
+            if (!_isSpawned || !HasStateAuthority || held == null || held != honey || HoneyStageValue != HoneyStage.AtHive)
+                return false;
+
+            held.BotRelease(HoneyRestPoint, Quaternion.identity);
+            HoneyStageValue = HoneyStage.Kept;
+            _ingredientTouched[(int)TrapKind.Honey] = false;
+            return true;
+        }
+
+        /// <summary>Master only, for the bot camper: he eats his honey from within <paramref name="reach"/> m. No honey trap after that in act 1.</summary>
+        public bool BotEatHoney(Vector3 position, float reach)
+        {
+            var honey = GetIngredient(TrapKind.Honey);
+            if (!_isSpawned || !HasStateAuthority || honey == null || HoneyStageValue != HoneyStage.Kept || honey.IsHeld || honey.Inert)
+                return false;
+
+            var offset = honey.transform.position - position;
+            offset.y = 0f;
+            if (offset.sqrMagnitude > reach * reach)
+                return false;
+
+            UseUp(honey);
+            HoneyStageValue = HoneyStage.Eaten;
+            return true;
         }
 
         private void Burst(TrapKind trap)
@@ -835,6 +907,18 @@ namespace BetterTogether.Repair
                 var item = _ingredients[i];
                 if (item == null)
                     continue;
+
+                // The camper's honey on his bench is his: it stays there. A gnome picking it up takes it from him.
+                if (i == (int)TrapKind.Honey && HoneyStageValue == HoneyStage.Kept)
+                {
+                    if (item.IsHeldByGnomes)
+                        HoneyStageValue = HoneyStage.Taken;
+                    else
+                    {
+                        _ingredientRestSince[i] = -1f;
+                        continue;
+                    }
+                }
 
                 if (item.IsHeld || item.Inert)
                 {
