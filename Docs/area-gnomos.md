@@ -15,5 +15,5 @@ El área es el NavMesh horneado para el agente **Gnomo** (si no está horneado, 
 2. Volver a correr el menú de lanzables y guardar la escena.
 3. En Play, lanzar objetos hacia los bordes, al techo de la camper y por encima del carro.
 
-## Tecla M (solo editor)
-En Play Mode, **M** reproduce la cinemática de la miel sobre el motor y el campista corre de las abejas. No cambia la ira, las barreras ni la partida, y no da la victoria. No existe en builds. M también es la tecla del micrófono (`PlayerVoice`), así que el micro cambia a la vez.
+## Tecla L (solo editor)
+En Play Mode, **L** reproduce la cinemática de la miel sobre el motor y el campista corre de las abejas. No cambia la ira, las barreras ni la partida, y no da la victoria. No existe en builds. Antes era la M, que también es la tecla del micrófono (`PlayerVoice`); en partidas la L no la usa nada más (solo `HeightTestWalker`, de look-dev, para la risa).
