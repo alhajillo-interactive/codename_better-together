@@ -25,6 +25,11 @@ namespace BetterTogether.Bot
     public sealed class CampistaRageView : MonoBehaviour
     {
         [Header("Flashlight")]
+        [Tooltip("The flashlight warms toward the furious colour and pulses with his rage. Off (Bryan, 2026-12-17: \"no vamos a usar " +
+                 "cambios de luz\"): it keeps the calm colour and a steady intensity.")]
+        [SerializeField] private bool _rageTintsTorch;
+        [Tooltip("The flashlight goes in his pocket (off) while he carries something. Off: it stays lit all the time.")]
+        [SerializeField] private bool _pocketTorch;
         [Tooltip("Colour of the flashlight when he is calm.")]
         [SerializeField] private Color _lightCalm = new(1f, 0.88f, 0.4f);
         [Tooltip("Colour of the flashlight at full rage.")]
@@ -226,10 +231,10 @@ namespace BetterTogether.Bot
 
         private void UpdateLight(float rage, bool started)
         {
-            // Anything in his hands (the engine, the oil, a gnome) and the torch goes in his pocket: light off, beam gone. It also
+            // With _pocketTorch: anything in his hands (the engine, the oil, a gnome) and the torch goes in his pocket: light off. It also
             // reads as a window for the gnomes: while he carries, he is not searching.
             // The torch fades in and out instead of snapping, because he picks things up and puts them down often.
-            var lit = started && _bot.Carry == CampistaCarga.Nada;
+            var lit = started && (!_pocketTorch || _bot.Carry == CampistaCarga.Nada);
             _torchLevel = started
                 ? Mathf.MoveTowards(_torchLevel, lit ? 1f : 0f, Time.deltaTime / Mathf.Max(0.01f, _torchFadeSeconds))
                 : 0f;
@@ -263,7 +268,7 @@ namespace BetterTogether.Bot
             _light.range = Mathf.Max(_lightMinRange, _bot.SightRange + 2f);
             _light.spotAngle = Mathf.Clamp(_bot.SightHalfAngle * 2f, 10f, 170f);
             _light.innerSpotAngle = _light.spotAngle * 0.6f;
-            _torchRage = LightEase.Toward(_torchRage, rage, Time.deltaTime, _torchRageSeconds);
+            _torchRage = _rageTintsTorch ? LightEase.Toward(_torchRage, rage, Time.deltaTime, _torchRageSeconds) : 0f;
             var color = Color.Lerp(_lightCalm, _lightFurious, _torchRage);
             var pulse = FlashlightShape.RagePulse(_torchRage, _furiousPulse, Mathf.Sin(Time.time * 6f)) * _torchLevel;
             _light.color = color;

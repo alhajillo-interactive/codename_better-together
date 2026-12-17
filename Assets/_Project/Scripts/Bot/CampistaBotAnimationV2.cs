@@ -34,6 +34,9 @@ namespace BetterTogether.Bot
         private byte _shownAction;
         private byte _shownTantrum;
         private bool _shownLost;
+        // Running from the bees after the honey (CampistaBot.BeeFlee): shown as locomotion, then the burst's tantrum.
+        private bool _shownFlee;
+        private CampistaAccion _fleeTantrum;
 
         private void Awake()
         {
@@ -66,6 +69,7 @@ namespace BetterTogether.Bot
                 _shownAction = _bot.ActionSeq;
                 _shownTantrum = _bot.TantrumSeq;
                 _shownLost = lost;
+                _shownFlee = _bot.FleeingBees;
                 if (lost)
                     _animator.Snap(CampistaAccion.BerrincheSuelo);
             }
@@ -96,9 +100,30 @@ namespace BetterTogether.Bot
                 var tantrum = disasters >= needed || lost ? CampistaAccion.BerrincheFinal
                     : disasters <= 1 ? CampistaAccion.Berrinche1 : CampistaAccion.Berrinche2;
                 _animator.SetCarry(CampistaCarga.Nada);
-                _animator.Play(reaction, tantrum);
+                // The honey with the bees after it: the splash alone; he runs (locomotion) and the tantrum comes once he stops.
+                var bees = reaction == CampistaAccion.ChorroEnCara && _bot.FleesBees;
+                _fleeTantrum = tantrum;
+                _animator.Play(reaction, bees ? CampistaAccion.Ninguna : tantrum);
                 _shownAction = _bot.ActionSeq; // A trap's reaction wins over the action that set it off (the repair, the start).
                 return;
+            }
+
+            var fleeing = _bot.FleeingBees;
+            if (fleeing != _shownFlee)
+            {
+                _shownFlee = fleeing;
+                if (fleeing)
+                {
+                    _animator.Stop(); // Off his face and running.
+                    return;
+                }
+                if (_fleeTantrum != CampistaAccion.Ninguna)
+                {
+                    _animator.Play(_fleeTantrum);
+                    _fleeTantrum = CampistaAccion.Ninguna;
+                    _shownAction = _bot.ActionSeq;
+                    return;
+                }
             }
 
             if (_bot.TantrumSeq != _shownTantrum)

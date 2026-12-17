@@ -62,5 +62,25 @@ namespace BetterTogether.Tests
             Assert.Greater(peak, 1.05f, "it should pop past its size");
             Assert.Less(peak, 1.4f);
         }
+
+        [Test]
+        public void SwarmFollowsTheSameAtAnyFrameRate()
+        {
+            Assert.AreEqual(0f, PrankCinematicPlan.FollowFactor(0f, 3f));
+            Assert.AreEqual(0f, PrankCinematicPlan.FollowFactor(0.1f, 0f));
+            // Two frames of 1/60 s close the same gap as one of 1/30 s.
+            var twoFrames = 1f - (1f - PrankCinematicPlan.FollowFactor(1f / 60f, 3.5f)) * (1f - PrankCinematicPlan.FollowFactor(1f / 60f, 3.5f));
+            Assert.AreEqual(PrankCinematicPlan.FollowFactor(1f / 30f, 3.5f), twoFrames, 1e-5f);
+            Assert.Less(PrankCinematicPlan.FollowFactor(10f, 3.5f), 1.0001f);
+        }
+
+        [Test]
+        public void JetArcPeaksHalfway()
+        {
+            Assert.AreEqual(0f, PrankCinematicPlan.Arc(0f, 0.3f));
+            Assert.AreEqual(0f, PrankCinematicPlan.Arc(1f, 0.3f));
+            Assert.AreEqual(0.3f, PrankCinematicPlan.Arc(0.5f, 0.3f), 1e-5f);
+            Assert.Less(PrankCinematicPlan.Arc(0.25f, 0.3f), 0.3f);
+        }
     }
 }

@@ -39,13 +39,30 @@ namespace BetterTogether.EditorTools.V2
         private static readonly Vector3 DepartEnd = new(26f, 0f, 5f);         // The car root drives here (out of the level, +x).
         private static readonly Vector3 PantsHome = new(-7.5f, 0f, 6.6f);     // The trousers rest hidden by the tent until they fly off.
         // The gnomes' ingredients (Docs/diseno-partida.md §6): the camper's honey, the pine cone on their side of the camp.
-        // T1 (the honey break): the jar waits inside the caravan by the door; once the engine is on the bench the bot camper takes it
-        // out, carries it to his chair (SillaA, by the camp table) and puts it on the table beside him, then sits and watches it.
-        // The gnomes lure him off the chair (a throw, a gnome close by) and steal it while he is up.
+        // T1 (the honey break, first thing of the act since 2026-12-17): the jar waits inside the caravan by the door; the bot camper
+        // takes it out, carries it to his chair (SillaA, by the camp table) and puts it on the table beside him, then sits and watches
+        // it. The gnomes lure him off the chair (a throw, a gnome close by), steal it while he is up and hide it (EsconditeMiel); then
+        // he takes the engine to the bench, and they pour it on the engine once they get him away from it.
         private const string ChairName = "SillaA";       // His chair: under MapaAlturas, looking at the table.
         private const string ChairSeatName = "Asiento";  // The chair's seat board (its top is where he sits).
         private const string TableName = "Mesa";         // The camp table beside the chair (the honey goes on its chair end).
-        private static readonly Vector3 ChairFallback = new(0.05f, 0f, 1.75f);
+        private static readonly Vector3 ChairFallback = new(-3.45f, 0f, 0.25f);
+        // The honey comes first now (Bryan, 2026-12-17: "aleja un poco esto de la camper para distribuir mejor el espacio"): his chair,
+        // the camp table with its legs, the second chair and the cooler move together this far from where alturasCampamentoBase has
+        // them, towards the gnomes' side and away from the caravan's door. Set from their prefab places below, so a rebuild never
+        // moves them twice (scene overrides on the map's prefab instance; the prefab itself is not touched).
+        private static readonly Vector3 PicnicShift = new(-3.5f, 0f, -1.5f);
+        private const string CampBaseName = "alturasCampamentoBase";
+        private static readonly string[] PicnicNames = { "SillaA", "Silla", "Mesa", "PataMesa", "PataMesaA", "PataMesaB", "PataMesaC", "Hielera" };
+        private static readonly Vector3[] PicnicHome =
+        {
+            new(0.05f, 0f, 1.75f), new(-1.3f, 0f, 1f), new(-1f, 0.7f, 1.75f), new(-1.55f, 0.36f, 1.45f), new(-1.55f, 0.36f, 2.05f),
+            new(-0.45f, 0.36f, 1.45f), new(-0.45f, 0.36f, 2.05f), new(-2.1f, 0.21f, 1.75f),
+        };
+        // The gnomes' hiding place for the stolen honey ("ponla en un lugar seguro"): on their side, between the camp and the burrow,
+        // out of his way from the chair to the caravan and the bench.
+        private static readonly Vector3 HoneySafePosition = new(-9.5f, 0f, -5.5f);
+        private const float HoneySafeRadius = 1.4f;
         // His hips over the seat board when seated (Campista_Intro_Sit): at its top, as the intro, the main menu and the pose sheet
         // place the same clip.
         private const float HipsOverSeat = 0f;
@@ -244,6 +261,7 @@ namespace BetterTogether.EditorTools.V2
             var honeyHome = Point(car, "MielEnCaravana", Vector3.zero);
             honeyHome.gameObject.layer = car.gameObject.layer;
             honeyHome.SetPositionAndRotation(door.transform.position + car.rotation * HoneyInCar + Vector3.down * 0.3f, car.rotation);
+            MovePicnic(map.transform);
             var chair = FindNamed(map.transform, ChairName, ChairFallback);
             if (chair == null)
                 Debug.LogWarning($"{LogPrefix} No {ChairName} under MapaAlturas: he guards his honey standing, and the chair points use {ChairFallback}.");
@@ -340,6 +358,7 @@ namespace BetterTogether.EditorTools.V2
             repair.Configure(hood, benchSpot, door, exhaustSpot, pinPoints, engineItem.GetComponent<Carryable>(), oil.GetComponent<Carryable>(),
                 tools.GetComponent<Carryable>(), new[] { honey.GetComponent<Carryable>(), cone.GetComponent<Carryable>() }, pants.GetComponent<Carryable>());
             repair.ConfigureHoneyBreak(seat, seatStand, sitClip);
+            repair.ConfigureHoneySafe(HoneyHideout(root, coolerMaterial), HoneySafeRadius);
             repair.ConfigureToolSpots(toolSpots);
             view.Configure(car, departEnd, exhaust);
             view.ConfigureTraps(honeyClue, coneClue, oilSplash, Cue("SFX_StoneShatter"), Cue("SFX_Horn"));
@@ -368,6 +387,49 @@ namespace BetterTogether.EditorTools.V2
             hud.transform.SetParent(root, false);
             hud.AddComponent<RepairHUD>();
             return true;
+        }
+
+        // His chair, the table and its legs, the other chair and the cooler: at their prefab places plus PicnicShift (idempotent).
+        private static void MovePicnic(Transform map)
+        {
+            var moved = 0;
+            foreach (var t in map.GetComponentsInChildren<Transform>(true))
+            {
+                if (t.parent == null || t.parent.name != CampBaseName)
+                    continue;
+                var index = System.Array.IndexOf(PicnicNames, t.name);
+                if (index < 0)
+                    continue;
+
+                Undo.RecordObject(t, "Move picnic");
+                t.localPosition = PicnicHome[index] + PicnicShift;
+                if (PrefabUtility.IsPartOfPrefabInstance(t))
+                    PrefabUtility.RecordPrefabInstancePropertyModifications(t);
+                moved++;
+            }
+
+            if (moved < PicnicNames.Length)
+                Debug.LogWarning($"{LogPrefix} Moved {moved} of {PicnicNames.Length} picnic pieces (chair, table, cooler) under {CampBaseName}: check the camp's names.");
+        }
+
+        // The gnomes' hiding place for his honey: a point on the walkable ground with a small ring of stones around it (no colliders:
+        // nothing to trip on, and the jar rests on the ground inside it).
+        private static Transform HoneyHideout(Transform root, Material stoneSource)
+        {
+            var hideout = Point(root, "EsconditeMiel", Vector3.zero);
+            hideout.position = OnNavMesh(HoneySafePosition);
+            var stone = Tinted(stoneSource, new Color(0.52f, 0.5f, 0.47f), "PiedraEscondite");
+            const int stones = 7;
+            for (var i = 0; i < stones; i++)
+            {
+                var angle = i * Mathf.PI * 2f / stones;
+                var size = 0.22f + 0.06f * (i % 3);
+                var at = new Vector3(Mathf.Cos(angle), 0f, Mathf.Sin(angle)) * (HoneySafeRadius * 0.85f) + Vector3.up * (size * 0.3f);
+                var piece = Box(hideout, "Piedra", at, new Vector3(size, size * 0.6f, size * 0.8f), stone, -1);
+                piece.localRotation = Quaternion.Euler(0f, angle * Mathf.Rad2Deg + 25f * (i % 2), 8f * (i % 3 - 1));
+            }
+
+            return hideout;
         }
 
         private static Transform FindCar(Transform map)

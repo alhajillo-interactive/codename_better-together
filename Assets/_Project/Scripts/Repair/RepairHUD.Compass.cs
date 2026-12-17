@@ -18,7 +18,7 @@ namespace BetterTogether.Repair
     /// </summary>
     public sealed partial class RepairHUD
     {
-        private const int CompassSlots = 6;
+        private const int CompassSlots = 7;
         private const int CompassObjective = 0;
         private const float CompassHalfAngle = 90f;  // Degrees from the camera's forward to either end of the strip.
         private const float CompassSameSpot = 2f;    // A key place this close to the mission's target is the mission's marker.
@@ -141,6 +141,9 @@ namespace BetterTogether.Repair
             var them = CamperTransform();
             if (them != null)
                 slot = AddCompass(slot, them.position, Loc.T("objetivo.f_campista"), _compassCamperColor, now);
+            // The gnomes' hiding place for his honey, while the honey act is on.
+            if (repair.HasHoneySafe && repair.HoneyActOn)
+                slot = AddCompass(slot, repair.HoneySafePoint, Loc.T("objetivo.f_escondite"), _compassCream, now);
             for (var trap = TrapKind.Honey; trap <= TrapKind.Cone && slot < CompassSlots; trap++)
             {
                 var ingredient = repair.GetIngredient(trap);

@@ -22,8 +22,8 @@ namespace BetterTogether.Cinematics
     /// and gets no replay. Everything here is local presentation: nothing replicated is read beyond the camper's shown pose, nothing
     /// is written, the simulation and the match clock keep running, and the bots keep playing.</para>
     /// <para>Two shots with the gameplay camera taken over by Cinemachine (as in <see cref="BurrowDoorCinematic"/>): a three-quarter
-    /// close-up of his face as the honey splats on it, then a wider shot circling him while the bees come out of the honey and swarm
-    /// his head; then a blend back. Letterbox bars and a skip hint; Space, Enter or the pad's South/Start skip it once the hit is
+    /// close-up of his face as a jet of honey flies from the engine and splashes all over it, then a wider shot following him while
+    /// the bees fly in and chase him as he runs (CampistaBot.BeeFlee); then a blend back. Letterbox bars and a skip hint; Space, Enter or the pad's South/Start skip it once the hit is
     /// seen. The honey on his face and the bees stay a while after the camera is back, for everyone.</para>
     /// <para>The component builds itself if the scene has none (defaults); put one in the scene to tune it or give it materials
     /// and sounds.</para>
@@ -41,17 +41,18 @@ namespace BetterTogether.Cinematics
 
         [Header("Shot 1: the hit, close on his face")]
         [Tooltip("Seconds of the close-up.")]
-        [SerializeField, Min(0.2f)] private float _impactSeconds = 1.6f;
+        [SerializeField, Min(0.2f)] private float _impactSeconds = 2f;
         [Tooltip("Distance (m) from his face at the start and at the end of the push-in.")]
-        [SerializeField] private Vector2 _impactDistance = new(1.25f, 0.85f);
+        [SerializeField] private Vector2 _impactDistance = new(1.6f, 0.85f);
         [Tooltip("Degrees around him from straight in front (to his right), so the bench in front of him is not in the way.")]
         [SerializeField, Range(0f, 120f)] private float _impactYaw = 50f;
         [Tooltip("Height (m) of the camera relative to his face (a little low makes him bigger).")]
         [SerializeField] private float _impactHeight = -0.05f;
         [Tooltip("Field of view at the start and end of the close-up.")]
-        [SerializeField] private Vector2 _impactFov = new(46f, 36f);
-        [Tooltip("Seconds after the start when the honey hits his face (FOV kick, shake, splat).")]
-        [SerializeField, Min(0f)] private float _hitAt = 0.15f;
+        [SerializeField] private Vector2 _impactFov = new(50f, 36f);
+        [Tooltip("Seconds after the start when the honey hits his face (FOV kick, shake, splat). Before it the jet of honey flies from " +
+                 "the engine to his face, in the shot.")]
+        [SerializeField, Min(0f)] private float _hitAt = 0.45f;
         [Tooltip("Height (m) of the middle of his face above his head bone (the bone sits at the base of the skull).")]
         [SerializeField] private float _faceHeight = 0.08f;
         [Tooltip("Degrees the close-up's field of view kicks wider when the honey hits.")]
@@ -61,9 +62,9 @@ namespace BetterTogether.Cinematics
 
         [Header("Shot 2: the aftermath, circling him")]
         [Tooltip("Seconds of the wide shot.")]
-        [SerializeField, Min(0f)] private float _aftermathSeconds = 2f;
-        [Tooltip("Distance (m) from him.")]
-        [SerializeField, Min(0.3f)] private float _aftermathDistance = 2.1f;
+        [SerializeField, Min(0f)] private float _aftermathSeconds = 2.6f;
+        [Tooltip("Distance (m) from him (he runs from the bees during this shot: a little wider keeps him and the swarm in frame).")]
+        [SerializeField, Min(0.3f)] private float _aftermathDistance = 2.6f;
         [Tooltip("Height (m) relative to his face.")]
         [SerializeField] private float _aftermathHeight = 0.45f;
         [Tooltip("Degrees the camera circles around him during the shot.")]
@@ -81,7 +82,7 @@ namespace BetterTogether.Cinematics
         [Tooltip("Seconds of the blend back when skipped.")]
         [SerializeField, Min(0f)] private float _skipBlend = 0.3f;
         [Tooltip("Seconds before it can be skipped, so the hit itself is always seen.")]
-        [SerializeField, Min(0f)] private float _skipAfter = 0.6f;
+        [SerializeField, Min(0f)] private float _skipAfter = 0.8f;
         [Tooltip("Height of each letterbox bar, as a fraction of the screen.")]
         [SerializeField, Range(0f, 0.2f)] private float _barHeight = 0.09f;
 
@@ -272,8 +273,10 @@ namespace BetterTogether.Cinematics
                 face = FacePointNow(camper, head);
                 var shot = PrankCinematicPlan.ShotAt(t, _impactSeconds, _aftermathSeconds);
 
-                // The close-up keeps pushing in under the blend to the wide shot, so it never freezes mid-blend.
-                var k = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(t / (_impactSeconds + _blendBetween)));
+                // The close-up keeps pushing in under the blend to the wide shot, so it never freezes mid-blend: slow while the jet
+                // flies, then a quick push onto his face once it lands (ease out).
+                var push = Mathf.Clamp01(t / (_impactSeconds + _blendBetween));
+                var k = 1f - (1f - push) * (1f - push) * (1f - push);
                 var kick = hit ? _hitFovKick * Mathf.Exp(-(t - _hitAt) * 7f) : 0f;
                 if (shot == PrankShot.Impact || t < _impactSeconds + _blendBetween)
                     Place(_impact, ShotPosition(face, impactDirection, Mathf.Lerp(_impactDistance.x, _impactDistance.y, k), _impactHeight),
@@ -294,7 +297,7 @@ namespace BetterTogether.Cinematics
                         _aftermath.gameObject.SetActive(true);
                     }
 
-                    // 2. The aftermath: wider, a little higher, circling him while the bees swarm his head.
+                    // 2. The aftermath: wider, a little higher, circling him while the bees come for him and he runs.
                     var a = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((t - _impactSeconds) / Mathf.Max(0.01f, _aftermathSeconds)));
                     var direction = Quaternion.AngleAxis(_aftermathOrbit * a, Vector3.up) * aftermathStartDirection;
                     Place(_aftermath, ShotPosition(face, direction, _aftermathDistance, _aftermathHeight), face + Vector3.up * 0.1f,

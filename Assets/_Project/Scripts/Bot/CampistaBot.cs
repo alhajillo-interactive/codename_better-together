@@ -357,9 +357,12 @@ namespace BetterTogether.Bot
             // A tantrum (a stage edge of the rage) or a disaster's reaction: he stands there, then goes on.
             if (TickRage(dt))
             {
-                Stop();
+                // After the honey in his face he runs from the bees (CampistaBot.BeeFlee); otherwise he stands there.
+                var fleeing = TickBeeFlee();
+                if (!fleeing)
+                    Stop();
                 // Startled by a thrown item: he turns to where it came from before going there.
-                if (Alerted)
+                if (Alerted && !fleeing)
                     Face(_investigatePoint);
                 UpdateKick();
                 Move(dt);
@@ -727,10 +730,11 @@ namespace BetterTogether.Bot
             }
 
             // Every step starts with a short stop where he faces what he goes for and says it (CampistaBot.Routine).
-            // The honey break first (it sets its own piece of work), then the step itself.
-            if (step != RepairStep.Repair)
+            // The honey break first, from the start of the act (Bryan, 2026-12-17: the honey before the engine; it sets its own piece
+            // of work), then the step itself.
+            if (step > RepairStep.Repair)
                 StopGuardingHoney();
-            if (step == RepairStep.Repair && HoneyBreak())
+            if (step <= RepairStep.Repair && HoneyBreak())
                 return;
             SetWorkBranch(WorkStep + (int)step);
             var engine = _repair.EngineItem;

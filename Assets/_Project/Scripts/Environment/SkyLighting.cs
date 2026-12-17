@@ -40,6 +40,9 @@ namespace BetterTogether.Environment
         private float _drivenTimeOfDay;
         private bool _isDriven;
 
+        /// <summary>The time of day the scene was lit with (its edit-mode preview).</summary>
+        public float PreviewTimeOfDay => _previewTimeOfDay;
+
         /// <summary>Current time of day in 0..1: the driven value when a clock sets it, otherwise the preview.</summary>
         public float TimeOfDay => _isDriven ? _drivenTimeOfDay : _previewTimeOfDay;
 

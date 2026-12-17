@@ -117,6 +117,14 @@ namespace BetterTogether.Repair
         [SerializeField] private Transform _seatStand;
         [Tooltip("Looping seated pose, sampled onto the camper's model while he sits (humanoid clip).")]
         [SerializeField] private AnimationClip _sitClip;
+        [Tooltip("The gnomes' hiding place for his stolen honey (Bryan, 2026-12-17: \"roba la miel y ponla en un lugar seguro\"). A jar " +
+                 "left there stays hidden for the rest of the act; anywhere else it goes back to his table after a while. Empty: no " +
+                 "hiding place, a stolen jar goes straight to the engine as before.")]
+        [SerializeField] private Transform _honeySafe;
+        [Tooltip("Radius (m) of the hiding place, on the ground.")]
+        [SerializeField, Min(0.3f)] private float _honeySafeRadius = 1.4f;
+        [Tooltip("How far (m) above or below the hiding place's point a jar still counts as in it.")]
+        [SerializeField, Min(0.1f)] private float _honeySafeHeight = 1f;
 
         [Header("Molestias: no Disaster, they cost the camper time")]
         [SerializeField, Min(0.2f), Tooltip("Hold for a gnome to honk the horn (a false alarm).")] private float _holdHorn = 0.8f;
@@ -157,6 +165,8 @@ namespace BetterTogether.Repair
         // The gnomes already stole his honey once this match: a jar he gets back after that is no longer marked as his, so one act
         // scores one steal (a gnome could otherwise drop it on his table and take it again for points).
         [Networked] private NetworkBool HoneyStealScored { get; set; }
+        // The stolen jar lies in the gnomes' hiding place (set by the authority every tick from where it rests).
+        [Networked] private NetworkBool HoneyHidden { get; set; }
         // Which hiding place the tool box starts at this match (index into _toolSpots).
         [Networked] private byte ToolSpotIndex { get; set; }
 
@@ -233,6 +243,18 @@ namespace BetterTogether.Repair
         /// <summary>Where the honey waits on the side table by his chair.</summary>
         public Vector3 HoneyTablePoint => HoneyRoutine ? _pinPoints[SlotHoneyTable].position : transform.position;
 
+        /// <summary>The level has the gnomes' hiding place for the stolen honey.</summary>
+        public bool HasHoneySafe => _honeySafe != null && HoneyRoutine;
+
+        /// <summary>The gnomes' hiding place for the stolen honey (the table when the level has none).</summary>
+        public Vector3 HoneySafePoint => _honeySafe != null ? _honeySafe.position : HoneyTablePoint;
+
+        /// <summary>Radius (m) of the hiding place.</summary>
+        public float HoneySafeRadius => _honeySafeRadius;
+
+        /// <summary>The stolen jar lies hidden in the gnomes' hiding place (it waits there for the engine on the bench).</summary>
+        public bool HoneyStashed => _isSpawned && HasHoneySafe && HoneyHidden && HoneyStageValue == HoneyStage.Taken;
+
         /// <summary>The chair: where his hips go when he sits (forward: where he looks). Null: no chair, he waits standing.</summary>
         public Transform Seat => _seat;
 
@@ -298,10 +320,12 @@ namespace BetterTogether.Repair
 
             return trap switch
             {
-                // Act 1: on the engine while it rests (in the car or on the bench), before it is repaired; closed once it blew.
-                // Shut while the camper bot works at the engine (CampistaBot.EngineWork): the gnomes lure him away first.
+                // Act 1: on the engine while it rests on the bench (with the honey break first: Bryan, 2026-12-17; a scene without it
+                // also in the car), before it is repaired; closed once it blew. Shut while the camper bot works at the engine
+                // (CampistaBot.EngineWork): the gnomes lure him away first.
                 TrapKind.Honey => EngineWork.HoneyWindow(
-                    (StepValue == RepairStep.TakeEngine && EngineInCar || StepValue == RepairStep.Repair && EngineOnBench)
+                    HoneyStash.EngineTakesHoney(HoneyRoutine, StepValue == RepairStep.TakeEngine && EngineInCar,
+                        StepValue == RepairStep.Repair && EngineOnBench)
                     && !ActSabotaged(1) && HoneyStageValue != HoneyStage.Eaten,
                     StepValue == RepairStep.Repair && CamperWorksOnEngine),
                 // Act 2: from the moment the engine is to be mounted until the car starts.
@@ -329,6 +353,9 @@ namespace BetterTogether.Repair
         /// </summary>
         public bool HoneyActOn => _isSpawned && !IsArmed(TrapKind.Honey) && !ActSabotaged(1) && StepValue <= RepairStep.Repair
                                   && HoneyStageValue != HoneyStage.Eaten;
+
+        /// <summary>The engine rests on the bench in the repair step: the honey goes on it there (once he is lured away from it).</summary>
+        public bool EngineReadyForHoney => _isSpawned && StepValue == RepairStep.Repair && EngineOnBench;
 
         /// <summary>The cone's act has not started yet (Act 1 still running): the cone can be fetched and kept for it.</summary>
         public bool ConeActAhead => _isSpawned && !IsArmed(TrapKind.Cone) && !ActSabotaged(2) && StepValue < RepairStep.MountEngine;
@@ -385,6 +412,13 @@ namespace BetterTogether.Repair
             _seatStand = seatStand;
             _sitClip = sitClip;
         }
+
+        /// <summary>Editor (CarRepairBuilder): the gnomes' hiding place for the stolen honey.</summary>
+        public void ConfigureHoneySafe(Transform safe, float radius)
+        {
+            _honeySafe = safe;
+            _honeySafeRadius = Mathf.Max(0.3f, radius);
+        }
 #endif
 
         public override void Spawned()
@@ -418,6 +452,7 @@ namespace BetterTogether.Repair
             PantsOff = false;
             HoneyStageValue = HoneyStage.InCamper;
             HoneyStealScored = false;
+            HoneyHidden = false;
             _pinEngineNextTick = true;
             for (var i = 0; i < _ingredientTouched.Length; i++)
                 _ingredientTouched[i] = false;
@@ -620,10 +655,12 @@ namespace BetterTogether.Repair
                 if (spot == EngineSpot && HoneyRoutine && StepValue <= RepairStep.Repair && !IsArmed(TrapKind.Honey) && !ActSabotaged(1))
                     return HoneyStageValue switch
                     {
-                        // A human camper (or a bot without the break) never takes it out: it comes out by itself at the Repair step.
+                        // A human camper (or a bot without the break) never takes it out: it comes out to his table by itself.
                         HoneyStage.InCamper or HoneyStage.Carried when !BotPlaysHoneyBreak => Loc.T("reparacion.sabotea_miel_pronto"),
                         HoneyStage.InCamper or HoneyStage.Carried => Loc.T("reparacion.sabotea_miel_espera"),
                         HoneyStage.Eaten => Loc.T("reparacion.miel_comida"),
+                        // The engine still in the car: the honey goes on it once it is on the bench (steal it and hide it first).
+                        _ when !EngineReadyForHoney => Loc.T("reparacion.sabotea_miel_luego"),
                         _ => Loc.T("reparacion.sabotea_miel"),
                     };
                 return CanHonk(spot) ? Loc.T("reparacion.tocar_bocina") : string.Empty;
@@ -700,6 +737,7 @@ namespace BetterTogether.Repair
                     : ActSabotaged(1) ? Loc.T("reparacion.miel_estallo")
                     : HoneyStageValue == HoneyStage.Eaten ? Loc.T("reparacion.miel_comida")
                     : StepValue == RepairStep.Repair && CamperWorksOnEngine ? Loc.T("reparacion.miel_alejalo")
+                    : HoneyActOn && HasHoneySafe && !EngineReadyForHoney ? Loc.T("reparacion.miel_aun_no")
                     : HoneyActOn ? Loc.T("reparacion.miel_espera")
                     : Loc.T("reparacion.miel_tarde"),
                 // At the hood or the bench without the engine (it moved): say where it is, not nothing.
@@ -1072,9 +1110,9 @@ namespace BetterTogether.Repair
             if (MatchManager.Instance == null || MatchManager.Instance.Phase != MatchPhase.Playing)
                 return;
 
-            // A human camper has no honey break: once the engine is on the bench his honey is on the side table, for the gnomes. The same
-            // when no bot plays it (none spawned, or his honey break is switched off).
-            if (HoneyRoutine && StepValue == RepairStep.Repair && HoneyStageValue == HoneyStage.InCamper && !BotPlaysHoneyBreak)
+            // A human camper has no honey break: from the start of the act his honey is on the side table, for the gnomes (the honey
+            // comes first, Bryan 2026-12-17). The same when no bot plays it (none spawned, or his honey break is switched off).
+            if (HoneyRoutine && StepValue <= RepairStep.Repair && HoneyStageValue == HoneyStage.InCamper && !BotPlaysHoneyBreak)
                 PutHoneyOnTable();
 
             UpdateIngredients();
@@ -1141,6 +1179,15 @@ namespace BetterTogether.Repair
             MatchManager.Instance != null && MatchManager.Instance.HasBotCamper && BetterTogether.Bot.CampistaBot.Instance != null
             && BetterTogether.Bot.CampistaBot.Instance.PlaysHoneyBreak;
 
+        // The gnomes' hiding place holds this point (a jar at rest there).
+        private bool InHoneySafe(Vector3 position)
+        {
+            if (!HasHoneySafe)
+                return false;
+            var offset = position - _honeySafe.position;
+            return HoneyStash.InHidingPlace(offset.x, offset.y, offset.z, _honeySafeRadius, _honeySafeHeight);
+        }
+
         // The hidden home is inside the caravan's body: only a jar that really came back there (a respawn) is that close; one dropped
         // against the caravan's side by its door is not.
         private bool NearHoneyHome(Vector3 position) => (position - _pinPoints[SlotHoneyHome].position).sqrMagnitude < 0.3f * 0.3f;
@@ -1169,7 +1216,12 @@ namespace BetterTogether.Repair
                             HoneyStealScored = true;
                         HoneyStageValue = HoneyStage.Taken;
                     }
-                    if (HoneyStageValue != HoneyStage.Taken || item.IsPinned)
+                    // Resting in the gnomes' hiding place: it stays there, hidden from him, for the rest of the act.
+                    var hidden = HoneyStageValue == HoneyStage.Taken && !item.IsPinned && !item.IsHeld && !item.Inert
+                                 && InHoneySafe(item.transform.position);
+                    if (HoneyHidden != hidden)
+                        HoneyHidden = hidden;
+                    if (HoneyStageValue != HoneyStage.Taken || item.IsPinned || hidden)
                     {
                         _ingredientTouched[i] = false;
                         _ingredientRestSince[i] = -1f;
@@ -1192,7 +1244,7 @@ namespace BetterTogether.Repair
 
                 if (_ingredientRestSince[i] < 0f)
                     _ingredientRestSince[i] = Time.time;
-                else if (Time.time - _ingredientRestSince[i] >= _ingredientReturn)
+                else if (HoneyStash.GoesBackToTable(false, Time.time - _ingredientRestSince[i], _ingredientReturn))
                 {
                     if (i == (int)TrapKind.Honey && HoneyRoutine && HoneyActOn)
                     {

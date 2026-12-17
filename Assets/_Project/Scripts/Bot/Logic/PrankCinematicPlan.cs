@@ -74,6 +74,28 @@ namespace BetterTogether.Bot.Logic
             return 1f + (s + 1f) * u * u * u + s * u * u;
         }
 
+        /// <summary>
+        /// Share of the way something that lags behind a moving target closes in one frame of <paramref name="dt"/> seconds, at
+        /// <paramref name="rate"/> per second (exponential follow, the same feel at any frame rate): 0 with no time or rate, never 1.
+        /// </summary>
+        public static float FollowFactor(float dt, float rate)
+        {
+            if (dt <= 0f || rate <= 0f)
+                return 0f;
+            return 1f - (float)System.Math.Exp(-rate * dt);
+        }
+
+        /// <summary>
+        /// Height above the straight line of something thrown in an arc that peaks at <paramref name="peak"/> halfway, at
+        /// <paramref name="k"/> (0..1) of the way: 0 at both ends.
+        /// </summary>
+        public static float Arc(float k, float peak)
+        {
+            if (k <= 0f || k >= 1f)
+                return 0f;
+            return 4f * peak * k * (1f - k);
+        }
+
         private static float Positive(float value) => value > 0f ? value : 0f;
     }
 }

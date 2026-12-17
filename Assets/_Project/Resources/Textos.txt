@@ -293,7 +293,7 @@ campistabot.mi_miel	Primero, mi miel…	First, my honey…	Primeiro, meu mel…
 campistabot.como_miel	¡Mmm, mi miel!	Mmm, my honey!	Hum, meu mel!
 campistabot.a_mi_silla	A mi silla, con mi miel	To my chair, with my honey	Para a minha cadeira, com meu mel
 campistabot.sentado	Aquí nadie me quita la miel	Nobody takes my honey here	Aqui ninguém tira meu mel
-campistabot.sin_miel	¿¡Mi miel!? Bah…	My honey?! Bah…	Meu mel?! Aff…
+campistabot.sin_miel	¿¡Mi miel!? ¡¿Quién fue?!	My honey?! Who did this?!	Meu mel?! Quem foi?!
 campistabot.casi_miel	Un ratito más y me la como…	A little longer and I'll eat it…	Mais um pouquinho e eu como…
 campistabot.ladrones	¿¡Mi miel!? ¡Ladrones!	My honey?! Thieves!	Meu mel?! Ladrões!
 campistabot.casi_motor	Ya casi queda este motor…	This engine is almost done…	Este motor está quase pronto…
@@ -429,7 +429,7 @@ reparacion.miel_espera	Espera: el motor va a la mesa	Wait: the engine is going t
 reparacion.miel_alejalo	Está trabajando en el motor: aléjalo primero	He is working on the engine: get him away first	Ele está mexendo no motor: afaste-o primeiro
 reparacion.sabotea_miel	Sabotea el motor con la miel del campista	Sabotage the engine with the camper's honey	Sabote o motor com o mel do campista
 reparacion.sabotea_miel_espera	Aquí va la miel: espera a que el campista la saque	The honey goes here: wait till he takes it out	O mel vai aqui: espere ele tirar o mel
-reparacion.sabotea_miel_pronto	Aquí va la miel: saldrá cuando el motor esté en la mesa	Honey goes here: it comes out once the engine is on the bench	O mel vai aqui: ele sai quando o motor estiver na bancada
+reparacion.sabotea_miel_pronto	Aquí va la miel: primero róbasela al campista	Honey goes here: steal it from the camper first	O mel vai aqui: primeiro roube do campista
 objeto.miel_campista	miel del campista	the camper's honey	o mel do campista
 reparacion.miel_puesta	La miel ya está puesta	The honey is already on	O mel já está colocado
 reparacion.miel_estallo	Ya estalló: el Acto 1 es de ustedes	It already blew: Act 1 is yours	Já explodiu: o Ato 1 é de vocês
@@ -533,3 +533,11 @@ reparacion.miel_motor_carro	El motor aún está en el carro	The engine is still 
 reparacion.miel_motor_mesa	El motor está en la mesa	The engine is on the bench	O motor está na bancada
 objetivo.miel_sigue_motor	Sigue el motor: ahí le echarán la miel	Follow the engine: that is where the honey goes	Siga o motor: é nele que vai o mel
 cinematica.saltar	Espacio: saltar	Space: skip	Espaço: pular
+reparacion.sabotea_miel_luego	Aquí va la miel cuando el motor esté en la mesa	Honey goes here once the engine is on the bench	O mel vai aqui quando o motor estiver na bancada
+reparacion.miel_aun_no	Aún no: escóndela hasta que el motor esté en la mesa	Not yet: hide it till the engine is on the bench	Ainda não: esconda até o motor estar na bancada
+objetivo.trampa_miel_roba	Roba la miel y ponla en un lugar seguro	Steal the honey and put it somewhere safe	Roube o mel e coloque em um lugar seguro
+objetivo.miel_esconde	Lleva la miel al escondite	Take the honey to the hiding place	Leve o mel para o esconderijo
+objetivo.f_escondite	Escondite	Hideout	Esconderijo
+objetivo.miel_escondida	La miel está a salvo: espera a que lleve el motor a la mesa	The honey is safe: wait till he takes the engine to the bench	O mel está seguro: espere ele levar o motor para a mesa
+objetivo.miel_saca_escondite	Saca la miel del escondite, aleja al campista y échasela al motor	Get the honey from the hideout, lure the camper away and pour it on the engine	Pegue o mel do esconderijo, afaste o campista e jogue no motor
+objetivo.tip_miel	Tip: las piedras y los cocos suelen tener un buen poder de convencimiento.	Tip: rocks and coconuts tend to be very persuasive.	Dica: pedras e cocos costumam ter um ótimo poder de convencimento.

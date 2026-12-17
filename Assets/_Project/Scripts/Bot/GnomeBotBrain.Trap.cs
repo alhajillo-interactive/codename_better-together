@@ -176,6 +176,16 @@ namespace BetterTogether.Bot
                 _trapStart = now;
             }
 
+            // The honey before the engine is on the bench (Bryan, 2026-12-17): the jar goes to the gnomes' hiding place first, and waits
+            // there for the engine (a later run takes it out again, PickTrap).
+            if (trap == TrapKind.Honey
+                && HoneyStash.CarryToHidingPlace(repair.HasHoneySafe, repair.WindowOpen(trap), repair.EngineReadyForHoney))
+            {
+                if (MoveNear(repair.HoneySafePoint, now, dt, HoneyStashArrive))
+                    DropTrap("stashed"); // Puts the jar down right there.
+                return true;
+            }
+
             var spot = SpotFor(repair, trap);
             if (spot == null)
             {
@@ -385,8 +395,15 @@ namespace BetterTogether.Bot
             return true;
         }
 
-        // The window is open now.
-        private static bool StillPossible(CarRepair repair, TrapKind trap) => repair.WindowOpen(trap);
+        // The window is open now; or, for the honey, it is worth taking: off his table to the hiding place, or out of the hiding place
+        // once the engine is on the bench (also while he works at it: the carrier waits and the others lure him away).
+        private static bool StillPossible(CarRepair repair, TrapKind trap) =>
+            trap == TrapKind.Honey
+                ? HoneyStash.WorthTaking(repair.WindowOpen(trap), repair.HoneyActOn && repair.HoneyRoutine, repair.HoneyStashed,
+                    repair.EngineReadyForHoney)
+                : repair.WindowOpen(trap);
+
+        private const float HoneyStashArrive = 0.7f; // How close to the hiding place's point the carrier puts the jar down (m).
 
         private static RepairSpot SpotFor(CarRepair repair, TrapKind trap) => trap == TrapKind.Honey ? repair.EngineSpot : repair.Exhaust;
 
