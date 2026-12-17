@@ -62,6 +62,7 @@ namespace BetterTogether.UI
         [SerializeField] private float _urgentSeconds = 10f;
 
         [Header("Objectives")]
+        [SerializeField] private ObjectivePanel _objectives;
         [SerializeField] private TMP_Text _objectivesTitle;
         [SerializeField] private TMP_Text[] _objectiveTexts;
         [Tooltip("Opacity of the objective icon once its line is done (or while it is a muted hint).")]
@@ -161,6 +162,8 @@ namespace BetterTogether.UI
         /// <summary>True while the end screen is up (other HUD parts must not show themselves then).</summary>
         public bool EndScreenShown => _endShown;
 
+        public ObjectivePanel Objectives => _objectives != null ? _objectives : (_objectives = GetComponentInChildren<ObjectivePanel>(true));
+
         /// <summary>Shows a message in the announcer of this client only. Safe to call without a HUD.</summary>
         public static void AnnounceLocal(string text, Color color)
         {
@@ -177,7 +180,7 @@ namespace BetterTogether.UI
         {
             Huds.Remove(this);
             Huds.Add(this);
-            // A scene with the car repair has its own panel (RepairHUD), also in the lobby before the repair is spawned.
+            // RepairHUD supplies this same panel in car levels, including worlds preloaded from the lobby.
             _sceneHasRepair = FindFirstObjectByType<BetterTogether.Repair.CarRepair>() != null;
             _clockPunch = UIPunch.Of(_clock);
             _titlePunch = UIPunch.Of(_endTitle);
@@ -341,15 +344,29 @@ namespace BetterTogether.UI
         // of role or milestone rebuilds all of them. Texts are literals or SetText formats: nothing allocates per frame.
         private void UpdateObjectives(bool playing)
         {
-            // A level with a list of pranks or the car repair has its own panel: this one would tell the old goals.
-            if (_sceneHasRepair || TravesuraLayout.Current != null || BetterTogether.Repair.CarRepair.Current != null)
+            var panel = Objectives;
+            if (panel == null) return;
+            var match = MatchManager.Instance;
+            // Other modes own the same panel. Releasing our ownership never hides another mode's content.
+            if (!playing || _sceneHasRepair || TravesuraLayout.Current != null ||
+                BetterTogether.Repair.CarRepair.Current != null || (match != null && match.MissionsRunning))
             {
-                var root = _objectivesTitle.transform.parent.parent.gameObject;
-                if (root.activeSelf)
-                    root.SetActive(false);
-
+                panel.Hide(this);
                 return;
             }
+
+            if (panel.Show(this))
+            {
+                _titleVariant = -1;
+                foreach (var line in _lines)
+                {
+                    line.Key = int.MinValue;
+                    line.Known = false;
+                    line.StampKind = -1;
+                    line.IconKind = (UiIcon)255;
+                }
+            }
+            panel.ClearCounter();
 
             var local = PlayerCharacter.Local;
             var camper = local == null || local.Role == PlayerRole.Camper;
@@ -425,6 +442,9 @@ namespace BetterTogether.UI
                     ShowPlain(3, variant, false, false, sausageIcon, Loc.T("hud.que_no_coma"), 0, playing);
                     break;
             }
+            var next = 0;
+            while (next < ObjectiveCount - 1 && _lines[next].Done) next++;
+            panel.SetVisibleRows(1, next);
         }
 
         // Icon of the featured sausage for its cook state.
@@ -489,7 +509,7 @@ namespace BetterTogether.UI
         private bool UpdateLine(int index, bool done, int key, bool playing, bool muted, UiIcon icon)
         {
             var line = _lines[index];
-            var changed = line.Known && done != line.Done && playing;
+            var changed = line.Known && done != line.Done && playing && line.Text.gameObject.activeInHierarchy;
 
             if (changed)
             {

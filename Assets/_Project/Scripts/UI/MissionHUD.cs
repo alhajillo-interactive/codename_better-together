@@ -18,11 +18,7 @@ namespace BetterTogether.UI
     {
         private const int SwarmTexturePixels = 64;
 
-        [Tooltip("List shown during a match with missions.")]
-        [SerializeField] private GameObject _panel;
-        [SerializeField] private TMP_Text _title;
-        [Tooltip("One line per photo; the gnomes use only the first.")]
-        [SerializeField] private TMP_Text[] _rows;
+        [SerializeField] private ObjectivePanel _objectives;
         [Tooltip("Message while a reward is running.")]
         [SerializeField] private TMP_Text _banner;
         [Tooltip("Parent of the swarm, shown over the camper's raised camera.")]
@@ -43,10 +39,14 @@ namespace BetterTogether.UI
         private PlayerRole _shownRole;
         private int _shownState = -1;
         private int _shownSeed;
+        private Language _shownLanguage;
         private int _lastDone;
         private bool _hasDone;
         private bool _swarmOn;
         private bool _rewardsSeen;
+
+        private ObjectivePanel Objectives => _objectives != null ? _objectives :
+            (_objectives = GetComponentInParent<MatchHUD>(true)?.Objectives);
 
         private void Awake()
         {
@@ -67,9 +67,19 @@ namespace BetterTogether.UI
 
         private void LateUpdate()
         {
+            if (_shownLanguage != Loc.Current)
+            {
+                _shownLanguage = Loc.Current;
+                _shownState = -1;
+            }
             var match = MatchManager.Instance;
             var layout = MissionLayout.Current;
             var local = PlayerCharacter.Local;
+            if (BetterTogether.Repair.CarRepair.Current != null || Objectives == null)
+            {
+                Hide();
+                return;
+            }
             if (match != null && local != null && match.TravesurasRunning)
             {
                 ShowTravesuras(match, local.Role == PlayerRole.Camper);
@@ -82,11 +92,11 @@ namespace BetterTogether.UI
                 return;
             }
 
-            if (!_panel.activeSelf)
-                _panel.SetActive(true);
+            if (Objectives.Show(this)) _shownState = -1;
 
             var camper = local.Role == PlayerRole.Camper;
             var done = camper ? CountPhotos(match) : match.ButterflyTotal;
+            Objectives.SetCounter(done, camper ? MissionLayout.PhotoTasks : layout.ButterfliesNeeded);
             var state = (camper ? PhotoMask(match) : match.ButterflyTotal) | (camper ? 1 << 8 : 0);
             if (state != _shownState || local.Role != _shownRole || match.Seed != _shownSeed)
             {
@@ -103,22 +113,21 @@ namespace BetterTogether.UI
         // The list of pranks: one line for each team, rewritten only when something changes.
         private void ShowTravesuras(MatchManager match, bool camper)
         {
-            if (!_panel.activeSelf)
-                _panel.SetActive(true);
+            if (Objectives.Show(this)) _shownState = -1;
 
             var list = TravesuraLayout.Current;
             var done = match.TravesurasDone;
+            Objectives.SetCounter(done, list.Needed);
             var active = match.ActiveTravesura;
             var isBoss = match.TravesuraBoss == PlayerCharacter.Local.Participant;
             var open = match.TravesuraOpenToAll;
-            var hidden = PlayerCharacter.Local.TryGetComponent<GardenDisguise>(out var disguise) && disguise.IsHiddenInGrass;
-            var state = done | ((active + 1) << 4) | (isBoss ? 1 << 8 : 0) | (camper ? 1 << 9 : 0) | (open ? 1 << 10 : 0) | (hidden ? 1 << 11 : 0) | (match.TravesuraBoss.Raw << 12);
+            var state = done | ((active + 1) << 4) | (isBoss ? 1 << 8 : 0) | (camper ? 1 << 9 : 0) | (open ? 1 << 10 : 0) | (match.TravesuraBoss.Raw << 12);
             UpdateSounds(done, list.Needed);
             if (state == _shownState)
                 return;
 
             _shownState = state;
-            _title.text = camper ? Loc.T("mision.gnomos_llevan", done, list.Needed) : Loc.T("mision.lista", done, list.Needed);
+            Objectives.SetTitle(Loc.T(camper ? "mision.gnomos_llevan" : "mision.lista"));
             string line;
             if (active < 0)
                 line = camper ? Loc.T("mision.disfruta") : Loc.T("mision.esperad");
@@ -131,12 +140,8 @@ namespace BetterTogether.UI
             else
                 line = Loc.T("mision.pregunta_jefe", BossName(match));
 
-            _rows[0].text = line;
-            _rows[0].gameObject.SetActive(true);
-            _rows[1].text = Loc.T(hidden ? "mision.oculto" : "mision.tab_manual");
-            _rows[1].gameObject.SetActive(true);
-            for (var i = 2; i < _rows.Length; i++)
-                _rows[i].gameObject.SetActive(false);
+            Objectives.SetVisibleRows(1);
+            Objectives.SetRow(0, line, ObjectiveRowState.Current);
         }
 
         private static string BossName(MatchManager match)
@@ -147,24 +152,26 @@ namespace BetterTogether.UI
 
         private void Refresh(MatchManager match, MissionLayout layout, bool camper)
         {
-            _title.text = Loc.T(camper ? "mision.encargos_fotos" : "mision.mision_gnomos");
+            Objectives.SetTitle(Loc.T(camper ? "mision.encargos_fotos" : "mision.mision_gnomos"));
+            Objectives.SetVisibleRows(1);
             if (camper)
             {
-                for (var slot = 0; slot < _rows.Length; slot++)
+                var next = -1;
+                for (var slot = 0; slot < MissionLayout.PhotoTasks; slot++)
                 {
-                    var label = PhotoLabel(layout, slot);
-                    _rows[slot].text = match.IsPhotoDone(slot) ? "<s>" + label + "</s>" : label;
-                    _rows[slot].gameObject.SetActive(true);
+                    if (match.IsPhotoDone(slot)) continue;
+                    next = slot;
+                    break;
                 }
+                Objectives.SetRow(0, next >= 0 ? PhotoLabel(layout, next) : Loc.T("mision.fotos_completas"),
+                    next >= 0 ? ObjectiveRowState.Current : ObjectiveRowState.Done);
 
                 return;
             }
 
             var caught = Mathf.Min(match.ButterflyTotal, layout.ButterfliesNeeded);
-            _rows[0].text = Loc.T("mision.mariposas", caught, layout.ButterfliesNeeded);
-            _rows[0].gameObject.SetActive(true);
-            for (var i = 1; i < _rows.Length; i++)
-                _rows[i].gameObject.SetActive(false);
+            Objectives.SetRow(0, Loc.T("mision.mariposas"),
+                caught >= layout.ButterfliesNeeded ? ObjectiveRowState.Done : ObjectiveRowState.Current);
         }
 
         private static string PhotoLabel(MissionLayout layout, int slot)
@@ -239,8 +246,7 @@ namespace BetterTogether.UI
 
         private void Hide()
         {
-            if (_panel.activeSelf)
-                _panel.SetActive(false);
+            Objectives?.Hide(this);
             if (_banner.gameObject.activeSelf)
                 _banner.gameObject.SetActive(false);
             if (_swarmRoot.activeSelf)

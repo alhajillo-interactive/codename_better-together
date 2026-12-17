@@ -148,6 +148,8 @@ namespace BetterTogether.Repair
         [Networked] private byte SabotageMask { get; set; }
         // Traps: which are armed (bit per TrapKind) and the clogged exhaust.
         [Networked] private byte ArmedMask { get; set; }
+        // Two bits per trap: collected, delivered, planted. Shared objective progress survives drops and trap consumption.
+        [Networked] private byte TrapObjectiveSteps { get; set; }
         [Networked] private NetworkBool Clogged { get; set; }
         [Networked] private TickTimer SootTimer { get; set; }
         // Presentation of a disaster: which trap blew last, and a sequence that changes on every blast.
@@ -263,6 +265,8 @@ namespace BetterTogether.Repair
 
         /// <summary>The looping seated pose (presentation).</summary>
         public AnimationClip SitClip => _sitClip;
+        public int ObjectiveStep(TrapKind trap) => _isSpawned ? (TrapObjectiveSteps >> ((int)trap * 2)) & 3 : 0;
+        public int HoneyHidingStep => _isSpawned ? (TrapObjectiveSteps >> 4) & 3 : 0;
         public bool IsClogged => _isSpawned && Clogged;
         public float SootRemaining => _isSpawned && SootTimer.IsRunning ? SootTimer.RemainingTime(Runner) ?? 0f : 0f;
         public float SootSeconds => _sootSeconds;
@@ -445,6 +449,7 @@ namespace BetterTogether.Repair
             DisasterCount = 0;
             SabotageMask = 0;
             ArmedMask = 0;
+            TrapObjectiveSteps = 0;
             Clogged = false;
             SootTimer = default;
             HornTimer = default;
@@ -936,6 +941,13 @@ namespace BetterTogether.Repair
             else
                 UseUp(carried);
             ArmedMask |= (byte)(1 << (int)trap);
+            SetObjectiveStep(trap, 3);
+        }
+
+        private void SetObjectiveStep(TrapKind trap, int step)
+        {
+            var shift = (int)trap * 2;
+            TrapObjectiveSteps = (byte)((TrapObjectiveSteps & ~(3 << shift)) | (step << shift));
         }
 
         private void Disarm(TrapKind trap) => ArmedMask = (byte)(ArmedMask & ~(1 << (int)trap));
@@ -1116,6 +1128,7 @@ namespace BetterTogether.Repair
                 PutHoneyOnTable();
 
             UpdateIngredients();
+            UpdateTrapObjectives();
             UpdatePants();
         }
 
@@ -1192,6 +1205,40 @@ namespace BetterTogether.Repair
         // against the caravan's side by its door is not.
         private bool NearHoneyHome(Vector3 position) => (position - _pinPoints[SlotHoneyHome].position).sqrMagnitude < 0.3f * 0.3f;
 
+        private void UpdateTrapObjectives()
+        {
+            var honey = GetIngredient(TrapKind.Honey);
+            if (HasHoneySafe && honey != null)
+            {
+                var hiddenStep = HoneyHidingStep;
+                if (HoneyStashed) hiddenStep = 3;
+                else if (honey.IsHeldByGnomes)
+                {
+                    var offset = honey.transform.position - HoneySafePoint;
+                    offset.y = 0f;
+                    hiddenStep = Mathf.Max(hiddenStep, offset.sqrMagnitude <= HoneySafeRadius * HoneySafeRadius ? 2 : 1);
+                }
+                TrapObjectiveSteps = (byte)((TrapObjectiveSteps & ~0x30) | (hiddenStep << 4));
+            }
+            for (var trap = TrapKind.Honey; trap <= TrapKind.Cone; trap++)
+            {
+                var item = GetIngredient(trap);
+                if (item == null || !item.IsHeldByGnomes || IsArmed(trap)) continue;
+                if (trap == TrapKind.Honey && HoneyRoutine && !EngineReadyForHoney) continue;
+                var spot = trap == TrapKind.Honey ? EngineSpot : Exhaust;
+                if (spot == null) continue;
+                var step = ObjectiveStep(trap);
+                if (step == 3)
+                {
+                    if (!WindowOpen(trap)) continue;
+                    step = 0;
+                }
+                var offset = item.transform.position - spot.Position;
+                offset.y = 0f;
+                SetObjectiveStep(trap, Mathf.Max(step, offset.sqrMagnitude <= _reach * _reach ? 2 : 1));
+            }
+        }
+
         // An ingredient someone carried and dropped away from its trap goes back to its source after a while.
         private void UpdateIngredients()
         {
@@ -1255,6 +1302,7 @@ namespace BetterTogether.Repair
                         PinHoney(SlotHoneyHome); // The act is over: it goes back into the caravan, out of reach (no second steal).
                     else
                         item.ResetForMatch();
+                    if (ObjectiveStep((TrapKind)i) < 3) SetObjectiveStep((TrapKind)i, 0);
                     _ingredientTouched[i] = false;
                     _ingredientRestSince[i] = -1f;
                 }

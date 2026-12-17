@@ -173,8 +173,8 @@ manual.campista_ayuda	Usa la cámara para paralizar a los gnomos.\nLleva al gnom
 manual.gnomo_titulo	Manual del Gnomo	Gnome's Handbook	Manual do Gnomo
 manual.gnomo_objetivo	Su objetivo: <b>completar {0} travesuras</b> antes de que el campista cene.	Your goal: <b>pull off {0} pranks</b> before the camper has dinner.	Seu objetivo: <b>completar {0} travessuras</b> antes que o campista jante.
 manual.gnomo_cuerpo	Solo hay una travesura activa. Al principio solo la lee el Jefe: ¡hablen!\nCada una necesita a dos gnomos distintos.\n\nUsa los botones indicados para interactuar con los objetos y ayudar a tus compañeros.\nSuban unos sobre otros para hacer una torre y llegar alto.\nMantén la interacción sobre un compañero en piedra para liberarlo. Si está enjaulado, vayan a la jaula.	Only one prank is active at a time. At first only the Boss can read it: talk!\nEach one needs two different gnomes.\n\nUse the indicated buttons to interact with objects and help your teammates.\nClimb on one another to build a tower and reach high places.\nHold the interaction on a teammate turned to stone to free them. If they are caged, go to the cage.	Só há uma travessura ativa por vez. No início só o Chefe consegue ler: conversem!\nCada uma precisa de dois gnomos diferentes.\n\nUse os botões indicados para interagir com os objetos e ajudar seus colegas.\nSubam uns sobre os outros para formar uma torre e chegar alto.\nSegure a interação sobre um colega em pedra para libertá-lo. Se estiver enjaulado, vá até a jaula.
-mision.gnomos_llevan	Los gnomos llevan {0} de {1}	The gnomes have {0} of {1}	Os gnomos têm {0} de {1}
-mision.lista	Lista de Travesuras: {0} / {1}	Prank list: {0} / {1}	Lista de Travessuras: {0} / {1}
+mision.gnomos_llevan	Travesuras	Pranks	Travessuras
+mision.lista	Travesuras	Pranks	Travessuras
 mision.disfruta	Disfruta de tu cena mientras puedas	Enjoy your dinner while you can	Aproveite seu jantar enquanto pode
 mision.esperad	Esperad la siguiente travesura	Wait for the next prank	Esperem a próxima travessura
 mision.algo_traman	Algo traman {0}	They are up to something {0}	Estão tramando algo {0}
@@ -182,9 +182,10 @@ mision.eres_jefe	Eres el Jefe. Explica: {0}	You are the Boss. Explain: {0}	Você
 mision.pregunta_jefe	Pregúntale al Jefe: {0}	Ask the Boss: {0}	Pergunte ao Chefe: {0}
 mision.oculto	Oculto en la hierba	Hidden in the grass	Escondido na grama
 mision.tab_manual	[Tab] Manual	[Tab] Handbook	[Tab] Manual
-mision.encargos_fotos	Encargos de fotos	Photo jobs	Encomendas de fotos
-mision.mision_gnomos	Misión de los gnomos	Gnomes' mission	Missão dos gnomos
-mision.mariposas	Mariposas: {0} / {1}	Butterflies: {0} / {1}	Borboletas: {0} / {1}
+mision.encargos_fotos	Fotografías	Photos	Fotos
+mision.mision_gnomos	Mariposas	Butterflies	Borboletas
+mision.fotos_completas	Fotos completadas	Photos complete	Fotos concluídas
+mision.mariposas	Recoge mariposas	Collect butterflies	Colete borboletas
 mision.foto_piedra	Foto de un gnomo ya en piedra	Photo of a gnome already in stone	Foto de um gnomo já em pedra
 mision.foto_bomba	Foto de un gnomo con bomba	Photo of a gnome with a balloon	Foto de um gnomo com balão
 mision.enjambre_campista	¡Enjambre! Las mariposas tapan tu cámara	Swarm! Butterflies cover your camera	Enxame! As borboletas cobrem sua câmera
@@ -405,8 +406,21 @@ sala.fuera_casa	Te llevamos afuera: la casa se va a cerrar	We moved you outside:
 sala.puerta_pendiente	Preparando la salida…	Preparing to leave…	Preparando a saída…
 # Lista de objetivos y flecha de la reparación del carro (RepairHUD). objetivo.f_* = nombre corto bajo la flecha.
 objetivo.titulo	Objetivo	Objective	Objetivo
-objetivo.meta_campista	Arregla el carro y vete	Fix the car and drive away	Conserte o carro e vá embora
-objetivo.meta_gnomos	Saboteen los {0} actos antes de que se vaya (con uno, empate)	Sabotage all {0} acts before he leaves (one is a draw)	Sabotem os {0} atos antes que ele vá embora (com um, empate)
+objetivo.meta_campista	Repara el carro	Fix the car	Conserte o carro
+objetivo.meta_gnomos	Provoca desastres	Cause disasters	Cause desastres
+objetivo.sabotea_carro	Sabotea el carro	Sabotage the car	Sabote o carro
+objetivo.sabotea_motor	Endulza el motor	Sweeten the engine	Adoce o motor
+objetivo.esconde_miel	El gran robo de miel	The great honey heist	O grande roubo do mel
+objetivo.lleva_miel_escondite	Lleva la miel al escondite	Take the honey to the hiding place	Leve o mel até o esconderijo
+objetivo.deja_miel_escondite	Deja la miel a salvo	Leave the honey somewhere safe	Deixe o mel em segurança
+objetivo.sabotea_bocina	Arma un escándalo	Make a racket	Faça um escândalo
+objetivo.recoge_pina	Recoge la piña	Pick up the pine cone	Pegue a pinha
+objetivo.lleva_pina	Lleva la piña al carro	Take the pine cone to the car	Leve a pinha até o carro
+objetivo.coloca_pina	Colócala en el escape	Put it in the exhaust	Coloque-a no escapamento
+objetivo.recoge_miel	Recoge la miel	Pick up the honey	Pegue o mel
+objetivo.lleva_miel	Lleva la miel al motor	Take the honey to the engine	Leve o mel até o motor
+objetivo.coloca_miel	Echa la miel en el motor	Pour the honey on the engine	Jogue o mel no motor
+objetivo.sabotaje_completo	¡Travesura completada!	Prank complete!	Travessura concluída!
 objetivo.paso_motor	Lleva el motor a la mesa	Take the engine to the bench	Leve o motor para a bancada
 objetivo.paso_reparar	Repara el motor (aceite y herramientas)	Repair the engine (oil and tools)	Conserte o motor (óleo e ferramentas)
 objetivo.paso_montar	Monta el motor en el carro	Put the engine back in the car	Coloque o motor de volta no carro
