@@ -60,6 +60,8 @@ namespace BetterTogether.Repair
         private int _thermoFace = -1;
         private float _thermoFacePunchAt = -10f;
         private bool _thermoCapGone;
+        // Where the crack's word pops, beside the mark's icon (the illustrated look moves the icons to the right of the tube).
+        private float _thermoCrackX = -62f;
         private float _thermoCapAt = -10f;
         private float _thermoCrackAt = -10f;
         private int _thermoCrackMark;
@@ -155,7 +157,7 @@ namespace BetterTogether.Repair
                     {
                         _thermoCrackAt = now;
                         _thermoCrackMark = i;
-                        _thermoCrack.rectTransform.anchoredPosition = new Vector2(-62f, LiquidBottom + mark.At01 * LiquidHeight + 44f);
+                        _thermoCrack.rectTransform.anchoredPosition = new Vector2(_thermoCrackX, LiquidBottom + mark.At01 * LiquidHeight + 44f);
                         _thermoCrack.SetText(Loc.T("termometro.crac"));
                     }
 
@@ -173,6 +175,7 @@ namespace BetterTogether.Repair
             UpdateCrack(now);
             UpdateFace(top ? 3 : RageThermometer.Face(rage, edge1, edge2), now);
             UpdateCap(top, now);
+            UpdateRageFace(_thermoFace, top, now);
             _thermoPrimed = true;
         }
 
@@ -391,6 +394,8 @@ namespace BetterTogether.Repair
             StretchedImage("Visera", _thermoCap, _capBrim, theme.woodDark);
             StretchedImage("Copa", _thermoCap, _capDome, theme.roleCamper);
 
+            // The stone frame and the illustrated head (RepairHUD.RageFaces).
+            DressThermometer(boxRect, theme);
             _thermoRoot.SetActive(false);
         }
 

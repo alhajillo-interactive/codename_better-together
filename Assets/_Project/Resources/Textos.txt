@@ -411,6 +411,10 @@ objetivo.paso_montar	Monta el motor en el carro	Put the engine back in the car	C
 objetivo.paso_arrancar	Arranca y vete	Start it and drive away	Dê a partida e vá embora
 objetivo.desastres	Desastres {0}/{1}	Disasters {0}/{1}	Desastres {0}/{1}
 termometro.crac	¡Crac!	Crack!	Crac!
+termometro.nivel0	Tranquilo	Calm	Calmo
+termometro.nivel1	Molesto	Annoyed	Incomodado
+termometro.nivel2	Enojado	Angry	Bravo
+termometro.nivel3	¡Furioso!	Furious!	Furioso!
 reparacion.pina_acto2	Ahora no: la piña es para el Acto 2	Not now: the pine cone is for Act 2	Agora não: a pinha é para o Ato 2
 reparacion.miel_espera	Espera: el motor va a la mesa	Wait: the engine is going to the bench	Espere: o motor está indo para a mesa
 reparacion.sabotea_miel	Sabotea el motor con la miel del campista	Sabotage the engine with the camper's honey	Sabote o motor com o mel do campista
