@@ -95,6 +95,11 @@ namespace BetterTogether.Repair
         private TMP_Text _signHeader;
         private int _signKey = -1;
         private string _signNameText;
+        // The honey countdown beside the mission (gnomes, while he guards it): m:ss, rewritten only when the second changes.
+        private TMP_Text _signTimer;
+        private readonly char[] _timerChars = new char[4];
+        private int _timerShown = -1;
+        private bool _timerPaused;
         private Tween _signPop;
         private BurrowKey _burrowKey;
         private Carryable _burrowKeyItem;
@@ -424,6 +429,40 @@ namespace BetterTogether.Repair
                 _instruction.gameObject.SetActive(name != null);
         }
 
+        // The gnomes' honey countdown (Bryan, 2026-12-17: the 5 minute wait has to be felt): how long the camper still sits before he
+        // eats it. It stops while a lure has him up (shown faded), and turns to the warning colour in the last seconds.
+        private void UpdateHoneyClock(bool camper, CarRepair repair)
+        {
+            var bot = BetterTogether.Bot.CampistaBot.Instance;
+            var show = !camper && bot != null && repair.HoneyState == HoneyStage.OnTable && bot.HoneyGuarding && bot.HoneyWatchStarted
+                       && !bot.HoneyAboutToEat;
+            if (_signTimer.gameObject.activeSelf != show)
+            {
+                _signTimer.gameObject.SetActive(show);
+                _timerShown = -1;
+            }
+            if (!show)
+                return;
+
+            var left = Mathf.CeilToInt(bot.HoneyWaitLeft);
+            var paused = !bot.HoneyClockRunning;
+            if (left == _timerShown && paused == _timerPaused)
+                return;
+
+            _timerShown = left;
+            _timerPaused = paused;
+            var minutes = Mathf.Min(left / 60, 9);
+            var seconds = left % 60;
+            _timerChars[0] = (char)('0' + minutes);
+            _timerChars[1] = ':';
+            _timerChars[2] = (char)('0' + seconds / 10);
+            _timerChars[3] = (char)('0' + seconds % 10);
+            _signTimer.SetCharArray(_timerChars, 0, 4);
+            var color = left <= 30 ? _warningColor : _signHeader.color;
+            color.a = paused ? 0.55f : 1f;
+            _signTimer.color = color;
+        }
+
         private static string RowName(bool camper, int row)
         {
             if (camper)
@@ -523,6 +562,13 @@ namespace BetterTogether.Repair
             _signHeader = BoardText("Name", missionRow, theme, theme.bodyFont, 25f, theme.ink);
             _signHeader.fontStyle = FontStyles.Bold;
             _signHeader.gameObject.AddComponent<LayoutElement>().flexibleWidth = 1f;
+            _signTimer = BoardText("HoneyClock", missionRow, theme, theme.bodyFont, 25f, theme.ink);
+            _signTimer.fontStyle = FontStyles.Bold;
+            _signTimer.alignment = TextAlignmentOptions.Right;
+            _signTimer.textWrappingMode = TextWrappingModes.NoWrap;
+            var timerSize = _signTimer.gameObject.AddComponent<LayoutElement>();
+            timerSize.minWidth = timerSize.preferredWidth = 64f;
+            _signTimer.gameObject.SetActive(false);
 
             // The one thing to do now, small, kept clear of the mushrooms in the corner.
             _instruction = BoardText("Now", _sign, theme, theme.bodyFont, 21f, theme.inkSoft);

@@ -336,6 +336,13 @@ namespace BetterTogether.Bot
 
         private void StopHoneyWatchClock() => FoldHoneyWatchClock(false);
 
+        /// <summary>Presentation: seconds of watching left before he eats his honey (it only runs while he sits). Every peer reads the
+        /// replicated clock with its own tick, so it is a close estimate on proxies, good for a countdown.</summary>
+        public float HoneyWaitLeft => _isSpawned ? Mathf.Max(0f, _honeyWatchSeconds - HoneySat) : _honeyWatchSeconds;
+
+        /// <summary>Presentation: the honey clock runs (he sits by it). False while a lure has him up.</summary>
+        public bool HoneyClockRunning => _isSpawned && HoneySatSinceTick != 0;
+
         /// <summary>Presentation: his watch is over and he is about to eat it (the gnomes' last chance).</summary>
         public bool HoneyAboutToEat => _isSpawned && HoneyWait.TimeUp(HoneySat, _honeyWatchSeconds);
 
@@ -591,7 +598,10 @@ namespace BetterTogether.Bot
         }
 
         // True while a leg of the honey break (to the caravan, to the chair) still has time; past it the route never arrives.
-        private bool HoneyLegOnTime()
+        // Step timeouts he gets to walk back to his chair once he has sat by his honey (a lure can take him far).
+        private const float ReturnLegTimeouts = 6f;
+
+        private bool HoneyLegOnTime(float timeouts = 2f)
         {
             var stage = _repair.HoneyState;
             if (_honeyLegSince < 0f || stage != _honeyLegStage || SimNow - _honeyLastTick > SameRunGap)
@@ -601,7 +611,7 @@ namespace BetterTogether.Bot
             }
 
             _honeyLastTick = SimNow;
-            return SimNow - _honeyLegSince <= _stepTimeout * 2f;
+            return SimNow - _honeyLegSince <= _stepTimeout * timeouts;
         }
 
         // Walks to the caravan's door, says it, and takes his honey out (it appears in his hand).
@@ -737,7 +747,10 @@ namespace BetterTogether.Bot
             {
                 if (Anticipate(CampistaLinea.AMiSilla, table))
                     return true;
-                if (!HoneyLegOnTime())
+                // Back from a lure he may start far off, behind obstacles or gnomes in the way: he gets much longer to reach his chair
+                // again than the first time, so a slow way back never ends the whole watch (it used to give up after 24 s, and then he
+                // went on with the oil for the rest of the match, long before his 5 minutes).
+                if (!HoneyLegOnTime(HoneySat > 0f ? ReturnLegTimeouts : 2f))
                 {
                     _honeyNoChair = true;
                     Debug.LogWarning("[CampistaBot] No route to his chair: he leaves the honey on the table and goes on.");

@@ -31,6 +31,10 @@ Pedido por llamada; reemplaza los 35 s del desayuno.
 
 En código: `CampistaBot._honeyWatchSeconds` (300) y `_honeyWarnSeconds` (30), con la regla en `Bot/Logic/HoneyWait.cs` y sus pruebas en `Tests/Editor/HoneyWaitAndLightEaseTests.cs`.
 
+- **Reloj visible** (2026-12-17): el tablero de los gnomos muestra cuánto le queda sentado (m:ss) junto a la misión mientras vigila la miel; se ve apagado cuando lo distraen (el reloj se para) y en rojo los últimos 30 s.
+- **Volver a la silla**: tras una distracción tiene 72 s para regresar a su silla (antes 24 s). Si tardaba más, dejaba la miel y seguía con el aceite el resto de la partida, mucho antes de los 5 minutos.
+- La partida en AlturasRed dura 6 min (`_matchDuration` 360 en el GameManager de la escena) y la miel empieza tras el motor: la espera completa de 5 min no cabe; para que quepa hay que subir la duración.
+
 ### Los gnomos bot y la miel
 
 - Con **2 gnomos bot o más**, uno se queda junto a la silla para coger la miel (ladrón) y otro distrae al campista: le lanza un objeto lanzable desde detrás de la silla (`GnomeBotBrain.Lure.cs`), el golpe lo hace levantarse a investigar y el ladrón coge la miel. Con un solo bot y un humano, el bot es el ladrón y distraer le toca al humano.

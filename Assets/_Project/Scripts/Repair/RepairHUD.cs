@@ -87,6 +87,7 @@ namespace BetterTogether.Repair
                 : GnomeObjective(repair, local, PlayerInteractor.Local);
             SetInstruction(objective.Text);
             UpdateSignHeader(camper, objective);
+            UpdateHoneyClock(camper, repair);
 
             UpdateDisasters(repair.Disasters);
             var soot = camper ? Mathf.Clamp01(repair.SootRemaining / Mathf.Max(0.01f, repair.SootSeconds)) : 0f;
