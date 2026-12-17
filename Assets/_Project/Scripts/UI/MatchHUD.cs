@@ -63,6 +63,11 @@ namespace BetterTogether.UI
 
         [Header("Objectives")]
         [SerializeField] private ObjectivePanel _objectives;
+        [SerializeField] private CamperRageView _camperRage;
+        [Tooltip("Container for camper-only HUD elements.")]
+        [SerializeField] private Transform _camperHud;
+        [Tooltip("Container for gnome-only HUD elements.")]
+        [SerializeField] private Transform _gnomeHud;
         [SerializeField] private TMP_Text _objectivesTitle;
         [SerializeField] private TMP_Text[] _objectiveTexts;
         [Tooltip("Opacity of the objective icon once its line is done (or while it is a muted hint).")]
@@ -140,6 +145,7 @@ namespace BetterTogether.UI
         // Last cook state seen per sausage (the level has several); a sausage seen for the first time is not announced.
         private readonly Dictionary<Sausage, Sausage.CookState> _prevCook = new();
         private bool _endShown;
+        private int _endPhaseFrame = -1;
         private float _endElapsed;
         private int _lastRematch = -1;
         private int _lastWaitingKey = -1;
@@ -163,6 +169,7 @@ namespace BetterTogether.UI
         public bool EndScreenShown => _endShown;
 
         public ObjectivePanel Objectives => _objectives != null ? _objectives : (_objectives = GetComponentInChildren<ObjectivePanel>(true));
+        public CamperRageView CamperRage => _camperRage != null ? _camperRage : (_camperRage = GetComponentInChildren<CamperRageView>(true));
 
         /// <summary>Shows a message in the announcer of this client only. Safe to call without a HUD.</summary>
         public static void AnnounceLocal(string text, Color color)
@@ -180,6 +187,8 @@ namespace BetterTogether.UI
         {
             Huds.Remove(this);
             Huds.Add(this);
+            if (_camperHud == null) _camperHud = transform.Find("CAMPISTA");
+            if (_gnomeHud == null) _gnomeHud = transform.Find("GNOMES");
             // RepairHUD supplies this same panel in car levels, including worlds preloaded from the lobby.
             _sceneHasRepair = FindFirstObjectByType<BetterTogether.Repair.CarRepair>() != null;
             _clockPunch = UIPunch.Of(_clock);
@@ -893,6 +902,7 @@ namespace BetterTogether.UI
         {
             if (match == null || phase != MatchPhase.Ended)
             {
+                _endPhaseFrame = -1;
                 if (_endShown)
                     HideEndScreen();
 
@@ -902,6 +912,13 @@ namespace BetterTogether.UI
             if (!_endShown)
             {
                 if (match.Result == MatchResult.None)
+                    return;
+
+                // CarRepairView receives the final burst in LateUpdate, after this HUD's Update.
+                // Let it start the shot, then keep the result card out of the way until the camera returns.
+                if (_endPhaseFrame < 0) _endPhaseFrame = Time.frameCount;
+                var cinematic = BetterTogether.Cinematics.PrankCinematic.Current;
+                if (Time.frameCount == _endPhaseFrame || cinematic != null && cinematic.IsPlaying)
                     return;
 
                 ShowEndScreen(match.Result);
@@ -1098,7 +1115,8 @@ namespace BetterTogether.UI
             for (var i = 0; i < HiddenOnEnd.Length; i++)
             {
                 _endHiddenAlpha[i] = -1f;
-                var part = transform.Find(HiddenOnEnd[i]);
+                var part = transform.Find(HiddenOnEnd[i])
+                    ?? _camperHud?.Find(HiddenOnEnd[i]) ?? _gnomeHud?.Find(HiddenOnEnd[i]);
                 if (part == null && HiddenOnEnd[i] == "Prompt")
                     part = GetComponentInChildren<InteractionPrompt>(true)?.PromptTransform;
                 if (part == null)

@@ -585,7 +585,7 @@ namespace BetterTogether.Networking
             var match = MatchManager.Instance;
             if (match != null && !match.IsWaitingRoom && match.HasStateAuthority)
             {
-                // Every peer has switched to the world HUD before it shows the countdown and role card.
+                // Every peer has switched to the world HUD before it shows the countdown.
                 if (CanBeginMatch && match.Phase == MatchPhase.Waiting)
                 {
                     match.SetBotDifficulty(_waitingRoom.BotDifficultyLevel);

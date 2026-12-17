@@ -56,6 +56,7 @@ namespace BetterTogether.Repair
         {
             if (_objectives != null) _objectives.Hide(this);
             if (_worldBeacon != null) _worldBeacon.Clear();
+            if (_meterRoot != null) _meterRoot.SetActive(false);
         }
 
         private void LateUpdate()
@@ -225,9 +226,7 @@ namespace BetterTogether.Repair
             _beaconLabel.rectTransform.sizeDelta = new Vector2(260f, 30f);
             _beaconLabel.rectTransform.anchoredPosition = new Vector2(0f, -64f);
 
-            if (_rageMeterOn)
-                BuildRageMeter(theme);
-            else
+            if (!_rageMeterOn)
                 BuildThermometer(theme);
             BuildCompass(theme);
             _worldBeacon = MissionBeacon.Create(_beaconColor);

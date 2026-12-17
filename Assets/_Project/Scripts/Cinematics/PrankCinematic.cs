@@ -37,7 +37,7 @@ namespace BetterTogether.Cinematics
         [Tooltip("Plays when the honey on the engine blows up in the camper's face.")]
         [SerializeField] private bool _onHoney = true;
         [Tooltip("Plays when the plugged exhaust blows up (camera only: no honey, no bees).")]
-        [SerializeField] private bool _onCone;
+        [SerializeField] private bool _onCone = true;
 
         [Header("Shot 1: the hit, close on his face")]
         [Tooltip("Seconds of the close-up.")]
@@ -141,7 +141,10 @@ namespace BetterTogether.Cinematics
 
             var camper = CampistaBot.Instance;
             if (camper == null || !camper.IsPresentable)
+            {
+                Debug.LogWarning("[PrankCinematic] Cannot show " + prank + ": no spawned camper bot is available.", this);
                 return false;
+            }
 
             // The honey and the bees are the world's: they happen even when this peer's camera can't be taken.
             var face = FacePoint(camper, out var head);
@@ -156,7 +159,10 @@ namespace BetterTogether.Cinematics
             var main = Camera.main;
             _brain = main != null ? main.GetComponent<CinemachineBrain>() : null;
             if (_brain == null)
+            {
+                Debug.LogWarning("[PrankCinematic] Cannot show " + prank + ": the active MainCamera needs a CinemachineBrain.", this);
                 return false;
+            }
 
             Build();
             _running = StartCoroutine(Run(camper, head));

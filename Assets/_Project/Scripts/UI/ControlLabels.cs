@@ -60,7 +60,7 @@ namespace BetterTogether.UI
 
         // Reduced controls (Docs/diseno-partida.md §9): WASD + Shift + Space, E to use / grab / drop, the clicks, and F or the
         // middle click for the emote wheel. What each button does depends on the state and the aim (ClickIntent); the crosshair
-        // prompt says it, so the role card only lists the keys.
+        // prompt describes the current interaction; the controls hint lists the keys.
         private static readonly Entry[] CamperEntries =
         {
             new("primary", "patear / foto", "Player/Primary"),

@@ -435,7 +435,7 @@ namespace BetterTogether.UI
                         return Loc.T("prompt.subir_manos");
                     return assist.BoostTarget != null ? Loc.T("prompt.aupar_a") : null;
                 default:
-                    // The camera is always on the right click and taught by the role card; listing it here would only add noise.
+                    // The camera is always on the right click; the prompt only shows contextual interactions.
                     return null;
             }
         }
