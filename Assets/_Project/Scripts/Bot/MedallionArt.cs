@@ -48,8 +48,11 @@ namespace BetterTogether.Bot
             for (var i = 0; i < FaceNames.Length; i++)
             {
                 var source = canRead ? Resources.Load<Sprite>(FaceNames[i]) : null;
-                var pixels = source != null ? ReadSprite(source, out var w, out var h) : null;
-                var tex = Bake(pixels, pixels != null ? w : 0, pixels != null ? h : 0, i);
+                Color32[] pixels = null;
+                int w = 0, h = 0;
+                if (source != null)
+                    pixels = ReadSprite(source, out w, out h);
+                var tex = Bake(pixels, w, h, i);
                 tex.name = "Medallon" + FaceNames[i];
                 _faces[i] = Sprite.Create(tex, new Rect(0, 0, Size, Size), new Vector2(0.5f, 0.5f), Size * CircleFill);
             }
