@@ -13,7 +13,8 @@ namespace BetterTogether.Repair
     /// The repair on screen. Each player sees their own objective: a short instruction at the top (what to do now), the objective list
     /// top left (the side's goal, its lines with the current one marked; gnomes also read what the camper is doing) and one arrow with
     /// the distance and the name of the place (<see cref="RepairHUD"/>'s Objectives part decides all three from the same answer). It
-    /// never says whether something was sabotaged. Built in code on its own overlay canvas; everything is derived from <see cref="CarRepair"/>
+    /// never says whether a trap is planted. Top right, the camper's anger thermometer (its Thermometer part) shows the rage and
+    /// the trap of each act. Built in code on its own overlay canvas; everything is derived from <see cref="CarRepair"/>
     /// every frame, and texts only change when the instruction does (no allocations per frame).
     /// </summary>
     public sealed partial class RepairHUD : MonoBehaviour
@@ -60,6 +61,8 @@ namespace BetterTogether.Repair
             var show = repair != null && repair.IsReady && match != null && match.Phase == MatchPhase.Playing && local != null;
             if (_root.activeSelf != show)
                 _root.SetActive(show);
+            // The anger thermometer has its own root: it lingers a moment after the gnomes win, to show the cap flying off.
+            UpdateThermometer(repair, match, local);
             if (!show)
             {
                 _listKey = -1;
@@ -304,6 +307,7 @@ namespace BetterTogether.Repair
             _beaconLabel.rectTransform.anchoredPosition = new Vector2(0f, -64f);
 
             BuildObjectiveList(theme);
+            BuildThermometer(theme);
 
             _root.SetActive(false);
         }

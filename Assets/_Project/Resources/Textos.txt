@@ -403,6 +403,7 @@ objetivo.paso_reparar	Repara el motor (aceite y herramientas)	Repair the engine 
 objetivo.paso_montar	Monta el motor en el carro	Put the engine back in the car	Coloque o motor de volta no carro
 objetivo.paso_arrancar	Arranca y vete	Start it and drive away	Dê a partida e vá embora
 objetivo.desastres	Desastres {0}/{1}	Disasters {0}/{1}	Desastres {0}/{1}
+termometro.crac	¡Crac!	Crack!	Crac!
 reparacion.pina_acto2	Ahora no: la piña es para el Acto 2	Not now: the pine cone is for Act 2	Agora não: a pinha é para o Ato 2
 objetivo.sal_casa	Sal de la casa	Get out of the house	Saia da casa
 objetivo.espera_puerta	Espera: los gnomos abren su madriguera	Wait: the gnomes are opening their burrow	Espere: os gnomos estão abrindo a toca
