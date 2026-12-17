@@ -334,11 +334,13 @@ namespace BetterTogether.Bot
                 if (!(_held != null && _held.TryGetComponent<FireplaceWood>(out _)) && NearestWood() == null)
                     return false;
 
+                SetWorkBranch(WorkFire);
                 KeepOnly<FireplaceWood>();
                 Fetch(NearestWood(), _placeWood);
                 return true;
             }
 
+            SetWorkBranch(WorkFire);
             if (_held != null)
                 DropHeld();
 

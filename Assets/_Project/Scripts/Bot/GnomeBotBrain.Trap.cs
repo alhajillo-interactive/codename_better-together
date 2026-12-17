@@ -58,6 +58,7 @@ namespace BetterTogether.Bot
         private float _trapNextLook;
         private float _trapNextTry;
         private bool _trapHolding;
+        private bool _trapCarrying; // The ingredient reached its hands on this run (the clock restarted then).
         // Why the last trap run ended (debug overlay and tests; constant strings, no allocation).
         private string _trapEnd = "";
 
@@ -98,9 +99,12 @@ namespace BetterTogether.Bot
 
             var trap = (TrapKind)_trap;
             var ingredient = repair.GetIngredient(trap);
-            if (ingredient == null || repair.IsArmed(trap) || now - _trapStart > TrapGiveUp || !StillPossible(repair, trap))
+            if (ingredient == null || repair.IsArmed(trap) || now - _trapStart > TrapGiveUp || !StillPossible(repair, trap)
+                || !repair.IngredientFree(trap))
             {
-                DropTrap(repair.IsArmed(trap) ? "armed" : now - _trapStart > TrapGiveUp ? "timeout" : "window_closed");
+                DropTrap(repair.IsArmed(trap) ? "armed" : now - _trapStart > TrapGiveUp ? "timeout"
+                    : trap == TrapKind.Honey && repair.HoneyState == HoneyStage.Eaten ? "eaten"
+                    : !repair.IngredientFree(trap) ? "put_away" : "window_closed");
                 return false;
             }
 
@@ -138,6 +142,18 @@ namespace BetterTogether.Bot
                     return true;
                 }
 
+                // The honey break: while the camper guards his jar from the chair (or stands by it), wait on its far side for a lure
+                // (TickHoneyLure, or a human's throw). The wait does not count against the run.
+                if (trap == TrapKind.Honey && HoneyGuardedFrom(repair, ingredient.transform.position, out var guard))
+                {
+                    _trapStart = now;
+                    var away = Flat(ingredient.transform.position - guard);
+                    if (away.sqrMagnitude < 0.01f)
+                        away = Flat(_character.transform.position - guard);
+                    MoveNear(ingredient.transform.position + away.normalized * HoneyThiefWait, now, dt);
+                    return true;
+                }
+
                 if (MoveNear(ingredient.transform.position, now, dt) && now >= _trapNextTry)
                 {
                     _trapNextTry = now + VerbRetry;
@@ -145,6 +161,13 @@ namespace BetterTogether.Bot
                 }
 
                 return true;
+            }
+
+            // In its hands now: the run's clock starts again for the walk to the engine (a late steal must not time out on the way).
+            if (!_trapCarrying)
+            {
+                _trapCarrying = true;
+                _trapStart = now;
             }
 
             var spot = SpotFor(repair, trap);
@@ -191,14 +214,15 @@ namespace BetterTogether.Bot
                     claimant.DropTrap("stale"); // Stranded (on a parasol, in a fight): the trap goes to another bot.
             }
 
-            // A bot only carries an ingredient that lies where it can walk or hop (the jar on its hive stump, the cone under its pine),
+            // A bot only carries an ingredient that lies where it can walk or hop (the jar on the camper's side table or wherever it fell, the cone under its pine),
             // after the humans had their moment to take it.
             var anyHuman = AnyHumanGnome();
             for (var i = 0; i < Handoffs.Length; i++)
             {
                 var trap = (TrapKind)i;
                 var ingredient = repair.GetIngredient(trap);
-                var available = ingredient != null && !repair.IsArmed(trap) && StillPossible(repair, trap) && TrapClaims[i] == null
+                var available = ingredient != null && repair.IngredientFree(trap) && !repair.IsArmed(trap) && StillPossible(repair, trap)
+                                && TrapClaims[i] == null
                                 && (ingredient.IsHeld || Reachable(ingredient.transform.position));
                 var verdict = Handoffs[i].Tick(now, available, available && HeldByHuman(ingredient), available && HeldByBot(ingredient), anyHuman);
                 if (verdict == CarrierVerdict.WaitForHuman)
@@ -258,6 +282,20 @@ namespace BetterTogether.Bot
             return false;
         }
 
+        private const float HoneyThiefWait = 7f;    // How far from the jar the thief waits while he guards it (m), on its far side.
+        private const float HoneyStealClear = 3.5f; // He must be this far from the jar (past his 2.5 m guard) before the grab (m).
+
+        // The camper bot guards the jar right now: seated by it, or standing within reach of it. Where he is, for the wait point.
+        private static bool HoneyGuardedFrom(CarRepair repair, Vector3 jar, out Vector3 guard)
+        {
+            guard = default;
+            var camper = CampistaBot.Instance;
+            if (camper == null || !camper.IsPresentable || !camper.PlaysHoneyBreak || repair.HoneyState != HoneyStage.OnTable)
+                return false;
+            guard = camper.PresentedPosition;
+            return camper.Seated || Flat(guard - jar).sqrMagnitude < HoneyStealClear * HoneyStealClear;
+        }
+
         private Vector3 WaitPoint(Vector3 spot)
         {
             var away = _team != null && _team.CamperKnown ? Flat(spot - _team.LastKnownPosition) : Flat(_character.transform.position - spot);
@@ -276,7 +314,8 @@ namespace BetterTogether.Bot
         {
             var i = (int)trap;
             var ingredient = repair.GetIngredient(trap);
-            if (TrapClaims[i] != null || ingredient == null || ingredient.IsHeld || repair.IsArmed(trap) || !StillPossible(repair, trap))
+            if (TrapClaims[i] != null || ingredient == null || ingredient.IsHeld || !repair.IngredientFree(trap) || repair.IsArmed(trap)
+                || !StillPossible(repair, trap))
                 return false;
 
             TrapClaims[i] = this;
@@ -372,6 +411,7 @@ namespace BetterTogether.Bot
 
             _trap = -1;
             _trapHolding = false;
+            _trapCarrying = false;
         }
     }
 }

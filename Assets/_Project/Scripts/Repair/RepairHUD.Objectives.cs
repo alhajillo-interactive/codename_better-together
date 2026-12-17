@@ -109,6 +109,21 @@ namespace BetterTogether.Repair
                         ? new Objective(Loc.T("objetivo.lleva_motor_mesa"), row, Loc.T("objetivo.f_mesa"), repair.Bench.Position)
                         : new Objective(Loc.T("objetivo.saca_motor"), row, Loc.T("objetivo.f_motor"), repair.EngineItem.transform.position);
                 case RepairStep.Repair:
+                    // The bot camper's honey break comes before the oil (a human camper has none: his honey is on the table by itself).
+                    var bot = BetterTogether.Bot.CampistaBot.Instance;
+                    if (!local && BotHoneyBreak(repair) && bot != null && (repair.HoneyState < HoneyStage.OnTable
+                        || repair.HoneyState == HoneyStage.OnTable && bot.HoneyGuarding))
+                    {
+                        return repair.HoneyState switch
+                        {
+                            HoneyStage.InCamper => new Objective(Loc.T("objetivo.c_saca_miel"), row),
+                            HoneyStage.Carried => new Objective(Loc.T("objetivo.c_lleva_miel"), row),
+                            _ when bot.HoneyAboutToEat => new Objective(Loc.T("objetivo.c_come_miel"), row),
+                            // Up from his chair (lured away): his honey is alone.
+                            _ when bot.HoneyWatchStarted && !SeatedSteady(bot) => new Objective(Loc.T("objetivo.c_miel_sola"), row),
+                            _ => new Objective(Loc.T("objetivo.c_vigila_miel"), row),
+                        };
+                    }
                     if (carried != null && (carried == repair.OilItem && !repair.OilOnBench || carried == repair.ToolsItem && !repair.ToolsOnBench))
                         return new Objective(Loc.T("objetivo.dejalo_mesa"), row, Loc.T("objetivo.f_mesa"), repair.Bench.Position);
                     if (!repair.OilOnBench)
@@ -175,6 +190,9 @@ namespace BetterTogether.Repair
             if (FindCagedTeammate(local, from, out var cage))
                 return new Objective(Loc.T("objetivo.rescata"), NoRow, Loc.T("objetivo.f_jaula"), cage);
 
+            if (HoneyBreakObjective(repair, out var honeyNow))
+                return honeyNow;
+
             var best = float.MaxValue;
             var bestTrap = NoRow;
             var bestPosition = Vector3.zero;
@@ -182,7 +200,7 @@ namespace BetterTogether.Repair
             for (var trap = TrapKind.Honey; trap <= TrapKind.Cone; trap++)
             {
                 var ingredient = repair.GetIngredient(trap);
-                if (ingredient == null || !WorthFetching(repair, trap))
+                if (ingredient == null || !WorthFetching(repair, trap) || !repair.IngredientFree(trap))
                     continue;
 
                 if (ingredient.IsHeld)
@@ -202,9 +220,8 @@ namespace BetterTogether.Repair
             }
 
             if (bestTrap == (int)TrapKind.Honey)
-                return repair.HoneyState == HoneyStage.Kept
-                    ? new Objective(Loc.T("objetivo.quita_miel"), RowHoney, Loc.T("objetivo.f_miel"), bestPosition)
-                    : new Objective(Loc.T("objetivo.coge_miel"), RowHoney, Loc.T("objetivo.f_miel"), bestPosition);
+                return new Objective(Loc.T(repair.HoneyRoutine ? "objetivo.coge_miel" : "objetivo.coge_miel_panal"), RowHoney,
+                    Loc.T("objetivo.f_miel"), bestPosition);
             if (bestTrap == (int)TrapKind.Cone)
                 return new Objective(Loc.T("objetivo.coge_pina"), RowCone, Loc.T("objetivo.f_pina"), bestPosition);
             if (helpCone)
@@ -214,6 +231,68 @@ namespace BetterTogether.Repair
                 return new Objective(Loc.T("objetivo.bocina"), RowHorn, Loc.T("objetivo.f_bocina"), repair.Door.Position);
 
             return new Objective(Loc.T("objetivo.molesta"), NoRow);
+        }
+
+        // The bot camper is the one playing the honey break (a human camper's honey simply waits on the side table).
+        private static bool BotHoneyBreak(CarRepair repair) =>
+            repair.HoneyRoutine && MatchManager.Instance != null && MatchManager.Instance.HasBotCamper
+            && BetterTogether.Bot.CampistaBot.Instance != null && BetterTogether.Bot.CampistaBot.Instance.PlaysHoneyBreak;
+
+        // Seated, or up for less than a moment: a stand-up of a tick or two (a startle) does not flip the signs back and forth.
+        private static float _lastSeatedAt = -10f;
+        private const float SeatedGraceSeconds = 0.4f;
+
+        private static bool SeatedSteady(BetterTogether.Bot.CampistaBot bot)
+        {
+            if (bot.Seated)
+                _lastSeatedAt = Time.time;
+            return Time.time - _lastSeatedAt < SeatedGraceSeconds;
+        }
+
+        // The honey break, step by step, for a gnome with empty hands: wait while the honey is hidden, follow the camper while he
+        // carries it, lure him off his chair while he sits by it, and steal it the moment he is up. Once it is free anywhere else
+        // (dropped, put back after a steal) the ingredient list below points at it like any other.
+        private bool HoneyBreakObjective(CarRepair repair, out Objective objective)
+        {
+            objective = default;
+            if (!repair.HoneyRoutine || !repair.HoneyActOn)
+                return false;
+
+            var honey = repair.GetIngredient(TrapKind.Honey);
+            var camper = BetterTogether.Bot.CampistaBot.Instance;
+            var bot = BotHoneyBreak(repair) && camper != null && camper.IsPresentable;
+            switch (repair.HoneyState)
+            {
+                case HoneyStage.InCamper:
+                    // Still in the caravan. While the engine comes out the other duties lead (the cone, the horn); once it is on the
+                    // bench he goes for his honey, and the gnomes follow him.
+                    if (repair.Step != RepairStep.Repair || !bot)
+                        return false;
+                    objective = new Objective(Loc.T("objetivo.miel_guardada"), RowHoney, Loc.T("objetivo.f_campista"), camper.PresentedPosition);
+                    return true;
+                case HoneyStage.Carried when honey.Inert && bot:
+                    objective = new Objective(Loc.T("objetivo.miel_la_lleva"), RowHoney, Loc.T("objetivo.f_campista"), camper.PresentedPosition);
+                    return true;
+                case HoneyStage.OnTable when bot && camper.HoneyGuarding && camper.HoneyAboutToEat:
+                    // His watch is over: he stands at the table eating it. The last chance.
+                    objective = new Objective(Loc.T("objetivo.miel_se_la_come"), RowHoney, Loc.T("objetivo.f_miel"), honey.transform.position);
+                    return true;
+                case HoneyStage.OnTable when bot && camper.HoneyGuarding && (SeatedSteady(camper) || !camper.HoneyWatchStarted):
+                    // Sitting by it (or about to sit, just after putting it down): lure him off the chair.
+                    objective = new Objective(Loc.T("objetivo.miel_distrae"), RowHoney, Loc.T("objetivo.f_campista"), camper.PresentedPosition);
+                    return true;
+                case HoneyStage.OnTable:
+                    // Lured off his chair, busy with the oil first, or gave up the chair: nobody guards it.
+                    var key = !bot ? "objetivo.miel_roba" : camper.HoneyGuarding ? "objetivo.miel_roba_ya" : "objetivo.miel_libre";
+                    objective = new Objective(Loc.T(key), RowHoney, Loc.T("objetivo.f_miel"), honey.transform.position);
+                    return true;
+                case HoneyStage.Taken when honey.IsHeld && !honey.Inert && bot && repair.Step == RepairStep.Repair:
+                    // A teammate runs with it: keep the camper busy so the thief reaches the engine.
+                    objective = new Objective(Loc.T("objetivo.miel_cubre"), RowHoney, Loc.T("objetivo.f_campista"), camper.PresentedPosition);
+                    return true;
+            }
+
+            return false;
         }
 
         // An ingredient is worth fetching while its act is on, even if the window is shut for a moment (the engine on its way to the
@@ -334,6 +413,8 @@ namespace BetterTogether.Repair
                 return TrapBlew;
             if (trap == TrapKind.Honey && repair.HoneyState == HoneyStage.Eaten)
                 return TrapEaten;
+            if (trap == TrapKind.Honey && repair.HoneyRoutine && repair.HoneyState == HoneyStage.InCamper && repair.Step < RepairStep.Repair)
+                return TrapLater;
             if (repair.WindowOpen(trap) || trap == TrapKind.Honey && repair.HoneyActOn)
                 return TrapNow;
 

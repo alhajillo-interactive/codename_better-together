@@ -270,6 +270,14 @@ namespace BetterTogether.Interaction
         /// </summary>
         public bool LastHeldByCamper { get; private set; }
 
+        /// <summary>State authority: the item is the camper's though no camper player held it (the bot camper's honey on his table),
+        /// so a gnome taking it is a steal.</summary>
+        public void MarkCamperOwned()
+        {
+            if (HasStateAuthority)
+                LastHeldByCamper = true;
+        }
+
         /// <summary>State authority only: seconds the item has been loose and under physics (no holder, not pinned); 0 otherwise.</summary>
         public float FreeTime => _freeSince < 0f ? 0f : Time.time - _freeSince;
 
@@ -692,6 +700,23 @@ namespace BetterTogether.Interaction
         public bool CanThrow(PlayerInteractor who) =>
             _throwable && _isSpawned && MatchManager.AllowsInteraction && !Inert && !IsPinned && who != null
             && who.Role == PlayerRole.Gnome && HolderCount == 1 && IsHeldBy(who) && IsMoving;
+
+        /// <summary>Whether gnomes may throw this item at all (some props are only carried).</summary>
+        public bool Throwable => _throwable;
+
+        /// <summary>Speed (m/s) along the aim and the fixed upward lift of a throw (the flight is aim * speed + up * lift).</summary>
+        public float ThrowSpeed => _throwSpeed;
+        public float ThrowLift => _throwLift;
+
+        /// <summary>
+        /// Master, for a gnome bot it simulates: throws the item along <paramref name="direction"/> through the same authority check
+        /// as a human (RPC_RequestThrow), without the local thrower's screen shake.
+        /// </summary>
+        public void BotRequestThrow(PlayerInteractor who, Vector3 direction)
+        {
+            if (CanThrow(who))
+                RPC_RequestThrow(who.Id, direction);
+        }
 
         /// <summary>Local holder: asks the authority to throw the item along <paramref name="direction"/> (the view).</summary>
         public void RequestThrow(PlayerInteractor who, Vector3 direction)

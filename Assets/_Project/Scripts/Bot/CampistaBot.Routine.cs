@@ -3,6 +3,7 @@ using BetterTogether.Player;
 using BetterTogether.Repair;
 using Fusion;
 using UnityEngine;
+using UnityEngine.Serialization;
 
 namespace BetterTogether.Bot
 {
@@ -22,6 +23,11 @@ namespace BetterTogether.Bot
         QuienLanzo,
         MiMiel,
         ComoMiel,
+        AMiSilla,
+        Sentado,
+        SinMiel,
+        CasiMiel,
+        Ladrones,
     }
 
     /// <summary>
@@ -262,77 +268,242 @@ namespace BetterTogether.Bot
             }
         }
 
-        // ---- The honey breakfast (CarRepair.HoneyStage): his own honey, which the gnomes must take from him ----
+        // ---- The honey break (CarRepair.HoneyStage): he takes his honey out, sits by it, and the gnomes must lure him away ----
 
-        [Header("Honey breakfast")]
-        [Tooltip("The bot camper takes the honey from the hive for his breakfast once the engine is on the bench, leaves it on the bench and eats it just before the repair (then no honey trap in act 1).")]
-        [SerializeField] private bool _honeyBreakfast = true;
-        [Tooltip("Seconds he eats his honey, standing at the bench (the gnomes' last chance).")]
+        [Header("Honey break")]
+        [Tooltip("At the start of the repair step he takes his honey out of the caravan, sets it on the side table by his chair and sits to watch it. The gnomes must lure him away to steal it.")]
+        [SerializeField, FormerlySerializedAs("_honeyBreakfast")] private bool _honeyBreak = true;
+        [Tooltip("Seconds he sits watching his honey before he eats it (counted only while he sits). Then no honey trap in act 1.")]
+        [SerializeField, Min(5f)] private float _honeyWatchSeconds = 35f;
+        [Tooltip("Seconds he eats his honey, standing by the table (the gnomes' last chance).")]
         [SerializeField, Min(0f)] private float _eatHoneySeconds = 3f;
+        [Tooltip("Seconds of watching left when he says he is about to eat it (the gnomes' warning).")]
+        [SerializeField, Min(0f)] private float _honeyWarnSeconds = 10f;
+        [Tooltip("Metres around his honey (on the table, or in a thief's hands) where a gnome he sees counts as at work: he chases.")]
+        [SerializeField, Min(0.5f)] private float _honeyGuardRadius = 2.5f;
 
-        // Master only: when he started going for the honey, and whether he gave up on it this match.
-        private float _honeySince = -1f;
-        private bool _honeyGaveUp;
+        // Master only: since when he tries to reach the caravan or his chair (he gives up on a route that never arrives), when the
+        // honey break last ran (a gap means he was taken away: the leg starts again), how long he has watched his honey this match,
+        // whether his chair is out of reach, and whether he already said that his honey is gone.
+        private float _honeyLegSince = -1f;
+        private float _honeyLastTick = -1f;
+        private HoneyStage _honeyLegStage;
+        private float _honeyLastSeat = -1f;
+        private bool _honeyNoChair;
+        private HoneyStage _honeyLastStage;
+        // Master only, written each tick by the honey break: he sits this tick (published as NetSeated).
+        private bool _seatedNow;
+
+        [Networked] private NetworkBool NetSeated { get; set; }
+        // Networked so a new master (host migration) keeps the count: seconds he has watched his honey this match, and whether he
+        // already said that it is gone.
+        [Networked] private float HoneySat { get; set; }
+        [Networked] private NetworkBool HoneyGoneSaid { get; set; }
+        // Whether his honey break is guarding the honey on his table (he will come back to it after a chase); false while he carries
+        // the oil first, after he gave up an unreachable chair, and outside the table stage. Networked: the HUD reads it.
+        [Networked] private NetworkBool HoneyGuard { get; set; }
+
+        /// <summary>Presentation: his honey on the table is his to guard right now (lured away or not). False before Spawned.</summary>
+        public bool HoneyGuarding => _isSpawned && HoneyGuard;
+
+        /// <summary>Presentation: he sits on his chair watching his honey (with no chair: he stands guard by it). False before Spawned.</summary>
+        public bool Seated => _isSpawned && NetSeated;
+
+        /// <summary>Presentation: he has sat by his honey since he put it on the table (so a stand-up is the gnomes' chance).</summary>
+        public bool HoneyWatchStarted => _isSpawned && HoneySat > 0f;
+
+        /// <summary>Presentation: his watch is over and he is about to eat it (the gnomes' last chance).</summary>
+        public bool HoneyAboutToEat => _isSpawned && HoneySat >= _honeyWatchSeconds;
+
+        /// <summary>Presentation: where he is seen: on his chair while he sits (the capsule stands beside it), else his body.</summary>
+        public Vector3 PresentedPosition
+        {
+            get
+            {
+                var seat = Seated && _repair != null ? _repair.Seat : null;
+                return seat != null ? new Vector3(seat.position.x, transform.position.y, seat.position.z) : transform.position;
+            }
+        }
+
+        /// <summary>Whether this bot plays the honey break (CarRepair puts the honey on the table by itself otherwise).</summary>
+        public bool PlaysHoneyBreak => _honeyBreak;
+
+        /// <summary>
+        /// Whether a point (a thrown item's centre) touches his body while he sits: the model is drawn on the chair, beside the capsule
+        /// that stands next to it, and the gnomes aim at what they see.
+        /// </summary>
+        public bool SeatedBodyTouches(Vector3 point, float reach)
+        {
+            var seat = Seated && _repair != null ? _repair.Seat : null;
+            if (seat == null)
+                return false;
+            var hips = seat.position;
+            var along = Mathf.Clamp(point.y - hips.y, -0.1f, SeatedChest);
+            var closest = new Vector3(hips.x, hips.y + along, hips.z);
+            // Half the flying item's reach: the jar on his side table is a hand away, and a throw at the jar must not count as at him.
+            var limit = SeatedRadius + reach * 0.5f;
+            return (point - closest).sqrMagnitude <= limit * limit;
+        }
+
+        private const float SeatedChest = 0.75f;  // From the hips to the top of his head, sitting.
+        private const float SeatedRadius = 0.35f;
 
         private void ResetHoney()
         {
-            _honeySince = -1f;
-            _honeyGaveUp = false;
+            _honeyLegSince = -1f;
+            _honeyLastTick = -1f;
+            if (_isSpawned && HasStateAuthority)
+            {
+                HoneySat = 0f;
+                HoneyGoneSaid = false;
+                HoneyGuard = false;
+            }
+            _honeyLastSeat = -1f;
+            _honeyNoChair = false;
+            _honeyLastStage = HoneyStage.InCamper;
+            _seatedNow = false;
         }
 
         /// <summary>
-        /// Authority, at the start of the repair step: true while he goes for his honey on the hive and leaves it on the bench. He does
-        /// it once, only while the honey is free on its hive (a gnome holding it, or the honey already on the engine, and he goes on).
+        /// Authority, at the start of the repair step (before the oil): true while the honey break holds him. In order: he walks to the
+        /// caravan and takes his honey out; carries it to his chair and sets it on the side table; sits and watches it. Anything that
+        /// takes him away (a throw, a gnome in his face) is the brain's: when he comes back here he sits again if the honey is still
+        /// there, and goes on with the oil if it is not. After <see cref="_honeyWatchSeconds"/> seated he eats it.
         /// </summary>
-        private bool FetchHoney()
+        private bool HoneyBreak()
         {
-            var honey = _repair.GetIngredient(TrapKind.Honey);
-            if (!_honeyBreakfast || _honeyGaveUp || honey == null || _repair.HoneyState != HoneyStage.AtHive)
+            if (!_repair.HoneyRoutine)
                 return false;
-
-            if (_held == honey)
+            if (!_honeyBreak)
             {
-                var stand = _repair.Bench.StandPosition;
-                GoTo(stand, _walkSpeed);
-                if (_movingNow && !Near(stand, _standArrive) && Approaching(stand))
-                    return true;
+                _repair.PutHoneyOnTable(); // No break: the honey just waits on his table for the gnomes.
+                HoneyGuard = false;
+                return false;
+            }
 
-                Face(_repair.HoneyRestPoint);
-                if (Perform(_useSeconds, CampistaAccion.Dejar) && _repair.BotKeepHoney(honey))
-                    _held = null;
+            var honey = _repair.GetIngredient(TrapKind.Honey);
+            var stage = HoneyStageNow();
+            switch (stage)
+            {
+                case HoneyStage.InCamper:
+                    SetWorkBranch(WorkHoney + (int)stage);
+                    return TakeHoneyOut();
+                case HoneyStage.Carried:
+                    SetWorkBranch(WorkHoney + (int)stage);
+                    return CarryHoneyToTable(honey);
+                case HoneyStage.OnTable:
+                    // Back on his table while he carries the oil or the tools: he puts those on the bench first.
+                    if (_honeyNoChair || _held != null && _held != honey && IsRepairItem(_held))
+                    {
+                        HoneyGuard = false;
+                        return false;
+                    }
+                    HoneyGuard = true;
+                    SetWorkBranch(WorkHoney + (int)stage);
+                    return WatchHoney(honey);
+                case HoneyStage.Taken:
+                    if (HoneyGoneSaid)
+                        return false;
+                    SetWorkBranch(WorkHoney + (int)stage);
+                    return NoticeHoneyGone();
+                default: // Eaten
+                    return false;
+            }
+        }
+
+        // The stage, noticing changes since the last look: back on his table he guards it again; gone from under his nose (he sat by
+        // it a moment ago) he hears it and turns to look where it went (the thief he then sees by his honey is chased).
+        private void StopGuardingHoney()
+        {
+            if (HoneyGuard)
+                HoneyGuard = false;
+        }
+
+        private HoneyStage HoneyStageNow()
+        {
+            var stage = _repair.HoneyState;
+            if (stage == _honeyLastStage)
+                return stage;
+
+            HoneyGuard = false;
+
+            if (stage == HoneyStage.OnTable)
+            {
+                _honeyNoChair = false;
+                HoneyGoneSaid = false;
+            }
+            else if (stage == HoneyStage.Taken && (_honeyLastStage == HoneyStage.Carried
+                     || _honeyLastStage == HoneyStage.OnTable && _honeyLastSeat >= 0f && Time.time - _honeyLastSeat < 0.5f))
+            {
+                var honey = _repair.GetIngredient(TrapKind.Honey);
+                Say(CampistaLinea.Ladrones);
+                HoneyGoneSaid = true;
+                _hasInvestigatePoint = false;
+                SetInvestigatePoint(honey.transform.position);
+                _alertUntil = Time.time + HoneyTheftAlertSeconds;
+            }
+
+            _honeyLastStage = stage;
+            return stage;
+        }
+
+        private const float HoneyTheftAlertSeconds = 4f;
+
+        // Back from wherever the gnomes took him, his honey is gone: he walks back to his chair, looks at the empty table and says it once.
+        // Then on to the oil.
+        private bool NoticeHoneyGone()
+        {
+            var stand = _repair.SeatStandPosition;
+            var table = _repair.HoneyTablePoint;
+            if (_task != CampistaLinea.SinMiel && !Near(stand, _standArrive + 0.6f) && HoneyLegOnTime())
+            {
+                GoTo(stand, _walkSpeed);
+                if (!_movingNow || Approaching(stand))
+                    return true;
+            }
+
+            if (Anticipate(CampistaLinea.SinMiel, table))
+                return true;
+            HoneyGoneSaid = true;
+            return false;
+        }
+
+        /// <summary>Whether a point is by his honey while the honey act is on: on his table, or in a gnome's hands after a theft.</summary>
+        private bool NearHoney(Vector3 point)
+        {
+            if (!_repair.HoneyRoutine || !_repair.HoneyActOn)
+                return false;
+            var honey = _repair.GetIngredient(TrapKind.Honey);
+            var stage = _repair.HoneyState;
+            return (stage == HoneyStage.OnTable || stage == HoneyStage.Taken && honey.IsHeldByGnomes)
+                   && (honey.transform.position - point).sqrMagnitude <= _honeyGuardRadius * _honeyGuardRadius;
+        }
+
+        // True while a leg of the honey break (to the caravan, to the chair) still has time; past it the route never arrives.
+        private bool HoneyLegOnTime()
+        {
+            var stage = _repair.HoneyState;
+            if (_honeyLegSince < 0f || stage != _honeyLegStage || Time.time - _honeyLastTick > 0.5f)
+            {
+                _honeyLegStage = stage;
+                _honeyLegSince = Time.time;
+            }
+
+            _honeyLastTick = Time.time;
+            return Time.time - _honeyLegSince <= _stepTimeout * 2f;
+        }
+
+        // Walks to the caravan's door, says it, and takes his honey out (it appears in his hand).
+        private bool TakeHoneyOut()
+        {
+            var door = _repair.Door;
+            if (door == null || !HoneyLegOnTime())
+            {
+                // The caravan is out of reach: his honey is on the table anyway, so the act is not lost.
+                Debug.LogWarning("[CampistaBot] No route to the caravan's door: the honey goes to the table by itself.");
+                _repair.PutHoneyOnTable();
                 return true;
             }
-
-            if (honey.IsHeld || honey.Inert || !_repair.WindowOpen(TrapKind.Honey))
-                return false;
-
-            if (_honeySince < 0f)
-                _honeySince = Time.time;
-            else if (Time.time - _honeySince > _stepTimeout * 2f)
-            {
-                // Out of reach (or the route fails): no breakfast this match.
-                _honeyGaveUp = true;
-                return false;
-            }
-
-            if (!Anticipate(CampistaLinea.MiMiel, honey.transform.position))
-            {
-                KeepOnly(honey);
-                Take(honey);
-            }
-
-            return true;
-        }
-
-        /// <summary>
-        /// Authority, right before the repair: true while he eats the honey he left on the bench. Once eaten, the honey trap is over
-        /// for act 1. If a gnome took it, he goes on with the repair.
-        /// </summary>
-        private bool EatHoney()
-        {
-            var honey = _repair.GetIngredient(TrapKind.Honey);
-            if (honey == null || _repair.HoneyState != HoneyStage.Kept || honey.IsHeld || honey.Inert)
-                return false;
 
             if (_held != null)
             {
@@ -340,19 +511,150 @@ namespace BetterTogether.Bot
                 return true;
             }
 
-            var reach = _reach + _takeSlack;
-            if (!Near(honey.transform.position, reach))
+            if (Anticipate(CampistaLinea.MiMiel, door.Position))
+                return true;
+
+            var stand = door.StandPosition;
+            if (_performUntil < 0f)
             {
-                GoTo(honey.transform.position, _walkSpeed);
+                GoTo(stand, _walkSpeed);
+                if (_movingNow && !Near(stand, _standArrive) && Approaching(stand))
+                    return true;
+            }
+
+            Stop();
+            Face(door.Position);
+            if (Perform(_useSeconds, CampistaAccion.Agarrar) && _repair.BotTakeHoneyOut(_hand))
+                _held = _repair.GetIngredient(TrapKind.Honey);
+            return true;
+        }
+
+        // Carries the honey to his chair and sets it on the side table. Dropped (a throw startled him), he picks it up again first.
+        private bool CarryHoneyToTable(Carryable honey)
+        {
+            if (_held != honey)
+            {
+                if (honey.IsHeld)
+                    return true; // A gnome has it: the car marks it taken on its next tick (no step to the oil before that).
+                if (!HoneyLegOnTime())
+                {
+                    Debug.LogWarning("[CampistaBot] Could not pick his honey up again: it goes to the table by itself.");
+                    _repair.PutHoneyOnTable();
+                    return true;
+                }
+
+                KeepOnly(honey);
+                Take(honey);
                 return true;
             }
 
-            if (Anticipate(CampistaLinea.ComoMiel, honey.transform.position))
+            var stand = _repair.SeatStandPosition;
+            var table = _repair.HoneyTablePoint;
+            if (Anticipate(CampistaLinea.AMiSilla, table))
+                return true;
+            if (_performUntil < 0f && HoneyLegOnTime())
+            {
+                GoTo(stand, _walkSpeed);
+                if (_movingNow && !Near(stand, _standArrive) && Approaching(stand))
+                    return true;
+            }
+
+            Stop();
+            Face(table);
+            if (Perform(_useSeconds, CampistaAccion.Dejar))
+            {
+                if (!Near(stand, _standArrive + 1f))
+                    Debug.LogWarning($"[CampistaBot] Could not reach his chair: the honey goes to the table from {transform.position}.");
+                if (_repair.BotPutHoneyOnTable(honey))
+                    _held = null;
+            }
+            return true;
+        }
+
+        // Sits by his honey and watches it. Long enough without anyone stealing it, he eats it. If his chair cannot be reached he leaves the
+        // honey on the table and goes on with the repair: the gnomes can still steal it.
+        private const float SeatAgainSeconds = 3f;
+        // How close to the stand point he sits down: just past where a walk stops by itself (GoTo, 0.5 m), well inside the gap to
+        // the chair (CarRepairBuilder.StandBesideChair), so his capsule ends beside the chair, never on it.
+        private const float SeatArrive = 0.55f;
+
+        private bool WatchHoney(Carryable honey)
+        {
+            if (_honeyNoChair)
+                return false;
+
+            // A gnome grabbed it this very tick: the car marks it taken on its own tick. Nothing to watch or eat until then.
+            if (!honey.IsPinnedTo(_repair, CarRepair.SlotHoneyTable))
                 return true;
 
-            Face(honey.transform.position);
-            if (Perform(_eatHoneySeconds, CampistaAccion.Agarrar))
-                _repair.BotEatHoney(transform.position, reach);
+            if (_held != null)
+            {
+                DropHeld();
+                return true;
+            }
+
+            var stand = _repair.SeatStandPosition;
+            var table = _repair.HoneyTablePoint;
+            if (HoneySat >= _honeyWatchSeconds)
+            {
+                // Time to eat: he stands at the table, says it, and eats (the hold is the gnomes' last chance).
+                if (Anticipate(CampistaLinea.ComoMiel, table))
+                    return true;
+                if (_performUntil < 0f && !Near(table, _reach))
+                {
+                    GoTo(table, _walkSpeed);
+                    if (_movingNow && Approaching(table))
+                        return true;
+                }
+
+                Stop();
+                Face(table);
+                // Starting the eat again after an interruption: he says it again (the line deduplicates per step).
+                if (_performUntil < 0f && NetLine != CampistaLinea.ComoMiel)
+                    Say(CampistaLinea.ComoMiel);
+                if (Perform(_eatHoneySeconds, CampistaAccion.Agarrar) && !_repair.BotEatHoney(transform.position, _reach + _takeSlack))
+                    _honeyNoChair = true; // Out of reach after all: he leaves it there and goes on (the gnomes can still take it).
+                return true;
+            }
+
+            // At his chair: there, or still sitting from the last tick even if the route stopped him a little short. Only the walk there is
+            // timed (a route that never arrives); sitting is not.
+            var sitting = _honeyLastSeat >= 0f && Time.time - _honeyLastSeat < 0.5f;
+            if (!Near(stand, SeatArrive) && !(sitting && Near(stand, SeatArrive + 0.6f)))
+            {
+                if (Anticipate(CampistaLinea.AMiSilla, table))
+                    return true;
+                if (!HoneyLegOnTime())
+                {
+                    _honeyNoChair = true;
+                    Debug.LogWarning("[CampistaBot] No route to his chair: he leaves the honey on the table and goes on.");
+                    return false;
+                }
+
+                GoTo(stand, _walkSpeed);
+                if (_movingNow && Approaching(stand))
+                    return true;
+                // Stopped short (the chair's legs, the table): close enough counts, too far and he waits for the route.
+                if (!Near(stand, _standArrive + 0.6f))
+                    return true;
+            }
+
+            // Seated: he faces where the chair looks (the table in front of it) and the gnomes have to bring him out of it. With no
+            // chair in the scene he stands guard by the table instead (the same for the gnomes: he is watching).
+            Stop();
+            var seat = _repair.Seat;
+            Face(seat != null ? transform.position + seat.forward : table);
+            // Sitting down again (first time, or back from a real absence, not a glance): he says it once.
+            if (_honeyLastSeat < 0f || Time.time - _honeyLastSeat > SeatAgainSeconds)
+                Say(CampistaLinea.Sentado);
+            _honeyLastSeat = Time.time;
+            _seatedNow = true;
+            var before = HoneySat;
+            HoneySat += Runner.DeltaTime;
+            // The gnomes' warning: a little longer and he eats it.
+            var warnAt = _honeyWatchSeconds - _honeyWarnSeconds;
+            if (before < warnAt && HoneySat >= warnAt)
+                Say(CampistaLinea.CasiMiel);
             return true;
         }
 
@@ -363,8 +665,15 @@ namespace BetterTogether.Bot
                 return false;
 
             _shownLineSeq = NetLineSeq;
+            _lineShownAt = Time.time;
             return true;
         }
+
+        // Presentation: a new line stays in his bubble a moment whatever he does next (the theft makes him look round at once, the
+        // warning comes just as the gnomes close in), then the bubble follows his goal again.
+        private float _lineShownAt = -10f;
+        private const float LineHoldSeconds = 2.5f;
+        private bool LineHeld => NetLine != CampistaLinea.Ninguna && Time.time - _lineShownAt < LineHoldSeconds;
 
         private static string LineText(CampistaLinea line) => line switch
         {
@@ -380,6 +689,11 @@ namespace BetterTogether.Bot
             CampistaLinea.QuienLanzo => Loc.T("campistabot.quien_lanzo"),
             CampistaLinea.MiMiel => Loc.T("campistabot.mi_miel"),
             CampistaLinea.ComoMiel => Loc.T("campistabot.como_miel"),
+            CampistaLinea.AMiSilla => Loc.T("campistabot.a_mi_silla"),
+            CampistaLinea.Sentado => Loc.T("campistabot.sentado"),
+            CampistaLinea.SinMiel => Loc.T("campistabot.sin_miel"),
+            CampistaLinea.CasiMiel => Loc.T("campistabot.casi_miel"),
+            CampistaLinea.Ladrones => Loc.T("campistabot.ladrones"),
             _ => "",
         };
     }

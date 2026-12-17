@@ -94,7 +94,8 @@ namespace BetterTogether.Interaction
             var reach = HoldRadius + _flightHitMargin;
             // The camper bot is not a PlayerCharacter (CampistaBot prefab): it is checked on its own.
             var bot = CampistaBot.Instance;
-            if (bot != null && Touches(bot.transform, centre, reach))
+            // Seated, his capsule stands beside the chair while the body is on it: only the seated body counts then.
+            if (bot != null && (bot.Seated ? bot.SeatedBodyTouches(centre, reach) : Touches(bot.transform, centre, reach)))
             {
                 HitCamperBot(bot, true);
                 return;

@@ -327,6 +327,7 @@ namespace BetterTogether.Bot
                 return;
 
             var match = MatchManager.Instance;
+            _seatedNow = false;
             UpdateCarriedCollision();
             // The tutorial of the mushroom house holds the camper until the gnomes are out (MatchManager.Tutorial), and his routine
             // starts only when the gnomes open the burrow's door (P opens it in a development build).
@@ -337,6 +338,7 @@ namespace BetterTogether.Bot
                 Stop();
                 Move(Runner.DeltaTime);
                 NetSuspicion = SuspicionLevel.Unaware;
+                NetSeated = false;
                 return;
             }
 
@@ -408,7 +410,8 @@ namespace BetterTogether.Bot
             };
         }
 
-        // A gnome right by the engine or the exhaust is probably setting a trap.
+        // A gnome right by the engine or the exhaust is probably setting a trap; one by his honey during its act (on his table, or
+        // in a gnome's hands) is stealing it.
         private bool NearWork(Vector3 point)
         {
             if (_repair == null || !_repair.IsReady)
@@ -416,8 +419,11 @@ namespace BetterTogether.Bot
 
             var radius = _suspectRadius;
             var engine = _repair.EngineItem;
-            return engine != null && (engine.transform.position - point).sqrMagnitude <= radius * radius
-                   || _repair.Exhaust != null && (_repair.Exhaust.Position - point).sqrMagnitude <= radius * radius;
+            if (engine != null && (engine.transform.position - point).sqrMagnitude <= radius * radius
+                || _repair.Exhaust != null && (_repair.Exhaust.Position - point).sqrMagnitude <= radius * radius)
+                return true;
+
+            return NearHoney(point);
         }
 
         private float CookProgress(Sausage sausage)
@@ -681,6 +687,7 @@ namespace BetterTogether.Bot
             var pants = _repair.PantsItem;
             if (_repair.NoPants && pants != null && (_held == pants || !pants.IsHeld))
             {
+                SetWorkBranch(WorkPants);
                 if (_held == pants)
                 {
                     _repair.BotRecoverPants(pants);
@@ -698,6 +705,7 @@ namespace BetterTogether.Bot
             // What a trap broke comes first: the car cannot start with it.
             if (_repair.IsClogged)
             {
+                SetWorkBranch(WorkClog);
                 UseSpotEmptyHanded(_repair.Exhaust);
                 return;
             }
@@ -706,11 +714,18 @@ namespace BetterTogether.Bot
             var suspect = SuspectedTrapSpot();
             if (suspect != null)
             {
+                SetWorkBranch(WorkSuspect);
                 UseSpot(suspect);
                 return;
             }
 
             // Every step starts with a short stop where he faces what he goes for and says it (CampistaBot.Routine).
+            // The honey break first (it sets its own piece of work), then the step itself.
+            if (step != RepairStep.Repair)
+                StopGuardingHoney();
+            if (step == RepairStep.Repair && HoneyBreak())
+                return;
+            SetWorkBranch(WorkStep + (int)step);
             var engine = _repair.EngineItem;
             switch (step)
             {
@@ -721,10 +736,9 @@ namespace BetterTogether.Bot
                     return;
 
                 case RepairStep.Repair:
-                    // His honey from the hive to the bench (his breakfast); the oil (far away), then the tools (somewhere he has to
-                    // search), to the bench; he eats the honey; then the repair, empty-handed.
-                    if (FetchHoney())
-                        return;
+                    // His honey break first (out of the caravan, onto his side table, and he sits by it until the gnomes lure him away
+                    // and steal it, or he eats it); then the oil (far away) and the tools (somewhere he has to search), to the bench;
+                    // then the repair, empty-handed.
                     if (!_repair.OilOnBench)
                     {
                         var oil = _repair.OilItem;
@@ -737,7 +751,7 @@ namespace BetterTogether.Bot
                         if (tools != null && (_held == tools || FindTools()))
                             Deliver(tools, _repair.Bench);
                     }
-                    else if (!EatHoney() && !Anticipate(CampistaLinea.Reparar, _repair.Bench.Position))
+                    else if (!Anticipate(CampistaLinea.Reparar, _repair.Bench.Position))
                         UseSpotEmptyHanded(_repair.Bench);
                     return;
 
@@ -882,10 +896,11 @@ namespace BetterTogether.Bot
 
         private bool IsHeavy(Carryable item) => item != null && _repair != null && item == _repair.EngineItem;
 
-        // An item of the repair (engine, oil, tools, trousers): nothing else makes him put it down on the way.
+        // An item of the repair (engine, oil, tools, trousers, his own honey): nothing else makes him put it down on the way.
         private bool IsRepairItem(Carryable item) =>
             item != null && _repair != null
-                         && (item == _repair.EngineItem || item == _repair.OilItem || item == _repair.ToolsItem || item == _repair.PantsItem);
+                         && (item == _repair.EngineItem || item == _repair.OilItem || item == _repair.ToolsItem || item == _repair.PantsItem
+                             || item == _repair.GetIngredient(TrapKind.Honey));
 
         // Walking speed with what it carries: the engine slows it down.
         private float WorkSpeed => IsHeavy(_held) ? _carrySpeed : _walkSpeed;
@@ -1004,6 +1019,19 @@ namespace BetterTogether.Bot
         }
 
         // A hold interrupted (the goal changed, the spot is no longer usable): the timer restarts and a looping action stops.
+        // Which piece of work he is on (the fire errand, the trousers, the honey break by stage, a step...): a hold started by one never
+        // finishes for another (the fire would light the instant he got there with the eat's timer, or the eat end at once).
+        private const int WorkFire = 1, WorkPants = 2, WorkClog = 3, WorkSuspect = 4, WorkHoney = 10, WorkStep = 20;
+        private int _workBranch;
+
+        private void SetWorkBranch(int branch)
+        {
+            if (branch == _workBranch)
+                return;
+            _workBranch = branch;
+            CancelPerform();
+        }
+
         private void CancelPerform()
         {
             _performUntil = -1f;
@@ -1372,6 +1400,8 @@ namespace BetterTogether.Bot
         private void Publish()
         {
             NetGoal = _brain.Goal;
+            // He sits only on a tick the honey break sat him down: anything else (a chase, a startle, the rage) stands him up.
+            NetSeated = _seatedNow;
             NetCarry = _carrier.IsCarrying || IsHeavy(_held) ? CampistaCarga.Pesada : _held != null ? CampistaCarga.Ligera : CampistaCarga.Nada;
             var strongest = _senses.Best(SuspicionLevel.Curious);
             NetSuspicion = strongest != null ? strongest.Level : SuspicionLevel.Unaware;
@@ -1406,8 +1436,10 @@ namespace BetterTogether.Bot
                 if (NetSuspicion != _shownSuspicion && NetSuspicion >= SuspicionLevel.Suspicious)
                     _noticeSfx.PlayAt(transform.position);
 
-                if (LineChanged() | NetSuspicion != _shownSuspicion || NetGoal != _shownGoal)
+                var held = LineHeld;
+                if (LineChanged() | NetSuspicion != _shownSuspicion || NetGoal != _shownGoal || held != _lineWasHeld)
                     ShowBark();
+                _lineWasHeld = LineHeld;
             }
 
             _feedbackReady = true;
@@ -1425,15 +1457,31 @@ namespace BetterTogether.Bot
                 var camera = Camera.main;
                 if (camera != null)
                     _bark.transform.rotation = camera.transform.rotation;
+                // Over his head where he is seen: on the chair while he sits, else where the prefab put it.
+                var t = _bark.transform;
+                if (_barkLocal == null)
+                    _barkLocal = t.localPosition;
+                t.localPosition = _barkLocal.Value;
+                t.position += PresentedOffset;
             }
         }
+
+        private bool _lineWasHeld;
+        private Vector3? _barkLocal;
+        private const float SeatedBarkDrop = 0.5f; // Seated, his head is about this much lower.
+
+        /// <summary>
+        /// Presentation: how far what floats over his head (the speech bubble, the rage bar) moves from his body: onto the chair and
+        /// lower while he sits, nothing otherwise.
+        /// </summary>
+        public Vector3 PresentedOffset => Seated ? PresentedPosition - transform.position + Vector3.down * SeatedBarkDrop : Vector3.zero;
 
         private void ShowBark()
         {
             if (_bark == null)
                 return;
 
-            _bark.text = NetSuspicion switch
+            _bark.text = LineHeld ? LineText(NetLine) : NetSuspicion switch
             {
                 SuspicionLevel.Curious => "?",
                 SuspicionLevel.Suspicious => Loc.T("campistabot.quien"),

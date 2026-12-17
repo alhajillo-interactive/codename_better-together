@@ -277,9 +277,24 @@ namespace BetterTogether.UI
                 AddLine(lines, CarriedStatus(local, carried));
 
             AddLine(lines, UseLine(local, carried));
+            AddLine(lines, SpotStatusLine(local, lines.Count == 0));
             AddLine(lines, PrimaryLine());
             AddLine(lines, SecondaryLine(local, carried));
             return lines.Count == 0 ? null : string.Join("\n", lines);
+        }
+
+        // A repair spot that can't be used right now but says why or what to do (the engine's "sabotage it with honey", "not now:
+        // the engine is going to the bench"): shown without a key, since a press does nothing. Only when the use key isn't already
+        // promising something there.
+        private static string SpotStatusLine(PlayerInteractor local, bool only)
+        {
+            if (ClickIntent.Use == ClickAction.Interact || local.Focused is not BetterTogether.Repair.RepairSpot spot || spot.CanInteract(local))
+                return null;
+            var prompt = spot.GetPrompt(local);
+            if (string.IsNullOrWhiteSpace(prompt))
+                return null;
+            _resolvedDenied |= only;
+            return prompt;
         }
 
         private static string PrimaryLine()

@@ -21,6 +21,7 @@ namespace BetterTogether.Bot
     /// code. Late joiner and master change: nothing to replay, every frame shows the current state. No allocation per frame.
     /// </summary>
     [DisallowMultipleComponent]
+    [DefaultExecutionOrder(0)] // After CampistaV2Animator (-10): the torch follows the hand of this frame's pose, seated too.
     public sealed class CampistaRageView : MonoBehaviour
     {
         [Header("Flashlight")]
@@ -533,7 +534,7 @@ namespace BetterTogether.Bot
             }
 
             var punch = Time.time < _punchUntil ? 1f + 0.25f * Mathf.Abs(Mathf.Sin((_punchUntil - Time.time) * 25f)) : 1f;
-            _barRoot.SetPositionAndRotation(_bot.Eye.position + Vector3.up * _barHeight, facing);
+            _barRoot.SetPositionAndRotation(_bot.Eye.position + _bot.PresentedOffset + Vector3.up * _barHeight, facing);
             _barRoot.localScale = Vector3.one * punch;
 
             var width = _barSize.x;
@@ -586,6 +587,9 @@ namespace BetterTogether.Bot
         {
             var repair = CarRepair.Current;
             if (repair == null || !repair.IsReady || !repair.WindowOpen(trap))
+                return null;
+            // The honey is the camper's until a gnome takes it: the face over the engine shows once the gnomes can bring it.
+            if (trap == TrapKind.Honey && repair.HoneyRoutine && repair.HoneyState != HoneyStage.Taken)
                 return null;
             var spot = trap == TrapKind.Honey ? repair.EngineSpot : repair.Exhaust;
             return spot != null ? spot.Position + Vector3.up * _hornHeight : null;

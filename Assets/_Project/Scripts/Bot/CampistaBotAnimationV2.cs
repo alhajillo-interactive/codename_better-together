@@ -15,12 +15,14 @@ namespace BetterTogether.Bot
     /// - each trap that bursts (CarRepair.Bursts / LastBurstKind): honey → oil in the face, exhaust cone → explosion, followed by
     ///   the tantrum of that disaster, the final one (on the floor) when it is the one that loses the match;
     /// - the camera flash (CampistaBot.FlashSeq) → photo;
-    /// - gnomes win (MatchManager.Result) → the final tantrum, then the floor loop for good.
+    /// - gnomes win (MatchManager.Result) → the final tantrum, then the floor loop for good;
+    /// - the honey break (CampistaBot.Seated): on his chair, in the seated clip of CarRepair, hips on its seat.
     /// Presentation only (LateUpdate), reads only replicated values through their owners' guarded getters. Late joiner: the
     /// first frame only records the counters (no old reactions replayed) and, if the match is already lost, snaps him onto the
     /// floor. Master change: the counters are replicated, nothing is lost. A gnome leaving changes nothing here.
     /// </summary>
     [DisallowMultipleComponent]
+    [DefaultExecutionOrder(-20)]
     public sealed class CampistaBotAnimationV2 : MonoBehaviour
     {
         [SerializeField] private CampistaBot _bot;
@@ -69,6 +71,7 @@ namespace BetterTogether.Bot
             }
 
             _animator.SetGait(_bot.GaitWalkSpeed, _bot.GaitRunSpeed, _bot.GaitCarrySpeed);
+            PresentSeat(repair, lost);
             _animator.SetAnger(Mathf.Max(_bot.RageTier, Mathf.Min(disasters, 2)));
             var reacting = _animator.Current is CampistaAccion.Explosion or CampistaAccion.ChorroEnCara or CampistaAccion.Berrinche1
                 or CampistaAccion.Berrinche2 or CampistaAccion.BerrincheFinal or CampistaAccion.BerrincheSuelo;
@@ -123,6 +126,18 @@ namespace BetterTogether.Bot
                 if (!_animator.IsBusy && !lost)
                     _animator.Play(CampistaAccion.Foto);
             }
+        }
+
+        // The honey break: on his chair while the bot sits (replicated), the seat and the pose are the scene's (CarRepair). The bot
+        // stands up by itself for anything else (a chase, a startle, a tantrum drop NetSeated); the lost match stands him up here.
+        private void PresentSeat(CarRepair repair, bool lost)
+        {
+            var seat = repair != null && repair.IsReady ? repair.Seat : null;
+            var clip = repair != null ? repair.SitClip : null;
+            if (_bot.Seated && !lost && seat != null && clip != null)
+                _animator.Sit(clip, seat.position, Quaternion.Euler(0f, seat.eulerAngles.y, 0f));
+            else
+                _animator.StandUp();
         }
 
         private void PlayAction(CampistaAccion action)

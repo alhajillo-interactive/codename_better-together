@@ -289,8 +289,13 @@ campistabot.reparar	¡A reparar!	Time to fix it!	Hora de consertar!
 campistabot.al_carro	¡Al carro!	Back in the car!	Para o carro!
 campistabot.arrancar	¡Arranca, chatarra!	Start, you junk!	Liga, lata velha!
 campistabot.quien_lanzo	¡Eh! ¿Quién me tiró eso?	Hey! Who threw that at me?	Ei! Quem jogou isso em mim?
-campistabot.mi_miel	Primero, mi miel para el desayuno	First, my honey for breakfast	Primeiro, meu mel do café da manhã
+campistabot.mi_miel	Primero, mi miel…	First, my honey…	Primeiro, meu mel…
 campistabot.como_miel	¡Mmm, mi miel!	Mmm, my honey!	Hum, meu mel!
+campistabot.a_mi_silla	A mi silla, con mi miel	To my chair, with my honey	Para a minha cadeira, com meu mel
+campistabot.sentado	Aquí nadie me quita la miel	Nobody takes my honey here	Aqui ninguém tira meu mel
+campistabot.sin_miel	¿¡Mi miel!? Bah…	My honey?! Bah…	Meu mel?! Ah…
+campistabot.casi_miel	Un ratito más y me la como…	A little longer and I'll eat it…	Mais um pouquinho e eu como…
+campistabot.ladrones	¿¡Mi miel!? ¡Ladrones!	My honey?! Thieves!	Meu mel?! Ladrões!
 tecla.clic	Clic	Click	Clique
 tecla.clic_der	Clic der.	Right click	Clique dir.
 tecla.clic_central	Clic central	Middle click	Clique central
@@ -408,6 +413,8 @@ objetivo.desastres	Desastres {0}/{1}	Disasters {0}/{1}	Desastres {0}/{1}
 termometro.crac	¡Crac!	Crack!	Crac!
 reparacion.pina_acto2	Ahora no: la piña es para el Acto 2	Not now: the pine cone is for Act 2	Agora não: a pinha é para o Ato 2
 reparacion.miel_espera	Espera: el motor va a la mesa	Wait: the engine is going to the bench	Espere: o motor está indo para a mesa
+reparacion.sabotea_miel	Sabotea el motor con la miel del campista	Sabotage the engine with the camper's honey	Sabote o motor com o mel do campista
+reparacion.sabotea_miel_espera	Aquí va la miel: espera a que el campista la saque	The honey goes here: wait till he takes it out	O mel vai aqui: espere ele tirar o mel
 reparacion.miel_puesta	La miel ya está puesta	The honey is already on	O mel já está colocado
 reparacion.miel_estallo	Ya estalló: el Acto 1 es vuestro	It already blew: Act 1 is yours	Já explodiu: o Ato 1 é de vocês
 reparacion.miel_tarde	Ahora no: el motor ya está reparado	Not now: the engine is already repaired	Agora não: o motor já está consertado
@@ -423,6 +430,11 @@ objetivo.dejalo_mesa	Déjalo en la mesa	Put it on the bench	Deixe na bancada
 objetivo.trae_aceite	Trae el aceite	Bring the oil	Traga o óleo
 objetivo.trae_herramientas	Trae las herramientas	Bring the tools	Traga as ferramentas
 objetivo.repara_motor	Repara el motor	Repair the engine	Conserte o motor
+objetivo.c_saca_miel	Saca la miel del carro	Take the honey out of the car	Tire o mel do carro
+objetivo.c_miel_sola	Vuelve a vigilar tu miel	Go back to guarding your honey	Volte a vigiar seu mel
+objetivo.c_come_miel	Cómete tu miel	Eat your honey	Coma seu mel
+objetivo.c_lleva_miel	Lleva la miel junto a la silla	Take the honey to the chair	Leve o mel até a cadeira
+objetivo.c_vigila_miel	Vigila la miel desde la silla	Watch the honey from the chair	Vigie o mel da cadeira
 objetivo.coge_motor	Coge el motor reparado	Pick up the repaired engine	Pegue o motor consertado
 objetivo.monta_motor	Monta el motor en el carro	Put the engine back in the car	Coloque o motor de volta no carro
 objetivo.arranca	Arranca el carro	Start the car	Dê a partida no carro
@@ -436,8 +448,16 @@ objetivo.pina_escape	Piña al escape: haced torre	Cone in the exhaust: make a to
 objetivo.pina_tarde	Piña: el escape ya está caliente	Cone: the exhaust is already hot	Pinha: o escapamento já está quente
 objetivo.pina_espera	Guarda la piña: el escape se abre en el Acto 2	Keep the cone: the exhaust opens in Act 2	Guarde a pinha: o escapamento abre no Ato 2
 objetivo.rescata	Rescata a tu compañero de la jaula	Free your teammate from the cage	Liberte seu colega da jaula
-objetivo.coge_miel	Coge la miel del panal: haced torre de 2	Get the honey from the hive: tower of 2	Pegue o mel da colmeia: torre de 2
-objetivo.quita_miel	Quítale la miel al campista antes de que se la coma	Take the honey from the camper before he eats it	Tire o mel do campista antes que ele coma
+objetivo.coge_miel	Agarra la miel	Grab the honey	Pegue o mel
+objetivo.coge_miel_panal	Agarra la miel del panal: hagan torre de 2	Get the honey from the hive: tower of 2	Pegue o mel da colmeia: façam torre de 2
+objetivo.miel_guardada	El campista va por su miel al carro: síguelo	The camper is getting his honey: follow him	O campista vai buscar o mel no carro: siga-o
+objetivo.miel_la_lleva	Lánzale algo al campista para que suelte su miel	Throw something at the camper so he drops it	Jogue algo no campista para ele soltar o mel
+objetivo.miel_distrae	Distrae al campista: lánzale algo o haz que te persiga	Distract the camper: throw something or get chased	Distraia o campista: jogue algo ou se faça perseguir
+objetivo.miel_se_la_come	¡Se la va a comer! Roba la miel ya	He is about to eat it! Steal the honey now	Ele vai comer! Roube o mel já
+objetivo.miel_roba_ya	¡Se levantó! Roba la miel de su mesita	He got up! Steal the honey from his side table	Ele levantou! Roube o mel da mesinha
+objetivo.miel_roba	Roba la miel de la mesita del campista	Steal the honey from the camper's side table	Roube o mel da mesinha do campista
+objetivo.miel_libre	Nadie vigila la miel: róbala de su mesita	Nobody guards the honey: steal it from his side table	Ninguém vigia o mel: roube da mesinha
+objetivo.miel_cubre	Tu equipo tiene la miel: distrae al campista	Your team has the honey: keep the camper busy	Sua equipe tem o mel: distraia o campista
 objetivo.coge_pina	Coge la piña gigante	Get the giant pine cone	Pegue a pinha gigante
 objetivo.ayuda_pina	Ayuda con la piña: haced torre en el escape	Help with the cone: make a tower at the exhaust	Ajude com a pinha: façam torre no escapamento
 objetivo.bocina	Toca la bocina del carro para distraer al campista	Honk the car's horn to distract the camper	Toque a buzina do carro para distrair o campista
@@ -464,5 +484,6 @@ objetivo.f_tronco	Tronco	Trunk	Tronco
 objetivo.f_seta	Seta llave	Key mushroom	Cogumelo chave
 objetivo.f_jaula	Jaula	Cage	Jaula
 objetivo.f_miel	Miel	Honey	Mel
+objetivo.f_campista	Campista	Camper	Campista
 objetivo.f_pina	Piña	Pine cone	Pinha
 objetivo.f_bocina	Bocina	Horn	Buzina

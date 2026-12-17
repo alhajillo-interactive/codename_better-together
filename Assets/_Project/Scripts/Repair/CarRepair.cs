@@ -9,18 +9,22 @@ using UnityEngine;
 namespace BetterTogether.Repair
 {
     /// <summary>
-    /// The camper's honey breakfast: it starts on the hive; the bot camper takes it for his breakfast and
-    /// leaves it on his bench, and eats it right before the repair. The gnomes must take it from him before that to pour it on the engine.
+    /// The camper's honey break (Docs/implementacion, section 7): the honey is his and lives hidden in the caravan. Once the engine is
+    /// on the bench the bot camper takes it out, sets it on the side table by his chair and sits down to watch it. The gnomes must
+    /// draw him away (throw something at him, or one of them lets himself be chased) and steal it; then they pour it on the engine.
+    /// Only used when the scene has the honey's pin points (<see cref="CarRepair.HoneyRoutine"/>).
     /// </summary>
     public enum HoneyStage : byte
     {
-        /// <summary>On the hive (or anywhere, nobody claimed it): the gnomes fetch it as before.</summary>
-        AtHive,
-        /// <summary>On the camper's bench, his: it does not go back to the hive, and he eats it before the repair.</summary>
-        Kept,
-        /// <summary>A gnome took it from the camper (or planted it): he forgets it.</summary>
+        /// <summary>Hidden in the caravan: nobody can take it. A human camper's honey goes to the side table by itself.</summary>
+        InCamper,
+        /// <summary>The bot camper took it out: in his hand (gnomes cannot take it there), or on the ground if a throw made him drop it.</summary>
+        Carried,
+        /// <summary>On the side table by his chair: still his, but the gnomes can take it. He sits and watches it.</summary>
+        OnTable,
+        /// <summary>A gnome took it (or poured it): he goes on without it. Put back, it goes to the side table, for the gnomes.</summary>
         Taken,
-        /// <summary>He ate it: no honey trap for the rest of act 1.</summary>
+        /// <summary>He ate it after watching it long enough: no honey trap for the rest of act 1.</summary>
         Eaten,
     }
 
@@ -62,7 +66,10 @@ namespace BetterTogether.Repair
         /// <summary>Pin slots: where each item rests on this object.</summary>
         public const int SlotEngineInCar = 0, SlotEngineOnBench = 1, SlotOil = 2, SlotTools = 3;
 
-        private const int SlotCount = 4;
+        /// <summary>The honey's pin slots: hidden in the caravan, and on the side table by the camper's chair.</summary>
+        public const int SlotHoneyHome = 4, SlotHoneyTable = 5;
+
+        public const int SlotCount = 6;
 
         [Header("Places")]
         [Tooltip("The hood: the engine goes back in here.")]
@@ -73,7 +80,7 @@ namespace BetterTogether.Repair
         [SerializeField] private RepairSpot _door;
         [Tooltip("The exhaust on the roof snorkel (the pine cone trap).")]
         [SerializeField] private RepairSpot _exhaust;
-        [Tooltip("Where the items rest, in slot order: engine in the car, engine on the bench, oil on the bench, tools on the bench.")]
+        [Tooltip("Where the items rest, in slot order: engine in the car, engine on the bench, oil on the bench, tools on the bench, honey hidden in the caravan, honey on the side table. Without the last two the honey is a plain ingredient (no honey break).")]
         [SerializeField] private Transform[] _pinPoints = new Transform[SlotCount];
 
         [Header("Items")]
@@ -101,7 +108,14 @@ namespace BetterTogether.Repair
         [SerializeField, Min(0f), Tooltip("A gnome planting in the exhaust must stand this high at least (m above the ground under the car): a tower.")] private float _exhaustMinFeet = 0.25f;
         [SerializeField, Min(0f), Tooltip("Seconds the camper's face stays black with soot (or oil) after a trap blows.")] private float _sootSeconds = 8f;
         [SerializeField, Min(1f), Tooltip("An ingredient dropped away from its source goes back after this many seconds.")] private float _ingredientReturn = 20f;
-        [SerializeField, Tooltip("Metres from the oil's place on the bench, towards the camper's side, where he leaves his honey.")] private Vector3 _honeyOnBenchOffset = new(0f, 0.05f, 0.35f);
+
+        [Header("Honey break (bot camper)")]
+        [Tooltip("Where the camper's hips go when he sits (the chair's seat); its forward is where he looks. Empty: he stands by the table instead.")]
+        [SerializeField] private Transform _seat;
+        [Tooltip("Where his feet stand while he sits (beside the chair, on the walkable floor).")]
+        [SerializeField] private Transform _seatStand;
+        [Tooltip("Looping seated pose, sampled onto the camper's model while he sits (humanoid clip).")]
+        [SerializeField] private AnimationClip _sitClip;
 
         [Header("Molestias: no Disaster, they cost the camper time")]
         [SerializeField, Min(0.2f), Tooltip("Hold for a gnome to honk the horn (a false alarm).")] private float _holdHorn = 0.8f;
@@ -137,7 +151,7 @@ namespace BetterTogether.Repair
         [Networked] private TickTimer HornTimer { get; set; }
         [Networked] private NetworkBool HornHonked { get; set; }
         [Networked] private NetworkBool PantsOff { get; set; }
-        // The camper's honey breakfast (HoneyStage).
+        // The camper's honey break (HoneyStage).
         [Networked] private HoneyStage HoneyStageValue { get; set; }
         // Which hiding place the tool box starts at this match (index into _toolSpots).
         [Networked] private byte ToolSpotIndex { get; set; }
@@ -145,7 +159,8 @@ namespace BetterTogether.Repair
         // Master only: an ingredient someone carried and then left lying around goes back to its source after a while.
         private readonly bool[] _ingredientTouched = new bool[2];
         private readonly float[] _ingredientRestSince = new float[2];
-        // Master only: the engine is pinned in the car on the first tick after a match reset (after every item has reset itself).
+        // Master only: the engine is pinned in the car on the first tick after a match reset (after every item has reset itself), and
+        // the honey hidden in the caravan the same way.
         private bool _pinEngineNextTick;
 
         private bool _isSpawned;
@@ -182,19 +197,46 @@ namespace BetterTogether.Repair
         public bool IsArmed(TrapKind trap) => _isSpawned && (ArmedMask & (1 << (int)trap)) != 0;
 
         /// <summary>Where the camper's honey is in its story (<see cref="Repair.HoneyStage"/>).</summary>
-        public HoneyStage HoneyState => _isSpawned ? HoneyStageValue : HoneyStage.AtHive;
+        public HoneyStage HoneyState => _isSpawned ? HoneyStageValue : HoneyStage.InCamper;
 
-        /// <summary>Where the camper leaves his honey on the bench (beside the oil's place, on his side).</summary>
-        public Vector3 HoneyRestPoint
+        /// <summary>
+        /// The scene has the honey break (its two pin points): the honey starts hidden in the caravan and the bot camper sits to watch it.
+        /// False in a scene built before it: the honey is a plain ingredient wherever it starts, as before.
+        /// </summary>
+        public bool HoneyRoutine => _pinPoints != null && _pinPoints.Length > SlotHoneyTable && _pinPoints[SlotHoneyHome] != null
+                                    && _pinPoints[SlotHoneyTable] != null && GetIngredient(TrapKind.Honey) != null;
+
+        /// <summary>The honey is out where a gnome can get it (on the side table, on the ground or in a gnome's hands), not hidden or eaten.</summary>
+        public bool HoneyOut
         {
             get
             {
-                var oil = GetPinPoint(SlotOil);
-                var basis = oil != null ? oil : _bench != null ? _bench.transform : transform;
-                var frame = _bench != null ? _bench.transform.rotation : basis.rotation;
-                return basis.position + frame * _honeyOnBenchOffset;
+                if (!HoneyRoutine)
+                    return true;
+                var honey = GetIngredient(TrapKind.Honey);
+                return HoneyState switch
+                {
+                    HoneyStage.OnTable or HoneyStage.Taken => !honey.IsPinnedTo(this, SlotHoneyHome),
+                    HoneyStage.Carried => !honey.Inert,
+                    _ => false,
+                };
             }
         }
+
+        /// <summary>Whether the gnomes can take this ingredient now (the honey only once it is out of the caravan and out of his hand).</summary>
+        public bool IngredientFree(TrapKind trap) => GetIngredient(trap) != null && (trap != TrapKind.Honey || HoneyOut);
+
+        /// <summary>Where the honey waits on the side table by his chair.</summary>
+        public Vector3 HoneyTablePoint => HoneyRoutine ? _pinPoints[SlotHoneyTable].position : transform.position;
+
+        /// <summary>The chair: where his hips go when he sits (forward: where he looks). Null: no chair, he waits standing.</summary>
+        public Transform Seat => _seat;
+
+        /// <summary>Where his feet stand while he sits (or while he waits by the table without a chair).</summary>
+        public Vector3 SeatStandPosition => _seatStand != null ? _seatStand.position : HoneyTablePoint;
+
+        /// <summary>The looping seated pose (presentation).</summary>
+        public AnimationClip SitClip => _sitClip;
         public bool IsClogged => _isSpawned && Clogged;
         public float SootRemaining => _isSpawned && SootTimer.IsRunning ? SootTimer.RemainingTime(Runner) ?? 0f : 0f;
         public float SootSeconds => _sootSeconds;
@@ -276,7 +318,14 @@ namespace BetterTogether.Repair
         /// </summary>
         public bool AllowsTakeFromPinBy(PlayerRole role, Carryable item)
         {
-            if (role != PlayerRole.Camper || !_isSpawned)
+            if (!_isSpawned)
+                return false;
+
+            // The honey: never out of the caravan by hand; off the side table only by a gnome (the camper watches it from his chair).
+            if (item != null && item == GetIngredient(TrapKind.Honey))
+                return role == PlayerRole.Gnome && item.IsPinnedTo(this, SlotHoneyTable);
+
+            if (role != PlayerRole.Camper)
                 return false;
 
             if (item == _engine)
@@ -287,7 +336,8 @@ namespace BetterTogether.Repair
 
         public bool AllowsTakeFromPinBy(PlayerRole role) => role == PlayerRole.Camper;
 
-        public Transform GetPinPoint(int slot) => _pinPoints[Mathf.Clamp(slot, 0, SlotCount - 1)];
+        // A scene built before the honey break has only the first four points: the honey's slots are never used there (HoneyRoutine).
+        public Transform GetPinPoint(int slot) => _pinPoints[Mathf.Clamp(slot, 0, Mathf.Min(SlotCount, _pinPoints.Length) - 1)];
 
         /// <summary>Editor builder hook.</summary>
         public void Configure(RepairSpot hood, RepairSpot bench, RepairSpot door, RepairSpot exhaust, Transform[] pinPoints,
@@ -304,6 +354,16 @@ namespace BetterTogether.Repair
             _ingredients = ingredients;
             _pants = pants;
         }
+
+#if UNITY_EDITOR
+        /// <summary>Editor (CarRepairBuilder): the chair of the honey break and the seated pose.</summary>
+        public void ConfigureHoneyBreak(Transform seat, Transform seatStand, AnimationClip sitClip)
+        {
+            _seat = seat;
+            _seatStand = seatStand;
+            _sitClip = sitClip;
+        }
+#endif
 
         public override void Spawned()
         {
@@ -334,7 +394,7 @@ namespace BetterTogether.Repair
             HornTimer = default;
             HornHonked = false;
             PantsOff = false;
-            HoneyStageValue = HoneyStage.AtHive;
+            HoneyStageValue = HoneyStage.InCamper;
             _pinEngineNextTick = true;
             for (var i = 0; i < _ingredientTouched.Length; i++)
                 _ingredientTouched[i] = false;
@@ -532,6 +592,14 @@ namespace BetterTogether.Repair
             {
                 if (carried != null)
                     return PlantPrompt(carried, spot);
+                // At the engine with empty hands while the honey act is on: what to do with it (the honey is the camper's).
+                if (spot == EngineSpot && HoneyActOn && HoneyRoutine && !IsArmed(TrapKind.Honey))
+                    return HoneyStageValue switch
+                    {
+                        HoneyStage.InCamper or HoneyStage.Carried => Loc.T("reparacion.sabotea_miel_espera"),
+                        HoneyStage.Eaten => Loc.T("reparacion.miel_comida"),
+                        _ => Loc.T("reparacion.sabotea_miel"),
+                    };
                 return CanHonk(spot) ? Loc.FromSpanish("Tocar la bocina") : string.Empty;
             }
             if (interactor.Role != PlayerRole.Camper)
@@ -682,6 +750,13 @@ namespace BetterTogether.Repair
             {
                 case Cleanup.Honey:
                     Disarm(TrapKind.Honey);
+                    // He wiped the honey off: the jar is back on his side table, and the gnomes may try again (the bot sits by it
+                    // again; his watch time goes on from where it was, so this ends).
+                    if (HoneyRoutine)
+                    {
+                        PinHoney(SlotHoneyTable);
+                        HoneyStageValue = HoneyStage.OnTable;
+                    }
                     return;
                 case Cleanup.Cone:
                     Disarm(TrapKind.Cone);
@@ -757,9 +832,14 @@ namespace BetterTogether.Repair
                 return;
 
             var trap = item.Kind == RepairItemKind.Honey ? TrapKind.Honey : TrapKind.Cone;
-            if (trap == TrapKind.Honey && HoneyStageValue == HoneyStage.Kept)
+            if (trap == TrapKind.Honey && HoneyRoutine)
+            {
+                // Poured: the jar hides in the caravan while the honey is on the engine (back on the side table if he wipes it off).
                 HoneyStageValue = HoneyStage.Taken;
-            UseUp(carried);
+                PinHoney(SlotHoneyHome);
+            }
+            else
+                UseUp(carried);
             ArmedMask |= (byte)(1 << (int)trap);
         }
 
@@ -810,27 +890,52 @@ namespace BetterTogether.Repair
             UseUp(_pants);
         }
 
-        /// <summary>
-        /// Master only, for the bot camper: he leaves the honey he carries on his bench for his breakfast (only the first time, from the
-        /// hive). From then on it is his: it does not go back to the hive, and he eats it before the repair (<see cref="BotEatHoney"/>).
-        /// </summary>
-        public bool BotKeepHoney(Carryable held)
+        /// <summary>Master only, for the bot camper at the caravan's door: he takes his honey out. True once it is in his hand.</summary>
+        public bool BotTakeHoneyOut(Transform hand)
         {
             var honey = GetIngredient(TrapKind.Honey);
-            if (!_isSpawned || !HasStateAuthority || held == null || held != honey || HoneyStageValue != HoneyStage.AtHive)
+            if (!_isSpawned || !HasStateAuthority || !HoneyRoutine || hand == null || HoneyStageValue != HoneyStage.InCamper)
                 return false;
 
-            held.BotRelease(HoneyRestPoint, Quaternion.identity);
-            HoneyStageValue = HoneyStage.Kept;
-            _ingredientTouched[(int)TrapKind.Honey] = false;
+            honey.BotHold(hand);
+            HoneyStageValue = HoneyStage.Carried;
             return true;
         }
 
-        /// <summary>Master only, for the bot camper: he eats his honey from within <paramref name="reach"/> m. No honey trap after that in act 1.</summary>
+        /// <summary>Master only, for the bot camper by his chair: he sets the honey he carries on the side table.</summary>
+        public bool BotPutHoneyOnTable(Carryable held)
+        {
+            if (!_isSpawned || !HasStateAuthority || !HoneyRoutine || held == null || held != GetIngredient(TrapKind.Honey)
+                || HoneyStageValue != HoneyStage.Carried)
+                return false;
+
+            PinHoney(SlotHoneyTable);
+            HoneyStageValue = HoneyStage.OnTable;
+            return true;
+        }
+
+        /// <summary>
+        /// Master only: the honey goes to the side table without anyone carrying it, for a human camper (who has no honey break) or
+        /// when the bot cannot reach the caravan. The act still happens: the gnomes steal it from the table.
+        /// </summary>
+        public void PutHoneyOnTable()
+        {
+            if (!_isSpawned || !HasStateAuthority || !HoneyRoutine || HoneyStageValue > HoneyStage.Carried)
+                return;
+
+            PinHoney(SlotHoneyTable);
+            HoneyStageValue = HoneyStage.OnTable;
+        }
+
+        /// <summary>
+        /// Master only, for the bot camper: nobody stole it while he watched, so he eats his honey from within <paramref name="reach"/> m.
+        /// No honey trap after that in act 1 (the jar goes back into the caravan, empty).
+        /// </summary>
         public bool BotEatHoney(Vector3 position, float reach)
         {
             var honey = GetIngredient(TrapKind.Honey);
-            if (!_isSpawned || !HasStateAuthority || honey == null || HoneyStageValue != HoneyStage.Kept || honey.IsHeld || honey.Inert)
+            if (!_isSpawned || !HasStateAuthority || !HoneyRoutine || HoneyStageValue != HoneyStage.OnTable
+                || !honey.IsPinnedTo(this, SlotHoneyTable))
                 return false;
 
             var offset = honey.transform.position - position;
@@ -838,9 +943,24 @@ namespace BetterTogether.Repair
             if (offset.sqrMagnitude > reach * reach)
                 return false;
 
-            UseUp(honey);
+            PinHoney(SlotHoneyHome);
             HoneyStageValue = HoneyStage.Eaten;
             return true;
+        }
+
+        // Authority: the honey jar leaves any hands and rests in one of its slots (hidden in the caravan, or on the side table).
+        private void PinHoney(int slot)
+        {
+            var honey = GetIngredient(TrapKind.Honey);
+            if (honey == null)
+                return;
+
+            PinHere(honey, slot);
+            // On his table it is the camper's: a gnome taking it off is a steal (score), like taking what a camper player held.
+            if (slot == SlotHoneyTable)
+                honey.MarkCamperOwned();
+            _ingredientTouched[(int)TrapKind.Honey] = false;
+            _ingredientRestSince[(int)TrapKind.Honey] = -1f;
         }
 
         private void Burst(TrapKind trap)
@@ -889,12 +1009,54 @@ namespace BetterTogether.Repair
                 _engine.Pin(this, SlotEngineInCar);
             }
 
+            KeepHoneyInPlace();
+
             if (MatchManager.Instance == null || MatchManager.Instance.Phase != MatchPhase.Playing)
                 return;
+
+            // A human camper has no honey break: once the engine is on the bench his honey is on the side table, for the gnomes. The same
+            // when no bot plays it (none spawned, or his honey break is switched off).
+            if (HoneyRoutine && StepValue == RepairStep.Repair && HoneyStageValue == HoneyStage.InCamper
+                && (!MatchManager.Instance.HasBotCamper || BetterTogether.Bot.CampistaBot.Instance == null
+                    || !BetterTogether.Bot.CampistaBot.Instance.PlaysHoneyBreak))
+                PutHoneyOnTable();
 
             UpdateIngredients();
             UpdatePants();
         }
+
+        // Authority, every tick: the honey is where its stage says, whatever happened in between (a match reset, a new master that
+        // missed the reset, the jar lost off the map and put back at its start pose inside the caravan). Hidden: pinned in the
+        // caravan. On the table: pinned there unless a gnome holds it (the ingredients pass marks it taken). Back loose at the
+        // caravan in hand stages: it goes to the table instead (the gnomes cannot reach it in there).
+        private void KeepHoneyInPlace()
+        {
+            if (!HoneyRoutine)
+                return;
+
+            var honey = GetIngredient(TrapKind.Honey);
+            if (honey.IsHeld || honey.Inert && !honey.IsPinned)
+                return; // In someone's hands (a gnome's, or the bot's).
+
+            switch (HoneyStageValue)
+            {
+                case HoneyStage.InCamper when !honey.IsPinnedTo(this, SlotHoneyHome):
+                case HoneyStage.Eaten when !honey.IsPinnedTo(this, SlotHoneyHome):
+                    PinHoney(SlotHoneyHome);
+                    break;
+                case HoneyStage.OnTable when !honey.IsPinnedTo(this, SlotHoneyTable):
+                    PinHoney(SlotHoneyTable);
+                    break;
+                case HoneyStage.Carried or HoneyStage.Taken when !honey.IsPinned && NearHoneyHome(honey.transform.position):
+                    PinHoney(SlotHoneyTable);
+                    HoneyStageValue = HoneyStage.OnTable;
+                    break;
+            }
+        }
+
+        // The hidden home is inside the caravan's body: only a jar that really came back there (a respawn) is that close; one dropped
+        // against the caravan's side by its door is not.
+        private bool NearHoneyHome(Vector3 position) => (position - _pinPoints[SlotHoneyHome].position).sqrMagnitude < 0.3f * 0.3f;
 
         // An ingredient someone carried and dropped away from its trap goes back to its source after a while.
         private void UpdateIngredients()
@@ -908,16 +1070,21 @@ namespace BetterTogether.Repair
                 if (item == null)
                     continue;
 
-                // The camper's honey on his bench is his: it stays there. A gnome picking it up takes it from him.
-                if (i == (int)TrapKind.Honey && HoneyStageValue == HoneyStage.Kept)
+                // The camper's honey (honey break): it is his until a gnome holds it. Hidden, in his hand, on his table or dropped by him
+                // (he picks it up again), it stays where it is; once taken, a jar left lying around goes back to his side table.
+                if (i == (int)TrapKind.Honey && HoneyRoutine)
                 {
-                    if (item.IsHeldByGnomes)
+                    if (item.IsHeldByGnomes && HoneyStageValue is HoneyStage.Carried or HoneyStage.OnTable)
                         HoneyStageValue = HoneyStage.Taken;
-                    else
+                    if (HoneyStageValue != HoneyStage.Taken || item.IsPinned)
                     {
+                        _ingredientTouched[i] = false;
                         _ingredientRestSince[i] = -1f;
                         continue;
                     }
+
+                    // Taken and loose: always counts as touched (a new master did not see the gnome carry it).
+                    _ingredientTouched[i] = true;
                 }
 
                 if (item.IsHeld || item.Inert)
@@ -934,7 +1101,13 @@ namespace BetterTogether.Repair
                     _ingredientRestSince[i] = Time.time;
                 else if (Time.time - _ingredientRestSince[i] >= _ingredientReturn)
                 {
-                    item.ResetForMatch();
+                    if (i == (int)TrapKind.Honey && HoneyRoutine)
+                    {
+                        PinHoney(SlotHoneyTable); // Back on his table: he guards it again.
+                        HoneyStageValue = HoneyStage.OnTable;
+                    }
+                    else
+                        item.ResetForMatch();
                     _ingredientTouched[i] = false;
                     _ingredientRestSince[i] = -1f;
                 }
