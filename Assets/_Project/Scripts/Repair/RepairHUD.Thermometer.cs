@@ -107,8 +107,10 @@ namespace BetterTogether.Repair
             _thermoLastPhase = phase;
 
             var gnomesWon = match != null && match.Result == MatchResult.GnomesWin;
+            // It lingers after a win and after a draw: in both the burst that ended the match cracks a mark, and that crack is the news.
+            var lingers = gnomesWon || match != null && match.Result == MatchResult.Draw;
             var show = repair != null && repair.IsReady && match != null && local != null
-                       && (phase == MatchPhase.Playing || (phase == MatchPhase.Ended && gnomesWon && now - _thermoEndedAt < _thermoEndLinger));
+                       && (phase == MatchPhase.Playing || (phase == MatchPhase.Ended && lingers && now - _thermoEndedAt < _thermoEndLinger));
             if (_thermoRoot.activeSelf != show)
                 _thermoRoot.SetActive(show);
             if (!show)
@@ -130,21 +132,23 @@ namespace BetterTogether.Repair
 
             var dt = Time.unscaledDeltaTime;
             _thermoFill = _thermoPrimed ? Mathf.Lerp(_thermoFill, rage, 1f - Mathf.Exp(-_thermoFollow * dt)) : rage;
-            var pressing = !top && RageThermometer.Pressing(rage, ceiling);
+            // Act 1 closed without a sabotage (he ate his honey): nothing presses under its mark any more, it is out of reach.
+            var currentAct = MatchAct.ForStep(repair.Step);
+            var actClosed = currentAct == 1 && repair.HoneyState == HoneyStage.Eaten;
+            var pressing = !top && !actClosed && RageThermometer.Pressing(rage, ceiling);
             var shown = _thermoFill;
             if (pressing)
                 shown = Mathf.Min(shown, ceiling) - _thermoTremble * (0.5f + 0.5f * Mathf.Sin(now * 38f));
             _thermoLiquid.fillAmount = Mathf.Clamp01(shown);
 
             // Marks: where they sit, and how they look in this act.
-            var currentAct = ActRules.ActForStep((int)repair.Step);
             var sabotage = repair.Sabotage;
             PlaceMark(_thermoMarks[0], edge1);
             PlaceMark(_thermoMarks[1], edge2);
             for (var i = 0; i < _thermoMarks.Length; i++)
             {
                 var mark = _thermoMarks[i];
-                var state = RageThermometer.Mark(i + 1, sabotage, currentAct);
+                var state = RageThermometer.Mark(i + 1, sabotage, currentAct, actClosed);
                 if (!mark.Valid || state != mark.Shown)
                 {
                     if (_thermoPrimed && mark.Valid && state == ThermoMark.Broken)

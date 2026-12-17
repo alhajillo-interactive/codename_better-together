@@ -316,18 +316,22 @@ namespace BetterTogether.Bot
         /// <summary>Presentation: he has sat by his honey since he put it on the table (so a stand-up is the gnomes' chance).</summary>
         public bool HoneyWatchStarted => _isSpawned && HoneySat > 0f;
 
-        // Seconds he has watched his honey this match, live while he sits.
+        // Seconds he has watched his honey this match, live while he sits: the base plus the finished ticks since he sat (the tick
+        // being simulated is not counted yet, here and in the fold alike, so a stand-up never takes time back).
         private float HoneySat => HoneySatSinceTick == 0 ? HoneySatBase
             : HoneySatBase + Mathf.Max(0, Runner.Tick.Raw - HoneySatSinceTick) * Runner.DeltaTime;
 
-        // Authority, on a tick he does not sit: folds the run he just ended into the base (the last seated tick was the one before).
-        private void StopHoneyWatchClock()
+        // Authority: folds the run so far into the base. On a tick he does not sit it also stops the clock; while he sits it runs on
+        // from this tick (a fold about once a second, so a host change loses at most that much and never counts the handover gap).
+        private void FoldHoneyWatchClock(bool keepRunning)
         {
             if (HoneySatSinceTick == 0)
                 return;
-            HoneySatBase += Mathf.Max(0, Runner.Tick.Raw - 1 - HoneySatSinceTick) * Runner.DeltaTime;
-            HoneySatSinceTick = 0;
+            HoneySatBase = HoneySat;
+            HoneySatSinceTick = keepRunning ? Mathf.Max(1, Runner.Tick.Raw) : 0;
         }
+
+        private void StopHoneyWatchClock() => FoldHoneyWatchClock(false);
 
         /// <summary>Presentation: his watch is over and he is about to eat it (the gnomes' last chance).</summary>
         public bool HoneyAboutToEat => _isSpawned && HoneySat >= _honeyWatchSeconds;
@@ -534,6 +538,10 @@ namespace BetterTogether.Bot
             _honeyLastNear = -1f;
             _honeyLastCarry = -1f;
             _honeyShoutUntil = -1f;
+            // The watch clock of the old master stopped when it left: the gap until now is not watching (at most the last second
+            // before the handover is lost, see FoldHoneyWatchClock).
+            if (_isSpawned && HoneySatSinceTick != 0)
+                HoneySatSinceTick = 0;
             _honeyNoChair = false;
             _honeyLastStage = _repair != null && _repair.IsReady ? _repair.HoneyState : HoneyStage.InCamper;
             _honeyLastSeat = Seated ? SimNow : -1f;
@@ -751,13 +759,15 @@ namespace BetterTogether.Bot
                 Say(CampistaLinea.Sentado);
             _honeyLastSeat = SimNow;
             _seatedNow = true;
-            // The clock starts the tick before this one, so this tick already counts (as the old per-tick sum did).
+            // The clock starts on this tick (0 means stopped, so never 0); it counts this tick once it is over.
             if (HoneySatSinceTick == 0)
-                HoneySatSinceTick = Runner.Tick.Raw - 1;
-            var before = HoneySat - Runner.DeltaTime;
+                HoneySatSinceTick = Mathf.Max(1, Runner.Tick.Raw);
+            else if ((Runner.Tick.Raw - HoneySatSinceTick) * Runner.DeltaTime >= 1f)
+                FoldHoneyWatchClock(true);
+            var before = HoneySat;
             // The gnomes' warning: a little longer and he eats it.
             var warnAt = _honeyWatchSeconds - _honeyWarnSeconds;
-            if (before < warnAt && HoneySat >= warnAt)
+            if (before < warnAt && before + Runner.DeltaTime >= warnAt)
                 Say(CampistaLinea.CasiMiel);
             return true;
         }

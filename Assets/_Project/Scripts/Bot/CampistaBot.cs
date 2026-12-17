@@ -1490,7 +1490,7 @@ namespace BetterTogether.Bot
             {
                 // With the V2 model: as far as the model has slid onto the chair (no pop while it slides either way; no sit clip, no
                 // slide). Without it: seated or not.
-                var blend = _v2 != null ? _v2.SeatBlend : Seated ? 1f : 0f;
+                var blend = _v2 != null ? _v2.SeatBlend : SitsOnChair ? 1f : 0f;
                 if (blend <= 0f)
                     return Vector3.zero;
                 var seat = _repair != null ? _repair.Seat : null;

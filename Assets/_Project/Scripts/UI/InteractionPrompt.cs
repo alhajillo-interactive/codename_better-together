@@ -290,7 +290,9 @@ namespace BetterTogether.UI
         {
             if (ClickIntent.Use == ClickAction.Interact || local.Focused is not BetterTogether.Repair.RepairSpot spot || spot.CanInteract(local))
                 return null;
-            var prompt = spot.GetPrompt(local);
+            // Only explanations (never the action text, which would read as an instruction that does nothing).
+            var repair = BetterTogether.Repair.CarRepair.Current;
+            var prompt = repair != null ? repair.StatusFor(local, spot) : null;
             if (string.IsNullOrWhiteSpace(prompt))
                 return null;
             _resolvedDenied |= only;

@@ -25,14 +25,15 @@ namespace BetterTogether.Bot.Logic
     {
         /// <summary>
         /// How the mark of <paramref name="act"/> (1 or 2) looks, from the acts sabotaged (<paramref name="sabotage"/>, ActRules bits)
-        /// and the act being played (<paramref name="currentAct"/>: 1, 2, or 0 once the car has left).
+        /// and the act being played (<paramref name="currentAct"/>: 1, 2, or 0 once the car has left). <paramref name="currentActClosed"/>:
+        /// the act being played can no longer be sabotaged (the camper ate his honey), so its mark is already out of reach.
         /// </summary>
-        public static ThermoMark Mark(int act, byte sabotage, int currentAct)
+        public static ThermoMark Mark(int act, byte sabotage, int currentAct, bool currentActClosed = false)
         {
             if (ActRules.IsSabotaged(sabotage, act))
                 return ThermoMark.Broken;
             if (currentAct == act)
-                return ThermoMark.Current;
+                return currentActClosed ? ThermoMark.Escaped : ThermoMark.Current;
             if (currentAct <= 0 || currentAct > act)
                 return ThermoMark.Escaped;
             return ThermoMark.Waiting;

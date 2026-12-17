@@ -25,6 +25,15 @@ namespace BetterTogether.Tests
         }
 
         [Test]
+        public void Mark_OfAClosedAct_IsOutOfReach_UnlessItBroke()
+        {
+            // Act 1 closed (the camper ate his honey): its mark is no longer the one to break; act 2's still waits.
+            Assert.AreEqual(ThermoMark.Escaped, RageThermometer.Mark(1, None, 1, true));
+            Assert.AreEqual(ThermoMark.Waiting, RageThermometer.Mark(2, None, 1, true));
+            Assert.AreEqual(ThermoMark.Broken, RageThermometer.Mark(1, Honey, 1, true));
+        }
+
+        [Test]
         public void Ceiling_MatchesTheRageCap()
         {
             var rage = new CamperRage(35f, 20f, 2);

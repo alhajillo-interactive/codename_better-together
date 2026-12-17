@@ -30,8 +30,8 @@ namespace BetterTogether.Repair
     }
 
     /// <summary>
-    /// The repair, in order (Docs/campista-bot-secuencia.md). <see cref="ActRules"/> reads these values as ints to split the match
-    /// into acts (TakeEngine and Repair: act 1; MountEngine and Start: act 2): keep the order, or update ActRules and its tests.
+    /// The repair, in order (Docs/campista-bot-secuencia.md). <see cref="MatchAct.ForStep"/> splits the match into acts by name
+    /// (TakeEngine and Repair: act 1; MountEngine and Start: act 2).
     /// </summary>
     public enum RepairStep : byte
     {
@@ -598,8 +598,9 @@ namespace BetterTogether.Repair
             {
                 if (carried != null)
                     return PlantPrompt(carried, spot);
-                // At the engine with empty hands while the honey act is on: what to do with it (the honey is the camper's).
-                if (spot == EngineSpot && HoneyActOn && HoneyRoutine && !IsArmed(TrapKind.Honey))
+                // At the engine with empty hands during act 1 (not yet sabotaged): what to do with the honey (it is the camper's), or
+                // that he ate it.
+                if (spot == EngineSpot && HoneyRoutine && StepValue <= RepairStep.Repair && !IsArmed(TrapKind.Honey) && !ActSabotaged(1))
                     return HoneyStageValue switch
                     {
                         // A human camper (or a bot without the break) never takes it out: it comes out by itself at the Repair step.
@@ -608,26 +609,26 @@ namespace BetterTogether.Repair
                         HoneyStage.Eaten => Loc.T("reparacion.miel_comida"),
                         _ => Loc.T("reparacion.sabotea_miel"),
                     };
-                return CanHonk(spot) ? Loc.FromSpanish("Tocar la bocina") : string.Empty;
+                return CanHonk(spot) ? Loc.T("reparacion.tocar_bocina") : string.Empty;
             }
             if (interactor.Role != PlayerRole.Camper)
                 return string.Empty;
 
             switch (CleanupOn(spot))
             {
-                case Cleanup.Honey: return Loc.FromSpanish("Quitar la miel");
-                case Cleanup.Cone: return Loc.FromSpanish("Quitar la piña");
-                case Cleanup.Unclog: return Loc.FromSpanish("Destapar el escape");
+                case Cleanup.Honey: return Loc.T("reparacion.quitar_miel");
+                case Cleanup.Cone: return Loc.T("reparacion.quitar_pina");
+                case Cleanup.Unclog: return Loc.T("reparacion.destapar_escape");
             }
 
             switch (BenchActionFor(spot, carried))
             {
-                case BenchAction.LeaveEngine: return Loc.FromSpanish("Dejar el motor en la mesa");
-                case BenchAction.LeaveOil: return Loc.FromSpanish("Dejar el aceite en la mesa");
-                case BenchAction.LeaveTools: return Loc.FromSpanish("Dejar las herramientas en la mesa");
-                case BenchAction.Repair: return Loc.FromSpanish("Reparar el motor");
-                case BenchAction.MountEngine: return Loc.FromSpanish("Montar el motor");
-                case BenchAction.Start: return Loc.FromSpanish("Arrancar");
+                case BenchAction.LeaveEngine: return Loc.T("reparacion.dejar_motor");
+                case BenchAction.LeaveOil: return Loc.T("reparacion.dejar_aceite");
+                case BenchAction.LeaveTools: return Loc.T("reparacion.dejar_herramientas");
+                case BenchAction.Repair: return Loc.T("reparacion.reparar");
+                case BenchAction.MountEngine: return Loc.T("reparacion.montar");
+                case BenchAction.Start: return Loc.T("reparacion.arrancar");
             }
 
             // Why nothing happens here yet.
@@ -635,13 +636,38 @@ namespace BetterTogether.Repair
             {
                 case RepairSpotKind.Bench when StepValue == RepairStep.Repair && carried == null:
                     if (!OilOnBench)
-                        return Loc.FromSpanish("Falta el aceite");
-                    return !ToolsOnBench ? Loc.FromSpanish("Faltan las herramientas") : string.Empty;
+                        return Loc.T("reparacion.falta_aceite");
+                    return !ToolsOnBench ? Loc.T("reparacion.faltan_herramientas") : string.Empty;
                 case RepairSpotKind.Door when StepValue == RepairStep.Start:
-                    return Clogged ? Loc.FromSpanish("El escape está tapado") : Loc.FromSpanish("Suelta lo que llevas");
+                    return Clogged ? Loc.T("reparacion.escape_tapado") : Loc.T("reparacion.suelta");
             }
 
             return string.Empty;
+        }
+
+        /// <summary>
+        /// For the HUD's status line when this player can't use the spot right now: why, or what to do instead. Never an action text
+        /// (those promise a press): when the action itself would work a little closer (or from a tower) it says that; otherwise the
+        /// spot's own explanation (the honey hints, "Ahora no: ...", "Falta el aceite"). Empty when there is nothing to say.
+        /// </summary>
+        public string StatusFor(PlayerInteractor interactor, RepairSpot spot)
+        {
+            if (!_isSpawned || interactor == null || spot == null || !MatchManager.AllowsInteraction)
+                return string.Empty;
+            var prompt = PromptFor(interactor, spot);
+            if (string.IsNullOrEmpty(prompt))
+                return string.Empty;
+
+            var position = interactor.transform.position;
+            var atSpot = new Vector3(spot.Position.x, position.y, spot.Position.z);
+            if (CanActAt(interactor.Role, atSpot, interactor.Carried, spot, 0f))
+                return Loc.T("reparacion.acercate");
+            // The cone needs the planter's feet up (a tower or the crates).
+            if (interactor.Role == PlayerRole.Gnome && IsItem(interactor.Carried, RepairItemKind.Cone)
+                && CanActAt(interactor.Role, atSpot + Vector3.up * 100f, interactor.Carried, spot, 0f))
+                return Loc.T("reparacion.pina_torre");
+            // The action can't happen here at all right now, so the prompt is an explanation.
+            return prompt;
         }
 
         private string PlantPrompt(Carryable carried, RepairSpot spot)
@@ -652,16 +678,21 @@ namespace BetterTogether.Repair
             return item.Kind switch
             {
                 RepairItemKind.Honey when (spot.Kind == RepairSpotKind.Hood || spot.Kind == RepairSpotKind.Bench) && spot == EngineSpot =>
-                    WindowOpen(TrapKind.Honey) ? Loc.FromSpanish("Echar miel al motor")
+                    WindowOpen(TrapKind.Honey) ? Loc.T("reparacion.echar_miel")
                     : IsArmed(TrapKind.Honey) ? Loc.T("reparacion.miel_puesta")
                     : ActSabotaged(1) ? Loc.T("reparacion.miel_estallo")
                     : HoneyStageValue == HoneyStage.Eaten ? Loc.T("reparacion.miel_comida")
                     : HoneyActOn ? Loc.T("reparacion.miel_espera")
                     : Loc.T("reparacion.miel_tarde"),
+                // At the hood or the bench without the engine (it moved): say where it is, not nothing.
+                RepairItemKind.Honey when spot.Kind == RepairSpotKind.Hood || spot.Kind == RepairSpotKind.Bench =>
+                    WindowOpen(TrapKind.Honey) || HoneyActOn
+                        ? Loc.T(StepValue == RepairStep.TakeEngine ? "reparacion.miel_motor_carro" : "reparacion.miel_motor_mesa")
+                        : string.Empty,
                 RepairItemKind.Cone when spot.Kind == RepairSpotKind.Exhaust =>
-                    WindowOpen(TrapKind.Cone) ? Loc.FromSpanish("Meter la piña en el escape")
+                    WindowOpen(TrapKind.Cone) ? Loc.T("reparacion.meter_pina")
                     : StepValue < RepairStep.MountEngine ? Loc.T("reparacion.pina_acto2")
-                    : Loc.FromSpanish("Ahora no: el escape está caliente"),
+                    : Loc.T("reparacion.escape_caliente"),
                 _ => string.Empty,
             };
         }
@@ -975,7 +1006,7 @@ namespace BetterTogether.Repair
         private void Burst(TrapKind trap)
         {
             DisasterCount++;
-            SabotageMask = ActRules.MarkSabotaged(SabotageMask, ActRules.ActForStep((int)StepValue));
+            SabotageMask = ActRules.MarkSabotaged(SabotageMask, MatchAct.ForStep(StepValue));
             LastBurst = trap;
             BurstSeq++;
         }
@@ -1114,8 +1145,11 @@ namespace BetterTogether.Repair
                 {
                     if (item.IsHeldByGnomes && HoneyStageValue is HoneyStage.Carried or HoneyStage.OnTable)
                     {
+                        // Only a grab off his table uses up the match's one scored steal: a jar he dropped while carrying it was never
+                        // marked as his, so that grab scored nothing and must not spend it.
+                        if (HoneyStageValue == HoneyStage.OnTable)
+                            HoneyStealScored = true;
                         HoneyStageValue = HoneyStage.Taken;
-                        HoneyStealScored = true;
                     }
                     if (HoneyStageValue != HoneyStage.Taken || item.IsPinned)
                     {

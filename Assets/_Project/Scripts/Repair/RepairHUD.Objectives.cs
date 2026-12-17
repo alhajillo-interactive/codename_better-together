@@ -263,8 +263,13 @@ namespace BetterTogether.Repair
             switch (repair.HoneyState)
             {
                 case HoneyStage.InCamper:
-                    // Still in the caravan. While the engine comes out the other duties lead (the cone, the horn); once it is on the
-                    // bench he goes for his honey, and the gnomes follow him.
+                    // Still in the caravan. While the engine comes out (nothing else is open in act 1 yet) the gnomes follow the engine:
+                    // that is where the honey will go. Once it is on the bench the bot goes for his honey, and the gnomes follow him.
+                    if (repair.Step == RepairStep.TakeEngine)
+                    {
+                        objective = new Objective(Loc.T("objetivo.miel_sigue_motor"), RowHoney, Loc.T("objetivo.f_motor"), EnginePosition(repair));
+                        return true;
+                    }
                     if (repair.Step != RepairStep.Repair || !bot)
                         return false;
                     objective = new Objective(Loc.T("objetivo.miel_guardada"), RowHoney, Loc.T("objetivo.f_campista"), camper.PresentedPosition);

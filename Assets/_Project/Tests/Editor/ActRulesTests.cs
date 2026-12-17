@@ -3,21 +3,9 @@ using NUnit.Framework;
 
 namespace BetterTogether.Tests
 {
-    /// <summary>The two acts of a match by car repair (ActRules): which act each repair step is, the sabotage mask and the 2/1/0 result.</summary>
+    /// <summary>The two acts of a match by car repair (ActRules): the sabotage mask and the 2/1/0 result.</summary>
     public sealed class ActRulesTests
     {
-        // RepairStep as ints: TakeEngine 0, Repair 1, MountEngine 2, Start 3, Gone 4.
-        [TestCase(0, 1)]
-        [TestCase(1, 1)]
-        [TestCase(2, 2)]
-        [TestCase(3, 2)]
-        [TestCase(4, 0)]
-        [TestCase(-1, 0)]
-        public void ActForStep_SplitsTheRepairInTwo(int step, int act)
-        {
-            Assert.AreEqual(act, ActRules.ActForStep(step));
-        }
-
         [Test]
         public void MarkSabotaged_SetsOnlyItsBit_AndRepeatingChangesNothing()
         {
