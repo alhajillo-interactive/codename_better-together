@@ -1,3 +1,4 @@
+using BetterTogether.Interaction;
 using BetterTogether.Localization;
 using BetterTogether.Player;
 using BetterTogether.Repair;
