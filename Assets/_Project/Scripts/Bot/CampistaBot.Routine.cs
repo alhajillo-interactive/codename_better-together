@@ -298,8 +298,10 @@ namespace BetterTogether.Bot
 
         [Networked] private NetworkBool NetSeated { get; set; }
         // Networked so a new master (host migration) keeps the count: seconds he has watched his honey this match, and whether he
-        // already said that it is gone.
-        [Networked] private float HoneySat { get; set; }
+        // already said that it is gone. The watch is a base (seconds folded in when he stood up) plus the run since the tick he sat
+        // (0: not sitting), so the master writes it on a sit and a stand, not every tick.
+        [Networked] private float HoneySatBase { get; set; }
+        [Networked] private int HoneySatSinceTick { get; set; }
         [Networked] private NetworkBool HoneyGoneSaid { get; set; }
         // Whether his honey break is guarding the honey on his table (he will come back to it after a chase); false while he carries
         // the oil first, after he gave up an unreachable chair, and outside the table stage. Networked: the HUD reads it.
@@ -313,6 +315,19 @@ namespace BetterTogether.Bot
 
         /// <summary>Presentation: he has sat by his honey since he put it on the table (so a stand-up is the gnomes' chance).</summary>
         public bool HoneyWatchStarted => _isSpawned && HoneySat > 0f;
+
+        // Seconds he has watched his honey this match, live while he sits.
+        private float HoneySat => HoneySatSinceTick == 0 ? HoneySatBase
+            : HoneySatBase + Mathf.Max(0, Runner.Tick.Raw - HoneySatSinceTick) * Runner.DeltaTime;
+
+        // Authority, on a tick he does not sit: folds the run he just ended into the base (the last seated tick was the one before).
+        private void StopHoneyWatchClock()
+        {
+            if (HoneySatSinceTick == 0)
+                return;
+            HoneySatBase += Mathf.Max(0, Runner.Tick.Raw - 1 - HoneySatSinceTick) * Runner.DeltaTime;
+            HoneySatSinceTick = 0;
+        }
 
         /// <summary>Presentation: his watch is over and he is about to eat it (the gnomes' last chance).</summary>
         public bool HoneyAboutToEat => _isSpawned && HoneySat >= _honeyWatchSeconds;
@@ -362,9 +377,11 @@ namespace BetterTogether.Bot
             _honeyLastTick = -1f;
             _honeyLastNear = -1f;
             _honeyLastCarry = -1f;
+            _honeyShoutUntil = -1f;
             if (_isSpawned && HasStateAuthority)
             {
-                HoneySat = 0f;
+                HoneySatBase = 0f;
+                HoneySatSinceTick = 0;
                 HoneyGoneSaid = false;
                 HoneyGuard = false;
             }
@@ -411,6 +428,14 @@ namespace BetterTogether.Bot
                     SetWorkBranch(WorkHoney + (int)stage);
                     return WatchHoney(honey);
                 case HoneyStage.Taken:
+                    // Right after "¡Ladrones!" he stays turned toward where it went while the line shows, or the oil line that comes next
+                    // would replace it at once (a chase, when he sees the thief, still wins: it is not part of the routine).
+                    if (SimNow < _honeyShoutUntil)
+                    {
+                        Stop();
+                        Face(_investigatePoint);
+                        return true;
+                    }
                     if (HoneyGoneSaid)
                         return false;
                     SetWorkBranch(WorkHoney + (int)stage);
@@ -447,6 +472,7 @@ namespace BetterTogether.Bot
                 var honey = _repair.GetIngredient(TrapKind.Honey);
                 Say(CampistaLinea.Ladrones);
                 HoneyGoneSaid = true;
+                _honeyShoutUntil = SimNow + LineHoldSeconds;
                 _hasInvestigatePoint = false;
                 SetInvestigatePoint(honey.transform.position);
                 _alertUntil = Time.time + HoneyTheftAlertSeconds;
@@ -457,6 +483,8 @@ namespace BetterTogether.Bot
         }
 
         private const float HoneyTheftAlertSeconds = 4f;
+        // Master only (SimNow): until when he holds still after shouting "¡Ladrones!".
+        private float _honeyShoutUntil = -1f;
 
         // A theft he notices at once: the jar is in a gnome's hands (not already poured and hidden) and he was right there a moment ago,
         // carrying it on a leg of his break, or by his table (seated, eating, or in a tantrum by it). Later he only finds it gone.
@@ -505,6 +533,7 @@ namespace BetterTogether.Bot
             _honeyLastTick = -1f;
             _honeyLastNear = -1f;
             _honeyLastCarry = -1f;
+            _honeyShoutUntil = -1f;
             _honeyNoChair = false;
             _honeyLastStage = _repair != null && _repair.IsReady ? _repair.HoneyState : HoneyStage.InCamper;
             _honeyLastSeat = Seated ? SimNow : -1f;
@@ -722,8 +751,10 @@ namespace BetterTogether.Bot
                 Say(CampistaLinea.Sentado);
             _honeyLastSeat = SimNow;
             _seatedNow = true;
-            var before = HoneySat;
-            HoneySat += Runner.DeltaTime;
+            // The clock starts the tick before this one, so this tick already counts (as the old per-tick sum did).
+            if (HoneySatSinceTick == 0)
+                HoneySatSinceTick = Runner.Tick.Raw - 1;
+            var before = HoneySat - Runner.DeltaTime;
             // The gnomes' warning: a little longer and he eats it.
             var warnAt = _honeyWatchSeconds - _honeyWarnSeconds;
             if (before < warnAt && HoneySat >= warnAt)

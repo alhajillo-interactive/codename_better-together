@@ -341,6 +341,7 @@ namespace BetterTogether.Bot
                 Move(Runner.DeltaTime);
                 NetSuspicion = SuspicionLevel.Unaware;
                 NetSeated = false;
+                StopHoneyWatchClock();
                 return;
             }
 
@@ -1406,6 +1407,8 @@ namespace BetterTogether.Bot
             NetGoal = _brain.Goal;
             // He sits only on a tick the honey break sat him down: anything else (a chase, a startle, the rage) stands him up.
             NetSeated = _seatedNow;
+            if (!_seatedNow)
+                StopHoneyWatchClock();
             NetCarry = _carrier.IsCarrying || IsHeavy(_held) ? CampistaCarga.Pesada : _held != null ? CampistaCarga.Ligera : CampistaCarga.Nada;
             var strongest = _senses.Best(SuspicionLevel.Curious);
             NetSuspicion = strongest != null ? strongest.Level : SuspicionLevel.Unaware;

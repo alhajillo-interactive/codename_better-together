@@ -154,6 +154,9 @@ namespace BetterTogether.Repair
         [Networked] private NetworkBool PantsOff { get; set; }
         // The camper's honey break (HoneyStage).
         [Networked] private HoneyStage HoneyStageValue { get; set; }
+        // The gnomes already stole his honey once this match: a jar he gets back after that is no longer marked as his, so one act
+        // scores one steal (a gnome could otherwise drop it on his table and take it again for points).
+        [Networked] private NetworkBool HoneyStealScored { get; set; }
         // Which hiding place the tool box starts at this match (index into _toolSpots).
         [Networked] private byte ToolSpotIndex { get; set; }
 
@@ -397,6 +400,7 @@ namespace BetterTogether.Repair
             HornHonked = false;
             PantsOff = false;
             HoneyStageValue = HoneyStage.InCamper;
+            HoneyStealScored = false;
             _pinEngineNextTick = true;
             for (var i = 0; i < _ingredientTouched.Length; i++)
                 _ingredientTouched[i] = false;
@@ -962,7 +966,7 @@ namespace BetterTogether.Repair
                 return;
 
             PinHere(honey, slot);
-            if (owned && slot == SlotHoneyTable)
+            if (owned && slot == SlotHoneyTable && !HoneyStealScored)
                 honey.MarkCamperOwned();
             _ingredientTouched[(int)TrapKind.Honey] = false;
             _ingredientRestSince[(int)TrapKind.Honey] = -1f;
@@ -1052,7 +1056,7 @@ namespace BetterTogether.Repair
                     break;
                 // The "his jar" mark lives on the master only: a new master marks the jar already on his table again, or the first steal
                 // after a host change would not score.
-                case HoneyStage.OnTable when HoneyActOn && !honey.LastHeldByCamper:
+                case HoneyStage.OnTable when HoneyActOn && !HoneyStealScored && !honey.LastHeldByCamper:
                     honey.MarkCamperOwned();
                     break;
                 case HoneyStage.Carried or HoneyStage.Taken when !honey.IsPinned && NearHoneyHome(honey.transform.position):
@@ -1109,7 +1113,10 @@ namespace BetterTogether.Repair
                 if (i == (int)TrapKind.Honey && HoneyRoutine)
                 {
                     if (item.IsHeldByGnomes && HoneyStageValue is HoneyStage.Carried or HoneyStage.OnTable)
+                    {
                         HoneyStageValue = HoneyStage.Taken;
+                        HoneyStealScored = true;
+                    }
                     if (HoneyStageValue != HoneyStage.Taken || item.IsPinned)
                     {
                         _ingredientTouched[i] = false;

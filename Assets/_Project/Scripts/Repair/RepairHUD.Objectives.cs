@@ -75,7 +75,7 @@ namespace BetterTogether.Repair
         #region What to do now
 
         // The camper's objective. Rows are the four repair steps, in order (Gone = all done).
-        private static Objective CamperObjective(CarRepair repair, PlayerInteractor camper, bool local)
+        private Objective CamperObjective(CarRepair repair, PlayerInteractor camper, bool local)
         {
             var row = Mathf.Min((int)repair.Step, ListRows);
             if (local)
@@ -236,11 +236,12 @@ namespace BetterTogether.Repair
         // The bot camper is the one playing the honey break (a human camper's honey simply waits on the side table).
         private static bool BotHoneyBreak(CarRepair repair) => repair.HoneyBreakByBot;
 
-        // Seated, or up for less than a moment: a stand-up of a tick or two (a startle) does not flip the signs back and forth.
-        private static float _lastSeatedAt = -10f;
+        // Seated, or up for less than a moment: a stand-up of a tick or two (a startle) does not flip the signs back and forth. Per HUD
+        // (not static): a static would outlive a match and leak into the next one.
+        private float _lastSeatedAt = -10f;
         private const float SeatedGraceSeconds = 0.4f;
 
-        private static bool SeatedSteady(BetterTogether.Bot.CampistaBot bot)
+        private bool SeatedSteady(BetterTogether.Bot.CampistaBot bot)
         {
             if (bot.Seated)
                 _lastSeatedAt = Time.time;

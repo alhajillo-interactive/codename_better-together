@@ -161,8 +161,9 @@ namespace BetterTogether.Repair
                 // The mark the liquid presses under shakes a little; the lit one breathes.
                 var shake = pressing && i == Mathf.Clamp(disasters, 0, 1) ? Mathf.Sin(now * 47f + i) * 2f : 0f;
                 mark.Root.anchoredPosition = new Vector2(shake, mark.Root.anchoredPosition.y);
+                // The alpha goes in steps of 1/40: Graphic.color skips a write that changes nothing, so most frames dirty nothing.
                 if (state == ThermoMark.Current)
-                    mark.Glow.color = UiTheme.WithAlpha(theme.ember, 0.35f + 0.25f * Mathf.Sin(now * 4f));
+                    mark.Glow.color = UiTheme.WithAlpha(theme.ember, Mathf.Round((0.35f + 0.25f * Mathf.Sin(now * 4f)) * 40f) / 40f);
             }
 
             UpdateCrack(now);
@@ -300,6 +301,9 @@ namespace BetterTogether.Repair
             _thermoRoot = new GameObject("ThermometerRoot", typeof(RectTransform));
             _thermoRoot.transform.SetParent(_canvasRect, false);
             Stretch((RectTransform)_thermoRoot.transform);
+            // A nested canvas of its own: the breathing glow, the shake and the liquid change every frame, and without it each change
+            // would rebuild the whole HUD canvas. Nothing in it takes clicks, so it needs no raycaster.
+            _thermoRoot.AddComponent<Canvas>();
 
             // Top right, under the disasters count: the portrait on the right, the tube to its left.
             var box = new GameObject("Termometro", typeof(RectTransform));

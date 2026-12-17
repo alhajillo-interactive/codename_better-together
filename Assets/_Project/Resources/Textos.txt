@@ -418,7 +418,7 @@ reparacion.sabotea_miel_espera	Aquí va la miel: espera a que el campista la saq
 reparacion.sabotea_miel_pronto	Aquí va la miel: saldrá cuando el motor esté en la mesa	Honey goes here: it comes out once the engine is on the bench	O mel vai aqui: ele sai quando o motor estiver na bancada
 objeto.miel_campista	miel del campista	the camper's honey	o mel do campista
 reparacion.miel_puesta	La miel ya está puesta	The honey is already on	O mel já está colocado
-reparacion.miel_estallo	Ya estalló: el Acto 1 es vuestro	It already blew: Act 1 is yours	Já explodiu: o Ato 1 é de vocês
+reparacion.miel_estallo	Ya estalló: el Acto 1 es de ustedes	It already blew: Act 1 is yours	Já explodiu: o Ato 1 é de vocês
 reparacion.miel_tarde	Ahora no: el motor ya está reparado	Not now: the engine is already repaired	Agora não: o motor já está consertado
 reparacion.miel_comida	Ahora no: el campista se comió la miel	Not now: the camper ate the honey	Agora não: o campista comeu o mel
 objetivo.sal_casa	Sal de la casa	Get out of the house	Saia da casa
