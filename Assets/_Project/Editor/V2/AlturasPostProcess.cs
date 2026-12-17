@@ -38,9 +38,10 @@ namespace BetterTogether.EditorTools.V2
             {
                 var dof = p.Add<DepthOfField>(true);
                 dof.mode.Override(DepthOfFieldMode.Gaussian);
-                dof.gaussianStart.Override(5f);
-                dof.gaussianEnd.Override(22f);
-                dof.gaussianMaxRadius.Override(1.2f);
+                // Only far things blur (Bryan, 2026-12-17); PostProcessLook also keeps the camper sharp at runtime.
+                dof.gaussianStart.Override(14f);
+                dof.gaussianEnd.Override(44f);
+                dof.gaussianMaxRadius.Override(1f);
                 dof.highQualitySampling.Override(false);
             }), true, GradePriority + 1f);
             lens.weight = 0f;
