@@ -251,7 +251,21 @@ namespace BetterTogether.Networking
             Shader.SetGlobalVector(DappleClearId, Vector4.Lerp(_lobbyClearing, _worldClearing, t));
         }
         public bool HasStarted => _spawned && Started;
-        public bool UsesDoor => _door != null && _door.StartArea != null;
+        public bool UsesDoor
+        {
+            get
+            {
+                ResolveDoor();
+                return _door != null && _door.StartArea != null;
+            }
+        }
+
+        private void ResolveDoor()
+        {
+            if (_door != null) return;
+            var house = _houseVisual != null ? _houseVisual : _presentation != null ? _presentation.transform : null;
+            if (house != null) _door = house.GetComponentInChildren<BurrowDoor>(true);
+        }
         public int PlayersAtDoor => CountPlayers(false);
         public int PlayersOutsideHouse => CountPlayers(true);
 
@@ -380,6 +394,7 @@ namespace BetterTogether.Networking
         {
             _spawned = true;
             Instance = this;
+            ResolveDoor();
             foreach (var match in FindObjectsByType<MatchManager>(FindObjectsInactive.Include, FindObjectsSortMode.None))
                 if (match.IsWaitingRoom && match.gameObject.scene == gameObject.scene) _waitingRoom = match;
             if (HasStateAuthority && RosterVersion == 0) RosterVersion = 1;
