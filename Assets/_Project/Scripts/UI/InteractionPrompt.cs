@@ -1,5 +1,4 @@
 using BetterTogether.Localization;
-using System.Collections.Generic;
 using BetterTogether.Combat;
 using BetterTogether.Diagnostics;
 using BetterTogether.Environment;
@@ -20,7 +19,14 @@ namespace BetterTogether.UI
     /// </summary>
     public partial class InteractionPrompt : MonoBehaviour
     {
-        [Header("References (wired by GameHudBuilder)")]
+        [Header("Prompt Container")]
+        [SerializeField] private GameObject _promptContainer;
+        [SerializeField] private Image _helpIcon;
+        [SerializeField] private GameObject _secondaryRoot;
+        [SerializeField] private TMP_Text _secondaryText;
+        [SerializeField] private Image _secondaryIcon;
+
+        [Header("HUD references")]
         [Tooltip("Dot at the centre of the screen.")]
         [SerializeField] private Image _crosshair;
         [Tooltip("Panel under the crosshair (background plus label); hidden when there is nothing to say.")]
@@ -40,9 +46,12 @@ namespace BetterTogether.UI
         [Tooltip("Seconds between prompt re-evaluations. The text is built from strings, so it is not rebuilt every frame.")]
         [SerializeField] private float _refreshInterval = 0.1f;
 
-        private static readonly List<string> LineBuffer = new(4);
+        private struct PromptContent
+        {
+            public string HelpText, HelpAction, SecondaryText, SecondaryAction;
+        }
 
-        // Set by ResolveText when the text it returned explains why something cannot be done (usability telemetry).
+        // Set while resolving a row that explains why something cannot be done (usability telemetry).
         private static bool _resolvedDenied;
 
         private object _lastFocused;
@@ -64,23 +73,31 @@ namespace BetterTogether.UI
         private bool _valid;
         private float _nextRefresh;
         private string _shownText;
+        private string _shownSecondaryText;
 
-        internal Transform PromptTransform => _promptRoot != null ? _promptRoot.transform : null;
+        internal Transform PromptTransform => _promptContainer != null ? _promptContainer.transform : null;
 
         private void Awake()
         {
+            BindPromptSlots();
             _valid = HudSupport.Require(this, _crosshair, nameof(_crosshair))
+                     & HudSupport.Require(this, _promptContainer, nameof(_promptContainer))
                      & HudSupport.Require(this, _promptRoot, nameof(_promptRoot))
                      & HudSupport.Require(this, _promptText, nameof(_promptText))
+                     & HudSupport.Require(this, _helpIcon, nameof(_helpIcon))
+                     & HudSupport.Require(this, _secondaryRoot, nameof(_secondaryRoot))
+                     & HudSupport.Require(this, _secondaryText, nameof(_secondaryText))
+                     & HudSupport.Require(this, _secondaryIcon, nameof(_secondaryIcon))
                      & HudSupport.Require(this, _watchedWarning, nameof(_watchedWarning));
             if (!_valid)
                 return;
 
             _crosshair.color = _crosshairColor;
             _crosshair.enabled = false;
-            _promptText.color = UiTheme.Safe.cream; // cream on the dark pill (night80)
             _watchedWarning.color = _watchedColor;
-            _promptRoot.SetActive(false);
+            _helpIcon.preserveAspect = _secondaryIcon.preserveAspect = true;
+            foreach (var graphic in _promptContainer.GetComponentsInChildren<Graphic>(true)) graphic.raycastTarget = false;
+            ShowPrompts(default);
             _watchedWarning.gameObject.SetActive(false);
             BuildMarker();
         }
@@ -89,12 +106,14 @@ namespace BetterTogether.UI
         {
             InputDeviceWatcher.Changed += OnPromptDeviceChanged;
             InputSystem.onActionChange += OnPromptActionChanged;
+            Loc.Changed += OnPromptLanguageChanged;
         }
 
         private void OnDisable()
         {
             InputDeviceWatcher.Changed -= OnPromptDeviceChanged;
             InputSystem.onActionChange -= OnPromptActionChanged;
+            Loc.Changed -= OnPromptLanguageChanged;
             if (_valid) HideAll();
         }
 
@@ -105,7 +124,13 @@ namespace BetterTogether.UI
 
         private void OnPromptDeviceChanged(bool gamepad)
         {
+            OnPromptLanguageChanged();
+        }
+
+        private void OnPromptLanguageChanged()
+        {
             _shownText = null;
+            _shownSecondaryText = null;
             _nextRefresh = 0f;
         }
 
@@ -131,7 +156,7 @@ namespace BetterTogether.UI
             // Channel A: one thing in the centre. A petrified or caged gnome sees its own widget only, so no prompt.
             if (Petrifiable.Local is { IsStone: true } or { IsLockedInCage: true })
             {
-                HudSupport.SetActive(_promptRoot, false);
+                ShowPrompts(default);
                 HudSupport.SetActive(_watchedWarning.gameObject, false);
                 _shownText = null;
                 _nextRefresh = 0f;
@@ -151,13 +176,13 @@ namespace BetterTogether.UI
             if (now >= _nextRefresh)
             {
                 _nextRefresh = now + _refreshInterval;
-                ShowText(ResolveText(local));
+                ShowPrompts(ResolvePrompts(local));
             }
 
             UpdateAimHint(local);
         }
 
-        // Compares the references and flags that pick the branch in ResolveText; allocation-free.
+        // Compares the references and flags that pick the prompt branches; allocation-free.
         private bool DecidingStateChanged(PlayerInteractor local)
         {
             var focused = local.Focused;
@@ -215,48 +240,79 @@ namespace BetterTogether.UI
         {
             HudSupport.SetEnabled(_crosshair, false);
             HudSupport.SetActive(_watchedWarning.gameObject, false);
-            HudSupport.SetActive(_promptRoot, false);
+            ShowPrompts(default);
             _shownText = null;
             _nextRefresh = 0f;
             HideMarker();
         }
 
-        private void ShowText(string text)
+        // Serialized references are authoritative; named children also support an already-open prefab during script reload.
+        private void BindPromptSlots()
         {
-            if (text == null)
+            if (_promptContainer == null && _promptRoot != null && _promptRoot.transform.parent != null &&
+                _promptRoot.transform.parent.Find("SecondaryPrompt") != null)
+                _promptContainer = _promptRoot.transform.parent.gameObject;
+            if (_secondaryRoot == null && _promptContainer != null)
             {
-                HudSupport.SetActive(_promptRoot, false);
-                _shownText = null;
+                var secondary = _promptContainer.transform.Find("SecondaryPrompt");
+                if (secondary != null) _secondaryRoot = secondary.gameObject;
+            }
+            if (_helpIcon == null && _promptRoot != null)
+                _helpIcon = _promptRoot.transform.Find("Button")?.GetComponent<Image>();
+            if (_secondaryIcon == null && _secondaryRoot != null)
+                _secondaryIcon = _secondaryRoot.transform.Find("Button")?.GetComponent<Image>();
+            if (_secondaryText == null && _secondaryRoot != null)
+                _secondaryText = _secondaryRoot.GetComponentInChildren<TMP_Text>(true);
+        }
+
+        private void ShowPrompts(PromptContent content)
+        {
+            var changed = content.HelpText != _shownText || content.SecondaryText != _shownSecondaryText;
+            ShowRow(_promptRoot, _promptText, _helpIcon, content.HelpText, content.HelpAction, ref _shownText);
+            ShowRow(_secondaryRoot, _secondaryText, _secondaryIcon, content.SecondaryText, content.SecondaryAction, ref _shownSecondaryText);
+            HudSupport.SetActive(_promptContainer, _promptRoot.activeSelf || _secondaryRoot.activeSelf);
+            if (changed && Telemetry.Enabled && _resolvedDenied && (_shownText != null || _shownSecondaryText != null))
+                Telemetry.Begin("prompt_denied").Str("text", content.HelpText ?? content.SecondaryText).Send();
+        }
+
+        private void ShowRow(GameObject root, TMP_Text label, Image icon, string text, string actionPath, ref string shown)
+        {
+            var visible = !string.IsNullOrWhiteSpace(text);
+            HudSupport.SetActive(root, visible);
+            var sprite = visible && actionPath != null && _inputGlyphs != null
+                ? _inputGlyphs.ForAction(InputSystem.actions?.FindAction(actionPath)) : null;
+            icon.sprite = sprite;
+            icon.enabled = sprite != null;
+            HudSupport.SetActive(icon.gameObject, sprite != null);
+            if (!visible)
+            {
+                label.text = "";
+                shown = null;
                 return;
             }
-
-            HudSupport.SetActive(_promptRoot, true);
-            if (string.Equals(text, _shownText))
-                return;
-
-            _shownText = text;
-            _promptText.text = StyleKeys(text);
+            if (text == shown) return;
+            shown = text;
+            label.text = sprite != null ? WithoutButtonText(text) : StyleKeys(label, text);
             if (_inputGlyphs != null)
-                _inputGlyphs.BindFirstGlyph(_promptText, _promptText.text);
-            if (Telemetry.Enabled && _resolvedDenied) Telemetry.Begin("prompt_denied").Str("text", text).Send();
+                _inputGlyphs.BindFirstGlyph(label, label.text);
         }
 
         // Reduced controls (Docs/diseno-partida.md §9): one line for the use key (E), one for the left click and one for the right
         // click, all read from ClickIntent, the same arbiter the components obey, so the prompt never promises what a press won't do.
-        private static string ResolveText(PlayerInteractor local)
+        private static PromptContent ResolvePrompts(PlayerInteractor local)
         {
             _resolvedDenied = false;
             if (local.TryGetComponent<Kickable>(out var kickable) && kickable.IsStunned)
             {
                 _resolvedDenied = true;
-                return Loc.T("prompt.aturdido");
+                return new PromptContent { HelpText = Loc.T("prompt.aturdido") };
             }
 
             // Waiting at the exit is a status, not an instruction to click.
             if (local.Focused is BurrowDoor door && !door.CanInteract(local))
             {
                 _resolvedDenied = true;
-                return door.GetPrompt(local);
+                return new PromptContent { HelpText = door.GetPrompt(local) };
             }
 
             var carried = local.CarriedOrPredicted;
@@ -264,22 +320,47 @@ namespace BetterTogether.UI
             if (carried != null && local.Carried == null)
             {
                 _resolvedDenied = true;
-                return Loc.T("prompt.tomando", carried.DisplayName);
+                return new PromptContent { HelpText = Loc.T("prompt.tomando", carried.DisplayName) };
             }
 
             // Aiming a throw: only the release and the cancel matter (nothing else is used meanwhile).
             if (carried != null && local.IsAimingThrow)
-                return Loc.T("prompt.apuntando_objeto", carried.DisplayName);
+            {
+                var aiming = Loc.T("prompt.apuntando_objeto", carried.DisplayName);
+                var separator = aiming.IndexOf('·');
+                if (separator < 0) return new PromptContent { HelpText = aiming };
+                return new PromptContent
+                {
+                    HelpText = aiming.Substring(separator + 1).Trim(), HelpAction = "Player/Jump",
+                    SecondaryText = aiming.Substring(0, separator).Trim(), SecondaryAction = ClickIntent.SecondaryActionPath,
+                };
+            }
 
-            var lines = LineBuffer;
-            lines.Clear();
-            if (carried != null)
-                AddLine(lines, CarriedStatus(local, carried));
+            var content = new PromptContent { HelpText = UseLine(local, carried) };
+            var helpDenied = _resolvedDenied;
+            if (!string.IsNullOrWhiteSpace(content.HelpText) && !helpDenied) content.HelpAction = "Player/Interact";
+            var primary = PrimaryLine();
+            if (string.IsNullOrWhiteSpace(content.HelpText) && primary != null)
+            {
+                content.HelpText = primary;
+                content.HelpAction = "Player/Primary";
+                primary = null;
+            }
+            var status = carried != null ? CarriedStatus(local, carried) : null;
+            if (!string.IsNullOrWhiteSpace(status))
+                content.HelpText = string.IsNullOrWhiteSpace(content.HelpText) ? status : status + "\n" + content.HelpText;
 
-            AddLine(lines, UseLine(local, carried));
-            AddLine(lines, PrimaryLine());
-            AddLine(lines, SecondaryLine(local, carried));
-            return lines.Count == 0 ? null : string.Join("\n", lines);
+            _resolvedDenied = false;
+            content.SecondaryText = SecondaryLine(local, carried);
+            if (!string.IsNullOrWhiteSpace(content.SecondaryText) && !_resolvedDenied)
+                content.SecondaryAction = ClickIntent.SecondaryActionPath;
+            if (string.IsNullOrWhiteSpace(content.SecondaryText) && primary != null)
+            {
+                content.SecondaryText = primary;
+                content.SecondaryAction = "Player/Primary";
+            }
+            _resolvedDenied |= helpDenied;
+            return content;
         }
 
         private static string PrimaryLine()
@@ -420,12 +501,6 @@ namespace BetterTogether.UI
 
             _resolvedDenied |= reason != null;
             return reason;
-        }
-
-        private static void AddLine(List<string> lines, string line)
-        {
-            if (!string.IsNullOrWhiteSpace(line))
-                lines.Add(line);
         }
 
     }
