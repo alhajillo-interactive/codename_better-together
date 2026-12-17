@@ -50,8 +50,15 @@ namespace BetterTogether.Repair
         private int _lastDisasters = -1;
         private Language _lastDisastersLanguage;
         private Image _soot;
+        private MissionBeacon _worldBeacon;
 
         private void Awake() => Build();
+
+        private void OnDestroy()
+        {
+            if (_worldBeacon != null)
+                Destroy(_worldBeacon.gameObject);
+        }
 
         private void LateUpdate()
         {
@@ -65,18 +72,21 @@ namespace BetterTogether.Repair
             UpdateThermometer(repair, match, local);
             if (!show)
             {
-                _listKey = -1;
+                _signKey = -1;
+                _lastInstruction = null;
+                if (_worldBeacon != null)
+                    _worldBeacon.Clear();
                 return;
             }
 
-            // One objective for the local player (text, list row, arrow), from replicated state only: the top pill says what to do
-            // now, the list on the left shows the whole goal with the current line marked, and the arrow points where to go.
+            // One objective for the local player, from replicated state only: the board says what to do now (and which step or trap
+            // it is), the arrow and the compass point where to go and the beacon stands there in the world.
             var camper = local.Role == PlayerRole.Camper;
             var objective = camper
                 ? CamperObjective(repair, PlayerInteractor.Local, true)
                 : GnomeObjective(repair, local, PlayerInteractor.Local);
             SetInstruction(objective.Text);
-            UpdateObjectiveList(repair, camper, objective);
+            UpdateSignHeader(camper, objective);
 
             UpdateDisasters(repair.Disasters);
             var soot = camper ? Mathf.Clamp01(repair.SootRemaining / Mathf.Max(0.01f, repair.SootSeconds)) : 0f;
@@ -90,29 +100,9 @@ namespace BetterTogether.Repair
 
             UpdateWarning(null, 0f);
             UpdateBeacon(objective.HasTarget, objective.Target, objective.Label);
-        }
-
-        // What the camper should do now, and where. Tyres are a parallel task: they are suggested during the waits and before starting.
-        private PlayerInteractor _camperInteractor;
-
-        // The camper's interactor, cached (no lookup per frame unless the camper changed).
-        private PlayerInteractor CamperInteractor()
-        {
-            if (_camperInteractor != null && _camperInteractor.Role == PlayerRole.Camper)
-                return _camperInteractor;
-
-            _camperInteractor = null;
-            var all = PlayerCharacter.All;
-            for (var i = 0; i < all.Count; i++)
-            {
-                if (all[i] != null && all[i].Role == PlayerRole.Camper && all[i].TryGetComponent(out PlayerInteractor interactor))
-                {
-                    _camperInteractor = interactor;
-                    break;
-                }
-            }
-
-            return _camperInteractor;
+            if (_worldBeacon != null)
+                _worldBeacon.Tick(objective.HasTarget, objective.Target, objective.Focus, local.transform.position, Time.deltaTime);
+            UpdateCompass(repair, camper, objective, local.transform.position);
         }
 
         private void UpdateDisasters(int count)
@@ -126,13 +116,17 @@ namespace BetterTogether.Repair
             _disasters.SetText(Loc.T("objetivo.desastres"), Mathf.Clamp(count, 0, needed), needed);
         }
 
-        // The top pill: what the local player does now. The string is only set when the instruction (or the language) changes.
+        // The sign: what the local player does now. The string is only set when the instruction (or the language) changes; a new mission
+        // pops the sign (the first one of a match, with the HUD just shown, does not).
         private void SetInstruction(string text)
         {
             if (ReferenceEquals(text, _lastInstruction))
                 return;
+            var first = _lastInstruction == null;
             _lastInstruction = text;
             _instruction.SetText(text ?? string.Empty);
+            if (!first)
+                PopSign();
         }
 
         private void UpdateWarning(string label, float left)
@@ -193,8 +187,11 @@ namespace BetterTogether.Repair
             else
                 _beaconArrow.rectTransform.localRotation = Quaternion.identity;
 
-            // Never over the instruction, bar and warning at the top.
-            position.y = Mathf.Min(position.y, size.y - _topReserve);
+            // Never over the compass at the top (nor the hidden bar and warning under it), nor over the mission board in the top left corner.
+            var reserve = _topReserve;
+            if (position.x < _sign.anchoredPosition.x + _sign.rect.width + 40f)
+                reserve = Mathf.Max(reserve, -_sign.anchoredPosition.y + _sign.rect.height + 40f);
+            position.y = Mathf.Min(position.y, size.y - reserve);
             _beacon.anchoredPosition = position;
 
             var local = PlayerCharacter.Local;
@@ -233,21 +230,8 @@ namespace BetterTogether.Repair
             _root.transform.SetParent(canvasGo.transform, false);
             Stretch((RectTransform)_root.transform);
 
-            // Instruction pill, top centre.
-            var pill = NewImage("Pill", _root.transform, theme.ink);
-            var pillRect = pill.rectTransform;
-            pillRect.anchorMin = pillRect.anchorMax = new Vector2(0.5f, 1f);
-            pillRect.pivot = new Vector2(0.5f, 1f);
-            pillRect.anchoredPosition = new Vector2(0f, -24f);
-            pillRect.sizeDelta = new Vector2(760f, 64f);
-            pill.color = UiTheme.WithAlpha(theme.ink, 0.82f);
-            _instruction = NewText("Instruction", pill.transform, theme, 34f, theme.cream);
-            Stretch(_instruction.rectTransform);
-            _instruction.margin = new Vector4(16f, 0f, 16f, 0f);
-            // Long instructions (the gnomes' tower ones) shrink to fit instead of spilling out of the pill.
-            _instruction.enableAutoSizing = true;
-            _instruction.fontSizeMin = 22f;
-            _instruction.fontSizeMax = 34f;
+            // The mission board, top left: the side's title and count, the current step or trap, and the one thing to do now.
+            BuildMissionSign(theme);
 
             // Soot on the camper's face after the cone's backfire: a dark veil that fades.
             _soot = NewImage("Hollin", _root.transform, Color.clear);
@@ -306,8 +290,9 @@ namespace BetterTogether.Repair
             _beaconLabel.rectTransform.sizeDelta = new Vector2(260f, 30f);
             _beaconLabel.rectTransform.anchoredPosition = new Vector2(0f, -64f);
 
-            BuildObjectiveList(theme);
             BuildThermometer(theme);
+            BuildCompass(theme);
+            _worldBeacon = MissionBeacon.Create(_beaconColor);
 
             _root.SetActive(false);
         }

@@ -27,9 +27,23 @@ Pedido por llamada; reemplaza los 35 s del desayuno.
 2. Regresa al carro, saca su miel, se sienta a desayunar y la deja en la mesita al lado de su silla.
 3. Se queda sentado vigilándola. Para quitársela, los gnomos tienen que distraerlo y alejarlo de la silla.
 4. Si los gnomos cogen la miel, al regresar ve que ya no está («¿¡Mi miel!? Bah…») y sigue con el aceite. Con la miel robada los gnomos pueden preparar la trampa del motor.
-5. Si en **2 minutos sentado** nadie se la quitó, se la come: los gnomos pierden esa travesura y él sigue con el aceite. Solo cuenta el tiempo en la silla; mientras lo distraen el reloj se para. A los 20 s del final avisa («Un ratito más y me la como…»).
+5. Si en **5 minutos sentado** nadie se la quitó, se la come: los gnomos pierden esa travesura y él sigue con el aceite. Solo cuenta el tiempo en la silla; mientras lo distraen el reloj se para. A los 30 s del final avisa («Un ratito más y me la como…»). (Eran 2 minutos; Bryan pidió hasta 5 el 2026-12-17. Ojo: la partida en AlturasRed dura 6 min, así que la espera completa ocupa casi toda la partida.)
 
-En código: `CampistaBot._honeyWatchSeconds` (120) y `_honeyWarnSeconds` (20), con la regla en `Bot/Logic/HoneyWait.cs` y sus pruebas en `Tests/Editor/HoneyWaitAndLightEaseTests.cs`.
+En código: `CampistaBot._honeyWatchSeconds` (300) y `_honeyWarnSeconds` (30), con la regla en `Bot/Logic/HoneyWait.cs` y sus pruebas en `Tests/Editor/HoneyWaitAndLightEaseTests.cs`.
+
+### Los gnomos bot y la miel
+
+- Con **2 gnomos bot o más**, uno se queda junto a la silla para coger la miel (ladrón) y otro distrae al campista: le lanza un objeto lanzable desde detrás de la silla (`GnomeBotBrain.Lure.cs`), el golpe lo hace levantarse a investigar y el ladrón coge la miel. Con un solo bot y un humano, el bot es el ladrón y distraer le toca al humano.
+- Para lanzar hacen falta objetos lanzables en la escena: `Carryable` con *Throwable* que no sean piezas de la reparación, a menos de 14 m del campista. El AlturasRed de la rama no tenía ninguno (no se había corrido *GnoMore > V2 > Lanzables > Repartir objetos lanzables en AlturasRed*), así que los bots nunca lo distraían y la miel se comía al final.
+- Plan B (2026-12-17, sin probar): si no hay nada que lanzar, el bot que distrae se planta a la vista del campista, delante y un poco al lado de la silla, y lo provoca. Cuando el ladrón está listo, avanza; el campista lo ve y va tras él, y el ladrón coge la miel.
+- Al lanzar o al provocar, el bot dice «¡Nyeh nyeh!», que los gnomos humanos cercanos ven en su globo: así se sabe que los bots están en la travesura.
+
+### Guía de la misión (2026-12-17)
+
+- **Tablero**: arriba a la izquierda, con el marco de piedra del Figma (`Resources/TableroMisiones.png`) y el pergamino dentro. Muestra solo la misión actual: título («Reparación» o «Lista de travesuras») con la píldora de conteo (paso de 4 para el campista, Desastres para los gnomos), casilla y nombre de la misión, y la explicación corta debajo. Se infla un poco cuando cambia la misión (`RepairHUD.Objectives.cs`).
+- **Baliza en el mundo**: columna de luz y anillo en el suelo sobre el objetivo, con una luz puntual pequeña, y un borde brillante alrededor del objeto a coger (`MissionBeacon.cs`, shaders `Resources/Shaders/MissionBeacon.shader` y `MissionRim.shader`). Aparece y se mueve con suavidad y se atenúa cuando el jugador ya está al lado.
+- **Brújula**: tira arriba al centro, en pizarra del Figma, con N/E/S/O y marcas que se mueven al girar la cámara: la misión (triángulo naranja con su nombre), el carro, el motor y, para los gnomos, el campista (en rojo) y la miel o la piña cuando vale la pena ir por ellas. Lo que queda detrás se queda atenuado en el borde (`RepairHUD.Compass.cs`).
+- La lista anterior (todas las filas) se quitó; el tablero de la rama `claude/tablero-figma` (`RepairHUD.ObjectiveBoard.cs`) queda reemplazado por este.
 
 ### Luz de la escena
 

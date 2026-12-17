@@ -277,11 +277,11 @@ namespace BetterTogether.Bot
         [SerializeField, FormerlySerializedAs("_honeyBreakfast")] private bool _honeyBreak = true;
         [Tooltip("Longest he sits watching his honey (counted only while he sits). He waits there until the gnomes lure him away and " +
                  "steal it; if they have not by then, he eats it, the gnomes lose the honey prank and he goes on with the repair.")]
-        [SerializeField, Min(5f)] private float _honeyWatchSeconds = 120f;
+        [SerializeField, Min(5f)] private float _honeyWatchSeconds = 300f;
         [Tooltip("Seconds he eats his honey, standing by the table (the gnomes' last chance).")]
         [SerializeField, Min(0f)] private float _eatHoneySeconds = 3f;
         [Tooltip("Seconds of watching left when he says he is about to eat it (the gnomes' warning).")]
-        [SerializeField, Min(0f)] private float _honeyWarnSeconds = 20f;
+        [SerializeField, Min(0f)] private float _honeyWarnSeconds = 30f;
         [Tooltip("Metres around his honey (on the table, or in a thief's hands) where a gnome he sees counts as at work: he chases.")]
         [SerializeField, Min(0.5f)] private float _honeyGuardRadius = 2.5f;
 

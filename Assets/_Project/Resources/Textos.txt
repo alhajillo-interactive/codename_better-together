@@ -489,6 +489,12 @@ objetivo.f_miel	Miel	Honey	Mel
 objetivo.f_campista	Campista	Camper	Campista
 objetivo.f_pina	Piña	Pine cone	Pinha
 objetivo.f_bocina	Bocina	Horn	Buzina
+objetivo.lista_campista	Reparación	Repair	Conserto
+objetivo.lista_gnomos	Lista de travesuras	Prank list	Lista de travessuras
+brujula.norte	N	N	N
+brujula.este	E	E	L
+brujula.sur	S	S	S
+brujula.oeste	O	W	O
 reparacion.tocar_bocina	Tocar la bocina	Honk the horn	Tocar a buzina
 reparacion.quitar_miel	Quitar la miel	Wipe off the honey	Tirar o mel
 reparacion.quitar_pina	Quitar la piña	Pull out the pine cone	Tirar a pinha

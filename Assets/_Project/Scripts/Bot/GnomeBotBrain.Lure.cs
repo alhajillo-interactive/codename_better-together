@@ -9,8 +9,10 @@ namespace BetterTogether.Bot
     /// throwing something at him (a hit startles him, he looks for who threw it), and the bot that claimed the honey waits beside him,
     /// out of his fear (GnomeBotBrain.Trap), until he is up and clear of it. The thrower fetches an item and walks to a point behind his
     /// chair, on the side away from the thief, then throws only once the thief stands ready; after that it simply runs (its own fear
-    /// takes over once he comes). Master-local, nothing networked; the item scan and the throwing point are worked out once per lure,
-    /// nothing allocates per tick.
+    /// takes over once he comes). With nothing loose to throw within reach (a scene without the throwables), the lurer is the bait
+    /// instead: once the thief stands ready it taunts him and walks into his view, on the side away from the thief, so he gets up to chase
+    /// it (its own fear takes over as soon as it is in front of him). Master-local, nothing networked; the item scan, the throwing point
+    /// and the bait point are worked out once per lure, nothing allocates per tick.
     /// </summary>
     public sealed partial class GnomeBotBrain
     {
@@ -24,6 +26,7 @@ namespace BetterTogether.Bot
         private const float LureArrive = 1f;           // ...and the bot stops within this of it (so never inside the radius).
         private const float LureStaleSeconds = 2f;     // A lurer that stopped ticking (hiding, caught) frees the role after this.
         private const float LureAimHeight = 0.6f;      // Aim over his feet (m): the chest of the seated body on a chair 0.4 m high.
+        private const float LureBaitSide = 15f;        // The bait walks in this many degrees off where he looks, away from the thief.
 
         private static GnomeBotBrain _honeyLurer;
         private static float _honeyLurerTick;
@@ -45,6 +48,11 @@ namespace BetterTogether.Bot
         private Vector3 _lureFromFor;
         private bool _lureFromSet;
         private float _lureFromSide;
+        private bool _lureBait;
+        private bool _lureSaid;
+        private Vector3 _lureBaitPoint;
+        private Vector3 _lureBaitFor;
+        private bool _lureBaitSet;
 
         private bool IsHoneyLurer => ReferenceEquals(_honeyLurer, this);
 
@@ -68,26 +76,27 @@ namespace BetterTogether.Bot
                 if (thief == null || now < _lureCooldownUntil || _interactor == null || LurerBusy(now))
                     return false;
 
+                // Nothing to throw: be the bait instead.
                 _lureItem = NearestThrowable(camper);
-                if (_lureItem == null)
-                {
-                    _lureCooldownUntil = now + LureCooldown;
-                    return false;
-                }
-
+                _lureBait = _lureItem == null;
                 _honeyLurer = this;
                 _lureStart = now;
                 _lureNextTry = 0f;
                 _lureFromSet = false;
+                _lureBaitSet = false;
+                _lureSaid = false;
             }
 
             _honeyLurerTick = now;
-            if (thief == null || now - _lureStart > LureGiveUp || _lureItem == null || (!_lureItem.IsHeldBy(_interactor) && _lureItem.IsHeld)
-                || _lureItem.IsPinned)
+            if (thief == null || now - _lureStart > LureGiveUp
+                || !_lureBait && (_lureItem == null || (!_lureItem.IsHeldBy(_interactor) && _lureItem.IsHeld) || _lureItem.IsPinned))
             {
                 EndLure(now, LureCooldown);
                 return false;
             }
+
+            if (_lureBait)
+                return TickLureBait(repair, camper, thief, now, dt);
 
             // Fetch the item first.
             if (_interactor.Carried != _lureItem)
@@ -120,8 +129,62 @@ namespace BetterTogether.Bot
 
             _lureNextTry = now + VerbRetry;
             _lureItem.BotRequestThrow(_interactor, ThrowDirection(_lureItem, target));
+            // The human gnomes near it see what the bots are up to (the bubble shows only within sight).
+            Say(BotBark.Burla);
             EndLure(now, LureRetry);
             return true;
+        }
+
+        // The bait: behind his chair (out of his view) until the thief stands ready, then a taunt and into his view, away from the thief.
+        // Seen there he gets up to chase it; the base behaviour's fear then makes it run, and the lure ends once he is off his chair.
+        private bool TickLureBait(CarRepair repair, CampistaBot camper, GnomeBotBrain thief, float now, float dt)
+        {
+            if (!thief.HoneyThiefReady(now))
+            {
+                MoveNear(LureThrowPoint(repair, camper, thief), now, dt, LureArrive);
+                return true;
+            }
+
+            if (!_lureSaid)
+            {
+                _lureSaid = true;
+                Say(BotBark.Burla);
+            }
+
+            if (!MoveNear(LureBaitPoint(repair, camper, thief), now, dt, LureArrive))
+                return true;
+
+            // In place and still not chased: face him and wait there for him to see it.
+            _navigator.Stop();
+            _navigator.ZeroIntent();
+            _navigator.Face(YawOf(Flat(camper.PresentedPosition - _character.transform.position)), dt);
+            return true;
+        }
+
+        // In front of him (from his capsule, where he looks), turned a little to the side away from the thief, at the throwing distance:
+        // inside his view, past his close fear radius. The side first, straight ahead if there is no ground there. Kept while he stays put.
+        private Vector3 LureBaitPoint(CarRepair repair, CampistaBot camper, GnomeBotBrain thief)
+        {
+            var from = camper.transform.position;
+            if (_lureBaitSet && Flat(from - _lureBaitFor).sqrMagnitude < 1f)
+                return _lureBaitPoint;
+
+            var facing = Flat(camper.transform.forward);
+            if (facing.sqrMagnitude < 0.01f)
+                facing = Flat(repair.HoneyTablePoint - from);
+            facing = facing.sqrMagnitude > 0.0001f ? facing.normalized : Vector3.forward;
+            var distance = Mathf.Clamp(CloseFearRadius + LureFearMargin, LureThrowMin, LureThrowMax);
+            _lureBaitFor = from;
+            _lureBaitSet = true;
+            for (var k = 0; k < 2; k++)
+            {
+                var degrees = k == 0 ? -LureBaitSide * thief._honeyWaitSide : 0f;
+                var point = from + Quaternion.Euler(0f, degrees, 0f) * facing * distance;
+                if (_navigator.TrySample(point, 1.5f, out var sampled))
+                    return _lureBaitPoint = sampled;
+            }
+
+            return _lureBaitPoint = from + facing * distance;
         }
 
         // The honey break needs a lure: on his table, the camper bot guarding it from his chair.
@@ -137,7 +200,9 @@ namespace BetterTogether.Bot
             if (_lureItem != null && _interactor != null && _interactor.Carried == _lureItem)
                 _interactor.TryRelease();
             _lureItem = null;
+            _lureBait = false;
             _lureFromSet = false;
+            _lureBaitSet = false;
             _lureCooldownUntil = now + cooldown;
         }
 

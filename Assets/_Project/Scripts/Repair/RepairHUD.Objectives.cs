@@ -5,6 +5,7 @@ using BetterTogether.Match;
 using BetterTogether.Networking;
 using BetterTogether.Player;
 using BetterTogether.UI;
+using PrimeTween;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
@@ -12,25 +13,41 @@ using UnityEngine.UI;
 namespace BetterTogether.Repair
 {
     /// <summary>
-    /// The objective list of the repair HUD, top left: the side's goal, its lines with the current one marked, and (gnomes) what the
-    /// camper is doing. <see cref="CamperObjective"/> and <see cref="GnomeObjective"/> decide the one thing the local player should do
-    /// now; the same answer feeds the top pill, the marked line and the arrow, so the three never disagree.
+    /// The mission board of the repair HUD, top left (Bryan, 2026-12-17: "mostrar solo la misión actual en el tablero"), in the art line
+    /// of the menus' Figma ("Lista de Travesuras" of its HUD mockup, Docs/ui-figma-tablero.md): the lilac stone frame around parchment
+    /// (Resources/TableroMisiones), the side's title with a slate pill (the camper's step, the gnomes' disasters), one unticked box with
+    /// the current step or trap, and under it the one thing to do now.
+    /// <see cref="CamperObjective"/> and <see cref="GnomeObjective"/> decide that one thing; the same answer feeds the sign, the arrow and
+    /// the beacon in the world (<see cref="MissionBeacon"/>), so they never disagree.
     /// Everything is read from replicated state every frame (late joiner and new master see the same thing at once; a player who leaves
-    /// is simply no longer counted). Texts are rebuilt only when the list changes or the language changes.
+    /// is simply no longer counted). Texts are set only when the mission or the language changes.
     /// </summary>
     public sealed partial class RepairHUD
     {
         private const int NoRow = -1;
-        private const int ListRows = 4;
+        private const int CamperSteps = 4;
         private const int RowHoney = 0, RowCone = 1, RowHorn = 2;
 
-        [Header("Objective list")]
-        [Tooltip("Width of the objective list, top left (px at 1080p).")]
-        [SerializeField, Min(200f)] private float _listWidth = 470f;
-        [Tooltip("Colour of a trap that is already planted in the gnomes' list.")]
-        [SerializeField] private Color _plantedColor = new Color32(0x7C, 0xE3, 0x8B, 0xFF);
+        private const string BoardFrameResource = "TableroMisiones";
+        // The parchment inside the frame, in pixels of the frame sprite (867 x 658): left, right, top, bottom; and the glowing mushrooms
+        // of the bottom right corner, from the sprite's right edge. Text stays inside the parchment and clear of the mushrooms.
+        private const float FrameInsetLeft = 124f, FrameInsetRight = 122f, FrameInsetTop = 150f, FrameInsetBottom = 68f;
+        private const float FrameMushrooms = 255f;
 
-        /// <summary>The one thing to do now: a sentence, the list line it belongs to and, when there is somewhere to go, the arrow.</summary>
+        [Header("Mission board")]
+        [Tooltip("Width of the mission board, top left (px at 1080p). The stone frame scales with it.")]
+        [SerializeField, Min(300f)] private float _signWidth = 540f;
+        [Tooltip("Slate of the board's pill (dark indigo of the Figma).")]
+        [SerializeField] private Color _slateColor = new Color32(0x29, 0x2B, 0x40, 0xFF);
+        [Tooltip("Scale the board pops from when the mission changes (1 = no pop).")]
+        [SerializeField, Min(1f)] private float _signPopScale = 1.08f;
+        [Tooltip("Seconds of that pop.")]
+        [SerializeField, Min(0.05f)] private float _signPopSeconds = 0.3f;
+
+        /// <summary>
+        /// The one thing to do now: a sentence, the step or trap it belongs to (its row) and, when there is somewhere to go, the arrow; when
+        /// that place is an item, the item itself (<see cref="Focus"/>) for the beacon to light up.
+        /// </summary>
         private readonly struct Objective
         {
             public readonly string Text;
@@ -38,6 +55,7 @@ namespace BetterTogether.Repair
             public readonly bool HasTarget;
             public readonly string Label;
             public readonly Vector3 Target;
+            public readonly Transform Focus;
 
             public Objective(string text, int row)
             {
@@ -46,6 +64,7 @@ namespace BetterTogether.Repair
                 HasTarget = false;
                 Label = null;
                 Target = default;
+                Focus = null;
             }
 
             public Objective(string text, int row, string label, Vector3 target)
@@ -55,19 +74,28 @@ namespace BetterTogether.Repair
                 HasTarget = true;
                 Label = label;
                 Target = target;
+                Focus = null;
+            }
+
+            // An item to go to: the arrow follows it wherever it is, and the beacon lights it up.
+            public Objective(string text, int row, string label, Transform item)
+            {
+                Text = text;
+                Row = row;
+                HasTarget = true;
+                Label = label;
+                Target = item.position;
+                Focus = item;
             }
         }
 
-        private enum RowLook : byte { Pending, Current, Done, Closed, Planted }
-
-        private GameObject _list;
-        private TMP_Text _listTitle;
-        private TMP_Text _listGoal;
-        private TMP_Text[] _listRows;
-        private Image[] _listBullets;
-        private TMP_Text _listFooter;
-        private int _listKey = -1;
-        private string _lastFooter;
+        private RectTransform _sign;
+        private TMP_Text _signTitle;
+        private TMP_Text _signCount;
+        private TMP_Text _signHeader;
+        private int _signKey = -1;
+        private string _signNameText;
+        private Tween _signPop;
         private BurrowKey _burrowKey;
         private Carryable _burrowKeyItem;
         private float _nextKeySearch;
@@ -77,7 +105,7 @@ namespace BetterTogether.Repair
         // The camper's objective. Rows are the four repair steps, in order (Gone = all done).
         private Objective CamperObjective(CarRepair repair, PlayerInteractor camper, bool local)
         {
-            var row = Mathf.Min((int)repair.Step, ListRows);
+            var row = Mathf.Min((int)repair.Step, CamperSteps);
             if (local)
             {
                 var lobby = LobbyFlow.Instance;
@@ -95,7 +123,7 @@ namespace BetterTogether.Repair
             if (repair.NoPants && repair.PantsItem != null && repair.Step < RepairStep.Gone)
             {
                 var text = repair.PantsItem.IsHeldByGnomes ? Loc.T("objetivo.pantalones_gnomo") : Loc.T("objetivo.recupera_pantalones");
-                return new Objective(text, row, Loc.T("objetivo.f_pantalones"), repair.PantsItem.transform.position);
+                return new Objective(text, row, Loc.T("objetivo.f_pantalones"), repair.PantsItem.transform);
             }
 
             // What a trap broke comes first: the car cannot start with it.
@@ -107,7 +135,7 @@ namespace BetterTogether.Repair
                 case RepairStep.TakeEngine:
                     return carried != null && carried == repair.EngineItem
                         ? new Objective(Loc.T("objetivo.lleva_motor_mesa"), row, Loc.T("objetivo.f_mesa"), repair.Bench.Position)
-                        : new Objective(Loc.T("objetivo.saca_motor"), row, Loc.T("objetivo.f_motor"), repair.EngineItem.transform.position);
+                        : new Objective(Loc.T("objetivo.saca_motor"), row, Loc.T("objetivo.f_motor"), repair.EngineItem.transform);
                 case RepairStep.Repair:
                     // The bot camper's honey break comes before the oil (a human camper has none: his honey is on the table by itself).
                     var bot = BetterTogether.Bot.CampistaBot.Instance;
@@ -127,14 +155,14 @@ namespace BetterTogether.Repair
                     if (carried != null && (carried == repair.OilItem && !repair.OilOnBench || carried == repair.ToolsItem && !repair.ToolsOnBench))
                         return new Objective(Loc.T("objetivo.dejalo_mesa"), row, Loc.T("objetivo.f_mesa"), repair.Bench.Position);
                     if (!repair.OilOnBench)
-                        return new Objective(Loc.T("objetivo.trae_aceite"), row, Loc.T("objetivo.f_aceite"), repair.OilItem.transform.position);
+                        return new Objective(Loc.T("objetivo.trae_aceite"), row, Loc.T("objetivo.f_aceite"), repair.OilItem.transform);
                     if (!repair.ToolsOnBench)
-                        return new Objective(Loc.T("objetivo.trae_herramientas"), row, Loc.T("objetivo.f_herramientas"), repair.ToolsItem.transform.position);
+                        return new Objective(Loc.T("objetivo.trae_herramientas"), row, Loc.T("objetivo.f_herramientas"), repair.ToolsItem.transform);
                     return new Objective(Loc.T("objetivo.repara_motor"), row, Loc.T("objetivo.f_mesa"), repair.Bench.Position);
                 case RepairStep.MountEngine:
                     return carried != null && carried == repair.EngineItem
                         ? new Objective(Loc.T("objetivo.monta_motor"), row, Loc.T("objetivo.f_carro"), repair.Hood.Position)
-                        : new Objective(Loc.T("objetivo.coge_motor"), row, Loc.T("objetivo.f_motor"), repair.EngineItem.transform.position);
+                        : new Objective(Loc.T("objetivo.coge_motor"), row, Loc.T("objetivo.f_motor"), repair.EngineItem.transform);
                 case RepairStep.Start:
                     return new Objective(Loc.T("objetivo.arranca"), row, Loc.T("objetivo.f_carro"), repair.Door.Position);
                 default:
@@ -162,7 +190,7 @@ namespace BetterTogether.Repair
                 var key = BurrowKeyItem();
                 if (key == null || key.IsHeld || carried == key)
                     return new Objective(Loc.T("objetivo.sube_seta"), NoRow, Loc.T("objetivo.f_tronco"), slot.TowerFoot);
-                return new Objective(Loc.T("objetivo.coge_seta"), NoRow, Loc.T("objetivo.f_seta"), key.transform.position);
+                return new Objective(Loc.T("objetivo.coge_seta"), NoRow, Loc.T("objetivo.f_seta"), key.transform);
             }
 
             if (carried != null && carried.TryGetComponent<RepairItem>(out var item))
@@ -195,7 +223,7 @@ namespace BetterTogether.Repair
 
             var best = float.MaxValue;
             var bestTrap = NoRow;
-            var bestPosition = Vector3.zero;
+            Transform bestItem = null;
             var helpCone = false;
             for (var trap = TrapKind.Honey; trap <= TrapKind.Cone; trap++)
             {
@@ -215,15 +243,15 @@ namespace BetterTogether.Repair
                 {
                     best = distance;
                     bestTrap = (int)trap;
-                    bestPosition = ingredient.transform.position;
+                    bestItem = ingredient.transform;
                 }
             }
 
             if (bestTrap == (int)TrapKind.Honey)
                 return new Objective(Loc.T(repair.HoneyRoutine ? "objetivo.coge_miel" : "objetivo.coge_miel_panal"), RowHoney,
-                    Loc.T("objetivo.f_miel"), bestPosition);
+                    Loc.T("objetivo.f_miel"), bestItem);
             if (bestTrap == (int)TrapKind.Cone)
-                return new Objective(Loc.T("objetivo.coge_pina"), RowCone, Loc.T("objetivo.f_pina"), bestPosition);
+                return new Objective(Loc.T("objetivo.coge_pina"), RowCone, Loc.T("objetivo.f_pina"), bestItem);
             if (helpCone)
                 return new Objective(Loc.T("objetivo.ayuda_pina"), RowCone, Loc.T("objetivo.f_escape"), repair.Exhaust.Position);
 
@@ -279,7 +307,7 @@ namespace BetterTogether.Repair
                     return true;
                 case HoneyStage.OnTable when bot && camper.HoneyGuarding && camper.HoneyAboutToEat:
                     // His watch is over: he stands at the table eating it. The last chance.
-                    objective = new Objective(Loc.T("objetivo.miel_se_la_come"), RowHoney, Loc.T("objetivo.f_miel"), honey.transform.position);
+                    objective = new Objective(Loc.T("objetivo.miel_se_la_come"), RowHoney, Loc.T("objetivo.f_miel"), honey.transform);
                     return true;
                 case HoneyStage.OnTable when bot && camper.HoneyGuarding && (SeatedSteady(camper) || !camper.HoneyWatchStarted):
                     // Sitting by it (or about to sit, just after putting it down): lure him off the chair.
@@ -288,7 +316,7 @@ namespace BetterTogether.Repair
                 case HoneyStage.OnTable:
                     // Lured off his chair, busy with the oil first, or gave up the chair: nobody guards it.
                     var key = !bot ? "objetivo.miel_roba" : camper.HoneyGuarding ? "objetivo.miel_roba_ya" : "objetivo.miel_libre";
-                    objective = new Objective(Loc.T(key), RowHoney, Loc.T("objetivo.f_miel"), honey.transform.position);
+                    objective = new Objective(Loc.T(key), RowHoney, Loc.T("objetivo.f_miel"), honey.transform);
                     return true;
                 case HoneyStage.Taken when honey.IsHeld && !honey.Inert && bot && repair.Step == RepairStep.Repair:
                     // A teammate runs with it: keep the camper busy so the thief reaches the engine.
@@ -355,236 +383,212 @@ namespace BetterTogether.Repair
 
         #endregion
 
-        #region The list
+        #region The board
 
-        private void UpdateObjectiveList(CarRepair repair, bool camper, Objective now)
+        // The title, the pill and the step or trap of the current mission. Set only when one of them changes (or the language): no
+        // allocation. A mission that belongs to no step or trap (leave the house, rescue, annoy him) is its own name, with no line under it.
+        private void UpdateSignHeader(bool camper, Objective now)
         {
-            var language = (int)Loc.Current;
-            int key;
+            int count, total;
             if (camper)
             {
-                key = 1 | ((now.Row + 1) << 2) | (language << 24);
+                count = Mathf.Clamp(now.Row + 1, 1, CamperSteps);
+                total = CamperSteps;
             }
             else
             {
-                var needed = MatchManager.Instance != null ? MatchManager.Instance.DisastersToWin : 2;
-                var traps = TrapState(repair, TrapKind.Honey) | (TrapState(repair, TrapKind.Cone) << 3);
-                var horn = repair.HornUsed ? 2 : HornAvailable(repair) ? 1 : 0;
-                var gone = repair.Step >= RepairStep.Gone ? 1 : 0;
-                key = 2 | ((now.Row + 1) << 2) | (traps << 6) | (horn << 12) | (gone << 14) | (Mathf.Clamp(needed, 0, 63) << 15) | (language << 24);
+                total = MatchManager.Instance != null ? MatchManager.Instance.DisastersToWin : 2;
+                count = CarRepair.Current != null ? Mathf.Clamp(CarRepair.Current.Disasters, 0, total) : 0;
             }
 
-            if (key != _listKey)
+            var name = RowName(camper, now.Row);
+            var key = (camper ? 1 : 2) | ((now.Row + 1) << 2) | ((int)Loc.Current << 6) | (count << 10) | (Mathf.Clamp(total, 0, 63) << 16);
+            if (key != _signKey)
             {
-                _listKey = key;
-                if (camper)
-                    FillCamperList(now.Row);
-                else
-                    FillGnomeList(repair, now.Row);
+                _signKey = key;
+                _signTitle.SetText(Loc.T(camper ? "objetivo.lista_campista" : "objetivo.lista_gnomos"));
+                _signCount.SetText("{0}/{1}", count, total);
+                if (_disasters.gameObject.activeSelf != camper)
+                    _disasters.gameObject.SetActive(camper);
             }
 
-            // Gnomes also read what the camper is doing (the old top line), as the list's last line.
+            // Its own name: the sentence itself, the line under it hidden.
+            var text = name ?? now.Text;
+            if (!ReferenceEquals(text, _signNameText))
+            {
+                _signNameText = text;
+                _signHeader.SetText(text ?? string.Empty);
+            }
+
+            if (_instruction.gameObject.activeSelf != (name != null))
+                _instruction.gameObject.SetActive(name != null);
+        }
+
+        private static string RowName(bool camper, int row)
+        {
             if (camper)
             {
-                if (_listFooter.gameObject.activeSelf)
-                    _listFooter.gameObject.SetActive(false);
-                _lastFooter = null;
-                return;
+                return row switch
+                {
+                    0 => Loc.T("objetivo.paso_motor"),
+                    1 => Loc.T("objetivo.paso_reparar"),
+                    2 => Loc.T("objetivo.paso_montar"),
+                    3 => Loc.T("objetivo.paso_arrancar"),
+                    _ => null,
+                };
             }
 
-            if (!_listFooter.gameObject.activeSelf)
-                _listFooter.gameObject.SetActive(true);
-
-            var camperNow = CamperObjective(repair, CamperInteractor(), false).Text;
-            if (!ReferenceEquals(camperNow, _lastFooter))
+            return row switch
             {
-                _lastFooter = camperNow;
-                _listFooter.SetText(string.Format(Loc.T("objetivo.el_campista"), camperNow));
-            }
-        }
-
-        private const int TrapLater = 0, TrapNow = 1, TrapPlanted = 2, TrapBlew = 3, TrapMissed = 4, TrapEaten = 5;
-
-        // How a trap's line reads. The honey stays "now" for its whole act (the window only shuts while the engine is carried, and
-        // flickering "not yet" there read as broken); a trap that blew says so, and one whose act passed without it says it was missed.
-        private static int TrapState(CarRepair repair, TrapKind trap)
-        {
-            if (repair.IsArmed(trap))
-                return TrapPlanted;
-
-            var act = trap == TrapKind.Honey ? 1 : 2;
-            if (repair.ActSabotaged(act))
-                return TrapBlew;
-            if (trap == TrapKind.Honey && repair.HoneyState == HoneyStage.Eaten)
-                return TrapEaten;
-            if (trap == TrapKind.Honey && repair.HoneyRoutine && repair.HoneyState == HoneyStage.InCamper && repair.Step < RepairStep.Repair)
-                return TrapLater;
-            if (repair.WindowOpen(trap) || trap == TrapKind.Honey && repair.HoneyActOn)
-                return TrapNow;
-
-            var missed = trap == TrapKind.Honey ? repair.Step > RepairStep.Repair : repair.Step >= RepairStep.Gone;
-            return missed ? TrapMissed : TrapLater;
-        }
-
-        private void FillCamperList(int current)
-        {
-            _listGoal.SetText(Loc.T("objetivo.meta_campista"));
-            SetRow(0, Loc.T("objetivo.paso_motor"), CamperLook(0, current));
-            SetRow(1, Loc.T("objetivo.paso_reparar"), CamperLook(1, current));
-            SetRow(2, Loc.T("objetivo.paso_montar"), CamperLook(2, current));
-            SetRow(3, Loc.T("objetivo.paso_arrancar"), CamperLook(3, current));
-        }
-
-        private static RowLook CamperLook(int row, int current) =>
-            row < current ? RowLook.Done : row == current ? RowLook.Current : RowLook.Pending;
-
-        private void FillGnomeList(CarRepair repair, int current)
-        {
-            var needed = MatchManager.Instance != null ? MatchManager.Instance.DisastersToWin : 2;
-            _listGoal.SetText(Loc.T("objetivo.meta_gnomos"), needed);
-
-            var gone = repair.Step >= RepairStep.Gone;
-            SetTrapRow(RowHoney, Loc.T("objetivo.trampa_miel"), TrapState(repair, TrapKind.Honey), current == RowHoney, gone);
-            SetTrapRow(RowCone, Loc.T("objetivo.trampa_pina"), TrapState(repair, TrapKind.Cone), current == RowCone, gone);
-
-            RowLook horn;
-            string hornText;
-            if (repair.HornUsed)
-            {
-                horn = RowLook.Done;
-                hornText = Loc.T("objetivo.fila_bocina");
-            }
-            else if (HornAvailable(repair))
-            {
-                horn = current == RowHorn ? RowLook.Current : RowLook.Pending;
-                hornText = Loc.T("objetivo.fila_bocina");
-            }
-            else
-            {
-                horn = RowLook.Closed;
-                hornText = Loc.T("objetivo.fila_bocina") + ": " + Loc.T("objetivo.estado_aun_no");
-            }
-
-            SetRow(RowHorn, hornText, gone ? RowLook.Closed : horn);
-
-            for (var i = RowHorn + 1; i < ListRows; i++)
-            {
-                if (_listRows[i].gameObject.activeSelf)
-                    _listRows[i].gameObject.SetActive(false);
-            }
-        }
-
-        private void SetTrapRow(int row, string label, int state, bool current, bool gone)
-        {
-            var word = state switch
-            {
-                TrapPlanted => Loc.T("objetivo.estado_puesta"),
-                TrapNow => Loc.T("objetivo.estado_ahora"),
-                TrapBlew => Loc.T("objetivo.estado_estallo"),
-                TrapMissed => Loc.T("objetivo.estado_escapo"),
-                TrapEaten => Loc.T("objetivo.estado_comida"),
-                _ => Loc.T("objetivo.estado_aun_no"),
+                RowHoney => Loc.T("objetivo.trampa_miel"),
+                RowCone => Loc.T("objetivo.trampa_pina"),
+                RowHorn => Loc.T("objetivo.fila_bocina"),
+                _ => null,
             };
-            var look = state == TrapBlew ? RowLook.Done
-                : gone || state == TrapMissed || state == TrapEaten ? RowLook.Closed
-                : current ? RowLook.Current
-                : state == TrapPlanted ? RowLook.Planted
-                : state == TrapNow ? RowLook.Pending
-                : RowLook.Closed;
-            SetRow(row, label + ": " + word, look);
         }
 
-        // Only called when the list changes: building the struck string here allocates once per change, never per frame.
-        private void SetRow(int index, string text, RowLook look)
+        // A new mission: the board pops once (not on the first one of a match, which arrives with the HUD).
+        private void PopSign()
         {
-            var row = _listRows[index];
-            if (!row.gameObject.activeSelf)
-                row.gameObject.SetActive(true);
+            if (_signPop.isAlive)
+                _signPop.Stop();
+            _sign.localScale = Vector3.one;
+            if (_signPopScale > 1f)
+                _signPop = Tween.Scale(_sign, _signPopScale, 1f, _signPopSeconds, Ease.OutBack, useUnscaledTime: true);
+        }
 
-            row.SetText(look == RowLook.Done ? "<s>" + text + "</s>" : text);
-            var theme = UiTheme.Safe;
-            row.color = look switch
+        // The stone frame of the Figma when it is there (Resources/TableroMisiones, 9-sliced), else plain parchment: a missing sprite never
+        // hides the mission.
+        private void BuildMissionSign(UiTheme theme)
+        {
+            var frame = Resources.Load<Sprite>(BoardFrameResource);
+            if (frame == null)
+                Debug.LogWarning("[RepairHUD] No board frame (Resources/" + BoardFrameResource + "): the mission board is plain parchment.", this);
+
+            var board = NewImage("MissionBoard", _root.transform, frame != null ? Color.white : UiTheme.WithAlpha(theme.paper, 0.95f));
+            _sign = board.rectTransform;
+            _sign.anchorMin = _sign.anchorMax = new Vector2(0f, 1f);
+            _sign.pivot = new Vector2(0f, 1f);
+            // The leaves stick out of the frame: a little in from the corner so they stay on screen.
+            _sign.anchoredPosition = new Vector2(12f, -10f);
+            _sign.sizeDelta = new Vector2(_signWidth, 0f);
+
+            var scale = 1f;
+            if (frame != null)
             {
-                RowLook.Current => _beaconColor,
-                RowLook.Done => UiTheme.WithAlpha(theme.cream, 0.45f),
-                RowLook.Closed => UiTheme.WithAlpha(theme.cream, 0.45f),
-                RowLook.Planted => _plantedColor,
-                _ => theme.cream,
-            };
-            row.fontStyle = look == RowLook.Current ? FontStyles.Bold : FontStyles.Normal;
-            _listBullets[index].enabled = look == RowLook.Current;
-        }
+                board.sprite = frame;
+                board.type = Image.Type.Sliced;
+                // The whole sprite as wide as the board: the stones and the mushrooms keep their proportions.
+                scale = _signWidth / frame.rect.width;
+                board.pixelsPerUnitMultiplier = 1f / scale;
+            }
 
-        private void BuildObjectiveList(UiTheme theme)
-        {
-            var panel = NewImage("ObjectiveList", _root.transform, UiTheme.WithAlpha(theme.ink, 0.82f));
-            _list = panel.gameObject;
-            var rect = panel.rectTransform;
-            rect.anchorMin = rect.anchorMax = new Vector2(0f, 1f);
-            rect.pivot = new Vector2(0f, 1f);
-            rect.anchoredPosition = new Vector2(24f, -24f);
-            rect.sizeDelta = new Vector2(_listWidth, 0f);
-
-            var layout = _list.AddComponent<VerticalLayoutGroup>();
-            layout.padding = new RectOffset(18, 18, 12, 14);
-            layout.spacing = 4f;
+            var layout = board.gameObject.AddComponent<VerticalLayoutGroup>();
+            layout.padding = frame != null
+                ? new RectOffset(Mathf.RoundToInt(FrameInsetLeft * scale) + 14, Mathf.RoundToInt(FrameInsetRight * scale) + 14,
+                    Mathf.RoundToInt(FrameInsetTop * scale) + 2, Mathf.RoundToInt(FrameInsetBottom * scale) + 10)
+                : new RectOffset(24, 24, 16, 18);
+            layout.spacing = 6f;
             layout.childAlignment = TextAnchor.UpperLeft;
             layout.childControlWidth = true;
             layout.childControlHeight = true;
             layout.childForceExpandWidth = true;
             layout.childForceExpandHeight = false;
-            var fitter = _list.AddComponent<ContentSizeFitter>();
+            var fitter = board.gameObject.AddComponent<ContentSizeFitter>();
             fitter.horizontalFit = ContentSizeFitter.FitMode.Unconstrained;
             fitter.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
 
-            _listTitle = ListText("Title", theme, 22f, theme.ember);
-            _listTitle.SetText(Loc.T("objetivo.titulo"));
-            _listGoal = ListText("Goal", theme, 26f, theme.cream);
+            // Title and pill.
+            var titleRow = Row("Title", 10f);
+            _signTitle = BoardText("Text", titleRow, theme, theme.titleFont, 28f, theme.ink);
+            _signTitle.gameObject.AddComponent<LayoutElement>().flexibleWidth = 1f;
+            var pill = NewImage("Count", titleRow, _slateColor);
+            pill.sprite = theme.pill;
+            pill.type = theme.pill != null && theme.pill.border.sqrMagnitude > 0f ? Image.Type.Sliced : Image.Type.Simple;
+            var pillSize = pill.gameObject.AddComponent<LayoutElement>();
+            pillSize.minWidth = pillSize.preferredWidth = 76f;
+            pillSize.minHeight = pillSize.preferredHeight = 38f;
+            _signCount = BoardText("Text", pill.transform, theme, theme.titleFont, 24f, theme.cream);
+            Stretch(_signCount.rectTransform);
+            _signCount.alignment = TextAlignmentOptions.Center;
+            _signCount.textWrappingMode = TextWrappingModes.NoWrap;
 
-            _listRows = new TMP_Text[ListRows];
-            _listBullets = new Image[ListRows];
-            for (var i = 0; i < ListRows; i++)
+            // The current step or trap, its box unticked.
+            var missionRow = Row("Mission", 10f);
+            var box = NewImage("Box", missionRow, theme.ink);
+            box.sprite = BoxSprite();
+            var boxSize = box.gameObject.AddComponent<LayoutElement>();
+            boxSize.minWidth = boxSize.preferredWidth = 24f;
+            boxSize.minHeight = boxSize.preferredHeight = 24f;
+            _signHeader = BoardText("Name", missionRow, theme, theme.bodyFont, 25f, theme.ink);
+            _signHeader.fontStyle = FontStyles.Bold;
+            _signHeader.gameObject.AddComponent<LayoutElement>().flexibleWidth = 1f;
+
+            // The one thing to do now, small, kept clear of the mushrooms in the corner.
+            _instruction = BoardText("Now", _sign, theme, theme.bodyFont, 21f, theme.inkSoft);
+            var margin = Mathf.Max(0f, Mathf.Round(FrameMushrooms * scale) - layout.padding.right + 6f);
+            _instruction.margin = new Vector4(34f, 0f, frame != null ? margin : 0f, 0f);
+        }
+
+        // A horizontal line of the board: its children sized by their layout elements, centred on the line.
+        private Transform Row(string name, float spacing)
+        {
+            var go = new GameObject(name, typeof(RectTransform), typeof(HorizontalLayoutGroup));
+            go.transform.SetParent(_sign, false);
+            var row = go.GetComponent<HorizontalLayoutGroup>();
+            row.spacing = spacing;
+            row.childAlignment = TextAnchor.MiddleLeft;
+            row.childControlWidth = true;
+            row.childControlHeight = true;
+            row.childForceExpandWidth = false;
+            row.childForceExpandHeight = false;
+            return go.transform;
+        }
+
+        // Ink on parchment: the font's own material, no outline (the outline material is for text over the game).
+        private static TMP_Text BoardText(string name, Transform parent, UiTheme theme, TMP_FontAsset font, float size, Color color)
+        {
+            var text = NewText(name, parent, theme, size, color);
+            if (font != null)
             {
-                var row = ListText("Row" + i, theme, 24f, theme.cream);
-                // Room on the left for the marker of the current line.
-                row.margin = new Vector4(30f, 0f, 0f, 0f);
-                _listRows[i] = row;
-
-                var bullet = NewImage("Marker", row.transform, _beaconColor);
-                bullet.sprite = TriangleSprite();
-                var bulletRect = bullet.rectTransform;
-                bulletRect.anchorMin = bulletRect.anchorMax = new Vector2(0f, 1f);
-                bulletRect.pivot = new Vector2(0.5f, 0.5f);
-                bulletRect.anchoredPosition = new Vector2(11f, -16f);
-                bulletRect.sizeDelta = new Vector2(20f, 18f);
-                // The triangle points down; turned a quarter it points at the text.
-                bulletRect.localRotation = Quaternion.Euler(0f, 0f, 90f);
-                bullet.enabled = false;
-                _listBullets[i] = bullet;
+                text.font = font;
+                text.fontSharedMaterial = font.material;
             }
-
-            _listFooter = ListText("Camper", theme, 21f, UiTheme.WithAlpha(theme.cream, 0.7f));
-            _listFooter.fontStyle = FontStyles.Italic;
-            _listFooter.gameObject.SetActive(false);
-
-            // Refresh the title when the language changes (the rest is rebuilt through the list key).
-            Loc.Changed += RefreshListTitle;
-        }
-
-        private void RefreshListTitle()
-        {
-            if (_listTitle != null)
-                _listTitle.SetText(Loc.T("objetivo.titulo"));
-        }
-
-        private void OnDestroy() => Loc.Changed -= RefreshListTitle;
-
-        private TMP_Text ListText(string name, UiTheme theme, float size, Color color)
-        {
-            var text = NewText(name, _list.transform, theme, size, color);
             text.alignment = TextAlignmentOptions.TopLeft;
             text.textWrappingMode = TextWrappingModes.Normal;
             return text;
+        }
+
+        private static Sprite _box;
+
+        // An empty tick box: a rounded square outline, made once.
+        private static Sprite BoxSprite()
+        {
+            if (_box != null)
+                return _box;
+
+            const int size = 48;
+            const float radius = 9f, thickness = 5f;
+            var texture = new Texture2D(size, size, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp };
+            var pixels = new Color32[size * size];
+            var half = size * 0.5f;
+            for (var y = 0; y < size; y++)
+            {
+                for (var x = 0; x < size; x++)
+                {
+                    // Distance to a rounded square (signed, negative inside), antialiased over one pixel at both edges of the outline.
+                    var qx = Mathf.Abs(x + 0.5f - half) - (half - 1f - radius);
+                    var qy = Mathf.Abs(y + 0.5f - half) - (half - 1f - radius);
+                    var outside = new Vector2(Mathf.Max(qx, 0f), Mathf.Max(qy, 0f)).magnitude + Mathf.Min(Mathf.Max(qx, qy), 0f) - radius;
+                    var a = Mathf.Clamp01(0.5f - outside) * Mathf.Clamp01(outside + thickness + 0.5f);
+                    pixels[y * size + x] = new Color32(255, 255, 255, (byte)Mathf.RoundToInt(a * 255f));
+                }
+            }
+
+            texture.SetPixels32(pixels);
+            texture.Apply(false, true);
+            _box = Sprite.Create(texture, new Rect(0f, 0f, size, size), new Vector2(0.5f, 0.5f));
+            return _box;
         }
 
         #endregion

@@ -9,10 +9,11 @@ namespace BetterTogether.Tests
         [Test]
         public void TimeUp_OnlyAtTheMaximumSeated()
         {
-            Assert.IsFalse(HoneyWait.TimeUp(0f, 120f));
-            Assert.IsFalse(HoneyWait.TimeUp(119.9f, 120f));
-            Assert.IsTrue(HoneyWait.TimeUp(120f, 120f));
-            Assert.IsTrue(HoneyWait.TimeUp(130f, 120f));
+            // Bryan, 2026-12-17: five minutes in the chair.
+            Assert.IsFalse(HoneyWait.TimeUp(0f, 300f));
+            Assert.IsFalse(HoneyWait.TimeUp(299.9f, 300f));
+            Assert.IsTrue(HoneyWait.TimeUp(300f, 300f));
+            Assert.IsTrue(HoneyWait.TimeUp(310f, 300f));
         }
 
         [Test]
@@ -20,12 +21,12 @@ namespace BetterTogether.Tests
         {
             const float step = 1f / 60f;
             var fired = 0;
-            for (var t = 0f; t < 120f; t += step)
-                if (HoneyWait.WarnNow(t, step, 120f, 20f))
+            for (var t = 0f; t < 300f; t += step)
+                if (HoneyWait.WarnNow(t, step, 300f, 30f))
                     fired++;
             Assert.AreEqual(1, fired);
-            Assert.IsTrue(HoneyWait.WarnNow(99.99f, step, 120f, 20f));
-            Assert.IsFalse(HoneyWait.WarnNow(100.5f, step, 120f, 20f));
+            Assert.IsTrue(HoneyWait.WarnNow(269.99f, step, 300f, 30f));
+            Assert.IsFalse(HoneyWait.WarnNow(270.5f, step, 300f, 30f));
         }
 
         [Test]
@@ -38,9 +39,9 @@ namespace BetterTogether.Tests
         [Test]
         public void Left01_GoesFromOneToZero()
         {
-            Assert.AreEqual(1f, HoneyWait.Left01(0f, 120f), 1e-5f);
-            Assert.AreEqual(0.5f, HoneyWait.Left01(60f, 120f), 1e-5f);
-            Assert.AreEqual(0f, HoneyWait.Left01(200f, 120f), 1e-5f);
+            Assert.AreEqual(1f, HoneyWait.Left01(0f, 300f), 1e-5f);
+            Assert.AreEqual(0.5f, HoneyWait.Left01(150f, 300f), 1e-5f);
+            Assert.AreEqual(0f, HoneyWait.Left01(400f, 300f), 1e-5f);
             Assert.AreEqual(0f, HoneyWait.Left01(0f, 0f), 1e-5f);
         }
 
