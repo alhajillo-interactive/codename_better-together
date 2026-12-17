@@ -132,6 +132,9 @@ namespace BetterTogether.Bot
         [SerializeField, Range(0f, 1f)] private float _spotChance = 0.5f;
         [Tooltip("How near a trap's site the bot has to come to get its one look at it (m).")]
         [SerializeField, Min(0.5f)] private float _suspectRadius = 4f;
+        [Tooltip("He can spot the honey poured on the engine and wipe it off (the jar then goes back to his side table). Off (Bryan, " +
+                 "2026-12-17): the honey on the engine always blows when he comes back to repair it; the cone keeps its spot chance.")]
+        [SerializeField] private bool _spotsHoneyOnEngine;
 
         [Header("Brain")]
         [SerializeField] private BotPerception.Settings _perception = new();
@@ -298,6 +301,8 @@ namespace BetterTogether.Bot
             _alertUntil = 0f;
             CancelThrowPatrol();
             ResetEscapeWindow();
+            _honeyRushing = false;
+            ResetHoneyReclaim();
             _stunUntil = 0f;
             _recoveryUntil = 0f;
             _chaseBlockedUntil = 0f;
@@ -372,6 +377,15 @@ namespace BetterTogether.Bot
                 return;
             }
 
+            // The honey on the engine: he drops everything and goes straight to repair it, so it blows (CampistaBot.HoneyRush).
+            if (TickHoneyRush())
+            {
+                UpdateKick();
+                Move(dt);
+                Publish();
+                return;
+            }
+
             if (Time.time >= _nextDecide)
             {
                 _nextDecide = Time.time + DecideSeconds;
@@ -389,7 +403,8 @@ namespace BetterTogether.Bot
                 }
             }
 
-            if (!Unstick())
+            // His stolen honey, only if he walks right by it and sees it (CampistaBot.HoneySpot).
+            if (!Unstick() && !TickHoneyReclaim())
                 Act();
             UpdateKick();
             Move(dt);
@@ -865,7 +880,7 @@ namespace BetterTogether.Bot
             {
                 var trap = (TrapKind)i;
                 var bit = (byte)(1 << i);
-                if (!_repair.IsArmed(trap))
+                if (!_repair.IsArmed(trap) || trap == TrapKind.Honey && !_spotsHoneyOnEngine)
                 {
                     _lookedAt = (byte)(_lookedAt & ~bit);
                     _spotted = (byte)(_spotted & ~bit);
@@ -1436,7 +1451,7 @@ namespace BetterTogether.Bot
 
         private void Publish()
         {
-            NetGoal = _brain.Goal;
+            NetGoal = _honeyRushing ? BotGoal.Cook : _brain.Goal;
             // He sits only on a tick the honey break sat him down: anything else (a chase, a startle, the rage) stands him up.
             NetSeated = _seatedNow;
             if (!_seatedNow)

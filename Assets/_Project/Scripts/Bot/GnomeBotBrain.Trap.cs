@@ -21,10 +21,10 @@ namespace BetterTogether.Bot
     /// </summary>
     public sealed partial class GnomeBotBrain
     {
-        private const float TrapLookMin = 6f;   // Seconds between two looks for a trap to plant (min, max).
-        private const float TrapLookMax = 14f;
+        private const float TrapLookMin = 2f;   // Seconds between two looks for a trap to plant (min, max). Short: the bots go for
+        private const float TrapLookMax = 5f;   // the mission's next step on their own (Bryan, 2026-12-17: "más proactivos").
         private const float TrapGiveUp = 40f;
-        private const float TrapRetryAfterFail = 60f; // Seconds a bot that gave up waits before it looks for a trap again.
+        private const float TrapRetryAfterFail = 20f; // Seconds a bot that gave up waits before it looks for a trap again.
         private const float TrapSampleRadius = 3f; // How far below or beside a point the bot looks for ground to walk to (m).   // A trap run that lasts longer than this is dropped (stuck, blocked).
 
         // Which bot is on which trap (index = TrapKind), so two bots never fetch the same ingredient.
@@ -32,13 +32,15 @@ namespace BetterTogether.Bot
 
         private const float CarrierSafeRadius = 7f;    // The carrier waits while the camper is closer than this to the spot (m).
         private const float CarrierWaitDistance = 8f;  // How far from the spot it waits, on the side away from the camper (m).
-        private const float BaitRequestInterval = 8f;  // Seconds between two requests for a bait.
+        private const float BaitRequestInterval = 4f;  // Seconds between two requests for a bait.
         private const float RetreatSeconds = 5f;       // Seconds it walks away after planting.
         private const float ReachableHeight = 1.2f;
         private const float OntoOvershoot = 0.9f;     // How far past a point to step onto the bot aims (over the navigator's arrive radius).    // An ingredient higher than this over the walkable ground needs a tower.
 
         // Who should carry each trap's ingredient (index = TrapKind); shared by the bots of this master.
-        private static readonly CarrierHandoff[] Handoffs = { new(), new() };
+        // The humans get a short moment to take an ingredient first, then a bot goes for it.
+        private const float HumanGrace = 4f;
+        private static readonly CarrierHandoff[] Handoffs = { new() { HumanGraceSeconds = HumanGrace }, new() { HumanGraceSeconds = HumanGrace } };
         private static float _nextBaitRequest;
 
         // Fast play mode without a domain reload keeps statics: start every play session clean.
@@ -85,7 +87,7 @@ namespace BetterTogether.Bot
                 return true;
             }
 
-            // The honey just reached his table: look at once (a 6-14 s wait eats most of his 35 s watch), unless a failed run put this bot
+            // The honey just reached his table: look at once (even a 2-5 s wait is a slice of his watch), unless a failed run put this bot
             // on its long pause.
             var honeyOut = repair.HoneyRoutine && repair.HoneyState == HoneyStage.OnTable;
             if (honeyOut && !_trapSawHoneyOut && _trap < 0 && TrapClaims[(int)TrapKind.Honey] == null && _trapNextLook - now <= TrapLookMax)

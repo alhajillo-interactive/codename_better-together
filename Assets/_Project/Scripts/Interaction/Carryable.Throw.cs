@@ -208,11 +208,28 @@ namespace BetterTogether.Interaction
             EndFlight();
         }
 
+        /// <summary>
+        /// Every peer, when a thrown item hits a player or the camper bot: who threw it (null if unknown) and whether a gnome was hit.
+        /// The gnomes' mission feed (MissionFeedHUD) names who hit the camper from it.
+        /// </summary>
+        public static event System.Action<PlayerInteractor, bool> ThrowHitSeen;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetThrowHitSeen() => ThrowHitSeen = null;
+
         // Presentation of a hit on every peer (ThrowJuice). Without juice in the scene, the plain impact sound plays instead.
         [Rpc(RpcSources.StateAuthority, RpcTargets.All)]
         private void RPC_PlayThrowHit(Vector3 position, Vector3 direction, NetworkBehaviourId throwerId, NetworkBehaviourId victimId,
             NetworkBool gnomeVictim, NetworkBool playImpact)
         {
+            if (ThrowHitSeen != null && victimId.IsValid)
+            {
+                PlayerInteractor hitter = null;
+                if (throwerId.IsValid)
+                    Runner.TryFindBehaviour(throwerId, out hitter);
+                ThrowHitSeen(hitter, gnomeVictim);
+            }
+
             var juice = ThrowJuice.Instance;
             if (juice == null)
             {

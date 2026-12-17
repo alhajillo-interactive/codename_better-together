@@ -155,6 +155,8 @@ namespace BetterTogether.UI
         {
             Instance = this;
             Build();
+            // The gnomes' mission feed lives with this HUD (same local gnome, same lifetime, hidden for the camper).
+            gameObject.AddComponent<MissionFeedHUD>();
         }
 
         private void OnDestroy()

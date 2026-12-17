@@ -32,6 +32,9 @@ namespace BetterTogether.Bot
         private static readonly Color32 Moss = new(150, 190, 70, 255);
         private static readonly Color32 MossDark = new(86, 120, 42, 255);
 
+        /// <summary>Width of the medallion sprite in units: the stone circle is one unit across.</summary>
+        public const float BodyUnits = 1f / CircleFill;
+
         private static Sprite[] _faces;
 
         public static Sprite Pill { get; private set; }

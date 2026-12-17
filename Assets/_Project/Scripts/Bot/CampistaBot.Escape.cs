@@ -28,7 +28,8 @@ namespace BetterTogether.Bot
         // Authority, from UpdateCarriedCollision: the gnome he carried is no longer in his hands. Loose, not caged: its window opens.
         private void OnCarryEnded(GnomeCapture gnome)
         {
-            if (!_escapeWindow || gnome == null || gnome.IsCaged)
+            // Rushing to the engine he let go himself (CampistaBot.HoneyRush): no fluster, the gnome is free anyway.
+            if (!_escapeWindow || gnome == null || gnome.IsCaged || _honeyRushing)
                 return;
 
             var match = MatchManager.Instance;

@@ -564,3 +564,17 @@ objetivo.f_escondite	Escondite	Hideout	Esconderijo
 objetivo.miel_escondida	La miel está a salvo: espera a que lleve el motor a la mesa	The honey is safe: wait till he takes the engine to the bench	O mel está seguro: espere ele levar o motor para a mesa
 objetivo.miel_saca_escondite	Saca la miel del escondite, aleja al campista y échasela al motor	Get the honey from the hideout, lure the camper away and pour it on the engine	Pegue o mel do esconderijo, afaste o campista e jogue no motor
 objetivo.tip_miel	Tip: las piedras y los cocos suelen tener un buen poder de convencimiento.	Tip: rocks and coconuts tend to be very persuasive.	Dica: pedras e cocos costumam ter um ótimo poder de convencimento.
+aviso.golpe_campista	¡{0} le atinó al campista! Ya está molesto	{0} hit the camper! He's annoyed now	{0} acertou o campista! Agora ele está irritado
+aviso.golpe_campista_alguien	¡Le atinaron al campista! Ya está molesto	Somebody hit the camper! He's annoyed now	Acertaram o campista! Agora ele está irritado
+aviso.miel_robada	¡{0} agarró la miel del campista!	{0} grabbed the camper's honey!	{0} pegou o mel do campista!
+aviso.miel_robada_alguien	¡Le robaron la miel al campista!	The camper's honey got stolen!	Roubaram o mel do campista!
+aviso.miel_escondida	{0} escondió la miel	{0} hid the honey	{0} escondeu o mel
+aviso.miel_escondida_alguien	La miel ya está escondida	The honey is hidden	O mel está escondido
+aviso.miel_recuperada	¡El campista recuperó su miel! Róbensela otra vez	The camper got his honey back! Steal it again	O campista recuperou o mel! Roubem de novo
+aviso.miel_comida	El campista se comió su miel	The camper ate his honey	O campista comeu o mel
+aviso.miel_al_motor	{0} va a echar la miel al motor: <color={1}>¡distraigan al campista!</color>	{0} is taking the honey to the engine: <color={1}>distract the camper!</color>	{0} vai jogar o mel no motor: <color={1}>distraiam o campista!</color>
+aviso.miel_en_motor	¡{0} echó la miel al motor!	{0} poured the honey on the engine!	{0} jogou o mel no motor!
+aviso.miel_en_motor_alguien	¡Miel en el motor!	Honey on the engine!	Mel no motor!
+aviso.pina_lleva	{0} lleva la piña al escape	{0} is taking the pine cone to the exhaust	{0} está levando a pinha ao escapamento
+aviso.pina_puesta	¡{0} metió la piña en el escape!	{0} stuffed the pine cone in the exhaust!	{0} enfiou a pinha no escapamento!
+aviso.pina_puesta_alguien	¡Piña en el escape!	Pine cone in the exhaust!	Pinha no escapamento!

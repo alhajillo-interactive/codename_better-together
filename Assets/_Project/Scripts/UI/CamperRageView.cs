@@ -42,9 +42,23 @@ namespace BetterTogether.UI
                 RageSlider.interactable = false;
                 RageSlider.transition = Selectable.Transition.None;
                 RageSlider.navigation = new Navigation { mode = Navigation.Mode.None };
+                PatchMissingSprites();
             }
             else Debug.LogError("[CamperRageView] Assign the anger meter's slider, images and effects in MatchHUD.", this);
             return IsReady;
+        }
+
+        // The heat glow, steam and bubble sprites are not in the project yet, and an Image with a missing sprite draws a tinted
+        // square (the green box behind the face). Until the real art lands, round runtime sprites stand in for them.
+        private void PatchMissingSprites()
+        {
+            var patched = SoftSprites.Patch(Heat, SoftSprites.Glow);
+            for (var i = 0; i < Steam.Length; i++)
+                patched |= SoftSprites.Patch(Steam[i], SoftSprites.Glow);
+            for (var i = 0; i < Bubbles.Length; i++)
+                patched |= SoftSprites.Patch(Bubbles[i], SoftSprites.Ball);
+            if (patched)
+                Debug.LogWarning("[CamperRageView] Heat, steam or bubble sprite missing in MatchHUD; using round placeholders.", this);
         }
 
         private static bool HasEntries<T>(T[] entries, int count) where T : Object

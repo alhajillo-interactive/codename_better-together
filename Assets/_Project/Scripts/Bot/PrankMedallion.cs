@@ -3,6 +3,7 @@ using BetterTogether.Localization;
 using BetterTogether.UI;
 using TMPro;
 using UnityEngine;
+using UnityEngine.UI;
 
 namespace BetterTogether.Bot
 {
@@ -14,6 +15,9 @@ namespace BetterTogether.Bot
     /// a glow pulses behind it, the angry face huffs now and then and the furious one trembles with steam puffs. Leaving range shrinks
     /// it away; doing the prank pops it bigger and fades it. Over a main-mission item (the engine, the exhaust) it is bigger and sits
     /// higher, on top of the mission's light column.
+    /// Drawn on a screen overlay canvas that follows the prank's spot (Bryan, 2026-12-17: "a los medallones no les afecte el
+    /// desenfoque"): an overlay canvas comes after the post-processing, so the gnome lens never blurs it. It keeps the world size it
+    /// had as a sprite (scaled by the distance to the camera), so it still reads as hanging over the prank.
     /// Plain class driven by <see cref="CampistaRageView"/> (LateUpdate, local presentation only). The medallion art is baked once
     /// from the face sprites in Resources; no allocation per frame (the text changes only with its label or the language).
     /// </summary>
@@ -35,13 +39,16 @@ namespace BetterTogether.Bot
         private static readonly Color Cream = new(0.94f, 0.9f, 0.83f, 1f);
         private static readonly Color Slate = new(0.19f, 0.16f, 0.31f, 1f);
 
-        private readonly Transform _root;
-        private readonly SpriteRenderer _glow;
-        private readonly SpriteRenderer _body;
-        private readonly Transform _pillRoot;
-        private readonly SpriteRenderer _pill;
-        private readonly TextMeshPro _text;
-        private readonly SpriteRenderer[] _puffs = new SpriteRenderer[Puffs];
+        // The pill's 9-slice border is 15 px of a 88 px-per-unit sprite; the canvas counts 100 px per unit, so 100 keeps it at 15/88.
+        private const float PillSliceMultiplier = 100f;
+
+        private readonly RectTransform _root;
+        private readonly Image _glow;
+        private readonly Image _body;
+        private readonly RectTransform _pillRoot;
+        private readonly Image _pill;
+        private readonly TextMeshProUGUI _text;
+        private readonly Image[] _puffs = new Image[Puffs];
 
         private bool _shown;
         private bool _leaving;
@@ -54,25 +61,26 @@ namespace BetterTogether.Bot
         private int _points = -1;
         private Language _language;
 
-        public PrankMedallion(string name, int sortingBase, Sprite glow)
+        /// <param name="parent">The screen overlay canvas the medallions live on (one shared by all of them).</param>
+        public PrankMedallion(string name, RectTransform parent, Sprite glow)
         {
             MedallionArt.Build();
-            _root = new GameObject(name).transform;
-            _glow = Renderer("Brillo", _root, glow, sortingBase);
-            _glow.transform.localScale = Vector3.one * 1.9f;
-            _body = Renderer("Medallon", _root, MedallionArt.Face(0), sortingBase + 1);
+            _root = Rect(name, parent);
+            // Anchored at the bottom left of the canvas, so the anchored position is the screen point in pixels.
+            _root.anchorMin = _root.anchorMax = Vector2.zero;
+            _glow = Picture("Brillo", _root, glow, 1f);
+            _glow.rectTransform.localScale = Vector3.one * 1.9f;
+            _body = Picture("Medallon", _root, MedallionArt.Face(0), MedallionArt.BodyUnits);
 
-            _pillRoot = new GameObject("Pastilla").transform;
-            _pillRoot.SetParent(_root, false);
-            _pillRoot.localPosition = new Vector3(0f, -0.72f, -0.01f);
-            _pill = Renderer("Fondo", _pillRoot, MedallionArt.Pill, sortingBase + 2);
-            _pill.drawMode = SpriteDrawMode.Sliced;
+            _pillRoot = Rect("Pastilla", _root);
+            _pillRoot.localPosition = new Vector3(0f, -0.72f, 0f);
+            _pill = Picture("Fondo", _pillRoot, MedallionArt.Pill, 1f);
+            _pill.type = Image.Type.Sliced;
+            _pill.pixelsPerUnitMultiplier = PillSliceMultiplier;
             _pill.color = Slate;
 
-            var textObject = new GameObject("Texto");
-            textObject.transform.SetParent(_pillRoot, false);
-            textObject.transform.localPosition = new Vector3(0f, 0f, -0.01f);
-            _text = textObject.AddComponent<TextMeshPro>();
+            _text = Rect("Texto", _pillRoot).gameObject.AddComponent<TextMeshProUGUI>();
+            _text.raycastTarget = false;
             var theme = UiTheme.Safe;
             _text.font = theme.titleFont != null ? theme.titleFont : TMP_Settings.defaultFontAsset;
             if (theme.titleOutline != null)
@@ -81,13 +89,13 @@ namespace BetterTogether.Bot
             _text.outlineWidth = theme.outlineWidth * 0.6f;
             _text.alignment = TextAlignmentOptions.Center;
             _text.textWrappingMode = TextWrappingModes.NoWrap;
-            _text.fontSize = 2.6f;
+            // Same size as the 2.6 of the world text it replaces (a world TextMeshPro is a tenth of a canvas one).
+            _text.fontSize = 0.26f;
             _text.color = Cream;
-            _text.sortingOrder = sortingBase + 3;
             _text.rectTransform.sizeDelta = new Vector2(4f, 0.5f);
 
             for (var i = 0; i < Puffs; i++)
-                _puffs[i] = Renderer("Vapor" + i, _root, glow, sortingBase + 4);
+                _puffs[i] = Picture("Vapor" + i, _root, glow, 1f);
 
             _root.gameObject.SetActive(false);
         }
@@ -110,7 +118,8 @@ namespace BetterTogether.Bot
         /// <param name="want">The local gnome can do this prank now (in reach and possible).</param>
         /// <param name="done">When it stops being wanted: the prank was just done (pop) rather than the gnome walking off (shrink).</param>
         /// <param name="point">Where the medallion floats (only read while wanted).</param>
-        public void Tick(bool want, bool done, Vector3 point, float points, string labelKey, bool main, float size, Quaternion facing,
+        /// <param name="view">The camera the local player sees through (where the medallion is projected).</param>
+        public void Tick(bool want, bool done, Vector3 point, float points, string labelKey, bool main, float size, Camera view,
             float now)
         {
             if (want)
@@ -165,14 +174,13 @@ namespace BetterTogether.Bot
             var jitter = (Mathf.Sin(now * 61f) * 0.025f + Mathf.Sin(now * 37f) * 0.015f) * shake;
 
             var world = Mathf.Max(0.05f, size * (main ? 1.3f : 1f) * Mathf.Max(0f, scale) * breathe);
-            var right = facing * Vector3.right;
-            _root.SetPositionAndRotation(_point + Vector3.up * bob + right * jitter, facing * Quaternion.Euler(0f, 0f, tilt));
-            _root.localScale = Vector3.one * world;
+            if (!Place(view, world, bob, jitter, tilt))
+                return;
 
             var glowColor = GlowColors[Mathf.Clamp(_tier, 0, 2)];
             glowColor.a = alpha * ((main ? 0.55f : 0.35f) + 0.2f * Mathf.Sin(now * 4f) + 0.25f * shake);
             _glow.color = glowColor;
-            _glow.transform.localScale = Vector3.one * ((main ? 2.3f : 1.9f) + 0.12f * Mathf.Sin(now * 4f));
+            _glow.rectTransform.localScale = Vector3.one * ((main ? 2.3f : 1.9f) + 0.12f * Mathf.Sin(now * 4f));
             var white = new Color(1f, 1f, 1f, alpha);
             _body.color = white;
 
@@ -196,8 +204,8 @@ namespace BetterTogether.Bot
                     continue;
                 var p = MedallionMotion.PuffPhase(now, i, Puffs, 0.9f);
                 var side = (i % 2 == 0 ? -1f : 1f) * (0.48f + 0.12f * p);
-                puff.transform.localPosition = new Vector3(side, 0.3f + 0.55f * p, -0.02f);
-                puff.transform.localScale = Vector3.one * (0.22f + 0.3f * p);
+                puff.rectTransform.localPosition = new Vector3(side, 0.3f + 0.55f * p, 0f);
+                puff.rectTransform.localScale = Vector3.one * (0.22f + 0.3f * p);
                 puff.color = new Color(1f, 1f, 1f, alpha * 0.85f * (1f - p) * Mathf.Clamp01(p * 6f));
             }
         }
@@ -220,18 +228,53 @@ namespace BetterTogether.Bot
             _language = Loc.Current;
             _text.text = "+" + rounded + "  " + Loc.T(labelKey);
             _text.ForceMeshUpdate();
-            var width = _text.preferredWidth * _text.transform.localScale.x + 0.36f;
-            _pill.size = new Vector2(Mathf.Max(0.8f, width), 0.36f);
+            var width = _text.preferredWidth + 0.36f;
+            _pill.rectTransform.sizeDelta = new Vector2(Mathf.Max(0.8f, width), 0.36f);
         }
 
-        private static SpriteRenderer Renderer(string name, Transform parent, Sprite sprite, int order)
+        // Projects the floating spot onto the screen: position in pixels, and a scale that keeps the medallion's world size at that
+        // distance (one canvas unit = one metre there). Behind the camera it is shrunk to nothing. No allocation.
+        private bool Place(Camera view, float world, float bob, float jitter, float tilt)
         {
-            var child = new GameObject(name);
-            child.transform.SetParent(parent, false);
-            var renderer = child.AddComponent<SpriteRenderer>();
-            renderer.sprite = sprite;
-            renderer.sortingOrder = order;
-            return renderer;
+            if (view == null)
+            {
+                _root.localScale = Vector3.zero;
+                return false;
+            }
+
+            var cameraTransform = view.transform;
+            var spot = _point + Vector3.up * bob + cameraTransform.right * jitter;
+            var screen = view.WorldToScreenPoint(spot);
+            if (screen.z < 0.1f)
+            {
+                _root.localScale = Vector3.zero;
+                return false;
+            }
+
+            var pixelsPerMetre = view.pixelHeight / (2f * screen.z * Mathf.Tan(view.fieldOfView * 0.5f * Mathf.Deg2Rad));
+            _root.anchoredPosition = new Vector2(screen.x, screen.y);
+            _root.localRotation = Quaternion.Euler(0f, 0f, tilt);
+            _root.localScale = Vector3.one * (world * pixelsPerMetre);
+            return true;
+        }
+
+        private static RectTransform Rect(string name, Transform parent)
+        {
+            var child = new GameObject(name, typeof(RectTransform));
+            var rect = (RectTransform)child.transform;
+            rect.SetParent(parent, false);
+            rect.sizeDelta = Vector2.one;
+            return rect;
+        }
+
+        // A picture of `units` x `units` canvas units (metres at the medallion), never a click target.
+        private static Image Picture(string name, Transform parent, Sprite sprite, float units)
+        {
+            var image = Rect(name, parent).gameObject.AddComponent<Image>();
+            image.sprite = sprite;
+            image.raycastTarget = false;
+            image.rectTransform.sizeDelta = new Vector2(units, units);
+            return image;
         }
     }
 }

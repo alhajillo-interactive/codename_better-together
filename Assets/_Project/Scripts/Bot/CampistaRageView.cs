@@ -93,6 +93,8 @@ namespace BetterTogether.Bot
         [SerializeField, Min(0.05f)] private float _beaconSize = 0.62f;
         [Tooltip("A medallion shows only while the local gnome is this close (m, flat) to the prank and can do it now.")]
         [SerializeField, Min(0.5f)] private float _medallionReach = 2.8f;
+        [Tooltip("Sorting order of the medallions' screen canvas: below the HUD canvases so they never cover the HUD.")]
+        [SerializeField] private int _medallionSortingOrder = -10;
         [Tooltip("Height (m) of the medallion over the honey jar on the side table.")]
         [SerializeField, Min(0f)] private float _jarHeight = 0.95f;
         [Tooltip("Height (m) of the medallion over a main-mission item (engine, exhaust): on top of the mission's light column.")]
@@ -144,6 +146,7 @@ namespace BetterTogether.Bot
         private PrankMedallion _stealBeacon;
         private PrankMedallion _honeyBeacon;
         private PrankMedallion _coneBeacon;
+        private Canvas _medallionCanvas;
         private byte _shownTantrum;
         private float _punchUntil;
         private bool _primed;
@@ -175,12 +178,18 @@ namespace BetterTogether.Bot
             _tick1 = MakeRenderer("Hito1", _barRoot, _pixel, Color.white, 2);
             _tick2 = MakeRenderer("Hito2", _barRoot, _pixel, Color.white, 2);
             _noPhotoIcon = MakeRenderer("SinFoto", _barRoot, _noPhoto, Color.white, 2);
-            // Each medallion has its own block of sorting orders so their parts never interleave.
-            _hornBeacon = new PrankMedallion("MedallonBocina", 10, _glow);
-            _fireBeacon = new PrankMedallion("MedallonFogata", 16, _glow);
-            _stealBeacon = new PrankMedallion("MedallonRobaMiel", 22, _glow);
-            _honeyBeacon = new PrankMedallion("MedallonMielMotor", 28, _glow);
-            _coneBeacon = new PrankMedallion("MedallonPina", 34, _glow);
+            // The medallions live on a screen overlay canvas, drawn after the post-processing, so the gnome lens never blurs them.
+            // Below the HUD canvases (lower sorting order); nothing on it takes clicks.
+            var canvasObject = new GameObject("MedallonesTravesura", typeof(RectTransform));
+            _medallionCanvas = canvasObject.AddComponent<Canvas>();
+            _medallionCanvas.renderMode = RenderMode.ScreenSpaceOverlay;
+            _medallionCanvas.sortingOrder = _medallionSortingOrder;
+            var medallions = (RectTransform)canvasObject.transform;
+            _hornBeacon = new PrankMedallion("MedallonBocina", medallions, _glow);
+            _fireBeacon = new PrankMedallion("MedallonFogata", medallions, _glow);
+            _stealBeacon = new PrankMedallion("MedallonRobaMiel", medallions, _glow);
+            _honeyBeacon = new PrankMedallion("MedallonMielMotor", medallions, _glow);
+            _coneBeacon = new PrankMedallion("MedallonPina", medallions, _glow);
             Show(false);
         }
 
@@ -203,6 +212,8 @@ namespace BetterTogether.Bot
             _stealBeacon?.Destroy();
             _honeyBeacon?.Destroy();
             _coneBeacon?.Destroy();
+            if (_medallionCanvas != null)
+                Destroy(_medallionCanvas.gameObject);
         }
 
         private void LateUpdate()
@@ -229,7 +240,7 @@ namespace BetterTogether.Bot
 
             UpdateLight(rage, started);
             UpdateBar(rage, started, facing);
-            UpdateMedallions(started, facing);
+            UpdateMedallions(started);
         }
 
         private void UpdateLight(float rage, bool started)
@@ -587,9 +598,10 @@ namespace BetterTogether.Bot
 
         // The prank medallions: each one only while the local gnome is next to that prank and can do it now (Bryan, 2026-12-17:
         // "justo cuando pueda interactuar"). The camper never sees them.
-        private void UpdateMedallions(bool started, Quaternion facing)
+        private void UpdateMedallions(bool started)
         {
             var now = Time.time;
+            var view = Camera.main;
             var local = PlayerInteractor.Local;
             var gnome = started && local != null && local.Role != PlayerRole.Camper;
             var at = gnome ? local.transform.position : Vector3.zero;
@@ -597,10 +609,10 @@ namespace BetterTogether.Bot
             var repair = CarRepair.Current;
 
             var horn = gnome && _bot.AnnoyanceAvailable(CamperAnnoyance.Horn) ? HornPoint() : null;
-            Medallion(_hornBeacon, horn, at, _bot.HornRagePoints, "enojo.bocina", false, facing, now);
+            Medallion(_hornBeacon, horn, at, _bot.HornRagePoints, "enojo.bocina", false, view, now);
 
             var fire = gnome && _bot.AnnoyanceAvailable(CamperAnnoyance.Campfire) ? FirePoint() : null;
-            Medallion(_fireBeacon, fire, at, _bot.CampfireRagePoints, "enojo.fogata", false, facing, now);
+            Medallion(_fireBeacon, fire, at, _bot.CampfireRagePoints, "enojo.fogata", false, view, now);
 
             // Stealing his honey from the side table: empty hands, the honey act on and the jar on the table.
             Vector3? steal = null;
@@ -611,19 +623,19 @@ namespace BetterTogether.Bot
                 if (jar != null)
                     steal = jar.transform.position + Vector3.up * _jarHeight;
             }
-            Medallion(_stealBeacon, steal, at, _bot.HoneyRagePoints, "enojo.miel", false, facing, now);
+            Medallion(_stealBeacon, steal, at, _bot.HoneyRagePoints, "enojo.miel", false, view, now);
 
             // The big pranks (main mission): carrying the ingredient to its open spot.
             var honey = gnome && repair != null && carried != null && carried == repair.GetIngredient(TrapKind.Honey)
                 ? TrapPoint(TrapKind.Honey) : null;
-            Medallion(_honeyBeacon, honey, at, _bot.BigPrankRagePoints, "enojo.travesura", true, facing, now);
+            Medallion(_honeyBeacon, honey, at, _bot.BigPrankRagePoints, "enojo.travesura", true, view, now);
             var cone = gnome && repair != null && carried != null && carried == repair.GetIngredient(TrapKind.Cone)
                 ? TrapPoint(TrapKind.Cone) : null;
-            Medallion(_coneBeacon, cone, at, _bot.BigPrankRagePoints, "enojo.travesura", true, facing, now);
+            Medallion(_coneBeacon, cone, at, _bot.BigPrankRagePoints, "enojo.travesura", true, view, now);
         }
 
         private void Medallion(PrankMedallion medallion, Vector3? point, Vector3 player, float points, string label, bool main,
-            Quaternion facing, float now)
+            Camera view, float now)
         {
             var near = false;
             if (point.HasValue)
@@ -636,7 +648,7 @@ namespace BetterTogether.Bot
             var done = !point.HasValue && medallion.Showing;
             if (done)
                 BetterTogether.UI.Rumble.Pulse(main ? 0.3f : 0.15f, main ? 0.6f : 0.45f, main ? 0.15f : 0.1f);
-            medallion.Tick(near, done, point ?? Vector3.zero, points, label, main, _beaconSize, facing, now);
+            medallion.Tick(near, done, point ?? Vector3.zero, points, label, main, _beaconSize, view, now);
         }
 
         private Vector3? HornPoint()

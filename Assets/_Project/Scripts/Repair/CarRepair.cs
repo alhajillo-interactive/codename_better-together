@@ -122,9 +122,13 @@ namespace BetterTogether.Repair
         [Tooltip("Looping seated pose, sampled onto the camper's model while he sits (humanoid clip).")]
         [SerializeField] private AnimationClip _sitClip;
         [Tooltip("The gnomes' hiding place for his stolen honey (Bryan, 2026-12-17: \"roba la miel y ponla en un lugar seguro\"). A jar " +
-                 "left there stays hidden for the rest of the act; anywhere else it goes back to his table after a while. Empty: no " +
+                 "left there stays hidden for the rest of the act; anywhere else it stays where it fell (_stolenHoneyStays). Empty: no " +
                  "hiding place, a stolen jar goes straight to the engine as before.")]
         [SerializeField] private Transform _honeySafe;
+        [Tooltip("A stolen jar a gnome drops (or loses when the camper catches it) stays where it fell, for the gnomes to pick up again; it " +
+                 "never goes back to his side table by itself (Bryan, 2026-12-17: it reappeared on the table). Off: back on his table after " +
+                 "a while, as before.")]
+        [SerializeField] private bool _stolenHoneyStays = true;
         [Tooltip("Radius (m) of the hiding place, on the ground.")]
         [SerializeField, Min(0.3f)] private float _honeySafeRadius = 1.4f;
         [Tooltip("How far (m) above or below the hiding place's point a jar still counts as in it.")]
@@ -1033,6 +1037,22 @@ namespace BetterTogether.Repair
         }
 
         /// <summary>
+        /// Master only, for the bot camper who came across his stolen jar lying around (he only knows where it is when he walks right by
+        /// it): it is in his hands again, so he carries it back to his side table as on his break. False unless the act is still on.
+        /// </summary>
+        public bool BotReclaimHoney(Carryable held)
+        {
+            if (!_isSpawned || !HasStateAuthority || !HoneyRoutine || held == null || held != GetIngredient(TrapKind.Honey)
+                || HoneyStageValue != HoneyStage.Taken || !HoneyActOn)
+                return false;
+
+            HoneyStageValue = HoneyStage.Carried;
+            if (HoneyHidden)
+                HoneyHidden = false;
+            return true;
+        }
+
+        /// <summary>
         /// Master only: the honey goes to the side table without anyone carrying it, for a human camper (who has no honey break) or
         /// when the bot cannot reach the caravan. The act still happens: the gnomes steal it from the table.
         /// </summary>
@@ -1210,6 +1230,11 @@ namespace BetterTogether.Repair
                 case HoneyStage.OnTable when HoneyActOn && !HoneyStealScored && !honey.LastHeldByCamper:
                     honey.MarkCamperOwned();
                     break;
+                // A stolen jar lost off the map (respawned at its start, in the caravan): to the gnomes' hiding place, not his table.
+                case HoneyStage.Taken when _stolenHoneyStays && HoneyActOn && HasHoneySafe && !honey.IsPinned
+                                           && NearHoneyHome(honey.transform.position):
+                    honey.PlaceAt(HoneySafePoint + Vector3.up * 0.3f, honey.transform.rotation);
+                    break;
                 case HoneyStage.Carried or HoneyStage.Taken when !honey.IsPinned && NearHoneyHome(honey.transform.position):
                     PinHoney(SlotHoneyTable, HoneyActOn);
                     HoneyStageValue = HoneyStage.OnTable;
@@ -1328,6 +1353,17 @@ namespace BetterTogether.Repair
 
                     // Taken and loose: always counts as touched (a new master did not see the gnome carry it).
                     _ingredientTouched[i] = true;
+
+                    // Stolen and dropped while the act is on (a gnome let it go, or lost it when the camper caught it): it stays where
+                    // it fell (_stolenHoneyStays). Its rest time is still kept: a jar put back on his own table becomes his again.
+                    if (_stolenHoneyStays && HoneyActOn)
+                    {
+                        if (item.IsHeld || item.Inert)
+                            _ingredientRestSince[i] = -1f;
+                        else if (_ingredientRestSince[i] < 0f)
+                            _ingredientRestSince[i] = Time.time;
+                        continue;
+                    }
                 }
 
                 if (item.IsHeld || item.Inert)

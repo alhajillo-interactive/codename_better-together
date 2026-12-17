@@ -33,7 +33,8 @@ namespace BetterTogether.Bot
         // Authority, when a thrown item hits him: once he reaches where it came from he will patrol around it.
         private void StartThrowPatrol(Vector3 from)
         {
-            if (!_throwPatrol)
+            // With the honey on the engine he does not patrol: he goes straight to the bench (CampistaBot.HoneyRush).
+            if (!_throwPatrol || HoneyRushNow)
             {
                 _patrolStopsLeft = 0;
                 return;
