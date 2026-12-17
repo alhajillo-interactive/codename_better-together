@@ -296,6 +296,8 @@ namespace BetterTogether.Bot
             _target = null;
             _hasInvestigatePoint = false;
             _alertUntil = 0f;
+            CancelThrowPatrol();
+            ResetEscapeWindow();
             _stunUntil = 0f;
             _recoveryUntil = 0f;
             _chaseBlockedUntil = 0f;
@@ -1082,6 +1084,11 @@ namespace BetterTogether.Bot
             if (Near(_investigatePoint, _reach * 1.3f) || Time.time - _stepStarted > _stepTimeout)
             {
                 _senses.MarkChecked(_investigatePoint);
+                // Hit by a thrown fruit: he patrols around where it came from before going back (CampistaBot.Patrol).
+                if (Alerted && NextPatrolStop())
+                    return;
+
+                CancelThrowPatrol();
                 _hasInvestigatePoint = false;
                 _alertUntil = 0f;
                 GardenGnomeDecoy.NotifyKick(transform.position, transform.forward, _reach * 1.5f, 60f);
@@ -1099,6 +1106,14 @@ namespace BetterTogether.Bot
             if (_target == null || _target.Gnome == null || !_target.Gnome.IsAvailable || _target.Gnome.IsLockedInCage)
             {
                 LoseTarget();
+                return;
+            }
+
+            // It just slipped out of his hands: its escape window, no kick, grab or photo on it (CampistaBot.Escape).
+            if (InEscapeWindow(_target.Gnome))
+            {
+                _target = null;
+                _raiseStarted = -1f;
                 return;
             }
 
@@ -1281,6 +1296,10 @@ namespace BetterTogether.Bot
             var carried = _carrier.Carried;
             if (carried == _ignoredGnome)
                 return;
+
+            // Out of his hands: loose (not in the cage), it gets a moment to run (CampistaBot.Escape).
+            if (_ignoredGnome != null && carried == null)
+                OnCarryEnded(_ignoredGnome);
 
             SetIgnored(_ignoredGnome, false);
             SetIgnored(carried, true);

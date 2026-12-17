@@ -16,7 +16,8 @@ namespace BetterTogether.Repair
         private const int NoRow = -1;
         private const int CamperSteps = 4;
         // RowHoneySteal: the honey act's first half (Bryan, 2026-12-17: "roba la miel y ponla en un lugar seguro"); RowHoney: on the engine.
-        private const int RowHoney = 0, RowCone = 1, RowHorn = 2, RowHoneySteal = 3;
+        // RowFirstHit: the gnomes' first mission (Bryan, 2026-12-17: "encuentra fruta y lánzasela al campista").
+        private const int RowHoney = 0, RowCone = 1, RowHorn = 2, RowHoneySteal = 3, RowFirstHit = 4;
 
         /// <summary>
         /// The one thing to do now: a sentence, the step or trap it belongs to (its row) and, when there is somewhere to go, the arrow; when
@@ -67,6 +68,10 @@ namespace BetterTogether.Repair
         private CarRepair _checklistRepair;
         private int _checklistRow = NoRow;
         private float _checklistHoldUntil;
+        // The first mission: the nearest throwable to point at (looked up twice a second, no allocations) and whether one is in hand.
+        private Carryable _nearestThrowable;
+        private float _nextThrowableSearch;
+        private bool _throwableInHand;
         private BurrowKey _burrowKey;
         private Carryable _burrowKeyItem;
         private float _nextKeySearch;
@@ -211,6 +216,10 @@ namespace BetterTogether.Repair
             if (FindCagedTeammate(local, from, out var cage))
                 return new Objective(Loc.T("objetivo.rescata"), NoRow, Loc.T("objetivo.f_jaula"), cage);
 
+            // The first mission, before the honey: make him angry with a thrown fruit, so they learn what a throw does.
+            if (FirstHitObjective(repair, from, carried, out var hitNow))
+                return hitNow;
+
             if (HoneyBreakObjective(repair, out var honeyNow))
                 return honeyNow;
 
@@ -253,6 +262,82 @@ namespace BetterTogether.Repair
 
             return new Objective(Loc.T("objetivo.molesta"), NoRow);
         }
+
+        // The gnomes' first mission (Bryan, 2026-12-17: "la primera misión debería ser lánzale fruta al campista, para que entiendan que el
+        // campista se va a enojar cuando le lance"): find a fruit, then throw it at him. It is done at the first hit (any thrown item or
+        // tin can, CarRepair.ScoreCamperHit) or once the honey is stolen anyway. A level without throwables skips it.
+        private bool FirstHitObjective(CarRepair repair, Vector3 from, Carryable carried, out Objective objective)
+        {
+            objective = default;
+            _throwableInHand = false;
+            if (!repair.FirstHitMissionOn)
+                return false;
+
+            var bot = BetterTogether.Bot.CampistaBot.Instance;
+            var botCamper = bot != null && bot.IsPresentable;
+            if (carried != null && IsThrowable(carried))
+            {
+                _throwableInHand = true;
+                objective = botCamper
+                    ? new Objective(Loc.T("objetivo.fruta_lanzasela"), RowFirstHit, Loc.T("objetivo.f_campista"), bot.PresentedPosition)
+                    : new Objective(Loc.T("objetivo.fruta_lanzasela"), RowFirstHit);
+                return true;
+            }
+
+            var item = NearestThrowable(from);
+            if (item == null)
+                return false;
+
+            objective = new Objective(Loc.T("objetivo.fruta_encuentra"), RowFirstHit, Loc.T("objetivo.f_fruta"), item.transform);
+            return true;
+        }
+
+        // A thrown-at-the-camper item: one of the level's throwables (they carry ThrowJuice, GnoMore > V2 > Lanzables).
+        private static bool IsThrowable(Carryable item) =>
+            item != null && item.Throwable && item.TryGetComponent<ThrowJuice>(out _);
+
+        // The nearest free throwable, fruit first (a stone only when no fruit is left). Looked up at most twice a second.
+        private Carryable NearestThrowable(Vector3 from)
+        {
+            if (_nearestThrowable != null && FreeThrowable(_nearestThrowable) && Time.unscaledTime < _nextThrowableSearch)
+                return _nearestThrowable;
+
+            _nextThrowableSearch = Time.unscaledTime + 0.5f;
+            _nearestThrowable = null;
+            Carryable stone = null;
+            var best = float.MaxValue;
+            var bestStone = float.MaxValue;
+            // The stones' shown name (ThrowablesBuilder names them "piedra"), in the current language: no allocation per item.
+            var stoneName = Loc.FromSpanish("piedra");
+            var items = Carryable.AllItems;
+            for (var i = 0; i < items.Count; i++)
+            {
+                var item = items[i];
+                if (!FreeThrowable(item) || !IsThrowable(item))
+                    continue;
+
+                var distance = (item.transform.position - from).sqrMagnitude;
+                if (item.DisplayName == stoneName)
+                {
+                    if (distance < bestStone)
+                    {
+                        bestStone = distance;
+                        stone = item;
+                    }
+                }
+                else if (distance < best)
+                {
+                    best = distance;
+                    _nearestThrowable = item;
+                }
+            }
+
+            if (_nearestThrowable == null)
+                _nearestThrowable = stone;
+            return _nearestThrowable;
+        }
+
+        private static bool FreeThrowable(Carryable item) => item != null && !item.IsHeld && !item.IsPinned && !item.Inert;
 
         // The bot camper is the one playing the honey break (a human camper's honey simply waits on the side table).
         private static bool BotHoneyBreak(CarRepair repair) => repair.HoneyBreakByBot;
@@ -387,10 +472,17 @@ namespace BetterTogether.Repair
 
         #endregion
 
-        private static int MissionProgress(CarRepair repair, int row) => row == RowHoneySteal
-            ? repair.HoneyHidingStep : repair.ObjectiveStep(row == RowHoney ? TrapKind.Honey : TrapKind.Cone);
+        private int MissionProgress(CarRepair repair, int row) => row switch
+        {
+            RowFirstHit => repair.CamperHit ? 2 : _throwableInHand ? 1 : 0,
+            RowHoneySteal => repair.HoneyHidingStep,
+            _ => repair.ObjectiveStep(row == RowHoney ? TrapKind.Honey : TrapKind.Cone),
+        };
 
-        private static bool HasChecklist(int row) => row == RowHoney || row == RowCone || row == RowHoneySteal;
+        // Stamps of a mission's checklist: two for the first hit (find, throw), three for the others.
+        private static int MissionSteps(int row) => row == RowFirstHit ? 2 : 3;
+
+        private static bool HasChecklist(int row) => row == RowHoney || row == RowCone || row == RowHoneySteal || row == RowFirstHit;
 
         private Objective ChecklistObjective(CarRepair repair, bool camper, Objective now)
         {
@@ -402,7 +494,7 @@ namespace BetterTogether.Repair
             }
             if (camper) return now;
             // Show all three stamps briefly before advancing to the next mission. Urgent rescue/exit targets still take priority.
-            if (HasChecklist(_checklistRow) && MissionProgress(repair, _checklistRow) == 3
+            if (HasChecklist(_checklistRow) && MissionProgress(repair, _checklistRow) == MissionSteps(_checklistRow)
                 && !(now.Row == NoRow && now.HasTarget))
             {
                 if (_checklistHoldUntil == 0f) _checklistHoldUntil = Time.unscaledTime + 2.5f;
@@ -432,6 +524,16 @@ namespace BetterTogether.Repair
                 _objectives = view;
             }
             _objectives.Show(this);
+            if (!camper && now.Row == RowFirstHit)
+            {
+                var done = MissionProgress(repair, RowFirstHit);
+                _objectives.SetTitle(Loc.T("objetivo.hazlo_enojar"));
+                _objectives.SetCounter(done, 2);
+                _objectives.SetVisibleRows(2);
+                SetMissionStep(0, Loc.T("objetivo.fruta_encuentra"), done);
+                SetMissionStep(1, Loc.T("objetivo.fruta_lanzasela"), done);
+                return;
+            }
             if (!camper && HasChecklist(now.Row))
             {
                 var honey = now.Row == RowHoney;

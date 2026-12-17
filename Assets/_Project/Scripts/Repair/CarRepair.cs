@@ -95,6 +95,10 @@ namespace BetterTogether.Repair
         [SerializeField] private Carryable[] _ingredients = new Carryable[2];
         [Tooltip("Hiding places of the tool box: each match the box starts at one of them, picked at random by the master. The camper knows the area, not the place, and searches them (Docs/propuesta-flujo-campista.md §3).")]
         [SerializeField] private Transform[] _toolSpots = new Transform[0];
+        [SerializeField, Tooltip("The oil and the tools are already on the work bench from the start and stay there (Bryan, 2026-12-17): "
+                                 + "the camper only carries the engine to the bench and works; the gnomes have to lure him away to pour the honey. "
+                                 + "Off: the old errands (the camper fetches the oil and searches the tool box, and fetches oil again after a blast).")]
+        private bool _suppliesOnBench = true;
 
         [Header("Hold times (s)")]
         [SerializeField, Min(0.2f), Tooltip("Hold to leave an item on the bench or the engine in the car.")] private float _holdPlace = 2f;
@@ -169,6 +173,8 @@ namespace BetterTogether.Repair
         [Networked] private NetworkBool HoneyStealScored { get; set; }
         // The stolen jar lies in the gnomes' hiding place (set by the authority every tick from where it rests).
         [Networked] private NetworkBool HoneyHidden { get; set; }
+        // The gnomes' first mission (Bryan, 2026-12-17: "lánzale fruta al campista"): somebody already hit the camper with a thrown item.
+        [Networked] private NetworkBool CamperHitScored { get; set; }
         // Which hiding place the tool box starts at this match (index into _toolSpots).
         [Networked] private byte ToolSpotIndex { get; set; }
 
@@ -178,6 +184,8 @@ namespace BetterTogether.Repair
         // Master only: the engine is pinned in the car on the first tick after a match reset (after every item has reset itself). (The
         // honey is put where its stage says every tick, by KeepHoneyInPlace.)
         private bool _pinEngineNextTick;
+        // Master only: same for the oil and the tools when they start on the bench (_suppliesOnBench).
+        private bool _pinSuppliesNextTick;
 
         private bool _isSpawned;
         // Every peer: the hiding place whose position is the tool box's start pose here (-1: none applied yet).
@@ -458,12 +466,14 @@ namespace BetterTogether.Repair
             HoneyStageValue = HoneyStage.InCamper;
             HoneyStealScored = false;
             HoneyHidden = false;
+            CamperHitScored = false;
             _pinEngineNextTick = true;
+            _pinSuppliesNextTick = SuppliesOnBench;
             for (var i = 0; i < _ingredientTouched.Length; i++)
                 _ingredientTouched[i] = false;
 
-            // The tool box hides somewhere else every match.
-            if (ToolSpotCount > 0)
+            // The tool box hides somewhere else every match (unless it waits on the bench).
+            if (ToolSpotCount > 0 && !SuppliesOnBench)
             {
                 ToolSpotIndex = (byte)Random.Range(0, ToolSpotCount);
                 ApplyToolSpot();
@@ -887,15 +897,16 @@ namespace BetterTogether.Repair
             switch (action)
             {
                 case BenchAction.Repair when IsArmed(TrapKind.Honey):
-                    // The honey blows: the engine spits the oil in the camper's face. The oil is lost; the repair starts again.
+                    // The honey blows: the engine spits the oil in the camper's face; the repair starts again (the oil stays on the bench when
+                    // the supplies wait there, otherwise it is lost and goes back to its start).
                     Disarm(TrapKind.Honey);
-                    UseUp(_oil);
+                    UseUpSupply(_oil, SlotOil);
                     SootTimer = TickTimer.CreateFromSeconds(Runner, _sootSeconds);
                     Burst(TrapKind.Honey);
                     break;
                 case BenchAction.Repair:
-                    UseUp(_oil);
-                    UseUp(_tools);
+                    UseUpSupply(_oil, SlotOil);
+                    UseUpSupply(_tools, SlotTools);
                     StepValue = RepairStep.MountEngine;
                     StepSeq++;
                     break;
@@ -1079,6 +1090,36 @@ namespace BetterTogether.Repair
             BurstSeq++;
         }
 
+        /// <summary>A gnome already hit the camper with a thrown item this match (the gnomes' first mission is done).</summary>
+        public bool CamperHit => _isSpawned && CamperHitScored;
+
+        /// <summary>
+        /// The gnomes' first mission, before the honey (Bryan, 2026-12-17): find a fruit and throw it at the camper, so they learn that it
+        /// angers him. Open from the start of the first act until somebody hits him, or until the honey is stolen anyway.
+        /// </summary>
+        public bool FirstHitMissionOn => _isSpawned && !CamperHitScored && StepValue <= RepairStep.Repair && HoneyStageValue < HoneyStage.Taken;
+
+        /// <summary>Authority: a thrown item (or a tin can) hit the camper, bot or human.</summary>
+        public void ScoreCamperHit()
+        {
+            if (_isSpawned && HasStateAuthority)
+                CamperHitScored = true;
+        }
+
+        /// <summary>The oil and the tools wait on the work bench from the start (the scene has their two bench points).</summary>
+        public bool SuppliesOnBench => _suppliesOnBench && _oil != null && _tools != null && _pinPoints != null
+                                       && _pinPoints.Length > SlotTools && _pinPoints[SlotOil] != null && _pinPoints[SlotTools] != null;
+
+        // The oil or the tools were used: with the supplies on the bench they stay (or go back) on their bench point, so the camper
+        // never has to fetch them again; otherwise they go back to where they started.
+        private void UseUpSupply(Carryable item, int slot)
+        {
+            if (SuppliesOnBench)
+                PinHere(item, slot);
+            else
+                UseUp(item);
+        }
+
         // An item that was used (the oil poured, an ingredient planted) goes back to where it started.
         private static void UseUp(Carryable item)
         {
@@ -1115,6 +1156,16 @@ namespace BetterTogether.Repair
                 _engine.ForceReleaseAll();
                 _engine.ClearBotHold();
                 _engine.Pin(this, SlotEngineInCar);
+            }
+
+            if (_pinSuppliesNextTick)
+            {
+                _pinSuppliesNextTick = false;
+                if (SuppliesOnBench)
+                {
+                    PinHere(_oil, SlotOil);
+                    PinHere(_tools, SlotTools);
+                }
             }
 
             KeepHoneyInPlace();

@@ -336,13 +336,16 @@ namespace BetterTogether.Bot
 
             NetRage = (byte)Mathf.Clamp(Mathf.RoundToInt(_rage.Value), 0, 100);
             NetRageMilestones = (byte)_rage.MilestoneMask;
+            if (_repair != null)
+                _repair.ScoreCamperHit();
             SetInvestigatePoint(from);
         }
 
         /// <summary>
         /// Authority: a gnome hit him with a carried item thrown from <paramref name="from"/> (<see cref="Interaction.Carryable"/>). The same
         /// rage as a tin can, but he always reacts: he stops startled, drops what he was doing (light items), says it, and then leaves the
-        /// job to walk to where it came from; there he looks and goes back to work. A gnome he sees on the way can still be chased.
+        /// job to walk to where it came from; there he looks around, patrols a few stops around it (CampistaBot.Patrol) and goes back to
+        /// work. A gnome he sees on the way can still be chased.
         /// </summary>
         public void HitByThrow(Vector3 from)
         {
@@ -367,6 +370,11 @@ namespace BetterTogether.Bot
             _hasInvestigatePoint = false;
             SetInvestigatePoint(from);
             _alertUntil = Time.time + _throwAlertSeconds;
+            // There he looks around and patrols a little before going back to work (Bryan, 2026-12-17; CampistaBot.Patrol).
+            StartThrowPatrol(from);
+            // The gnomes' first mission: hit the camper with a fruit (RepairHUD).
+            if (_repair != null)
+                _repair.ScoreCamperHit();
         }
 
         // The stage (0 calm, 1 angry, 2 furious) of a rage value.

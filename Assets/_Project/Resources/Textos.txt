@@ -419,6 +419,7 @@ objetivo.esconde_miel	El gran robo de miel	The great honey heist	O grande roubo 
 objetivo.lleva_miel_escondite	Lleva la miel al escondite	Take the honey to the hiding place	Leve o mel até o esconderijo
 objetivo.deja_miel_escondite	Deja la miel a salvo	Leave the honey somewhere safe	Deixe o mel em segurança
 objetivo.sabotea_bocina	Arma un escándalo	Make a racket	Faça um escândalo
+objetivo.hazlo_enojar	Hazlo enojar	Make him mad	Deixe-o bravo
 objetivo.recoge_pina	Recoge la piña	Pick up the pine cone	Pegue a pinha
 objetivo.lleva_pina	Lleva la piña al carro	Take the pine cone to the car	Leve a pinha até o carro
 objetivo.coloca_pina	Colócala en el escape	Put it in the exhaust	Coloque-a no escapamento
@@ -497,6 +498,8 @@ objetivo.miel_alejalo	Aleja al campista del motor y echa la miel	Get the camper 
 objetivo.coge_pina	Coge la piña gigante	Get the giant pine cone	Pegue a pinha gigante
 objetivo.ayuda_pina	Ayuda con la piña: hagan torre en el escape	Help with the cone: make a tower at the exhaust	Ajude com a pinha: façam torre no escapamento
 objetivo.bocina	Toca la bocina del carro para distraer al campista	Honk the car's horn to distract the camper	Toque a buzina do carro para distrair o campista
+objetivo.fruta_encuentra	Encuentra una fruta	Find a piece of fruit	Encontre uma fruta
+objetivo.fruta_lanzasela	Lánzasela al campista	Throw it at the camper	Jogue no campista
 objetivo.molesta	Estorba al campista y protege a los tuyos	Get in the camper's way and protect your team	Atrapalhe o campista e proteja seus colegas
 objetivo.trampa_miel	Miel en el motor	Honey on the engine	Mel no motor
 objetivo.trampa_pina	Piña en el escape	Cone in the exhaust	Pinha no escapamento
@@ -523,6 +526,7 @@ objetivo.f_miel	Miel	Honey	Mel
 objetivo.f_campista	Campista	Camper	Campista
 objetivo.f_pina	Piña	Pine cone	Pinha
 objetivo.f_bocina	Bocina	Horn	Buzina
+objetivo.f_fruta	Fruta	Fruit	Fruta
 objetivo.lista_campista	Reparación	Repair	Conserto
 objetivo.lista_gnomos	Lista de travesuras	Prank list	Lista de travessuras
 brujula.norte	N	N	N

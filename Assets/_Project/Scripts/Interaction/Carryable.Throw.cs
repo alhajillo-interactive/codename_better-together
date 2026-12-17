@@ -177,6 +177,11 @@ namespace BetterTogether.Interaction
                     && !(player.TryGetComponent<GnomeCapture>(out var captured) && captured.IsCaptured))
                     kickable.Kick(direction * _hitKnockSpeed + Vector3.up * _hitKnockLift, transform.position);
             }
+            else if (BetterTogether.Repair.CarRepair.Current != null)
+            {
+                // A human camper hit: the gnomes' first mission is done all the same.
+                BetterTogether.Repair.CarRepair.Current.ScoreCamperHit();
+            }
 
             EndHit(player, player.Role == PlayerRole.Gnome, playImpact, player.Role == PlayerRole.Gnome ? "gnome" : "camper");
         }

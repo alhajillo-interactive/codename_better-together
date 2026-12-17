@@ -491,6 +491,7 @@ namespace BetterTogether.Bot
                 HoneyGoneSaid = true;
                 _honeyShoutUntil = SimNow + LineHoldSeconds;
                 _hasInvestigatePoint = false;
+                CancelThrowPatrol();
                 SetInvestigatePoint(honey.transform.position);
                 _alertUntil = Time.time + HoneyTheftAlertSeconds;
             }
