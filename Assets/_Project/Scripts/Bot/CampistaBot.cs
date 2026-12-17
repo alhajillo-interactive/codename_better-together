@@ -860,6 +860,16 @@ namespace BetterTogether.Bot
             return null;
         }
 
+        // Whether it noticed the armed trap on this spot (SuspectedTrapSpot): the honey on the engine, the cone in the exhaust.
+        private bool SpottedTrapOn(RepairSpot spot)
+        {
+            if (spot == null)
+                return false;
+            if ((_spotted & 1) != 0 && _repair.IsArmed(TrapKind.Honey) && spot == _repair.EngineSpot)
+                return true;
+            return (_spotted & 2) != 0 && _repair.IsArmed(TrapKind.Cone) && spot == _repair.Exhaust;
+        }
+
         // Puts down anything that is not the wanted item.
         private void KeepOnly(Carryable wanted)
         {
@@ -938,7 +948,9 @@ namespace BetterTogether.Bot
                     return;
             }
 
-            if (!_repair.BotCanAct(transform.position, _held, spot))
+            // A trap it did not notice stays: it does the step anyway and the trap can blow.
+            var sees = SpottedTrapOn(spot);
+            if (!_repair.BotCanAct(transform.position, _held, spot, sees))
             {
                 CancelPerform();
                 if (holding)
@@ -948,7 +960,7 @@ namespace BetterTogether.Bot
 
             Stop();
             Face(position);
-            if (!Perform(_repair.BotHoldTime(spot, _held), ActionAt(spot)))
+            if (!Perform(_repair.BotHoldTime(spot, _held, sees), ActionAt(spot)))
                 return;
 
             // A looping action (the repair, cleaning a trap) ends with the hold.
@@ -956,7 +968,7 @@ namespace BetterTogether.Bot
                 Animate(CampistaAccion.Ninguna);
 
             // Whatever it carried now rests on the bench or in the car; removing a trap keeps it in hand.
-            if (_repair.BotAct(transform.position, _held, spot) && _held != null && !_held.Inert)
+            if (_repair.BotAct(transform.position, _held, spot, sees) && _held != null && !_held.Inert)
                 _held = null;
         }
 

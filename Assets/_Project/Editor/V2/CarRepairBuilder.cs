@@ -38,8 +38,10 @@ namespace BetterTogether.EditorTools.V2
         };
         private static readonly Vector3 DepartEnd = new(26f, 0f, 5f);         // The car root drives here (out of the level, +x).
         private static readonly Vector3 PantsHome = new(-7.5f, 0f, 6.6f);     // The trousers rest hidden by the tent until they fly off.
-        // The gnomes' ingredients (Docs/diseno-partida.md §6), on their side of the camp.
-        private static readonly Vector3 HivePosition = new(6f, 0f, -8f);      // T1: the honey jar on a hive stump (a gnome reaches it with a hop).
+        // The gnomes' ingredients (Docs/diseno-partida.md §6): the honey by the camper's bench, the pine cone on their side of the camp.
+        // T1: the honey jar on a hive stump (a gnome reaches it with a hop), at the end of the camper's bench: he guards it while he
+        // works there, so the gnomes steal it when he walks away for the oil or the tools.
+        private static readonly Vector3 HivePosition = new(1.6f, 0f, -8.6f);
         private const float HiveHeight = 1.0f;
         // T2: a step of crates behind the car: from its top a gnome reaches the exhaust (CarRepair._exhaustMinFeet) without a tower.
         private static readonly Vector3 ExhaustStepSize = new(1.2f, 0.3f, 1.2f); // Low enough for a gnome's hop (0.5 m) with a load.

@@ -347,7 +347,8 @@ namespace BetterTogether.Repair
         }
 
         // The rule itself, for whoever stands at this position with this item in hand (a player or the bot camper).
-        private bool CanActAt(PlayerRole role, Vector3 position, Carryable carried, RepairSpot spot, float slack)
+        // `seesTraps` false: the bot camper did not notice the trap here, so it does not remove it (it blows on the step).
+        private bool CanActAt(PlayerRole role, Vector3 position, Carryable carried, RepairSpot spot, float slack, bool seesTraps = true)
         {
             if (!_isSpawned || spot == null || !MatchManager.AllowsInteraction || StepValue == RepairStep.Gone)
                 return false;
@@ -364,7 +365,7 @@ namespace BetterTogether.Repair
                 return false;
 
             // A trap he can see on this spot comes first: removing it (or unplugging the exhaust).
-            if (CleanupOn(spot) != Cleanup.None)
+            if (CleanupFor(spot, seesTraps) != Cleanup.None)
                 return true;
 
             return BenchActionFor(spot, carried) != BenchAction.None;
@@ -419,6 +420,14 @@ namespace BetterTogether.Repair
             return Cleanup.None;
         }
 
+        // What he fixes here when he may have missed the trap: a plugged exhaust is always seen (the car will not start); a planted
+        // trap only when he noticed it. Before this, any action on the engine removed the honey, so it could never blow.
+        private Cleanup CleanupFor(RepairSpot spot, bool seesTraps)
+        {
+            var cleanup = CleanupOn(spot);
+            return seesTraps || cleanup == Cleanup.Unclog ? cleanup : Cleanup.None;
+        }
+
         // A gnome plants the ingredient it carries on the spot of its trap, inside the trap's window.
         private bool CanPlant(Vector3 position, Carryable carried, RepairSpot spot, float slack)
         {
@@ -451,8 +460,8 @@ namespace BetterTogether.Repair
         }
 
         /// <summary>Master only, for the bot camper: the hold time of what the spot offers him with this item in hand.</summary>
-        public float BotHoldTime(RepairSpot spot, Carryable held) =>
-            CleanupOn(spot) switch
+        public float BotHoldTime(RepairSpot spot, Carryable held, bool seesTraps = true) =>
+            CleanupFor(spot, seesTraps) switch
             {
                 Cleanup.None => StepHoldTime(spot, held),
                 Cleanup.Unclog => _holdUnclog,
@@ -573,20 +582,21 @@ namespace BetterTogether.Repair
 
         /// <summary>
         /// Master only: the bot camper (a master-client object with no PlayerInteractor) acts on <paramref name="spot"/> from
-        /// <paramref name="position"/> holding <paramref name="held"/>. Same rule and same result as a player's request.
+        /// <paramref name="position"/> holding <paramref name="held"/>. Same rule and same result as a player's request, except that a
+        /// trap it did not notice (<paramref name="seesTraps"/> false) is not removed: the step goes on and the trap can blow.
         /// </summary>
-        public bool BotAct(Vector3 position, Carryable held, RepairSpot spot)
+        public bool BotAct(Vector3 position, Carryable held, RepairSpot spot, bool seesTraps = true)
         {
-            if (!_isSpawned || !HasStateAuthority || !CanActAt(PlayerRole.Camper, position, held, spot, _authoritySlack))
+            if (!_isSpawned || !HasStateAuthority || !CanActAt(PlayerRole.Camper, position, held, spot, _authoritySlack, seesTraps))
                 return false;
 
-            Apply(spot, held, PlayerRole.Camper);
+            Apply(spot, held, PlayerRole.Camper, seesTraps);
             return true;
         }
 
         /// <summary>Master only: would <see cref="BotAct"/> succeed now? (Lets the bot wait at the spot instead of guessing.)</summary>
-        public bool BotCanAct(Vector3 position, Carryable held, RepairSpot spot) =>
-            _isSpawned && HasStateAuthority && CanActAt(PlayerRole.Camper, position, held, spot, _authoritySlack);
+        public bool BotCanAct(Vector3 position, Carryable held, RepairSpot spot, bool seesTraps = true) =>
+            _isSpawned && HasStateAuthority && CanActAt(PlayerRole.Camper, position, held, spot, _authoritySlack, seesTraps);
 
         private static bool TryGetSlot(BenchAction action, out int slot)
         {
@@ -602,7 +612,7 @@ namespace BetterTogether.Repair
         }
 
         // Authority: the effect of an accepted action. `carried` is what the camper (or bot) holds.
-        private void Apply(RepairSpot spot, Carryable carried, PlayerRole role)
+        private void Apply(RepairSpot spot, Carryable carried, PlayerRole role, bool seesTraps = true)
         {
             if (role == PlayerRole.Gnome)
             {
@@ -618,7 +628,7 @@ namespace BetterTogether.Repair
                 return;
             }
 
-            switch (CleanupOn(spot))
+            switch (CleanupFor(spot, seesTraps))
             {
                 case Cleanup.Honey:
                     Disarm(TrapKind.Honey);
