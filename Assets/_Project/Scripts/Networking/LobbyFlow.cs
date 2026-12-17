@@ -200,13 +200,26 @@ namespace BetterTogether.Networking
             _presentationHandedOff = true;
         }
 
+        private static bool IsColourAmbient(AmbientMode mode) => mode == AmbientMode.Flat || mode == AmbientMode.Trilight;
+
+        // One of Trilight's three colours for a look: a Flat look shows its single colour everywhere.
+        private static Color AmbientSky(AmbientMode mode, Color flat, Color trilight, bool blending) =>
+            blending && mode == AmbientMode.Flat ? flat : trilight;
+
         private void ApplyLighting(float t)
         {
-            RenderSettings.ambientMode = t == 0f ? _lobbyLook.ambientMode : _worldLook.ambientMode;
+            // When the two looks use different ambient modes, the blend runs in Trilight with each look's colours as that mode
+            // shows them (Flat = one colour on all three), so the ambient does not jump on the blend's first frame.
+            var sameMode = _lobbyLook.ambientMode == _worldLook.ambientMode;
+            var blending = t > 0f && t < 1f && !sameMode && IsColourAmbient(_lobbyLook.ambientMode) && IsColourAmbient(_worldLook.ambientMode);
+            RenderSettings.ambientMode = blending ? AmbientMode.Trilight : t == 0f ? _lobbyLook.ambientMode : _worldLook.ambientMode;
             RenderSettings.ambientLight = Color.Lerp(_lobbyLook.ambient, _worldLook.ambient, t);
-            RenderSettings.ambientSkyColor = Color.Lerp(_lobbyLook.sky, _worldLook.sky, t);
-            RenderSettings.ambientEquatorColor = Color.Lerp(_lobbyLook.equator, _worldLook.equator, t);
-            RenderSettings.ambientGroundColor = Color.Lerp(_lobbyLook.ground, _worldLook.ground, t);
+            RenderSettings.ambientSkyColor = Color.Lerp(AmbientSky(_lobbyLook.ambientMode, _lobbyLook.ambient, _lobbyLook.sky, blending),
+                AmbientSky(_worldLook.ambientMode, _worldLook.ambient, _worldLook.sky, blending), t);
+            RenderSettings.ambientEquatorColor = Color.Lerp(AmbientSky(_lobbyLook.ambientMode, _lobbyLook.ambient, _lobbyLook.equator, blending),
+                AmbientSky(_worldLook.ambientMode, _worldLook.ambient, _worldLook.equator, blending), t);
+            RenderSettings.ambientGroundColor = Color.Lerp(AmbientSky(_lobbyLook.ambientMode, _lobbyLook.ambient, _lobbyLook.ground, blending),
+                AmbientSky(_worldLook.ambientMode, _worldLook.ambient, _worldLook.ground, blending), t);
             RenderSettings.ambientIntensity = Mathf.Lerp(_lobbyLook.ambientIntensity, _worldLook.ambientIntensity, t);
             RenderSettings.skybox = t < 1f ? _lobbyLook.skybox : _worldLook.skybox;
             RenderSettings.fog = t < 1f ? _lobbyLook.fog || _worldLook.fog : _worldLook.fog;

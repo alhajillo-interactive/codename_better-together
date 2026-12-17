@@ -19,6 +19,76 @@ Documento de contexto para la sesión que lo implementa. Fecha: 2026-12-15. Rama
 - **Los gnomos ganan con 2 Desastres** (antes 3).
 - El bot decide con **pesos y prioridades configurables** (Inspector, no constantes en el código): si ve gnomos, debe poder ir a **atraparlos** (patear/foto/jaula) según el peso; si no, sigue la secuencia. Ejemplos de lo que se ajusta: peso de reparar por paso, peso de perseguir según distancia/certeza, peso de vigilar el sitio donde hay una trampa, cansancio (presión) tras perseguir, prioridad de lo urgente (aturdido, gnomo en brazos).
 
+## Decisiones de Bryan (2026-12-17): el desayuno con miel en el primer acto
+
+Pedido por llamada; reemplaza los 35 s del desayuno.
+
+1. El campista coge el motor y lo deja en la mesa.
+2. Regresa al carro, saca su miel, se sienta a desayunar y la deja en la mesita al lado de su silla.
+3. Se queda sentado vigilándola. Para quitársela, los gnomos tienen que distraerlo y alejarlo de la silla.
+4. Si los gnomos cogen la miel, al regresar ve que ya no está («¿¡Mi miel!? Bah…») y sigue con el aceite. Con la miel robada los gnomos pueden preparar la trampa del motor.
+5. Si en **5 minutos sentado** nadie se la quitó, se la come: los gnomos pierden esa travesura y él sigue con el aceite. Solo cuenta el tiempo en la silla; mientras lo distraen el reloj se para. A los 30 s del final avisa («Un ratito más y me la como…»). (Eran 2 minutos; Bryan pidió hasta 5 el 2026-12-17.)
+
+En código: `CampistaBot._honeyWatchSeconds` (300) y `_honeyWarnSeconds` (30), con la regla en `Bot/Logic/HoneyWait.cs` y sus pruebas en `Tests/Editor/HoneyWaitAndLightEaseTests.cs`.
+
+- **Reloj visible** (2026-12-17): el tablero de los gnomos muestra cuánto le queda sentado (m:ss) junto a la misión mientras vigila la miel; se ve apagado cuando lo distraen (el reloj se para) y en rojo los últimos 30 s.
+- **Volver a la silla**: tras una distracción tiene 72 s para regresar a su silla (antes 24 s). Si tardaba más, dejaba la miel y seguía con el aceite el resto de la partida, mucho antes de los 5 minutos.
+- La partida en AlturasRed dura **15 min** (`_matchDuration` 900 en el GameManager de la escena). Cuenta: salir y llevar el motor a la mesa (~1 min), desayuno con miel (hasta 5), aceite y herramientas (~1,5), trabajo en el motor (hasta 5), montar el motor y el acto de la piña (~2): unos 14,5 min con las dos esperas completas. Antes 6 min y luego 10 min, donde no cabían las dos.
+
+## Decisiones de Bryan (2026-12-17): el trabajo en el motor
+
+6. Con la miel ya resuelta (robada o comida) y el aceite y las herramientas en la mesa, el campista pasa **hasta 5 minutos** trabajando en el motor. Solo cuenta el tiempo en la mesa; si lo distraen, el reloj se para. A los 30 s del final avisa («Ya casi queda este motor…»).
+7. Mientras trabaja en el motor nadie puede echarle la miel: los gnomos tienen que alejarlo primero (lanzarle algo, que los persiga). Con él lejos se abre la ventana y se echa la miel; al volver, la reparación corta hace que estalle (Desastre).
+8. Si se acaban los 5 minutos sin miel en el motor, queda reparado («¡Listo el motor!»), los gnomos pierden esa travesura y él sigue con montarlo en el carro.
+9. Si la miel ya no se puede usar (se la comió o ya estalló) o ya está en el motor, la reparación es la de siempre (12 s de mantener).
+
+En código: `CampistaBot.EngineWork.cs` (`_engineWork`, `_engineWorkSeconds` 300, `_engineWarnSeconds` 30; reloj en red como el de la miel), la regla en `Bot/Logic/EngineWork.cs` (`IsLong`, `HoneyWindow`), la ventana en `CarRepair.WindowOpen` y sus pruebas en `Tests/Editor/EngineWorkTests.cs`. Los gnomos bot usan el mismo señuelo que en el desayuno: el que lleva la miel espera a distancia junto al motor y otro le lanza algo o lo provoca (`GnomeBotBrain.Lure.cs`). El tablero de los gnomos muestra el tiempo que le queda en el motor y les dice «Aleja al campista del motor y echa la miel». Solo aplica al campista bot; un campista humano repara como antes.
+
+### Los gnomos bot y la miel
+
+- Con **2 gnomos bot o más**, uno se queda junto a la silla para coger la miel (ladrón) y otro distrae al campista: le lanza un objeto lanzable desde detrás de la silla (`GnomeBotBrain.Lure.cs`), el golpe lo hace levantarse a investigar y el ladrón coge la miel. Con un solo bot y un humano, el bot es el ladrón y distraer le toca al humano.
+- Para lanzar hacen falta objetos lanzables en la escena: `Carryable` con *Throwable* que no sean piezas de la reparación, a menos de 14 m del campista. El AlturasRed de la rama no tenía ninguno (no se había corrido *GnoMore > V2 > Lanzables > Repartir objetos lanzables en AlturasRed*), así que los bots nunca lo distraían y la miel se comía al final.
+- Plan B (2026-12-17, sin probar): si no hay nada que lanzar, el bot que distrae se planta a la vista del campista, delante y un poco al lado de la silla, y lo provoca. Cuando el ladrón está listo, avanza; el campista lo ve y va tras él, y el ladrón coge la miel.
+- Al lanzar o al provocar, el bot dice «¡Nyeh nyeh!», que los gnomos humanos cercanos ven en su globo: así se sabe que los bots están en la travesura.
+
+### Guía de la misión (2026-12-17)
+
+- **Tablero**: arriba a la izquierda, con el marco de piedra del Figma (`Resources/TableroMisiones.png`) y el pergamino dentro. Muestra solo la misión actual: título («Reparación» o «Lista de travesuras») con la píldora de conteo (paso de 4 para el campista, Desastres para los gnomos), casilla y nombre de la misión, y la explicación corta debajo. Se infla un poco cuando cambia la misión (`RepairHUD.Objectives.cs`).
+- **Baliza en el mundo**: columna de luz y anillo en el suelo sobre el objetivo, con una luz puntual pequeña, y un borde brillante alrededor del objeto a coger (`MissionBeacon.cs`, shaders `Resources/Shaders/MissionBeacon.shader` y `MissionRim.shader`). Aparece y se mueve con suavidad y se atenúa cuando el jugador ya está al lado.
+- **Brújula**: tira arriba al centro, en pizarra del Figma, con N/E/S/O y marcas que se mueven al girar la cámara: la misión (triángulo naranja con su nombre), el carro, el motor y, para los gnomos, el campista (en rojo) y la miel o la piña cuando vale la pena ir por ellas. Lo que queda detrás se queda atenuado en el borde (`RepairHUD.Compass.cs`).
+- La lista anterior (todas las filas) se quitó; el tablero de la rama `claude/tablero-figma` (`RepairHUD.ObjectiveBoard.cs`) queda reemplazado por este.
+
+### Luz de la escena
+
+- El cielo sigue el avance de la reparación (`MatchManager._repairSkyEnd`). Cada paso movía el día de golpe al dejar el motor, el aceite o las herramientas, o cuando una travesura cambiaba el paso; ahora el cielo llega al nuevo punto en unos 6 s (`_repairSkyEaseSeconds`).
+- La linterna del campista ilumina buena parte de la escena: se apaga y se prende en 0,25 s al cargar algo, y su color y su pulso siguen la rabia en unos 2 s en lugar de saltar con cada travesura (`CampistaRageView`).
+- El flash de la foto (al fotografiar a un gnomo) sigue siendo un destello a propósito.
+
+## Decisiones de Bryan (2026-12-17): mini cinemática de las travesuras principales
+
+Pedido: "cuando le explote el motor en la cara, si lo logramos, salga como una mini cinemática in game donde veamos cómo le explota la cara, se le llena de miel y le siguen abejas".
+
+10. **Cuándo sale:** cuando la miel del motor le revienta en la cara (el contador replicado `CarRepair.Bursts`). `CarRepairView.OnBurst` llama a `PrankCinematic.OnPrankBurst` en cada cliente, así que todos la ven al mismo tiempo. Quien entra tarde no la repite.
+11. **Qué se ve (unos 4 s):** corte rápido a un primer plano de su cara de tres cuartos (de lado, para que la mesa no tape) con golpe de cámara al llegar la miel; luego un plano más abierto que lo rodea mientras las abejas salen de la miel y le dan vueltas a la cabeza; luego vuelve a la cámara del jugador. Barras de cine arriba y abajo.
+12. **Saltable:** Espacio, Enter o A/Start del mando, después de 0.6 s (el golpe siempre se ve). Texto `cinematica.saltar`.
+13. **No rompe la partida:** es solo presentación local. No pausa nada ni toca el reloj de la partida; los bots siguen. Solo se congela el movimiento y la mirada del jugador local mientras la cámara está fuera (como la cinemática de la puerta).
+14. **La miel y las abejas se quedan:** la miel le queda pegada a la cara 12 s y gotea del mentón; las abejas lo persiguen 14 s y luego se van volando. Esto lo ven todos, aunque su cámara no se haya movido.
+15. **Reutilizable:** el mismo componente sirve para otras travesuras principales. Ya tiene la opción del cono del escape (solo cámara, apagada por defecto). La lógica de tiempos está en `Bot/Logic/PrankCinematicPlan.cs` con pruebas.
+16. **Montaje:** no hace falta nada en la escena; el componente se crea solo con valores por defecto. Para afinarlo (materiales de miel y abejas, sonido de salpicón, zumbido en bucle, distancias de cámara), se pone un objeto con `PrankCinematic` en AlturasRed.
+
+## Decisiones de Bryan (2026-12-17): primero la miel, luego el motor
+
+Pedido: "que el campista primero saque la miel y se siente a comerla, dejándola en una mesita; aleja esto de la camper; la misión es roba la miel y ponla en un lugar seguro; cuando regrese y no vea la miel se enoja y va a arreglar el motor; hay que alejarlo del motor para ponerle miel; la luz fija; la ira no baja". Reemplaza el orden de los puntos 1 a 4 y 6 a 7 de arriba; los tiempos (5 min sentado, hasta 5 min en el motor, avisos a los 30 s) y el plan B de los bots siguen igual.
+
+17. **Orden nuevo:** al empezar, el campista saca su miel y se sienta a comerla con el frasco en la mesita (el motor sigue en el carro). Si en 5 min sentado nadie se la quita, se la come y sigue con el motor como antes (los gnomos pierden esa travesura).
+18. **Misión de los gnomos:** «Roba la miel y ponla en un lugar seguro». Uno lo distrae, otro roba el frasco y lo deja en el **escondite** (`EsconditeMiel`, un círculo de piedras cerca de la madriguera). Debajo de la misión sale el tip «las piedras y los cocos suelen tener un buen poder de convencimiento» (es/en/pt). La brújula marca el escondite. Mientras el motor no esté en la mesa, el frasco no sirve todavía: el tablero dice que lo escondan y el aviso al acercarse al motor dice que aún no.
+19. **Se enoja:** al volver a la silla y no ver la miel dice «¿¡Mi miel!? ¡¿Quién fue?!», hace un berrinche (sube la rabia de golpe) y va por el motor: lo saca del carro, lo pone en la mesa de trabajo y trabaja en él hasta 5 min.
+20. **La miel en el motor:** con el motor ya en la mesa, los gnomos sacan el frasco del escondite, alejan al campista del motor y se la echan. Al volver estalla: cinemática y Desastre. El frasco escondido no regresa solo a la mesita; un frasco suelto fuera del escondite sí regresa como antes.
+21. **Lugar nuevo del desayuno:** la silla, la mesita, sus patas y la hielera se mueven unos 3,5 m a la izquierda y 1,5 m hacia la fogata, lejos de la caravana (`CarRepairBuilder.PicnicShift`). Los gnomos bot llevan el frasco al escondite y vuelven por él cuando el motor está en la mesa (`Bot/Logic/HoneyStash.cs`, pruebas en `Tests/Editor/HoneyStashTests.cs`).
+22. **Cinemática mejorada:** un chorro de gotas sale del motor y le da en la cara, salpica al golpe, la cámara se acerca con una entrada suave y las abejas llegan volando desde atrás y siguen su cabeza sin saltos. Tras un momento con la cara llena de miel, **sale corriendo** unos 7 m lejos del motor con el enjambre detrás (`CampistaBot.BeeFlee.cs`) y luego vuelve a lo suyo. La cámara lo sigue un poco más abierta.
+23. **Luz fija:** la luz de AlturasRed se queda como está en la escena (el punto de vista que muestra el editor, `SkyLighting._previewTimeOfDay`). Ya no cambia con la reparación ni con el reloj (`DayNightCycle._fixedLight`, encendido por defecto). La linterna del campista ya no cambia de color con la rabia (`CampistaRageView._rageTintsTorch` apagado) y no se apaga al cargar algo (`_pocketTorch` apagado). El fuego y el flash de la foto no cambian. Esto reemplaza la sección «Luz de la escena» de arriba.
+24. **La ira no baja:** la rabia del campista solo sube durante la partida (`CampistaBot._rageCalms` apagado). Solo se reinicia al empezar otra partida.
+
 ## Lo que ya existe
 
 - `BotBrain` (utility AI, metas Cook/Eat/Investigate/Chase/Carry/Recover; pesos fijos en `Score`): convertir los pesos en `Settings` serializados y cambiar Cook/Eat por metas de la secuencia (o una meta Reparar con subpasos).

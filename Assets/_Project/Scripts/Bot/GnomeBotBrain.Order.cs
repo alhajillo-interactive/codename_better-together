@@ -86,7 +86,7 @@ namespace BetterTogether.Bot
             if (_movement != null && (_movement.IsStunned || _movement.IsFrozen || _movement.IsAirborne))
                 return false;
 
-            return _job != null || _prPhase != PrankPhase.None || _miMode != MischiefMode.None || _trap >= 0
+            return _job != null || _prPhase != PrankPhase.None || _miMode != MischiefMode.None || _trap >= 0 || IsHoneyLurer
                    || (_interactor != null && _interactor.Carried != null) || IsFreeForJob(now);
         }
 
@@ -103,6 +103,8 @@ namespace BetterTogether.Bot
                 EndPrank(now, false, _persona.prankFailCooldown);
 
             DropTrap("order");
+            if (IsHoneyLurer)
+                EndLure(now, LureCooldown);
             ClearMischiefLocal();
             if (_interactor != null && _interactor.Carried != null)
                 _interactor.TryRelease();

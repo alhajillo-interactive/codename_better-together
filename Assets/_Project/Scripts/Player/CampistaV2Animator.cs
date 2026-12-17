@@ -42,6 +42,7 @@ namespace BetterTogether.Player
     /// nothing here is networked and every peer computes the same thing. Late joiners get the current loop state from the caller.
     /// </summary>
     [DisallowMultipleComponent]
+    [DefaultExecutionOrder(-10)] // After CampistaBotAnimationV2 (-20, sit or stand), before CampistaRageView (0, follows his bones).
     public sealed class CampistaV2Animator : MonoBehaviour
     {
         [Tooltip("Humanoid Animator of the model, with the CampistaV2 controller. Empty = the first Animator in the children.")]
@@ -151,6 +152,7 @@ namespace BetterTogether.Player
                 _modelScale = _model.localScale;
                 _modelRotation = _model.localRotation;
                 _modelY = _model.localPosition.y;
+                _modelLocal = _model.localPosition;
                 CacheFeet();
                 // Read once: the squash changes the model's scale every frame.
                 var parentScale = _model.parent != null ? Mathf.Abs(_model.parent.lossyScale.y) : 1f;
@@ -164,12 +166,21 @@ namespace BetterTogether.Player
 
         private void OnDisable()
         {
+            var wasSeated = _seatShown || _seatSlide != Vector3.zero;
+            _seatSlide = Vector3.zero;
+            _seated = false;
+            _seatShown = false;
             if (_model == null)
                 return;
             _model.localScale = _modelScale;
             _model.localRotation = _modelRotation;
             var local = _model.localPosition;
             local.y = _modelY;
+            if (wasSeated)
+            {
+                local.x = _modelLocal.x;
+                local.z = _modelLocal.z;
+            }
             _model.localPosition = local;
             _sink = 0f;
         }
@@ -271,7 +282,107 @@ namespace BetterTogether.Player
 
             TrackAction();
             Present(dt);
+            PresentSeat(dt);
         }
+
+        // ---------------------------------------------------------------- seated (the honey break)
+
+        private AnimationClip _seatClip;
+        private Vector3 _seatHips;
+        private bool _seated;
+        private bool _seatShown;
+        private float _seatTime;
+        private Vector3 _modelLocal;
+        private Transform _hips;
+
+        /// <summary>
+        /// Presentation: sit him down with his hips at <paramref name="hips"/> in the looping <paramref name="clip"/> (sampled over the
+        /// Animator's pose every frame: the controller has no seated state). His body (the caller's root) stays where it stands and
+        /// decides where he looks; only the model moves onto the seat. Call every frame while he sits.
+        /// </summary>
+        public void Sit(AnimationClip clip, Vector3 hips, Quaternion facing)
+        {
+            _seatClip = clip;
+            _seatHips = hips;
+            _seatFacing = facing;
+            _seated = clip != null;
+        }
+
+        /// <summary>Presentation: he stands up (the model goes back under his body). Harmless when he is not seated.</summary>
+        public void StandUp() => _seated = false;
+
+        /// <summary>
+        /// Presentation: how far the model has gone onto the chair, 0 (under his body) to 1 (seated), easing both ways over the slide.
+        /// The bubble and the rage bar follow it, so they move with the body instead of jumping.
+        /// </summary>
+        public float SeatBlend => _seatShown ? Mathf.Clamp01(_seatTime / SeatSlideSeconds)
+            : _seatSlide != Vector3.zero ? 1f - Mathf.Clamp01(_standTime / SeatSlideSeconds) : 0f;
+
+        private void PresentSeat(float dt)
+        {
+            if (_model == null)
+                return;
+
+            if (!_seated || _seatClip == null || !_animator.isHuman)
+            {
+                _seatShown = false;
+                if (_seatSlide == Vector3.zero)
+                    return;
+
+                // Back under his body over a moment (Present only writes the height): the gnomes see him get up and step off.
+                _standTime += dt;
+                var w = 1f - Mathf.Clamp01(_standTime / SeatSlideSeconds);
+                var local = _model.localPosition;
+                local.x = _modelLocal.x;
+                local.z = _modelLocal.z;
+                _model.localPosition = local;
+                _model.position += _seatSlide * w;
+                // And turns back from the chair's facing to where his body looks over the same moment (Present just wrote that).
+                _model.rotation = Quaternion.Slerp(_model.rotation, _seatShownRotation, w);
+                if (w <= 0f)
+                    _seatSlide = Vector3.zero;
+                return;
+            }
+
+            if (!_seatShown)
+            {
+                _seatShown = true;
+                // Sitting again halfway through standing up: carry on from where the model is, not from his body (no pop).
+                _seatTime = _seatSlide != Vector3.zero ? SeatSlideSeconds * Mathf.Clamp01(1f - _standTime / SeatSlideSeconds) : 0f;
+                if (_hips == null)
+                    _hips = _animator.GetBoneTransform(HumanBodyBones.Hips);
+            }
+
+            // The pose of the clip (sampling a humanoid also places the model's root: it goes back first), no squash or wobble, facing
+            // where the chair looks (his body may still be turning towards it).
+            _seatTime += dt;
+            _standTime = 0f;
+            var time = Mathf.Repeat(_seatTime, Mathf.Max(0.01f, _seatClip.length));
+            _seatClip.SampleAnimation(_model.gameObject, time);
+            _model.localScale = _modelScale;
+            _model.localPosition = new Vector3(_modelLocal.x, _modelY, _modelLocal.z);
+            // Turns to the chair's facing over the same moment as the slide (other screens get the flag with his body still turned).
+            var blend = Mathf.Clamp01(_seatTime / SeatSlideSeconds);
+            var standing = _model.parent != null ? _model.parent.rotation * _modelRotation : _modelRotation;
+            _model.rotation = Quaternion.Slerp(standing, _seatFacing * _modelRotation, blend);
+
+            // Then the whole model slides so his hips land on the seat (over a moment, as he sits down; his body may still be a step away
+            // on other screens when the seated flag arrives).
+            if (_hips != null)
+            {
+                var offset = (_seatHips - _hips.position) * blend;
+                _model.position += offset;
+                _seatSlide = new Vector3(offset.x, 0f, offset.z);
+            }
+
+            _seatShownRotation = _model.rotation;
+        }
+
+        private Quaternion _seatFacing = Quaternion.identity;
+        private Quaternion _seatShownRotation = Quaternion.identity; // The model's facing last shown seated (eased back on standing up).
+        private Vector3 _seatSlide;   // The horizontal slide onto the chair last applied (eased back on standing up).
+        private float _standTime;
+        private const float SeatSlideSeconds = 0.25f;
 
         // The blend trees' thresholds are the clips' own ground speeds at the scale they were measured (see the builder):
         // idle at 0, walk at 0.75 x the zany walk, run at the run's speed; the waddle at 0.6 x its speed.

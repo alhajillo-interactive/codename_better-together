@@ -339,6 +339,13 @@ namespace BetterTogether.UI
             var content = new PromptContent { HelpText = UseLine(local, carried) };
             var helpDenied = _resolvedDenied;
             if (!string.IsNullOrWhiteSpace(content.HelpText) && !helpDenied) content.HelpAction = "Player/Interact";
+            // A repair spot that can't be used now says why (no key: a press does nothing there).
+            var spotStatus = SpotStatusLine(local, string.IsNullOrWhiteSpace(content.HelpText));
+            if (!string.IsNullOrWhiteSpace(spotStatus))
+            {
+                content.HelpText = string.IsNullOrWhiteSpace(content.HelpText) ? spotStatus : content.HelpText + "\n" + spotStatus;
+                helpDenied = _resolvedDenied;
+            }
             var primary = PrimaryLine();
             if (string.IsNullOrWhiteSpace(content.HelpText) && primary != null)
             {
@@ -361,6 +368,22 @@ namespace BetterTogether.UI
             }
             _resolvedDenied |= helpDenied;
             return content;
+        }
+
+        // A repair spot that can't be used right now but says why or what to do (the engine's "sabotage it with honey", "not now:
+        // the engine is going to the bench"): shown without a key, since a press does nothing. Only when the use key isn't already
+        // promising something there.
+        private static string SpotStatusLine(PlayerInteractor local, bool only)
+        {
+            if (ClickIntent.Use == ClickAction.Interact || local.Focused is not BetterTogether.Repair.RepairSpot spot || spot.CanInteract(local))
+                return null;
+            // Only explanations (never the action text, which would read as an instruction that does nothing).
+            var repair = BetterTogether.Repair.CarRepair.Current;
+            var prompt = repair != null ? repair.StatusFor(local, spot) : null;
+            if (string.IsNullOrWhiteSpace(prompt))
+                return null;
+            _resolvedDenied |= only;
+            return prompt;
         }
 
         private static string PrimaryLine()

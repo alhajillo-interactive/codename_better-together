@@ -1,9 +1,9 @@
 // V2 editor tool: GnoMore > V2 > Reparación > Montar la reparación del carro en AlturasRed.
 // Adds the car repair of Docs/campista-bot-secuencia.md to Scenes/V2/AlturasRed.unity without touching the map prefab: a master
 // client object with CarRepair + CarRepairView, the camper's spots (hood, bench, door, exhaust), a work bench with the resting
-// points of the engine, the oil and the tools, and the items (engine, oil can, tool box, the gnomes' honey and pine cone, the
+// points of the engine, the oil and the tools, the camper's chair and honey points (the honey break), and the items (engine, oil can, tool box, the gnomes' honey and pine cone, the
 // camper's trousers: scene Carryables made from Prefabs/Items/Matches, like the burrow key), the exhaust smoke and the repair HUD.
-// It also sets the gnomes' winning count of Disasters on the scene's MatchManager (2). It turns off the old list of pranks (scene root "Travesuras"), which the repair replaces. Idempotent: the previous
+// The gnomes' winning count is no longer set here: it is the number of acts (ActRules, 2). It turns off the old list of pranks (scene root "Travesuras"), which the repair replaces. Idempotent: the previous
 // "ReparacionCarro" root is removed and made again. Works with the scene open or closed (it opens it additively and saves it).
 // The positions are a first proposal on the current Alturas layout (constants below): move them here and run it again.
 using BetterTogether.Interaction;
@@ -36,12 +36,40 @@ namespace BetterTogether.EditorTools.V2
             new(-18f, 0f, -10f),
             new(-12f, 0f, -12f),
         };
-        private const int DisastersToWin = 2;
         private static readonly Vector3 DepartEnd = new(26f, 0f, 5f);         // The car root drives here (out of the level, +x).
         private static readonly Vector3 PantsHome = new(-7.5f, 0f, 6.6f);     // The trousers rest hidden by the tent until they fly off.
-        // The gnomes' ingredients (Docs/diseno-partida.md §6), on their side of the camp.
-        private static readonly Vector3 HivePosition = new(6f, 0f, -8f);      // T1: the honey jar on a hive stump (a gnome reaches it with a hop).
-        private const float HiveHeight = 1.0f;
+        // The gnomes' ingredients (Docs/diseno-partida.md §6): the camper's honey, the pine cone on their side of the camp.
+        // T1 (the honey break, first thing of the act since 2026-12-17): the jar waits inside the caravan by the door; the bot camper
+        // takes it out, carries it to his chair (SillaA, by the camp table) and puts it on the table beside him, then sits and watches
+        // it. The gnomes lure him off the chair (a throw, a gnome close by), steal it while he is up and hide it (EsconditeMiel); then
+        // he takes the engine to the bench, and they pour it on the engine once they get him away from it.
+        private const string ChairName = "SillaA";       // His chair: under MapaAlturas, looking at the table.
+        private const string ChairSeatName = "Asiento";  // The chair's seat board (its top is where he sits).
+        private const string TableName = "Mesa";         // The camp table beside the chair (the honey goes on its chair end).
+        private static readonly Vector3 ChairFallback = new(-3.45f, 0f, 0.25f);
+        // The honey comes first now (Bryan, 2026-12-17: "aleja un poco esto de la camper para distribuir mejor el espacio"): his chair,
+        // the camp table with its legs, the second chair and the cooler move together this far from where alturasCampamentoBase has
+        // them, towards the gnomes' side and away from the caravan's door. Set from their prefab places below, so a rebuild never
+        // moves them twice (scene overrides on the map's prefab instance; the prefab itself is not touched).
+        private static readonly Vector3 PicnicShift = new(-3.5f, 0f, -1.5f);
+        private const string CampBaseName = "alturasCampamentoBase";
+        private static readonly string[] PicnicNames = { "SillaA", "Silla", "Mesa", "PataMesa", "PataMesaA", "PataMesaB", "PataMesaC", "Hielera" };
+        private static readonly Vector3[] PicnicHome =
+        {
+            new(0.05f, 0f, 1.75f), new(-1.3f, 0f, 1f), new(-1f, 0.7f, 1.75f), new(-1.55f, 0.36f, 1.45f), new(-1.55f, 0.36f, 2.05f),
+            new(-0.45f, 0.36f, 1.45f), new(-0.45f, 0.36f, 2.05f), new(-2.1f, 0.21f, 1.75f),
+        };
+        // The gnomes' hiding place for the stolen honey ("ponla en un lugar seguro"): on their side, between the camp and the burrow,
+        // out of his way from the chair to the caravan and the bench.
+        private static readonly Vector3 HoneySafePosition = new(-9.5f, 0f, -5.5f);
+        private const float HoneySafeRadius = 1.4f;
+        // His hips over the seat board when seated (Campista_Intro_Sit): at its top, as the intro, the main menu and the pose sheet
+        // place the same clip.
+        private const float HipsOverSeat = 0f;
+        private const float StandBesideChair = 0.8f;     // Where he stands to sit: beside the chair, on the side away from the table.
+        private const float HoneyFromTableEnd = 0.18f;    // The jar's distance in from the table's chair end.
+        private static readonly Vector3 HoneyInCar = new(0f, 0f, 0.7f); // From the door spot, into the caravan (hidden behind the door).
+        private const string SitClipPath = "Assets/_Project/Models/V2/CampistaFinal/Animaciones/Campista_Intro_Sit.anim";
         // T2: a step of crates behind the car: from its top a gnome reaches the exhaust (CarRepair._exhaustMinFeet) without a tower.
         private static readonly Vector3 ExhaustStepSize = new(1.2f, 0.3f, 1.2f); // Low enough for a gnome's hop (0.5 m) with a load.
         private static readonly Vector3 ConePosition = new(-8f, 0f, -9f);     // T2: the giant pine cone under a pine.
@@ -86,7 +114,7 @@ namespace BetterTogether.EditorTools.V2
                 {
                     EditorSceneManager.MarkSceneDirty(scene);
                     EditorSceneManager.SaveScene(scene);
-                    Debug.Log($"{LogPrefix} Car repair built in {ScenePath}.");
+                    Debug.Log($"{LogPrefix} Car repair built in {ScenePath}. The first build after the honey break needs a new NavMesh bake (the old hive on its post left a hole); later rebuilds don't.");
                 }
             }
             finally
@@ -99,16 +127,19 @@ namespace BetterTogether.EditorTools.V2
         private static bool BuildIn(Scene scene)
         {
             GameObject map = null;
+            GameObject oldRoot = null;
+            GameObject pranks = null;
             foreach (var sceneRoot in scene.GetRootGameObjects())
             {
                 if (sceneRoot.name == RootName)
-                    Object.DestroyImmediate(sceneRoot);
+                    oldRoot = sceneRoot;
                 else if (sceneRoot.name == "MapaAlturas")
                     map = sceneRoot;
                 else if (sceneRoot.name == "Travesuras" && sceneRoot.activeSelf)
-                    sceneRoot.SetActive(false); // The repair replaces the old list of pranks.
+                    pranks = sceneRoot;
             }
 
+            // Everything checked before anything is removed: a failed build leaves the scene as it was.
             if (map == null)
             {
                 Debug.LogError($"{LogPrefix} No MapaAlturas in {ScenePath}.");
@@ -122,14 +153,27 @@ namespace BetterTogether.EditorTools.V2
                 return false;
             }
 
+            if (AssetDatabase.LoadAssetAtPath<GameObject>(ItemPrefabPath) == null)
+            {
+                Debug.LogError($"{LogPrefix} No item prefab at {ItemPrefabPath}: the repair items can't be built.");
+                return false;
+            }
+
+            if (oldRoot != null)
+                Object.DestroyImmediate(oldRoot);
+            if (pranks != null)
+                pranks.SetActive(false); // The repair replaces the old list of pranks.
+
             // What rides with the car is a scene addition to the map's prefab instance: remove every previous copy (the cone clue
             // used to pile up, one per build).
-            var added = new[] { "MotorEnCarro", "HumoEscape", "Claxon", "PinaEnEscape", "CapoAbierto" };
+            var added = new[] { "MotorEnCarro", "MielEnCaravana", "HumoEscape", "Claxon", "PinaEnEscape", "CapoAbierto" };
             for (var i = car.childCount - 1; i >= 0; i--)
                 if (System.Array.IndexOf(added, car.GetChild(i).name) >= 0)
                     Object.DestroyImmediate(car.GetChild(i).gameObject);
 
             var environment = LayerMask.NameToLayer("Environment");
+            // The spots only catch the crosshair: on NoCollision nobody bumps into them and they hide nothing from sight.
+            var spotLayer = LayerMask.NameToLayer("NoCollision");
             var bodyMaterial = MaterialOf(car.Find("Carroceria"));
             var metalMaterial = MaterialOf(FindDeep(map.transform, "Parrilla")) ?? bodyMaterial;
             var woodMaterial = MaterialOf(FindDeep(map.transform, "Mesa")) ?? metalMaterial;
@@ -143,11 +187,11 @@ namespace BetterTogether.EditorTools.V2
             var view = rootGo.AddComponent<CarRepairView>();
 
             // A · the car: hood and door (the spots are solid boxes a little bigger than what they cover, so the crosshair finds them first).
-            var hood = Spot(root, "PuntoCapo", RepairSpotKind.Hood, car.TransformPoint(HoodCentre), car.rotation, HoodSize, environment);
+            var hood = Spot(root, "PuntoCapo", RepairSpotKind.Hood, car.TransformPoint(HoodCentre), car.rotation, HoodSize, spotLayer);
             var doorVisual = car.Find("Carroceria/Puerta");
             var doorPosition = doorVisual != null ? doorVisual.position : car.TransformPoint(new Vector3(0f, 0.8f, -1.17f));
             doorPosition.z -= DoorOut;
-            var door = Spot(root, "PuntoPuerta", RepairSpotKind.Door, doorPosition, car.rotation, new Vector3(1.0f, 1.4f, 0.3f), environment);
+            var door = Spot(root, "PuntoPuerta", RepairSpotKind.Door, doorPosition, car.rotation, new Vector3(1.0f, 1.4f, 0.3f), spotLayer);
             // The visible horn a gnome honks at the door (look only: the door spot above stays the interaction).
             Horn(car, doorVisual);
             // The hood stays open the whole match (Bryan, 2026-12-16): the engine at EngineInCar sits in a visible bay.
@@ -163,7 +207,7 @@ namespace BetterTogether.EditorTools.V2
             foreach (var (x, z) in new[] { (-0.85f, -0.38f), (0.85f, -0.38f), (-0.85f, 0.38f), (0.85f, 0.38f) })
                 Solid(bench, "Pata", new Vector3(x, 0.41f, z), new Vector3(0.09f, 0.82f, 0.09f), environment);
             RepairPropModels.Bench(bench);
-            var benchSpot = Spot(root, "PuntoBanco", RepairSpotKind.Bench, benchFloor + Vector3.up * 0.95f, benchRotation, new Vector3(2.0f, 0.3f, 1.0f), environment);
+            var benchSpot = Spot(root, "PuntoBanco", RepairSpotKind.Bench, benchFloor + Vector3.up * 0.95f, benchRotation, new Vector3(2.0f, 0.3f, 1.0f), spotLayer);
             var onBench = Point(bench, "MotorEnBanco", new Vector3(0f, 0.9f, 0f));
             var oilOnBench = Point(bench, "AceiteEnBanco", new Vector3(-0.7f, 0.9f, 0.1f));
             var toolsOnBench = Point(bench, "HerramientasEnBanco", new Vector3(0.7f, 0.9f, 0.1f));
@@ -210,16 +254,52 @@ namespace BetterTogether.EditorTools.V2
             departEnd.position = DepartEnd;
 
             // D · the traps: the exhaust spot up on the snorkel, the gnomes' two ingredients and the clues.
-            var exhaustSpot = Spot(root, "PuntoEscape", RepairSpotKind.Exhaust, car.TransformPoint(ExhaustPoint), car.rotation, new Vector3(0.6f, 0.6f, 0.6f), environment);
+            var exhaustSpot = Spot(root, "PuntoEscape", RepairSpotKind.Exhaust, car.TransformPoint(ExhaustPoint), car.rotation, new Vector3(0.6f, 0.6f, 0.6f), spotLayer);
 
-            var hiveFloor = Ground(HivePosition);
-            var hive = new GameObject("Colmena").transform;
-            hive.SetParent(root, false);
-            hive.position = hiveFloor;
-            Solid(hive, "Poste", new Vector3(0f, HiveHeight * 0.5f, 0f), new Vector3(0.25f, HiveHeight, 0.25f), environment);
-            Solid(hive, "Repisa", new Vector3(0f, HiveHeight, 0f), new Vector3(0.7f, 0.06f, 0.7f), environment);
-            RepairPropModels.Hive(hive, HiveHeight);
-            var honey = Item(root, "TarroMiel", "panal de miel", RepairItemKind.Honey, hiveFloor + Vector3.up * (HiveHeight + 0.03f), new Vector3(0.3f, 0.34f, 0.3f));
+            // The honey break: the jar at home in the caravan, its place on the table, the chair's seat and where he stands to sit.
+            // Riding with the car (as the engine's place in it): the hidden jar leaves with the caravan at the end.
+            var honeyHome = Point(car, "MielEnCaravana", Vector3.zero);
+            honeyHome.gameObject.layer = car.gameObject.layer;
+            honeyHome.SetPositionAndRotation(door.transform.position + car.rotation * HoneyInCar + Vector3.down * 0.3f, car.rotation);
+            MovePicnic(map.transform);
+            var chair = FindNamed(map.transform, ChairName, ChairFallback);
+            if (chair == null)
+                Debug.LogWarning($"{LogPrefix} No {ChairName} under MapaAlturas: he guards his honey standing, and the chair points use {ChairFallback}.");
+            var chairPosition = chair != null ? chair.position : ChairFallback;
+            var chairRotation = chair != null ? Quaternion.Euler(0f, chair.eulerAngles.y, 0f) : Quaternion.Euler(0f, -90f, 0f);
+            var seatBoard = chair != null ? FindNamed(chair, ChairSeatName, chairPosition) : null;
+            var seatTop = seatBoard != null ? TopOf(seatBoard, chairPosition.y + 0.4f) : chairPosition.y + 0.4f;
+            if (seatTop < chairPosition.y + 0.2f || seatTop > chairPosition.y + 0.8f)
+            {
+                Debug.LogWarning($"{LogPrefix} The seat of {ChairName} measures {seatTop - chairPosition.y:0.00} m high: using 0.40 m.");
+                seatTop = chairPosition.y + 0.4f;
+            }
+            // The seat point only with a real chair (with none he stands guard by the table: CarRepair.Seat stays null).
+            Transform seat = null;
+            if (chair != null)
+            {
+                seat = Point(root, "SillaCampista", Vector3.zero);
+                seat.SetPositionAndRotation(new Vector3(seatBoard != null ? seatBoard.position.x : chairPosition.x, seatTop + HipsOverSeat,
+                    seatBoard != null ? seatBoard.position.z : chairPosition.z), chairRotation);
+            }
+            var honeyOnTable = Point(root, "MielEnMesa", Vector3.zero);
+            honeyOnTable.position = TablePoint(map.transform, chairPosition, chairRotation);
+            // He stands beside the chair on the side away from the table (the table's end may sit at either side of it). With the
+            // table straight in front (AlturasRed), the side away from the caravan's door, so the walk with the honey is seen.
+            var side = chairRotation * Vector3.right;
+            var tableSide = Vector3.Dot(honeyOnTable.position - chairPosition, side);
+            if (Mathf.Abs(tableSide) > 0.1f ? tableSide > 0f : Vector3.Dot(door.transform.position - chairPosition, side) > 0f)
+                side = -side;
+            var seatStand = Point(root, "PieSilla", Vector3.zero);
+            seatStand.position = OnNavMesh(chairPosition + side * StandBesideChair);
+            var sitClip = AssetDatabase.LoadAssetAtPath<AnimationClip>(SitClipPath);
+            if (sitClip == null)
+                Debug.LogWarning($"{LogPrefix} No seated clip at {SitClipPath}: he will watch his honey standing.");
+            var honey = Item(root, "TarroMiel", "miel del campista", RepairItemKind.Honey, honeyHome.position, new Vector3(0.3f, 0.34f, 0.3f));
+            // Hidden inside the caravan until the master pins it: kinematic from the start, so physics doesn't shoot it out of the
+            // car's collider on the first frames (Carryable sets it again as soon as it is pinned or let go).
+            if (honey.TryGetComponent<Rigidbody>(out var honeyBody))
+                honeyBody.isKinematic = true;
             RepairPropModels.Honeycomb(honey.transform);
 
             var cone = Item(root, "PinaGigante", "piña gigante", RepairItemKind.Cone, Ground(ConePosition), new Vector3(0.6f, 0.8f, 0.6f));
@@ -268,13 +348,17 @@ namespace BetterTogether.EditorTools.V2
             exhaustSpot.ConfigureStand(stepTop);
             Stand(benchSpot, benchSpot.transform.position + Quaternion.Euler(0f, BenchYaw, 0f) * BenchStand);
 
-            var pinPoints = new Transform[4];
+            var pinPoints = new Transform[CarRepair.SlotCount];
             pinPoints[CarRepair.SlotEngineInCar] = inCar;
             pinPoints[CarRepair.SlotEngineOnBench] = onBench;
             pinPoints[CarRepair.SlotOil] = oilOnBench;
             pinPoints[CarRepair.SlotTools] = toolsOnBench;
+            pinPoints[CarRepair.SlotHoneyHome] = honeyHome;
+            pinPoints[CarRepair.SlotHoneyTable] = honeyOnTable;
             repair.Configure(hood, benchSpot, door, exhaustSpot, pinPoints, engineItem.GetComponent<Carryable>(), oil.GetComponent<Carryable>(),
                 tools.GetComponent<Carryable>(), new[] { honey.GetComponent<Carryable>(), cone.GetComponent<Carryable>() }, pants.GetComponent<Carryable>());
+            repair.ConfigureHoneyBreak(seat, seatStand, sitClip);
+            repair.ConfigureHoneySafe(HoneyHideout(root, coolerMaterial), HoneySafeRadius);
             repair.ConfigureToolSpots(toolSpots);
             view.Configure(car, departEnd, exhaust);
             view.ConfigureTraps(honeyClue, coneClue, oilSplash, Cue("SFX_StoneShatter"), Cue("SFX_Horn"));
@@ -299,12 +383,53 @@ namespace BetterTogether.EditorTools.V2
             var juice = rootGo.AddComponent<RepairJuice>();
             juice.Configure(dust, sparks, cough, Cue("SFX_LogDrop"), Cue("SFX_CeramicClink"), Cue("SFX_LandCamper"), Cue("SFX_FireExtinguish"));
 
-            SetDisastersToWin(scene);
-
             var hud = new GameObject("RepairHUD");
             hud.transform.SetParent(root, false);
             hud.AddComponent<RepairHUD>();
             return true;
+        }
+
+        // His chair, the table and its legs, the other chair and the cooler: at their prefab places plus PicnicShift (idempotent).
+        private static void MovePicnic(Transform map)
+        {
+            var moved = 0;
+            foreach (var t in map.GetComponentsInChildren<Transform>(true))
+            {
+                if (t.parent == null || t.parent.name != CampBaseName)
+                    continue;
+                var index = System.Array.IndexOf(PicnicNames, t.name);
+                if (index < 0)
+                    continue;
+
+                Undo.RecordObject(t, "Move picnic");
+                t.localPosition = PicnicHome[index] + PicnicShift;
+                if (PrefabUtility.IsPartOfPrefabInstance(t))
+                    PrefabUtility.RecordPrefabInstancePropertyModifications(t);
+                moved++;
+            }
+
+            if (moved < PicnicNames.Length)
+                Debug.LogWarning($"{LogPrefix} Moved {moved} of {PicnicNames.Length} picnic pieces (chair, table, cooler) under {CampBaseName}: check the camp's names.");
+        }
+
+        // The gnomes' hiding place for his honey: a point on the walkable ground with a small ring of stones around it (no colliders:
+        // nothing to trip on, and the jar rests on the ground inside it).
+        private static Transform HoneyHideout(Transform root, Material stoneSource)
+        {
+            var hideout = Point(root, "EsconditeMiel", Vector3.zero);
+            hideout.position = OnNavMesh(HoneySafePosition);
+            var stone = Tinted(stoneSource, new Color(0.52f, 0.5f, 0.47f), "PiedraEscondite");
+            const int stones = 7;
+            for (var i = 0; i < stones; i++)
+            {
+                var angle = i * Mathf.PI * 2f / stones;
+                var size = 0.22f + 0.06f * (i % 3);
+                var at = new Vector3(Mathf.Cos(angle), 0f, Mathf.Sin(angle)) * (HoneySafeRadius * 0.85f) + Vector3.up * (size * 0.3f);
+                var piece = Box(hideout, "Piedra", at, new Vector3(size, size * 0.6f, size * 0.8f), stone, -1);
+                piece.localRotation = Quaternion.Euler(0f, angle * Mathf.Rad2Deg + 25f * (i % 2), 8f * (i % 3 - 1));
+            }
+
+            return hideout;
         }
 
         private static Transform FindCar(Transform map)
@@ -321,6 +446,81 @@ namespace BetterTogether.EditorTools.V2
                 if (t.name == name && t.GetComponent<Renderer>() != null)
                     return t;
             return null;
+        }
+
+        // The nearest transform with this name (any, with or without a renderer); null when there is none.
+        private static Transform FindNamed(Transform parent, string name, Vector3 near)
+        {
+            Transform best = null;
+            var bestDistance = float.MaxValue;
+            foreach (var t in parent.GetComponentsInChildren<Transform>(true))
+            {
+                if (t.name != name)
+                    continue;
+                var d = (t.position - near).sqrMagnitude;
+                if (d < bestDistance)
+                {
+                    bestDistance = d;
+                    best = t;
+                }
+            }
+
+            return best;
+        }
+
+        // The top of a piece of furniture.
+        private static float TopOf(Transform t, float fallback) => WorldBounds(t, out var bounds) ? bounds.max.y : fallback;
+
+        // World box of a piece of furniture from its meshes (or, with none, its box colliders), measured from the assets: the layout
+        // boxes of the camp (Mesa, Asiento) have their renderers switched off, and a disabled renderer reports empty bounds.
+        private static bool WorldBounds(Transform t, out Bounds bounds)
+        {
+            bounds = default;
+            var found = false;
+            foreach (var filter in t.GetComponentsInChildren<MeshFilter>(true))
+                if (filter.sharedMesh != null)
+                    Encapsulate(ref bounds, ref found, filter.transform, filter.sharedMesh.bounds);
+            if (!found)
+                foreach (var box in t.GetComponentsInChildren<BoxCollider>(true))
+                    Encapsulate(ref bounds, ref found, box.transform, new Bounds(box.center, box.size));
+            return found;
+        }
+
+        private static void Encapsulate(ref Bounds bounds, ref bool found, Transform owner, Bounds local)
+        {
+            for (var i = 0; i < 8; i++)
+            {
+                var corner = owner.TransformPoint(local.center + Vector3.Scale(local.extents,
+                    new Vector3((i & 1) == 0 ? -1f : 1f, (i & 2) == 0 ? -1f : 1f, (i & 4) == 0 ? -1f : 1f)));
+                if (found)
+                    bounds.Encapsulate(corner);
+                else
+                {
+                    bounds = new Bounds(corner, Vector3.zero);
+                    found = true;
+                }
+            }
+        }
+
+        // The honey's place on the camp table: on its top, at the end nearest his chair, so he has it at hand while he sits.
+        private const float TableMaxDistance = 3f;
+
+        private static Vector3 TablePoint(Transform map, Vector3 chair, Quaternion chairRotation)
+        {
+            var table = FindNamed(map, TableName, chair);
+            if (table == null || (table.position - chair).sqrMagnitude > TableMaxDistance * TableMaxDistance
+                || !WorldBounds(table, out var bounds) || bounds.max.y < chair.y + 0.3f || bounds.max.y > chair.y + 1.5f)
+            {
+                Debug.LogWarning($"{LogPrefix} No {TableName} by the chair (within {TableMaxDistance} m, 0.3-1.5 m high): the honey waits on a point in front of it.");
+                return chair + chairRotation * Vector3.forward * 0.6f + Vector3.up * 0.72f;
+            }
+
+            // The table's point nearest the chair, pulled back in from that edge.
+            var edge = bounds.ClosestPoint(new Vector3(chair.x, bounds.max.y, chair.z));
+            var inward = new Vector3(bounds.center.x - edge.x, 0f, bounds.center.z - edge.z);
+            var point = edge + (inward.sqrMagnitude > 0.0001f ? inward.normalized * HoneyFromTableEnd : Vector3.zero);
+            point.y = bounds.max.y;
+            return point;
         }
 
         private static Material MaterialOf(Transform t)
@@ -436,22 +636,11 @@ namespace BetterTogether.EditorTools.V2
             return point;
         }
 
-        // The gnomes win with this many Disasters (Bryan, 2026-12-15): the scene's MatchManager is set here, not by hand.
-        private static void SetDisastersToWin(Scene scene)
-        {
-            foreach (var sceneRoot in scene.GetRootGameObjects())
-            foreach (var manager in sceneRoot.GetComponentsInChildren<BetterTogether.Match.MatchManager>(true))
-            {
-                var serialized = new SerializedObject(manager);
-                serialized.FindProperty("_disastersToWin").intValue = DisastersToWin;
-                serialized.ApplyModifiedPropertiesWithoutUndo();
-            }
-        }
+        private const string ItemPrefabPath = "Assets/_Project/Prefabs/Items/Matches.prefab";
 
         private static GameObject Item(Transform parent, string name, string displayName, RepairItemKind kind, Vector3 position, Vector3 box)
         {
-            const string prefabPath = "Assets/_Project/Prefabs/Items/Matches.prefab";
-            var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(prefabPath);
+            var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(ItemPrefabPath);
             var go = (GameObject)PrefabUtility.InstantiatePrefab(prefab);
             PrefabUtility.UnpackPrefabInstance(go, PrefabUnpackMode.Completely, InteractionMode.AutomatedAction);
             go.name = name;

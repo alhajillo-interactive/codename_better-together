@@ -34,6 +34,9 @@ namespace BetterTogether.Player
         [SerializeField, Range(0.1f, 1f)] private float _pairCarrySpeedMultiplier = 0.7f;
         [Tooltip("Speed multiplier while carrying any item (a stone, an apple...). Slower carries (in pairs, the heavy repair items) keep their own, slower speed.")]
         [SerializeField, Range(0.1f, 1f)] private float _carrySpeedMultiplier = 0.85f;
+        [Tooltip("Share of the walking speed while aiming a throw (right button held): the player can still move, much slower, and " +
+                 "cannot sprint. 0 = stands still while aiming.")]
+        [SerializeField, Range(0f, 1f)] private float _aimMoveMultiplier = 0.3f;
         [Header("Kick")]
         [Tooltip("Speed multiplier during the camper's kick: 0 = he plants himself (wind-up and strike) instead of sliding on the planted foot.")]
         [SerializeField, Range(0f, 1f)] private float _kickSpeedMultiplier = 0f;
@@ -452,8 +455,8 @@ namespace BetterTogether.Player
         public bool IsFrozen { get; set; }
 
         /// <summary>
-        /// Owner only, set by <see cref="BetterTogether.Interaction.PlayerInteractor"/> while a gnome aims a throw: it stands still
-        /// (no walking or sprinting) but still turns with the view, and can still jump, which cancels the aim.
+        /// Owner only, set by <see cref="BetterTogether.Interaction.PlayerInteractor"/> while the player aims a throw: it walks slowly
+        /// (<c>_aimMoveMultiplier</c> of the walking speed, no sprint), turns with the view, and can still jump, which cancels the aim.
         /// </summary>
         public bool AimHold { get; set; }
 
@@ -728,7 +731,7 @@ namespace BetterTogether.Player
                 _jumpBufferTimer = Mathf.Max(_jumpBuffer, 0.001f);
 
             var yaw = intent.Yaw;
-            var move = stunned || locked || AimHold ? Vector2.zero : intent.Move;
+            var move = stunned || locked || AimHold && _aimMoveMultiplier <= 0f ? Vector2.zero : intent.Move;
             var direction = Vector3.ClampMagnitude(Quaternion.Euler(0f, yaw, 0f) * new Vector3(move.x, 0f, move.y), 1f);
             TickCrouch(stunned || locked, intent.Crouch);
             TickHeavyCarry(move, yaw, stunned || locked, dt);
@@ -755,7 +758,8 @@ namespace BetterTogether.Player
             // The camper without his trousers is slower (CarRepair, replicated by the master).
             var trapSpeed = BetterTogether.Repair.CarRepair.Current != null && _character != null
                 ? BetterTogether.Repair.CarRepair.Current.SpeedFactorFor(_character.Role) : 1f;
-            var speed = (sprinting ? _sprintSpeed : _walkSpeed) * SpeedMultiplier * trapSpeed * LoadMultiplier * PairCarryMultiplier * (crouching ? CrouchSpeed : 1f) * waterSpeed * KickMultiplier;
+            var speed = (sprinting ? _sprintSpeed : _walkSpeed) * SpeedMultiplier * trapSpeed * LoadMultiplier * PairCarryMultiplier * (crouching ? CrouchSpeed : 1f) * waterSpeed * KickMultiplier
+                        * (AimHold ? _aimMoveMultiplier : 1f);
             _kickSlowTimer = Mathf.Max(0f, _kickSlowTimer - dt);
 
             var jumpBlocked = stunned || locked || crouching || HeldBlocksJump;

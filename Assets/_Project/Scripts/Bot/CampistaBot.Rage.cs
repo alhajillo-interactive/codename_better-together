@@ -3,6 +3,7 @@ using BetterTogether.Environment;
 using BetterTogether.Fireplace;
 using BetterTogether.Match;
 using BetterTogether.Player;
+using BetterTogether.Repair;
 using Fusion;
 using UnityEngine;
 
@@ -23,14 +24,28 @@ namespace BetterTogether.Bot
         [Header("Rage (0 to 100)")]
         [Tooltip("Rage of each stage: the cap before the first disaster, doubled after it, 100 once the match is lost for the camper.")]
         [SerializeField, Min(1f)] private float _rageStage = 35f;
-        [Tooltip("Rage a disaster adds (it never leaves the meter under the stage times the disasters).")]
-        [SerializeField, Min(0f)] private float _rageDisasterBonus = 20f;
+        // The points have new field names (the dynamic anger meter): saved values of the old fields are left behind on purpose.
+        [Tooltip("Rage a big prank (a disaster) adds; it never leaves the meter under the stage times the disasters.")]
+        [SerializeField, Min(0f)] private float _rageBigPrankPoints = 20f;
         [Tooltip("Rage for honking the car's horn (once per match).")]
-        [SerializeField, Min(0f)] private float _rageHorn = 10f;
+        [SerializeField, Min(0f)] private float _rageHornPoints = 6f;
         [Tooltip("Rage for putting the campfire out (once per match; he lights it again anyway).")]
-        [SerializeField, Min(0f)] private float _rageCampfire = 8f;
+        [SerializeField, Min(0f)] private float _rageCampfirePoints = 6f;
         [Tooltip("Rage per second for each gnome dancing in his sight (two count at most).")]
-        [SerializeField, Min(0f)] private float _rageDancePerSecond = 3f;
+        [SerializeField, Min(0f)] private float _rageDancePoints = 2f;
+        [Tooltip("Rage for every tin can or thrown item that hits him.")]
+        [SerializeField, Min(0f)] private float _rageThrowPoints = 4f;
+        [Tooltip("Rage when the gnomes take his honey (once per match).")]
+        [SerializeField, Min(0f)] private float _rageHoneyPoints = 10f;
+        [Tooltip("Highest rage the small annoyances reach before the disasters win (the last stretch to 100 is theirs).")]
+        [SerializeField, Range(1f, 99f)] private float _rageAnnoyanceCeiling = 90f;
+        [Tooltip("Off (Bryan, 2026-12-17: \"la ira no baja\"): what the gnomes did stays on the meter for the whole match. On: left " +
+                 "alone for a while he calms down slowly (never under what the disasters left).")]
+        [SerializeField] private bool _rageCalms;
+        [Tooltip("With Rage Calms on: seconds with nothing new angering him before he starts to calm down.")]
+        [SerializeField, Min(0f)] private float _rageCalmAfter = 20f;
+        [Tooltip("Rage per second he loses while calming down (never under what the disasters left).")]
+        [SerializeField, Min(0f)] private float _rageCalmPerSecond = 1f;
         [Tooltip("Seconds he stops for a tantrum when an annoyance takes the rage to a stage edge.")]
         [SerializeField, Min(0f)] private float _tantrumSeconds = 2.5f;
         [Tooltip("Seconds he stops after a disaster (the oil in the face, the explosion) while its reaction plays.")]
@@ -52,6 +67,10 @@ namespace BetterTogether.Bot
         [Networked] private byte NetTantrumSeq { get; set; }
         [Networked] private byte NetTantrumLevel { get; set; }
         [Networked] private NetworkBool NetPhotoUsed { get; set; }
+        // The last thing that angered him, for the anger meter's "+4 ¡Lata!" (the sequence changes on every one).
+        [Networked] private byte NetRageHitSeq { get; set; }
+        [Networked] private byte NetRageHitKind { get; set; }
+        [Networked] private byte NetRageHitPoints { get; set; }
 
         private CamperRage _rage;
         private CamperAnnoyances _annoyances;
@@ -60,6 +79,10 @@ namespace BetterTogether.Bot
         private int _seenFireOuts;
         private float _tantrumUntil = -1f;
         private float _alertUntil;
+        private HoneyStage _seenHoney;
+        private bool _honeyRaged;
+        private float _lastAngeredAt;
+        private float _danceOwed;
 
         // Hit by a thrown item and still on his way to see who threw it.
         private bool Alerted => _hasInvestigatePoint && Time.time < _alertUntil;
@@ -85,6 +108,11 @@ namespace BetterTogether.Bot
         /// <summary>Presentation: a sequence that changes on every tantrum of a milestone, and its level (1 or 2; 3 is the final one).</summary>
         public byte TantrumSeq => _isSpawned ? NetTantrumSeq : (byte)0;
         public byte TantrumLevel => _isSpawned ? NetTantrumLevel : (byte)0;
+
+        /// <summary>Presentation: changes on every thing that angers him; <see cref="RageHitKind"/> and <see cref="RageHitPoints"/> say what and how much.</summary>
+        public byte RageHitSeq => _isSpawned ? NetRageHitSeq : (byte)0;
+        public RageHit RageHitKind => _isSpawned ? (RageHit)NetRageHitKind : RageHit.None;
+        public int RageHitPoints => _isSpawned ? NetRageHitPoints : 0;
 
         /// <summary>Presentation: true while he still has the photo of the match.</summary>
         public bool PhotoLeft => !_isSpawned || !NetPhotoUsed;
@@ -121,12 +149,13 @@ namespace BetterTogether.Bot
         private void SpawnedRage()
         {
             var match = MatchManager.Instance;
-            _rage = new CamperRage(_rageStage, _rageDisasterBonus, match != null ? match.DisastersToWin : 2);
+            _rage = new CamperRage(_rageStage, _rageBigPrankPoints, match != null ? match.DisastersToWin : 2, _rageAnnoyanceCeiling);
             _annoyances = new CamperAnnoyances
             {
-                HornRage = _rageHorn,
-                CampfireRage = _rageCampfire,
-                DanceRagePerSecond = _rageDancePerSecond,
+                HornRage = _rageHornPoints,
+                CampfireRage = _rageCampfirePoints,
+                DanceRagePerSecond = _rageDancePoints,
+                CanRage = _rageThrowPoints,
             };
             if (!TryGetComponent<CampistaRageView>(out _))
                 gameObject.AddComponent<CampistaRageView>();
@@ -142,6 +171,7 @@ namespace BetterTogether.Bot
             _annoyances.Restore(NetAnnoyancesUsed);
             SeeCountersNow();
             _tantrumUntil = -1f;
+            EndBeeFlee();
         }
 
         // Authority, at every match start.
@@ -154,7 +184,13 @@ namespace BetterTogether.Bot
             NetAnnoyancesUsed = 0;
             NetTantrumLevel = 0;
             NetPhotoUsed = false;
+            NetRageHitKind = 0;
+            NetRageHitPoints = 0;
             _tantrumUntil = -1f;
+            EndBeeFlee();
+            _honeyRaged = false;
+            _danceOwed = 0f;
+            _lastAngeredAt = Time.time;
             // The car and the fire may reset after or before this: a counter that goes down is taken as the new start (TickRage).
             SeeCountersNow();
         }
@@ -164,6 +200,9 @@ namespace BetterTogether.Bot
             _seenDisasters = _repair != null && _repair.IsReady ? _repair.Disasters : 0;
             _seenHonks = _repair != null && _repair.IsReady ? _repair.Honks : (byte)0;
             _seenFireOuts = _fire != null ? _fire.Extinguished : 0;
+            _seenHoney = _repair != null && _repair.IsReady ? _repair.HoneyState : HoneyStage.InCamper;
+            // A new master that finds the honey already taken and noticed does not count it again.
+            _honeyRaged |= _seenHoney == HoneyStage.Taken && (!_honeyBreak || _isSpawned && HoneyGoneSaid);
         }
 
         // The routine waits for the burrow's door (opened by the gnomes, or P in a development build).
@@ -192,15 +231,20 @@ namespace BetterTogether.Bot
                 if (disasters > _seenDisasters)
                 {
                     _seenDisasters = disasters;
+                    var before = _rage.Value;
                     _rage.OnDisaster(disasters); // The burst plays its own reaction and tantrum.
+                    Angered(RageHit.Prank, _rage.Value - before);
                     StopFor(_disasterPauseSeconds);
+                    // The honey in his face: the bees come, and he runs from them (CampistaBot.BeeFlee).
+                    if (_repair.LastBurstKind == TrapKind.Honey)
+                        StartBeeFlee();
                 }
 
                 var honks = _repair.Honks;
                 if (honks != _seenHonks)
                 {
                     _seenHonks = honks;
-                    milestone = Mathf.Max(milestone, _rage.Add(_annoyances.Use(CamperAnnoyance.Horn)));
+                    milestone = Mathf.Max(milestone, Annoy(RageHit.Horn, _annoyances.Use(CamperAnnoyance.Horn)));
                 }
             }
 
@@ -212,11 +256,49 @@ namespace BetterTogether.Bot
                 if (outs > _seenFireOuts)
                 {
                     _seenFireOuts = outs;
-                    milestone = Mathf.Max(milestone, _rage.Add(_annoyances.Use(CamperAnnoyance.Campfire)));
+                    milestone = Mathf.Max(milestone, Annoy(RageHit.Campfire, _annoyances.Use(CamperAnnoyance.Campfire)));
                 }
             }
 
-            milestone = Mathf.Max(milestone, _rage.Add(_annoyances.Dance(DancersInSight(), dt)));
+            // His honey: the rage comes when he finds it gone (back at his chair, or a theft right under his nose), not when a gnome
+            // grabs it out of his sight; with no honey break, at once. Finding it gone always shows as a tantrum: then he takes the
+            // engine to the bench (Bryan, 2026-12-17: "si el ya no ve la miel se enoja y va a arreglar el motor").
+            var honeyTantrum = false;
+            if (_repair != null && _repair.IsReady)
+            {
+                var honey = _repair.HoneyState;
+                _seenHoney = honey;
+                if (honey == HoneyStage.Taken && !_honeyRaged && (!_honeyBreak || HoneyGoneSaid))
+                {
+                    _honeyRaged = true;
+                    honeyTantrum = _honeyBreak;
+                    milestone = Mathf.Max(milestone, Annoy(RageHit.Honey, _rageHoneyPoints));
+                }
+            }
+
+            // Dancing fills the meter smoothly; the "+2 ¡Baile!" shows once per whole step of it.
+            var dance = _annoyances.Dance(DancersInSight(), dt);
+            if (dance > 0f)
+            {
+                milestone = Mathf.Max(milestone, _rage.Add(dance));
+                _danceOwed += dance;
+                var step = Mathf.Max(1f, _rageDancePoints);
+                if (_danceOwed >= step)
+                {
+                    _danceOwed -= step;
+                    Angered(RageHit.Dance, step);
+                }
+                else
+                {
+                    _lastAngeredAt = Time.time;
+                }
+            }
+
+            // Only with Rage Calms on: left alone for a while, he calms down slowly (never under what the disasters left).
+            if (_rageCalms && Time.time - _lastAngeredAt > _rageCalmAfter)
+                _rage.Calm(_rageCalmPerSecond * dt);
+            if (honeyTantrum && milestone == 0)
+                milestone = Mathf.Clamp(RageTierOf(_rage.Value), 1, 2);
             if (milestone > 0 && milestone < 3)
             {
                 NetTantrumLevel = (byte)milestone;
@@ -239,7 +321,7 @@ namespace BetterTogether.Bot
             if (!_isSpawned || !HasStateAuthority || _rage == null || _annoyances == null || !CanWork(MatchManager.Instance))
                 return;
 
-            var milestone = _rage.Add(_annoyances.Can());
+            var milestone = Annoy(RageHit.Can, _annoyances.Can());
             if (milestone > 0 && milestone < 3)
             {
                 NetTantrumLevel = (byte)milestone;
@@ -262,7 +344,7 @@ namespace BetterTogether.Bot
             if (!_isSpawned || !HasStateAuthority || _rage == null || _annoyances == null || !CanWork(MatchManager.Instance))
                 return;
 
-            var milestone = _rage.Add(_annoyances.Can());
+            var milestone = Annoy(RageHit.Throw, _annoyances.Can());
             if (milestone > 0 && milestone < 3)
             {
                 NetTantrumLevel = (byte)milestone;
@@ -280,6 +362,31 @@ namespace BetterTogether.Bot
             _hasInvestigatePoint = false;
             SetInvestigatePoint(from);
             _alertUntil = Time.time + _throwAlertSeconds;
+        }
+
+        // The stage (0 calm, 1 angry, 2 furious) of a rage value.
+        private int RageTierOf(float rage) => rage >= _rage.Threshold(2) ? 2 : rage >= _rage.Threshold(1) ? 1 : 0;
+
+        // Authority: something angered him by points; adds them and tells the meter. Returns the milestone reached, as CamperRage.Add.
+        private int Annoy(RageHit kind, float points)
+        {
+            if (points <= 0f)
+                return 0;
+
+            var before = _rage.Value;
+            var milestone = _rage.Add(points);
+            // At the ceiling nothing is added, but the meter still shows the hit (it shakes and pops the word, with no number).
+            Angered(kind, _rage.Value > before ? points : 0f);
+            return milestone;
+        }
+
+        // Authority: records the last hit for the meter (replicated) and restarts the wait before he calms down.
+        private void Angered(RageHit kind, float points)
+        {
+            _lastAngeredAt = Time.time;
+            NetRageHitKind = (byte)kind;
+            NetRageHitPoints = (byte)Mathf.Clamp(Mathf.RoundToInt(points), 0, 100);
+            NetRageHitSeq = (byte)(NetRageHitSeq + 1);
         }
 
         // He stops where he is: whatever he did starts again after (a hold restarts, light items are put down).
@@ -334,11 +441,13 @@ namespace BetterTogether.Bot
                 if (!(_held != null && _held.TryGetComponent<FireplaceWood>(out _)) && NearestWood() == null)
                     return false;
 
+                SetWorkBranch(WorkFire);
                 KeepOnly<FireplaceWood>();
                 Fetch(NearestWood(), _placeWood);
                 return true;
             }
 
+            SetWorkBranch(WorkFire);
             if (_held != null)
                 DropHeld();
 
@@ -356,5 +465,18 @@ namespace BetterTogether.Bot
 
         // Authority: the photo of the match is spent (also when the gnome stepped behind cover in time).
         private void SpendPhoto() => NetPhotoUsed = true;
+    }
+
+    /// <summary>What angered the camper last, for the anger meter's pop-up (<see cref="CampistaBot.RageHitKind"/>).</summary>
+    public enum RageHit : byte
+    {
+        None,
+        Can,
+        Throw,
+        Dance,
+        Horn,
+        Campfire,
+        Honey,
+        Prank,
     }
 }

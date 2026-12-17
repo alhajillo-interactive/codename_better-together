@@ -91,6 +91,10 @@ namespace BetterTogether.Bot
             if (_job != null || _carry != null || _prPhase != PrankPhase.None || (!strandedOrder && !CanTakeRescue(now)))
                 return false;
 
+            // On a trap run (even before it holds the ingredient) or luring the camper off his honey: the claim must not be orphaned.
+            if (_trap >= 0 || IsHoneyLurer)
+                return false;
+
             if (_movement != null && (_movement.IsStunned || _movement.IsFrozen || _movement.IsAirborne))
                 return false;
 

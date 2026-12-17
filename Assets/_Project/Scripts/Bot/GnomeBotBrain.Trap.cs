@@ -58,6 +58,7 @@ namespace BetterTogether.Bot
         private float _trapNextLook;
         private float _trapNextTry;
         private bool _trapHolding;
+        private bool _trapCarrying; // The ingredient reached its hands on this run (the clock restarted then).
         // Why the last trap run ended (debug overlay and tests; constant strings, no allocation).
         private string _trapEnd = "";
 
@@ -84,6 +85,13 @@ namespace BetterTogether.Bot
                 return true;
             }
 
+            // The honey just reached his table: look at once (a 6-14 s wait eats most of his 35 s watch), unless a failed run put this bot
+            // on its long pause.
+            var honeyOut = repair.HoneyRoutine && repair.HoneyState == HoneyStage.OnTable;
+            if (honeyOut && !_trapSawHoneyOut && _trap < 0 && TrapClaims[(int)TrapKind.Honey] == null && _trapNextLook - now <= TrapLookMax)
+                _trapNextLook = Mathf.Min(_trapNextLook, now + (float)_rng.NextDouble());
+            _trapSawHoneyOut = honeyOut;
+
             if (_trap < 0)
             {
                 if (now < _trapNextLook)
@@ -98,9 +106,12 @@ namespace BetterTogether.Bot
 
             var trap = (TrapKind)_trap;
             var ingredient = repair.GetIngredient(trap);
-            if (ingredient == null || repair.IsArmed(trap) || now - _trapStart > TrapGiveUp || !StillPossible(repair, trap))
+            if (ingredient == null || repair.IsArmed(trap) || now - _trapStart > TrapGiveUp || !StillPossible(repair, trap)
+                || !repair.IngredientFree(trap))
             {
-                DropTrap(repair.IsArmed(trap) ? "armed" : now - _trapStart > TrapGiveUp ? "timeout" : "window_closed");
+                DropTrap(repair.IsArmed(trap) ? "armed" : now - _trapStart > TrapGiveUp ? "timeout"
+                    : trap == TrapKind.Honey && repair.HoneyState == HoneyStage.Eaten ? "eaten"
+                    : !repair.IngredientFree(trap) ? "put_away" : "window_closed");
                 return false;
             }
 
@@ -138,12 +149,40 @@ namespace BetterTogether.Bot
                     return true;
                 }
 
+                // The honey break: while the camper guards his jar from the chair (or stands by it), wait beside him, out of his fear
+                // radius and out of the cone he looks along, for a lure (TickHoneyLure, or a human's throw). The wait does not count
+                // against the run. Once there (and not hiding: hiding does not run this), the lurer may throw.
+                if (trap == TrapKind.Honey && HoneyGuarded(repair, ingredient.transform.position))
+                {
+                    _trapStart = now;
+                    if (MoveNear(HoneyWaitPoint(repair), now, dt, HoneyWaitArrive))
+                        _honeyThiefReadyAt = now;
+                    return true;
+                }
+
                 if (MoveNear(ingredient.transform.position, now, dt) && now >= _trapNextTry)
                 {
                     _trapNextTry = now + VerbRetry;
                     _interactor.TryInteract(ingredient);
                 }
 
+                return true;
+            }
+
+            // In its hands now: the run's clock starts again for the walk to the engine (a late steal must not time out on the way).
+            if (!_trapCarrying)
+            {
+                _trapCarrying = true;
+                _trapStart = now;
+            }
+
+            // The honey before the engine is on the bench (Bryan, 2026-12-17): the jar goes to the gnomes' hiding place first, and waits
+            // there for the engine (a later run takes it out again, PickTrap).
+            if (trap == TrapKind.Honey
+                && HoneyStash.CarryToHidingPlace(repair.HasHoneySafe, repair.WindowOpen(trap), repair.EngineReadyForHoney))
+            {
+                if (MoveNear(repair.HoneySafePoint, now, dt, HoneyStashArrive))
+                    DropTrap("stashed"); // Puts the jar down right there.
                 return true;
             }
 
@@ -157,7 +196,9 @@ namespace BetterTogether.Bot
             // The camper by the spot: wait at a safe distance while somebody distracts him.
             if (!MayApproach(spot.Position, now))
             {
-                MoveNear(WaitPoint(spot.Position), now, dt);
+                // With the honey, and him working at the engine: standing ready there is what the lurer waits for (TickHoneyLure).
+                if (MoveNear(WaitPoint(spot.Position), now, dt) && trap == TrapKind.Honey)
+                    _honeyThiefReadyAt = now;
                 return true;
             }
 
@@ -191,14 +232,15 @@ namespace BetterTogether.Bot
                     claimant.DropTrap("stale"); // Stranded (on a parasol, in a fight): the trap goes to another bot.
             }
 
-            // A bot only carries an ingredient that lies where it can walk or hop (the jar on its hive stump, the cone under its pine),
+            // A bot only carries an ingredient that lies where it can walk or hop (the jar on the camper's side table or wherever it fell, the cone under its pine),
             // after the humans had their moment to take it.
             var anyHuman = AnyHumanGnome();
             for (var i = 0; i < Handoffs.Length; i++)
             {
                 var trap = (TrapKind)i;
                 var ingredient = repair.GetIngredient(trap);
-                var available = ingredient != null && !repair.IsArmed(trap) && StillPossible(repair, trap) && TrapClaims[i] == null
+                var available = ingredient != null && repair.IngredientFree(trap) && !repair.IsArmed(trap) && StillPossible(repair, trap)
+                                && TrapClaims[i] == null
                                 && (ingredient.IsHeld || Reachable(ingredient.transform.position));
                 var verdict = Handoffs[i].Tick(now, available, available && HeldByHuman(ingredient), available && HeldByBot(ingredient), anyHuman);
                 if (verdict == CarrierVerdict.WaitForHuman)
@@ -258,6 +300,73 @@ namespace BetterTogether.Bot
             return false;
         }
 
+        private const float HoneyThiefMargin = 2f;     // The thief waits this far past his close fear radius (m), from his capsule...
+        private const float HoneyWaitArrive = 1f;      // ...and stops within this of its point, so 1 m past the radius at worst.
+        private const float HoneyThiefSide = 30f;      // ...and this far outside the cone he looks along (degrees), to his side.
+
+        private Vector3 _honeyWait;
+        private Vector3 _honeyWaitFor;
+        private bool _honeyWaitSet;
+        private float _honeyWaitSide = 1f;          // +1 / -1: which of his sides (from where he looks) the thief waits on.
+        private float _honeyThiefReadyAt = -10f;    // Last tick it stood at its wait point.
+        private bool _trapSawHoneyOut;
+
+        /// <summary>Master: this bot claimed the honey and stands at its wait point right now (the lurer throws only then).</summary>
+        private bool HoneyThiefReady(float now) => _trap == (int)TrapKind.Honey && now - _honeyThiefReadyAt < 0.5f;
+
+        // Beside him: from his capsule (what the fear reads), rotated off where he looks by the facing cone plus a margin, past his close
+        // radius; the side nearer to the bot first, the other if there is no ground there. Kept while he stays put.
+        private Vector3 HoneyWaitPoint(CarRepair repair)
+        {
+            var camper = CampistaBot.Instance;
+            var from = camper.transform.position;
+            if (_honeyWaitSet && Flat(from - _honeyWaitFor).sqrMagnitude < 1f)
+                return _honeyWait;
+
+            var facing = Flat(camper.transform.forward);
+            if (facing.sqrMagnitude < 0.01f)
+                facing = Flat(repair.HoneyTablePoint - from);
+            if (facing.sqrMagnitude < 0.01f)
+                facing = Vector3.forward;
+            facing.Normalize();
+            var balance = BotBalance.Current;
+            var distance = CloseFearRadius + HoneyThiefMargin;
+            var angle = balance.facingThreatAngle + HoneyThiefSide;
+            var mine = Flat(_character.transform.position - from);
+            var first = Vector3.Cross(facing, mine).y >= 0f ? 1f : -1f;
+            _honeyWaitFor = from;
+            _honeyWaitSet = true;
+            for (var k = 0; k < 2; k++)
+            {
+                var side = k == 0 ? first : -first;
+                var point = from + Quaternion.Euler(0f, side * angle, 0f) * facing * distance;
+                if (_navigator.TrySample(point, 2f, out var sampled))
+                {
+                    _honeyWaitSide = side;
+                    return _honeyWait = sampled;
+                }
+            }
+
+            _honeyWaitSide = first;
+            return _honeyWait = from + Quaternion.Euler(0f, first * angle, 0f) * facing * distance;
+        }
+
+        // The camper bot guards the jar right now: seated by it, or standing near it. Standing, it is clear once he is past his own
+        // guard radius and the bot can reach the jar without walking into his close fear radius (else it hides on the way).
+        private static bool HoneyGuarded(CarRepair repair, Vector3 jar)
+        {
+            var camper = CampistaBot.Instance;
+            if (camper == null || !camper.IsPresentable || !repair.HoneyBreakByBot || repair.HoneyState != HoneyStage.OnTable)
+                return false;
+            if (camper.Seated)
+                return true;
+            var clear = Mathf.Max(camper.HoneyGuardRadius + 1f, CloseFearRadius + 0.5f);
+            return Flat(camper.transform.position - jar).sqrMagnitude < clear * clear;
+        }
+
+        // How close the camper scares a bot whichever way he looks (BotTeamSense.ThreatFor's close threat), for this match's difficulty.
+        private static float CloseFearRadius => BotBalance.Current.closeThreatDistance * BotDifficulty.Current.fearDistanceMultiplier;
+
         private Vector3 WaitPoint(Vector3 spot)
         {
             var away = _team != null && _team.CamperKnown ? Flat(spot - _team.LastKnownPosition) : Flat(_character.transform.position - spot);
@@ -276,7 +385,8 @@ namespace BetterTogether.Bot
         {
             var i = (int)trap;
             var ingredient = repair.GetIngredient(trap);
-            if (TrapClaims[i] != null || ingredient == null || ingredient.IsHeld || repair.IsArmed(trap) || !StillPossible(repair, trap))
+            if (TrapClaims[i] != null || ingredient == null || ingredient.IsHeld || !repair.IngredientFree(trap) || repair.IsArmed(trap)
+                || !StillPossible(repair, trap))
                 return false;
 
             TrapClaims[i] = this;
@@ -285,17 +395,24 @@ namespace BetterTogether.Bot
             return true;
         }
 
-        // The window is open now.
-        private static bool StillPossible(CarRepair repair, TrapKind trap) => repair.WindowOpen(trap);
+        // The window is open now; or, for the honey, it is worth taking: off his table to the hiding place, or out of the hiding place
+        // once the engine is on the bench (also while he works at it: the carrier waits and the others lure him away).
+        private static bool StillPossible(CarRepair repair, TrapKind trap) =>
+            trap == TrapKind.Honey
+                ? HoneyStash.WorthTaking(repair.WindowOpen(trap), repair.HoneyActOn && repair.HoneyRoutine, repair.HoneyStashed,
+                    repair.EngineReadyForHoney)
+                : repair.WindowOpen(trap);
+
+        private const float HoneyStashArrive = 0.7f; // How close to the hiding place's point the carrier puts the jar down (m).
 
         private static RepairSpot SpotFor(CarRepair repair, TrapKind trap) => trap == TrapKind.Honey ? repair.EngineSpot : repair.Exhaust;
 
-        // Walks towards a point; true once close enough to act on it.
-        private bool MoveNear(Vector3 point, float now, float dt)
+        // Walks towards a point; true once close enough to act on it (within <paramref name="arrive"/> m; 1.6 m reaches an item).
+        private bool MoveNear(Vector3 point, float now, float dt, float arrive = 1.6f)
         {
             var offset = point - _character.transform.position;
             offset.y = 0f;
-            if (offset.sqrMagnitude <= 1.6f * 1.6f)
+            if (offset.sqrMagnitude <= arrive * arrive)
             {
                 _navigator.Stop();
                 _navigator.ZeroIntent();
@@ -372,6 +489,9 @@ namespace BetterTogether.Bot
 
             _trap = -1;
             _trapHolding = false;
+            _trapCarrying = false;
+            _honeyWaitSet = false;
+            _honeyThiefReadyAt = -10f;
         }
     }
 }

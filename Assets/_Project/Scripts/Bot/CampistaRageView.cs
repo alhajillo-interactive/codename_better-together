@@ -21,9 +21,15 @@ namespace BetterTogether.Bot
     /// code. Late joiner and master change: nothing to replay, every frame shows the current state. No allocation per frame.
     /// </summary>
     [DisallowMultipleComponent]
+    [DefaultExecutionOrder(0)] // After CampistaV2Animator (-10): the torch follows the hand of this frame's pose, seated too.
     public sealed class CampistaRageView : MonoBehaviour
     {
         [Header("Flashlight")]
+        [Tooltip("The flashlight warms toward the furious colour and pulses with his rage. Off (Bryan, 2026-12-17: \"no vamos a usar " +
+                 "cambios de luz\"): it keeps the calm colour and a steady intensity.")]
+        [SerializeField] private bool _rageTintsTorch;
+        [Tooltip("The flashlight goes in his pocket (off) while he carries something. Off: it stays lit all the time.")]
+        [SerializeField] private bool _pocketTorch;
         [Tooltip("Colour of the flashlight when he is calm.")]
         [SerializeField] private Color _lightCalm = new(1f, 0.88f, 0.4f);
         [Tooltip("Colour of the flashlight at full rage.")]
@@ -54,6 +60,11 @@ namespace BetterTogether.Bot
         [SerializeField] private LayerMask _poolMask = ~0;
         [Tooltip("Size (m) of the glow on the lens.")]
         [SerializeField, Min(0f)] private float _flareSize = 0.35f;
+        [Tooltip("Seconds the torch takes to fade in or out when he picks something up or puts it down.")]
+        [SerializeField, Min(0f)] private float _torchFadeSeconds = 0.25f;
+        [Tooltip("Seconds the torch's colour and pulse take to follow his rage. A prank raises his rage at once; his torch lights a big " +
+                 "part of the scene, so without this the whole place changes colour the moment the prank lands.")]
+        [SerializeField, Min(0f)] private float _torchRageSeconds = 2f;
         [Tooltip("How much the beam breathes at full rage (0 = steady).")]
         [SerializeField, Range(0f, 0.6f)] private float _furiousPulse = 0.25f;
         [Tooltip("Transparent shader with vertex colours for the beam (BetterTogether/Gaze Cone). Empty: found by name, then Sprites/Default.")]
@@ -101,6 +112,8 @@ namespace BetterTogether.Bot
         private CampistaBot _bot;
         private Light _light;
         private Transform _torch;
+        private float _torchLevel;
+        private float _torchRage;
         private Transform _beam;
         private Material _beamMaterial;
         private Mesh _beamMesh;
@@ -218,12 +231,17 @@ namespace BetterTogether.Bot
 
         private void UpdateLight(float rage, bool started)
         {
-            // Anything in his hands (the engine, the oil, a gnome) and the torch goes in his pocket: light off, beam gone. It also
+            // With _pocketTorch: anything in his hands (the engine, the oil, a gnome) and the torch goes in his pocket: light off. It also
             // reads as a window for the gnomes: while he carries, he is not searching.
-            var lit = started && _bot.Carry == CampistaCarga.Nada;
-            _torch.gameObject.SetActive(lit);
-            _light.enabled = lit;
-            if (!lit)
+            // The torch fades in and out instead of snapping, because he picks things up and puts them down often.
+            var lit = started && (!_pocketTorch || _bot.Carry == CampistaCarga.Nada);
+            _torchLevel = started
+                ? Mathf.MoveTowards(_torchLevel, lit ? 1f : 0f, Time.deltaTime / Mathf.Max(0.01f, _torchFadeSeconds))
+                : 0f;
+            var shown = _torchLevel > 0f;
+            _torch.gameObject.SetActive(shown);
+            _light.enabled = shown;
+            if (!shown)
             {
                 if (_pool != null)
                     _pool.gameObject.SetActive(false);
@@ -250,8 +268,9 @@ namespace BetterTogether.Bot
             _light.range = Mathf.Max(_lightMinRange, _bot.SightRange + 2f);
             _light.spotAngle = Mathf.Clamp(_bot.SightHalfAngle * 2f, 10f, 170f);
             _light.innerSpotAngle = _light.spotAngle * 0.6f;
-            var color = Color.Lerp(_lightCalm, _lightFurious, rage);
-            var pulse = FlashlightShape.RagePulse(rage, _furiousPulse, Mathf.Sin(Time.time * 6f));
+            _torchRage = _rageTintsTorch ? LightEase.Toward(_torchRage, rage, Time.deltaTime, _torchRageSeconds) : 0f;
+            var color = Color.Lerp(_lightCalm, _lightFurious, _torchRage);
+            var pulse = FlashlightShape.RagePulse(_torchRage, _furiousPulse, Mathf.Sin(Time.time * 6f)) * _torchLevel;
             _light.color = color;
             _light.intensity = _lightIntensity * pulse;
             Tint(_beamMaterial, color, _beamOpacity * pulse);
@@ -533,7 +552,7 @@ namespace BetterTogether.Bot
             }
 
             var punch = Time.time < _punchUntil ? 1f + 0.25f * Mathf.Abs(Mathf.Sin((_punchUntil - Time.time) * 25f)) : 1f;
-            _barRoot.SetPositionAndRotation(_bot.Eye.position + Vector3.up * _barHeight, facing);
+            _barRoot.SetPositionAndRotation(_bot.Eye.position + _bot.PresentedOffset + Vector3.up * _barHeight, facing);
             _barRoot.localScale = Vector3.one * punch;
 
             var width = _barSize.x;
@@ -587,6 +606,9 @@ namespace BetterTogether.Bot
             var repair = CarRepair.Current;
             if (repair == null || !repair.IsReady || !repair.WindowOpen(trap))
                 return null;
+            // The honey is the camper's until a gnome takes it: the face over the engine shows once the gnomes can bring it.
+            if (trap == TrapKind.Honey && repair.HoneyRoutine && (repair.HoneyState != HoneyStage.Taken || !repair.HoneyActOn))
+                return null;
             var spot = trap == TrapKind.Honey ? repair.EngineSpot : repair.Exhaust;
             return spot != null ? spot.Position + Vector3.up * _hornHeight : null;
         }
@@ -601,6 +623,8 @@ namespace BetterTogether.Bot
 
         private void Show(bool on)
         {
+            if (!on)
+                _torchLevel = 0f;
             if (_light != null)
                 _light.enabled = on;
             if (_torch != null)

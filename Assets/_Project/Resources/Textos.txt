@@ -101,6 +101,8 @@ hud.gano_campista	¡Ganó el campista!	The camper wins!	O campista venceu!
 hud.ganaron_duendes	¡Ganaron los duendes!	The gnomes win!	Os duendes venceram!
 hud.victoria	¡Victoria!	Victory!	Vitória!
 hud.derrota	Derrota	Defeat	Derrota
+hud.empate	¡Empate!	It's a draw!	Empate!
+hud.empate_sub	Un acto para cada bando	One act each	Um ato para cada lado
 hud.pts	 pts	 pts	 pts
 hud.mvp	MVP	MVP	MVP
 hud.y	 y 	 and 	 e 
@@ -169,8 +171,8 @@ manual.campista_parrilla	Pon la salchicha en la parrilla	Put the sausage on the 
 manual.campista_comer	Cómetela cuando esté lista, antes de que se queme	Eat it when it is ready, before it burns	Coma quando estiver pronta, antes que queime
 manual.campista_ayuda	Usa la cámara para paralizar a los gnomos.\nLleva al gnomo paralizado hasta la jaula. Con las manos llenas no puedes usar la cámara.\nCuidado: algunas estatuas explotan.	Use the camera to freeze the gnomes.\nCarry a frozen gnome to the cage. You cannot use the camera with your hands full.\nCareful: some statues explode.	Use a câmera para paralisar os gnomos.\nLeve o gnomo paralisado até a jaula. Com as mãos ocupadas você não pode usar a câmera.\nCuidado: algumas estátuas explodem.
 manual.gnomo_titulo	Manual del Gnomo	Gnome's Handbook	Manual do Gnomo
-manual.gnomo_objetivo	Vuestro objetivo: <b>completar {0} travesuras</b> antes de que el campista cene.	Your goal: <b>pull off {0} pranks</b> before the camper has dinner.	Seu objetivo: <b>completar {0} travessuras</b> antes que o campista jante.
-manual.gnomo_cuerpo	Solo hay una travesura activa. Al principio solo la lee el Jefe: ¡hablad!\nCada una necesita a dos gnomos distintos.\n\nUsa los botones indicados para interactuar con los objetos y ayudar a tus compañeros.\nSubid unos sobre otros para hacer una torre y llegar alto.\nMantén la interacción sobre un compañero en piedra para liberarlo. Si está enjaulado, id a la jaula.	Only one prank is active at a time. At first only the Boss can read it: talk!\nEach one needs two different gnomes.\n\nUse the indicated buttons to interact with objects and help your teammates.\nClimb on one another to build a tower and reach high places.\nHold the interaction on a teammate turned to stone to free them. If they are caged, go to the cage.	Só há uma travessura ativa por vez. No início só o Chefe consegue ler: conversem!\nCada uma precisa de dois gnomos diferentes.\n\nUse os botões indicados para interagir com os objetos e ajudar seus colegas.\nSubam uns sobre os outros para formar uma torre e chegar alto.\nSegure a interação sobre um colega em pedra para libertá-lo. Se estiver enjaulado, vá até a jaula.
+manual.gnomo_objetivo	Su objetivo: <b>completar {0} travesuras</b> antes de que el campista cene.	Your goal: <b>pull off {0} pranks</b> before the camper has dinner.	Seu objetivo: <b>completar {0} travessuras</b> antes que o campista jante.
+manual.gnomo_cuerpo	Solo hay una travesura activa. Al principio solo la lee el Jefe: ¡hablen!\nCada una necesita a dos gnomos distintos.\n\nUsa los botones indicados para interactuar con los objetos y ayudar a tus compañeros.\nSuban unos sobre otros para hacer una torre y llegar alto.\nMantén la interacción sobre un compañero en piedra para liberarlo. Si está enjaulado, vayan a la jaula.	Only one prank is active at a time. At first only the Boss can read it: talk!\nEach one needs two different gnomes.\n\nUse the indicated buttons to interact with objects and help your teammates.\nClimb on one another to build a tower and reach high places.\nHold the interaction on a teammate turned to stone to free them. If they are caged, go to the cage.	Só há uma travessura ativa por vez. No início só o Chefe consegue ler: conversem!\nCada uma precisa de dois gnomos diferentes.\n\nUse os botões indicados para interagir com os objetos e ajudar seus colegas.\nSubam uns sobre os outros para formar uma torre e chegar alto.\nSegure a interação sobre um colega em pedra para libertá-lo. Se estiver enjaulado, vá até a jaula.
 mision.gnomos_llevan	Los gnomos llevan {0} de {1}	The gnomes have {0} of {1}	Os gnomos têm {0} de {1}
 mision.lista	Lista de Travesuras: {0} / {1}	Prank list: {0} / {1}	Lista de Travessuras: {0} / {1}
 mision.disfruta	Disfruta de tu cena mientras puedas	Enjoy your dinner while you can	Aproveite seu jantar enquanto pode
@@ -287,6 +289,15 @@ campistabot.reparar	¡A reparar!	Time to fix it!	Hora de consertar!
 campistabot.al_carro	¡Al carro!	Back in the car!	Para o carro!
 campistabot.arrancar	¡Arranca, chatarra!	Start, you junk!	Liga, lata velha!
 campistabot.quien_lanzo	¡Eh! ¿Quién me tiró eso?	Hey! Who threw that at me?	Ei! Quem jogou isso em mim?
+campistabot.mi_miel	Primero, mi miel…	First, my honey…	Primeiro, meu mel…
+campistabot.como_miel	¡Mmm, mi miel!	Mmm, my honey!	Hum, meu mel!
+campistabot.a_mi_silla	A mi silla, con mi miel	To my chair, with my honey	Para a minha cadeira, com meu mel
+campistabot.sentado	Aquí nadie me quita la miel	Nobody takes my honey here	Aqui ninguém tira meu mel
+campistabot.sin_miel	¿¡Mi miel!? ¡¿Quién fue?!	My honey?! Who did this?!	Meu mel?! Quem foi?!
+campistabot.casi_miel	Un ratito más y me la como…	A little longer and I'll eat it…	Mais um pouquinho e eu como…
+campistabot.ladrones	¿¡Mi miel!? ¡Ladrones!	My honey?! Thieves!	Meu mel?! Ladrões!
+campistabot.casi_motor	Ya casi queda este motor…	This engine is almost done…	Este motor está quase pronto…
+campistabot.motor_listo	¡Listo el motor!	Engine fixed!	Motor pronto!
 tecla.clic	Clic	Click	Clique
 tecla.clic_der	Clic der.	Right click	Clique dir.
 tecla.clic_central	Clic central	Middle click	Clique central
@@ -318,7 +329,7 @@ travesura.bocinazo_cabina	¡Bocinazo! Uno en la cabina y otro en el capó, a la 
 travesura.chamuscad	Chamuscad la salchicha: uno sube a la parrilla y otro vigila	Scorch the sausage: one climbs the grill, the other keeps watch	Queimem a salsicha: um sobe na grelha e o outro vigia
 travesura.toldo	Tiradle el toldo: soltad los dos postes a la vez	Bring down his awning: release both poles at once	Derrubem o toldo dele: soltem os dois postes juntos
 travesura.apagad	Apagad la fogata con dos bombas de agua	Put out the campfire with two water balloons	Apaguem a fogueira com dois balões de água
-travesura.calzoncillos	Coged sus calzoncillos del tendedero y colgadlos en la antena	Grab his underpants off the line and hang them on the antenna	Peguem a cueca dele do varal e pendurem na antena
+travesura.calzoncillos	Cojan sus calzoncillos del tendedero y cuélguenlos en la antena	Grab his underpants off the line and hang them on the antenna	Peguem a cueca dele do varal e pendurem na antena
 travesura.estatua	Haced que pise una estatua explosiva (H)	Make him step on an exploding statue (H)	Façam ele pisar numa estátua explosiva (H)
 travesura.bota	Robad su bota de la tienda y metedla en la hielera	Steal his boot from the tent and put it in the cooler	Roubem a bota dele da barraca e coloquem no cooler
 pista.explota	algo que explota	something that explodes	algo que explode
@@ -383,7 +394,7 @@ sala.quiere	QUIERE SER CAMPISTA	WANTS TO BE CAMPER	QUER SER CAMPISTA
 sala.un_voluntario	Un voluntario con las gafas: será el campista	One volunteer wearing the glasses: he will be the camper	Um voluntário com os óculos: ele será o campista
 sala.voluntarios	{0} voluntarios con las gafas: el campista se sortea entre ellos	{0} volunteers wearing the glasses: the camper is drawn among them	{0} voluntários com os óculos: o campista é sorteado entre eles
 sala.sorteo_perchero	Ponte las gafas del perchero para ser el campista (si nadie se las pone, se sortea)	Put on the glasses from the coat rack to be the camper (if nobody does, it's a draw)	Ponha os óculos do cabideiro para ser o campista (se ninguém puser, é sorteado)
-sala.campista_bot	El campista es un bot: todos sois gnomos	The camper is a bot: you are all gnomes	O campista é um bot: todos vocês são gnomos
+sala.campista_bot	El campista es un bot: todos son gnomos	The camper is a bot: you are all gnomes	O campista é um bot: todos vocês são gnomos
 sala.todos_listos	Todos deben marcar Listo para empezar ({0}/{1}).	Everyone must be ready to start ({0}/{1}).	Todos precisam estar prontos para começar ({0}/{1}).
 sala.puerta_abrir	Abrir la puerta	Open the door	Abrir a porta
 sala.puerta_reunirse	Espera a los demás gnomos	Wait for the other gnomes	Espere os outros gnomos
@@ -395,12 +406,35 @@ sala.puerta_pendiente	Preparando la salida…	Preparing to leave…	Preparando a
 # Lista de objetivos y flecha de la reparación del carro (RepairHUD). objetivo.f_* = nombre corto bajo la flecha.
 objetivo.titulo	Objetivo	Objective	Objetivo
 objetivo.meta_campista	Arregla el carro y vete	Fix the car and drive away	Conserte o carro e vá embora
-objetivo.meta_gnomos	Provocad {0} Desastres antes de que se vaya	Cause {0} Disasters before he leaves	Causem {0} Desastres antes que ele vá embora
+objetivo.meta_gnomos	Saboteen los {0} actos antes de que se vaya (con uno, empate)	Sabotage all {0} acts before he leaves (one is a draw)	Sabotem os {0} atos antes que ele vá embora (com um, empate)
 objetivo.paso_motor	Lleva el motor a la mesa	Take the engine to the bench	Leve o motor para a bancada
 objetivo.paso_reparar	Repara el motor (aceite y herramientas)	Repair the engine (oil and tools)	Conserte o motor (óleo e ferramentas)
 objetivo.paso_montar	Monta el motor en el carro	Put the engine back in the car	Coloque o motor de volta no carro
 objetivo.paso_arrancar	Arranca y vete	Start it and drive away	Dê a partida e vá embora
 objetivo.desastres	Desastres {0}/{1}	Disasters {0}/{1}	Desastres {0}/{1}
+termometro.crac	¡Crac!	Crack!	Crac!
+termometro.nivel0	Tranquilo	Calm	Calmo
+termometro.nivel1	Molesto	Annoyed	Incomodado
+termometro.nivel2	Enojado	Angry	Bravo
+termometro.nivel3	¡Furioso!	Furious!	Furioso!
+enojo.lata	¡Lata!	Can!	Lata!
+enojo.golpe	¡Golpe!	Bonk!	Pancada!
+enojo.baile	¡Baile!	Dance!	Dança!
+enojo.bocina	¡Bocina!	Honk!	Buzina!
+enojo.fogata	¡Fogata!	Campfire!	Fogueira!
+enojo.miel	¡Miel!	Honey!	Mel!
+enojo.travesura	¡Travesura!	Prank!	Travessura!
+reparacion.pina_acto2	Ahora no: la piña es para el Acto 2	Not now: the pine cone is for Act 2	Agora não: a pinha é para o Ato 2
+reparacion.miel_espera	Espera: el motor va a la mesa	Wait: the engine is going to the bench	Espere: o motor está indo para a mesa
+reparacion.miel_alejalo	Está trabajando en el motor: aléjalo primero	He is working on the engine: get him away first	Ele está mexendo no motor: afaste-o primeiro
+reparacion.sabotea_miel	Sabotea el motor con la miel del campista	Sabotage the engine with the camper's honey	Sabote o motor com o mel do campista
+reparacion.sabotea_miel_espera	Aquí va la miel: espera a que el campista la saque	The honey goes here: wait till he takes it out	O mel vai aqui: espere ele tirar o mel
+reparacion.sabotea_miel_pronto	Aquí va la miel: primero róbasela al campista	Honey goes here: steal it from the camper first	O mel vai aqui: primeiro roube do campista
+objeto.miel_campista	miel del campista	the camper's honey	o mel do campista
+reparacion.miel_puesta	La miel ya está puesta	The honey is already on	O mel já está colocado
+reparacion.miel_estallo	Ya estalló: el Acto 1 es de ustedes	It already blew: Act 1 is yours	Já explodiu: o Ato 1 é de vocês
+reparacion.miel_tarde	Ahora no: el motor ya está reparado	Not now: the engine is already repaired	Agora não: o motor já está consertado
+reparacion.miel_comida	Ahora no: el campista se comió la miel	Not now: the camper ate the honey	Agora não: o campista comeu o mel
 objetivo.sal_casa	Sal de la casa	Get out of the house	Saia da casa
 objetivo.espera_puerta	Espera: los gnomos abren su madriguera	Wait: the gnomes are opening their burrow	Espere: os gnomos estão abrindo a toca
 objetivo.pantalones_gnomo	¡Un gnomo tiene tus pantalones!	A gnome has your trousers!	Um gnomo está com suas calças!
@@ -412,20 +446,37 @@ objetivo.dejalo_mesa	Déjalo en la mesa	Put it on the bench	Deixe na bancada
 objetivo.trae_aceite	Trae el aceite	Bring the oil	Traga o óleo
 objetivo.trae_herramientas	Trae las herramientas	Bring the tools	Traga as ferramentas
 objetivo.repara_motor	Repara el motor	Repair the engine	Conserte o motor
+objetivo.c_saca_miel	Saca la miel del carro	Take the honey out of the car	Tire o mel do carro
+objetivo.c_miel_sola	Vuelve a vigilar tu miel	Go back to guarding your honey	Volte a vigiar seu mel
+objetivo.c_come_miel	Cómete tu miel	Eat your honey	Coma seu mel
+objetivo.c_lleva_miel	Lleva la miel junto a la silla	Take the honey to the chair	Leve o mel até a cadeira
+objetivo.c_vigila_miel	Vigila la miel desde la silla	Watch the honey from the chair	Vigie o mel da cadeira
 objetivo.coge_motor	Coge el motor reparado	Pick up the repaired engine	Pegue o motor consertado
 objetivo.monta_motor	Monta el motor en el carro	Put the engine back in the car	Coloque o motor de volta no carro
 objetivo.arranca	Arranca el carro	Start the car	Dê a partida no carro
 objetivo.se_va	¡Se va!	He's leaving!	Ele está indo embora!
-objetivo.coge_seta	Coged la seta llave	Get the key mushroom	Peguem o cogumelo chave
+objetivo.coge_seta	Cojan la seta llave	Get the key mushroom	Peguem o cogumelo chave
 objetivo.sube_seta	Torre de 3 junto al tronco: el de arriba pone la seta (E)	Tower of 3 by the trunk: the top one places the mushroom (E)	Torre de 3 junto ao tronco: o de cima coloca o cogumelo (E)
 objetivo.miel_echa	Echa la miel en el motor	Pour the honey on the engine	Jogue o mel no motor
 objetivo.miel_tarde	Miel: ya no es el momento	Honey: too late for that now	Mel: agora já não dá
-objetivo.pina_escape	Piña al escape: haced torre	Cone in the exhaust: make a tower	Pinha no escapamento: façam torre
+objetivo.miel_espera	Espera: el campista lleva el motor a la mesa	Wait: the camper is taking the engine to the bench	Espere: o campista está levando o motor para a mesa
+objetivo.pina_escape	Piña al escape: hagan torre	Cone in the exhaust: make a tower	Pinha no escapamento: façam torre
 objetivo.pina_tarde	Piña: el escape ya está caliente	Cone: the exhaust is already hot	Pinha: o escapamento já está quente
+objetivo.pina_espera	Guarda la piña: el escape se abre en el Acto 2	Keep the cone: the exhaust opens in Act 2	Guarde a pinha: o escapamento abre no Ato 2
 objetivo.rescata	Rescata a tu compañero de la jaula	Free your teammate from the cage	Liberte seu colega da jaula
-objetivo.coge_miel	Coge la miel del panal: haced torre de 2	Get the honey from the hive: tower of 2	Pegue o mel da colmeia: torre de 2
+objetivo.coge_miel	Agarra la miel	Grab the honey	Pegue o mel
+objetivo.coge_miel_panal	Agarra la miel del panal: hagan torre de 2	Get the honey from the hive: tower of 2	Pegue o mel da colmeia: façam torre de 2
+objetivo.miel_guardada	El campista va por su miel al carro: síguelo	The camper is getting his honey: follow him	O campista vai buscar o mel no carro: siga-o
+objetivo.miel_la_lleva	Lánzale algo al campista para que suelte su miel	Throw something at the camper so he drops it	Jogue algo no campista para ele soltar o mel
+objetivo.miel_distrae	Distrae al campista: lánzale algo o haz que te persiga	Distract the camper: throw something or get chased	Distraia o campista: jogue algo ou faça ele te perseguir
+objetivo.miel_se_la_come	¡Se la va a comer! Roba la miel ya	He is about to eat it! Steal the honey now	Ele vai comer! Roube o mel já
+objetivo.miel_roba_ya	¡Se levantó! Roba la miel de su mesita	He got up! Steal the honey from his side table	Ele levantou! Roube o mel da mesinha
+objetivo.miel_roba	Roba la miel de la mesita del campista	Steal the honey from the camper's side table	Roube o mel da mesinha do campista
+objetivo.miel_libre	Nadie vigila la miel: róbala de su mesita	Nobody guards the honey: steal it from his side table	Ninguém vigia o mel: roube da mesinha
+objetivo.miel_cubre	Tu equipo tiene la miel: distrae al campista	Your team has the honey: keep the camper busy	Sua equipe tem o mel: distraia o campista
+objetivo.miel_alejalo	Aleja al campista del motor y echa la miel	Get the camper away from the engine, then pour the honey	Afaste o campista do motor e jogue o mel
 objetivo.coge_pina	Coge la piña gigante	Get the giant pine cone	Pegue a pinha gigante
-objetivo.ayuda_pina	Ayuda con la piña: haced torre en el escape	Help with the cone: make a tower at the exhaust	Ajude com a pinha: façam torre no escapamento
+objetivo.ayuda_pina	Ayuda con la piña: hagan torre en el escape	Help with the cone: make a tower at the exhaust	Ajude com a pinha: façam torre no escapamento
 objetivo.bocina	Toca la bocina del carro para distraer al campista	Honk the car's horn to distract the camper	Toque a buzina do carro para distrair o campista
 objetivo.molesta	Estorba al campista y protege a los tuyos	Get in the camper's way and protect your team	Atrapalhe o campista e proteja seus colegas
 objetivo.trampa_miel	Miel en el motor	Honey on the engine	Mel no motor
@@ -434,6 +485,9 @@ objetivo.fila_bocina	Tocar la bocina	Honk the horn	Tocar a buzina
 objetivo.estado_puesta	puesta	planted	plantada
 objetivo.estado_ahora	¡ahora!	now!	agora!
 objetivo.estado_aun_no	aún no	not yet	ainda não
+objetivo.estado_estallo	¡estalló!	it blew!	explodiu!
+objetivo.estado_escapo	se escapó	missed	escapou
+objetivo.estado_comida	se la comió	he ate it	ele comeu
 objetivo.el_campista	El campista: {0}	The camper: {0}	O campista: {0}
 objetivo.f_puerta	Puerta	Door	Porta
 objetivo.f_pantalones	Pantalones	Trousers	Calças
@@ -447,5 +501,43 @@ objetivo.f_tronco	Tronco	Trunk	Tronco
 objetivo.f_seta	Seta llave	Key mushroom	Cogumelo chave
 objetivo.f_jaula	Jaula	Cage	Jaula
 objetivo.f_miel	Miel	Honey	Mel
+objetivo.f_campista	Campista	Camper	Campista
 objetivo.f_pina	Piña	Pine cone	Pinha
 objetivo.f_bocina	Bocina	Horn	Buzina
+objetivo.lista_campista	Reparación	Repair	Conserto
+objetivo.lista_gnomos	Lista de travesuras	Prank list	Lista de travessuras
+brujula.norte	N	N	N
+brujula.este	E	E	L
+brujula.sur	S	S	S
+brujula.oeste	O	W	O
+reparacion.tocar_bocina	Tocar la bocina	Honk the horn	Tocar a buzina
+reparacion.quitar_miel	Quitar la miel	Wipe off the honey	Tirar o mel
+reparacion.quitar_pina	Quitar la piña	Pull out the pine cone	Tirar a pinha
+reparacion.destapar_escape	Destapar el escape	Unclog the exhaust	Desentupir o escapamento
+reparacion.dejar_motor	Dejar el motor en la mesa	Put the engine on the bench	Deixar o motor na bancada
+reparacion.dejar_aceite	Dejar el aceite en la mesa	Put the oil on the bench	Deixar o óleo na bancada
+reparacion.dejar_herramientas	Dejar las herramientas en la mesa	Put the tools on the bench	Deixar as ferramentas na bancada
+reparacion.reparar	Reparar el motor	Repair the engine	Consertar o motor
+reparacion.montar	Montar el motor	Mount the engine	Montar o motor
+reparacion.arrancar	Arrancar	Start the car	Dar a partida
+reparacion.falta_aceite	Falta el aceite	The oil is missing	Falta o óleo
+reparacion.faltan_herramientas	Faltan las herramientas	The tools are missing	Faltam as ferramentas
+reparacion.escape_tapado	El escape está tapado	The exhaust is clogged	O escapamento está entupido
+reparacion.suelta	Suelta lo que llevas	Drop what you are carrying	Solte o que está carregando
+reparacion.echar_miel	Echar miel al motor	Pour honey on the engine	Jogar mel no motor
+reparacion.meter_pina	Meter la piña en el escape	Stuff the pine cone in the exhaust	Enfiar a pinha no escapamento
+reparacion.escape_caliente	Ahora no: el escape está caliente	Not now: the exhaust is hot	Agora não: o escapamento está quente
+reparacion.acercate	Acércate más	Get closer	Chegue mais perto
+reparacion.pina_torre	Hay que subir: hagan torre o súbete a las cajas	You need height: make a tower or climb the crates	Precisa subir: façam torre ou suba nas caixas
+reparacion.miel_motor_carro	El motor aún está en el carro	The engine is still in the car	O motor ainda está no carro
+reparacion.miel_motor_mesa	El motor está en la mesa	The engine is on the bench	O motor está na bancada
+objetivo.miel_sigue_motor	Sigue el motor: ahí le echarán la miel	Follow the engine: that is where the honey goes	Siga o motor: é nele que vai o mel
+cinematica.saltar	Espacio: saltar	Space: skip	Espaço: pular
+reparacion.sabotea_miel_luego	Aquí va la miel cuando el motor esté en la mesa	Honey goes here once the engine is on the bench	O mel vai aqui quando o motor estiver na bancada
+reparacion.miel_aun_no	Aún no: escóndela hasta que el motor esté en la mesa	Not yet: hide it till the engine is on the bench	Ainda não: esconda até o motor estar na bancada
+objetivo.trampa_miel_roba	Roba la miel y ponla en un lugar seguro	Steal the honey and put it somewhere safe	Roube o mel e coloque em um lugar seguro
+objetivo.miel_esconde	Lleva la miel al escondite	Take the honey to the hiding place	Leve o mel para o esconderijo
+objetivo.f_escondite	Escondite	Hideout	Esconderijo
+objetivo.miel_escondida	La miel está a salvo: espera a que lleve el motor a la mesa	The honey is safe: wait till he takes the engine to the bench	O mel está seguro: espere ele levar o motor para a mesa
+objetivo.miel_saca_escondite	Saca la miel del escondite, aleja al campista y échasela al motor	Get the honey from the hideout, lure the camper away and pour it on the engine	Pegue o mel do esconderijo, afaste o campista e jogue no motor
+objetivo.tip_miel	Tip: las piedras y los cocos suelen tener un buen poder de convencimiento.	Tip: rocks and coconuts tend to be very persuasive.	Dica: pedras e cocos costumam ter um ótimo poder de convencimento.

@@ -156,9 +156,12 @@ namespace BetterTogether.Bot
             var best = Goal;
             var bestScore = _scores[(int)Goal] + (_held[(int)Goal] ? 0f : _settings.Momentum);
             var urgent = s.Stunned || s.CarryingGnome || s.SausageReady || s.Alerted;
+            // A goal the mission holds down (capped under the job) gives way without the usual margin: otherwise a held chase or
+            // investigation could never lose to the job (the cap is smaller than the margin).
+            var margin = urgent || _held[(int)Goal] ? 0f : _settings.SwitchMargin;
             for (var i = 0; i < Goals.Length; i++)
             {
-                if (_scores[i] > bestScore + (urgent ? 0f : _settings.SwitchMargin))
+                if (_scores[i] > bestScore + margin)
                 {
                     best = Goals[i];
                     bestScore = _scores[i];

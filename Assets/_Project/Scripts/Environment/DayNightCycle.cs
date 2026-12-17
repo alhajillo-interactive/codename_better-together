@@ -7,6 +7,10 @@ namespace BetterTogether.Environment
     /// Presentation of the day: the sky follows the match timer, from <c>_startTimeOfDay</c> when the match begins to
     /// <c>_endTimeOfDay</c> when it runs out. It owns no state; without a <see cref="MatchManager"/> in the scene the
     /// sky holds at <c>_startTimeOfDay</c> (or loops through the day slowly when <c>_loopWithoutMatch</c> is on).
+    /// With <c>_fixedLight</c> (Bryan, 2026-12-17: "la luz debe quedarse fija como está en Alturas, no vamos a usar cambios de luz")
+    /// the light never changes: the sky stays at the <see cref="SkyLighting"/> preview the scene was lit with, and the dusk and night
+    /// looks stay off. The clock itself (<see cref="TimeOfDay"/>, <see cref="DayProgress01"/>, <see cref="SecondsUntilNight"/>) still
+    /// follows the match timer for the HUD.
     /// </summary>
     [RequireComponent(typeof(SkyLighting))]
     public class DayNightCycle : MonoBehaviour
@@ -27,6 +31,8 @@ namespace BetterTogether.Environment
         [Min(1)][SerializeField] private float _loopDuration = 240f;
         [Tooltip("Testing scenes without a match manager: loop through the day instead of holding at the start.")]
         [SerializeField] private bool _loopWithoutMatch;
+        [Tooltip("Keep the light fixed at the sky's preview time (the look the scene was lit with): no sunset, no dusk, no night.")]
+        [SerializeField] private bool _fixedLight = true;
 
         private SkyLighting _lighting;
 
@@ -75,11 +81,16 @@ namespace BetterTogether.Environment
             }
         }
 
+        /// <summary>The light never changes with the clock (the sky stays at its preview time).</summary>
+        public bool FixedLight => _fixedLight;
+
         /// <summary>0 in full day, rising to 1 at nightfall over the dusk window; 1 during the night.</summary>
         public float Dusk01
         {
             get
             {
+                if (_fixedLight)
+                    return 0f;
                 if (IsNight)
                     return 1f;
 
@@ -92,6 +103,8 @@ namespace BetterTogether.Environment
         {
             get
             {
+                if (_fixedLight)
+                    return 0f;
                 var match = MatchManager.Instance;
                 if (match != null)
                     return Mathf.Clamp01((_nightSeconds - SecondsLeft(match)) / _nightFadeSeconds);
@@ -110,7 +123,7 @@ namespace BetterTogether.Environment
 
         private void LateUpdate()
         {
-            _lighting.SetTimeOfDay(TimeOfDay);
+            _lighting.SetTimeOfDay(_fixedLight ? _lighting.PreviewTimeOfDay : TimeOfDay);
         }
     }
 }

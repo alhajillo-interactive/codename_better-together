@@ -79,6 +79,37 @@ namespace BetterTogether.Tests
         }
 
         [Test]
+        public void Rage_WithAnAnnoyanceCeiling_AnnoyancesFillPastTheStage()
+        {
+            var rage = new CamperRage(35f, 20f, 2, 90f);
+            for (var i = 0; i < 12; i++)
+                rage.Add(4f);
+            Assert.AreEqual(48f, rage.Value, 0.001f, "every small annoyance shows, past the first stage");
+            rage.Add(500f);
+            Assert.AreEqual(90f, rage.Value, 0.001f, "only the disasters that win reach 100");
+            rage.OnDisaster(2);
+            Assert.AreEqual(100f, rage.Value, 0.001f);
+        }
+
+        [Test]
+        public void Rage_Calm_NeverGoesUnderWhatTheDisastersLeft()
+        {
+            var rage = new CamperRage(35f, 20f, 2, 90f);
+            rage.Add(30f);
+            rage.Calm(10f);
+            Assert.AreEqual(20f, rage.Value, 0.001f);
+            rage.Calm(100f);
+            Assert.AreEqual(0f, rage.Value, 0.001f);
+
+            rage.Add(20f);
+            rage.OnDisaster(1);
+            Assert.AreEqual(40f, rage.Value, 0.001f);
+            rage.Calm(100f);
+            Assert.AreEqual(35f, rage.Value, 0.001f, "the floor of one disaster");
+            Assert.AreEqual(1, rage.MilestoneMask & 1, "a milestone reached stays reached");
+        }
+
+        [Test]
         public void Rage_Effects_GrowWithRage()
         {
             Assert.AreEqual(1f, RageEffects.SpeedFactor(0f), 0.001f);

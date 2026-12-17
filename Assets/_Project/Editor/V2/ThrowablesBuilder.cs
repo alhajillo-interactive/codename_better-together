@@ -30,7 +30,7 @@ namespace BetterTogether.EditorTools.V2
         private enum Kind { Stone, Apple, Cone, Banana, Coconut, Corn }
 
         // Where each item rests (world, metres; snapped to the NavMesh). Away from the car (0, 0, 5), the work bench (-1, 0, -7.5),
-        // the oil (9, 0, 8), the hive (6, 0, -8) and the giant pine cone (-8, 0, -9), spread over both sides of the camp.
+        // the oil (9, 0, 8), the camper's chair by the bench and the giant pine cone (-8, 0, -9), spread over both sides of the camp.
         private static readonly (Kind kind, Vector3 at)[] Spots =
         {
             (Kind.Stone, new Vector3(4f, 0f, -3f)),

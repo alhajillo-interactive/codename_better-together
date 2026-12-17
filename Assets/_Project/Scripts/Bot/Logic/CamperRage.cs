@@ -8,6 +8,9 @@ namespace BetterTogether.Bot.Logic
     /// happened. A disaster adds <see cref="DisasterBonus"/> and never leaves the meter below StageSize × disasters. Each stage edge is
     /// a milestone; reaching one through an annoyance is a tantrum (a disaster plays its own). The owner replicates
     /// <see cref="Value"/> as a byte and calls <see cref="Restore"/> on a new master.
+    /// With an annoyance ceiling (the bot camper's default since the dynamic anger meter), small annoyances fill the meter a little at
+    /// a time up to that ceiling instead of one stage, so every prank shows; only the disasters that win take it to 100. Left alone,
+    /// <see cref="Calm"/> lowers it slowly, never under the floor the disasters left (<see cref="Floor"/>).
     /// </summary>
     public sealed class CamperRage
     {
@@ -16,12 +19,16 @@ namespace BetterTogether.Bot.Logic
         private readonly float _stage;
         private readonly float _disasterBonus;
         private readonly int _disastersToWin;
+        private readonly float _annoyanceCeiling;
 
-        public CamperRage(float stageSize = 35f, float disasterBonus = 20f, int disastersToWin = 2)
+        /// <param name="annoyanceCeiling">Highest rage the annoyances can reach before the disasters win (0 = one stage per disaster,
+        /// as at first).</param>
+        public CamperRage(float stageSize = 35f, float disasterBonus = 20f, int disastersToWin = 2, float annoyanceCeiling = 0f)
         {
             _stage = Math.Max(1f, stageSize);
             _disasterBonus = Math.Max(0f, disasterBonus);
             _disastersToWin = Math.Max(1, disastersToWin);
+            _annoyanceCeiling = Clamp(annoyanceCeiling, 0f, Max);
         }
 
         public float StageSize => _stage;
@@ -41,7 +48,12 @@ namespace BetterTogether.Bot.Logic
         public float Value01 => Value / Max;
 
         /// <summary>Highest rage reachable now: one stage per disaster, 100 once the match is lost for the camper.</summary>
-        public float Cap => Disasters >= _disastersToWin ? Max : Math.Min(Max, _stage * (Disasters + 1));
+        public float Cap => Disasters >= _disastersToWin ? Max
+            : _annoyanceCeiling > 0f ? Math.Min(Max, Math.Max(_annoyanceCeiling, _stage * Disasters))
+            : Math.Min(Max, _stage * (Disasters + 1));
+
+        /// <summary>Lowest rage <see cref="Calm"/> can bring him to: what the disasters left (stage × disasters, 100 once they won).</summary>
+        public float Floor => Math.Min(Cap, Disasters >= _disastersToWin ? Max : _stage * Disasters);
 
         /// <summary>0 calm, 1 angry, 2 furious: the stage the meter is in (the walk and idle of the animation).</summary>
         public int Tier => Value >= Threshold(2) ? 2 : Value >= Threshold(1) ? 1 : 0;
@@ -75,6 +87,18 @@ namespace BetterTogether.Bot.Logic
 
             Value = Clamp(Value + amount, 0f, Cap);
             return MarkMilestones();
+        }
+
+        /// <summary>
+        /// Left alone he calms down: lowers the rage by <paramref name="amount"/>, never under <see cref="Floor"/>. The milestones
+        /// reached stay reached (a tantrum never plays twice).
+        /// </summary>
+        public void Calm(float amount)
+        {
+            if (amount <= 0f || Value <= Floor)
+                return;
+
+            Value = Math.Max(Floor, Value - amount);
         }
 
         /// <summary>
