@@ -1,4 +1,5 @@
 using BetterTogether.Bot.Logic;
+using BetterTogether.Player;
 using BetterTogether.Repair;
 using Fusion;
 using UnityEngine;
