@@ -30,6 +30,8 @@ namespace BetterTogether.Bot
         SinMiel,
         CasiMiel,
         Ladrones,
+        CasiMotor,
+        MotorListo,
     }
 
     /// <summary>
@@ -120,6 +122,7 @@ namespace BetterTogether.Bot
             _restSaid = false;
             ResetSearch();
             ResetHoney();
+            ResetEngineWork();
         }
 
         private void ResetSearch()
@@ -823,6 +826,8 @@ namespace BetterTogether.Bot
             CampistaLinea.SinMiel => Loc.T("campistabot.sin_miel"),
             CampistaLinea.CasiMiel => Loc.T("campistabot.casi_miel"),
             CampistaLinea.Ladrones => Loc.T("campistabot.ladrones"),
+            CampistaLinea.CasiMotor => Loc.T("campistabot.casi_motor"),
+            CampistaLinea.MotorListo => Loc.T("campistabot.motor_listo"),
             _ => "",
         };
     }

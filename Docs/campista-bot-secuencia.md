@@ -27,13 +27,22 @@ Pedido por llamada; reemplaza los 35 s del desayuno.
 2. Regresa al carro, saca su miel, se sienta a desayunar y la deja en la mesita al lado de su silla.
 3. Se queda sentado vigilándola. Para quitársela, los gnomos tienen que distraerlo y alejarlo de la silla.
 4. Si los gnomos cogen la miel, al regresar ve que ya no está («¿¡Mi miel!? Bah…») y sigue con el aceite. Con la miel robada los gnomos pueden preparar la trampa del motor.
-5. Si en **5 minutos sentado** nadie se la quitó, se la come: los gnomos pierden esa travesura y él sigue con el aceite. Solo cuenta el tiempo en la silla; mientras lo distraen el reloj se para. A los 30 s del final avisa («Un ratito más y me la como…»). (Eran 2 minutos; Bryan pidió hasta 5 el 2026-12-17. La partida en AlturasRed dura 10 min para que quepa.)
+5. Si en **5 minutos sentado** nadie se la quitó, se la come: los gnomos pierden esa travesura y él sigue con el aceite. Solo cuenta el tiempo en la silla; mientras lo distraen el reloj se para. A los 30 s del final avisa («Un ratito más y me la como…»). (Eran 2 minutos; Bryan pidió hasta 5 el 2026-12-17.)
 
 En código: `CampistaBot._honeyWatchSeconds` (300) y `_honeyWarnSeconds` (30), con la regla en `Bot/Logic/HoneyWait.cs` y sus pruebas en `Tests/Editor/HoneyWaitAndLightEaseTests.cs`.
 
 - **Reloj visible** (2026-12-17): el tablero de los gnomos muestra cuánto le queda sentado (m:ss) junto a la misión mientras vigila la miel; se ve apagado cuando lo distraen (el reloj se para) y en rojo los últimos 30 s.
 - **Volver a la silla**: tras una distracción tiene 72 s para regresar a su silla (antes 24 s). Si tardaba más, dejaba la miel y seguía con el aceite el resto de la partida, mucho antes de los 5 minutos.
-- La partida en AlturasRed dura 10 min (`_matchDuration` 600 en el GameManager de la escena; Bryan, 2026-12-17; antes 6 min, donde la espera completa de 5 min no cabía).
+- La partida en AlturasRed dura **15 min** (`_matchDuration` 900 en el GameManager de la escena). Cuenta: salir y llevar el motor a la mesa (~1 min), desayuno con miel (hasta 5), aceite y herramientas (~1,5), trabajo en el motor (hasta 5), montar el motor y el acto de la piña (~2): unos 14,5 min con las dos esperas completas. Antes 6 min y luego 10 min, donde no cabían las dos.
+
+## Decisiones de Bryan (2026-12-17): el trabajo en el motor
+
+6. Con la miel ya resuelta (robada o comida) y el aceite y las herramientas en la mesa, el campista pasa **hasta 5 minutos** trabajando en el motor. Solo cuenta el tiempo en la mesa; si lo distraen, el reloj se para. A los 30 s del final avisa («Ya casi queda este motor…»).
+7. Mientras trabaja en el motor nadie puede echarle la miel: los gnomos tienen que alejarlo primero (lanzarle algo, que los persiga). Con él lejos se abre la ventana y se echa la miel; al volver, la reparación corta hace que estalle (Desastre).
+8. Si se acaban los 5 minutos sin miel en el motor, queda reparado («¡Listo el motor!»), los gnomos pierden esa travesura y él sigue con montarlo en el carro.
+9. Si la miel ya no se puede usar (se la comió o ya estalló) o ya está en el motor, la reparación es la de siempre (12 s de mantener).
+
+En código: `CampistaBot.EngineWork.cs` (`_engineWork`, `_engineWorkSeconds` 300, `_engineWarnSeconds` 30; reloj en red como el de la miel), la regla en `Bot/Logic/EngineWork.cs` (`IsLong`, `HoneyWindow`), la ventana en `CarRepair.WindowOpen` y sus pruebas en `Tests/Editor/EngineWorkTests.cs`. Los gnomos bot usan el mismo señuelo que en el desayuno: el que lleva la miel espera a distancia junto al motor y otro le lanza algo o lo provoca (`GnomeBotBrain.Lure.cs`). El tablero de los gnomos muestra el tiempo que le queda en el motor y les dice «Aleja al campista del motor y echa la miel». Solo aplica al campista bot; un campista humano repara como antes.
 
 ### Los gnomos bot y la miel
 

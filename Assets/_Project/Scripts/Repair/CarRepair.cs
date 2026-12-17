@@ -299,12 +299,29 @@ namespace BetterTogether.Repair
             return trap switch
             {
                 // Act 1: on the engine while it rests (in the car or on the bench), before it is repaired; closed once it blew.
-                TrapKind.Honey => (StepValue == RepairStep.TakeEngine && EngineInCar || StepValue == RepairStep.Repair && EngineOnBench)
-                                  && !ActSabotaged(1) && HoneyStageValue != HoneyStage.Eaten,
+                // Shut while the camper bot works at the engine (CampistaBot.EngineWork): the gnomes lure him away first.
+                TrapKind.Honey => EngineWork.HoneyWindow(
+                    (StepValue == RepairStep.TakeEngine && EngineInCar || StepValue == RepairStep.Repair && EngineOnBench)
+                    && !ActSabotaged(1) && HoneyStageValue != HoneyStage.Eaten,
+                    StepValue == RepairStep.Repair && CamperWorksOnEngine),
                 // Act 2: from the moment the engine is to be mounted until the car starts.
                 _ => (StepValue == RepairStep.MountEngine || StepValue == RepairStep.Start) && !Clogged && !ActSabotaged(2),
             };
         }
+
+        // The camper bot works at the engine right now (replicated, so every peer shows the same prompt).
+        private static bool CamperWorksOnEngine
+        {
+            get
+            {
+                var bot = BetterTogether.Bot.CampistaBot.Instance;
+                return bot != null && bot.WorkingOnEngine;
+            }
+        }
+
+        /// <summary>Master only, for the bot camper: the spot offers him the engine's repair itself (no trap to remove first).</summary>
+        public bool IsRepairAction(RepairSpot spot, Carryable held, bool seesTraps) =>
+            _isSpawned && spot != null && CleanupFor(spot, seesTraps) == Cleanup.None && BenchActionFor(spot, held) == BenchAction.Repair;
 
         /// <summary>
         /// The honey's act is still to be played (not planted, not blown, the engine not repaired yet). Its window can still be shut for
@@ -682,6 +699,7 @@ namespace BetterTogether.Repair
                     : IsArmed(TrapKind.Honey) ? Loc.T("reparacion.miel_puesta")
                     : ActSabotaged(1) ? Loc.T("reparacion.miel_estallo")
                     : HoneyStageValue == HoneyStage.Eaten ? Loc.T("reparacion.miel_comida")
+                    : StepValue == RepairStep.Repair && CamperWorksOnEngine ? Loc.T("reparacion.miel_alejalo")
                     : HoneyActOn ? Loc.T("reparacion.miel_espera")
                     : Loc.T("reparacion.miel_tarde"),
                 // At the hood or the bench without the engine (it moved): say where it is, not nothing.

@@ -269,6 +269,7 @@ namespace BetterTogether.Bot
                 return;
             RebuildBrain();
             AdoptHoneyState();
+            AdoptEngineWork();
         }
 
         private void RebuildBrain()
@@ -330,6 +331,7 @@ namespace BetterTogether.Bot
 
             var match = MatchManager.Instance;
             _seatedNow = false;
+            _workingNow = false;
             UpdateCarriedCollision();
             // The tutorial of the mushroom house holds the camper until the gnomes are out (MatchManager.Tutorial), and his routine
             // starts only when the gnomes open the burrow's door (P opens it in a development build).
@@ -342,6 +344,7 @@ namespace BetterTogether.Bot
                 NetSuspicion = SuspicionLevel.Unaware;
                 NetSeated = false;
                 StopHoneyWatchClock();
+                PublishEngineWork();
                 return;
             }
 
@@ -960,7 +963,7 @@ namespace BetterTogether.Bot
             // would move him in and out of reach and restart the hold forever.
             var position = spot.Position;
             var stand = spot.StandPosition;
-            var holding = _performUntil >= 0f;
+            var holding = _performUntil >= 0f || NetEngineWork;
             if (!holding)
             {
                 GoTo(stand, WorkSpeed);
@@ -982,6 +985,12 @@ namespace BetterTogether.Bot
 
             Stop();
             Face(position);
+            // Act 1 after the honey break: up to five minutes of work at the engine (CampistaBot.EngineWork), not a short hold.
+            if (LongEngineWork(spot, sees))
+            {
+                WorkOnEngine(spot, sees);
+                return;
+            }
             if (!Perform(_repair.BotHoldTime(spot, _held, sees), ActionAt(spot)))
                 return;
 
@@ -1409,6 +1418,7 @@ namespace BetterTogether.Bot
             NetSeated = _seatedNow;
             if (!_seatedNow)
                 StopHoneyWatchClock();
+            PublishEngineWork();
             NetCarry = _carrier.IsCarrying || IsHeavy(_held) ? CampistaCarga.Pesada : _held != null ? CampistaCarga.Ligera : CampistaCarga.Nada;
             var strongest = _senses.Best(SuspicionLevel.Curious);
             NetSuspicion = strongest != null ? strongest.Level : SuspicionLevel.Unaware;

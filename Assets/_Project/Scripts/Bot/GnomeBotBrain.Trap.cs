@@ -186,7 +186,9 @@ namespace BetterTogether.Bot
             // The camper by the spot: wait at a safe distance while somebody distracts him.
             if (!MayApproach(spot.Position, now))
             {
-                MoveNear(WaitPoint(spot.Position), now, dt);
+                // With the honey, and him working at the engine: standing ready there is what the lurer waits for (TickHoneyLure).
+                if (MoveNear(WaitPoint(spot.Position), now, dt) && trap == TrapKind.Honey)
+                    _honeyThiefReadyAt = now;
                 return true;
             }
 

@@ -13,6 +13,9 @@ namespace BetterTogether.Bot
     /// instead: once the thief stands ready it taunts him and walks into his view, on the side away from the thief, so he gets up to chase
     /// it (its own fear takes over as soon as it is in front of him). Master-local, nothing networked; the item scan, the throwing point
     /// and the bait point are worked out once per lure, nothing allocates per tick.
+    /// The same lure runs at the engine (Bryan, 2026-12-17): with the honey stolen and the camper working at the bench, the bot carrying
+    /// the honey waits at a safe distance (GnomeBotBrain.Trap) and the lurer throws or baits him away from the engine, so the honey
+    /// can go on it while he is off.
     /// </summary>
     public sealed partial class GnomeBotBrain
     {
@@ -171,7 +174,7 @@ namespace BetterTogether.Bot
 
             var facing = Flat(camper.transform.forward);
             if (facing.sqrMagnitude < 0.01f)
-                facing = Flat(repair.HoneyTablePoint - from);
+                facing = Flat(LureAnchor(repair, camper) - from);
             facing = facing.sqrMagnitude > 0.0001f ? facing.normalized : Vector3.forward;
             var distance = Mathf.Clamp(CloseFearRadius + LureFearMargin, LureThrowMin, LureThrowMax);
             _lureBaitFor = from;
@@ -187,10 +190,16 @@ namespace BetterTogether.Bot
             return _lureBaitPoint = from + facing * distance;
         }
 
-        // The honey break needs a lure: on his table, the camper bot guarding it from his chair.
+        // The honey act needs a lure: on his table, the camper bot guarding it from his chair; or, with the honey stolen, him working at
+        // the engine (the honey cannot go on it while he is there, CampistaBot.EngineWork).
         private static bool HoneyNeedsLure(CarRepair repair, CampistaBot camper) =>
-            camper != null && camper.IsPresentable && repair.HoneyBreakByBot && repair.HoneyActOn
-            && repair.HoneyState == HoneyStage.OnTable && camper.HoneyGuarding && camper.Seated;
+            camper != null && camper.IsPresentable && repair.HoneyActOn
+            && (repair.HoneyBreakByBot && repair.HoneyState == HoneyStage.OnTable && camper.HoneyGuarding && camper.Seated
+                || camper.WorkingOnEngine && repair.Step == RepairStep.Repair);
+
+        // What he guards right now: the engine on the bench while he works at it, else his honey's table.
+        private static Vector3 LureAnchor(CarRepair repair, CampistaBot camper) =>
+            camper.WorkingOnEngine && repair.Bench != null ? repair.Bench.Position : repair.HoneyTablePoint;
 
         private void EndLure(float now, float cooldown)
         {
@@ -216,7 +225,7 @@ namespace BetterTogether.Bot
             if (_lureFromSet && side == _lureFromSide && Flat(from - _lureFromFor).sqrMagnitude < 1f)
                 return _lureFrom;
 
-            var away = Flat(camper.PresentedPosition - repair.HoneyTablePoint);
+            var away = Flat(camper.PresentedPosition - LureAnchor(repair, camper));
             if (away.sqrMagnitude < 0.01f)
                 away = -Flat(camper.transform.forward);
             if (away.sqrMagnitude < 0.01f)

@@ -296,6 +296,8 @@ campistabot.sentado	Aquí nadie me quita la miel	Nobody takes my honey here	Aqui
 campistabot.sin_miel	¿¡Mi miel!? Bah…	My honey?! Bah…	Meu mel?! Aff…
 campistabot.casi_miel	Un ratito más y me la como…	A little longer and I'll eat it…	Mais um pouquinho e eu como…
 campistabot.ladrones	¿¡Mi miel!? ¡Ladrones!	My honey?! Thieves!	Meu mel?! Ladrões!
+campistabot.casi_motor	Ya casi queda este motor…	This engine is almost done…	Este motor está quase pronto…
+campistabot.motor_listo	¡Listo el motor!	Engine fixed!	Motor pronto!
 tecla.clic	Clic	Click	Clique
 tecla.clic_der	Clic der.	Right click	Clique dir.
 tecla.clic_central	Clic central	Middle click	Clique central
@@ -417,6 +419,7 @@ termometro.nivel2	Enojado	Angry	Bravo
 termometro.nivel3	¡Furioso!	Furious!	Furioso!
 reparacion.pina_acto2	Ahora no: la piña es para el Acto 2	Not now: the pine cone is for Act 2	Agora não: a pinha é para o Ato 2
 reparacion.miel_espera	Espera: el motor va a la mesa	Wait: the engine is going to the bench	Espere: o motor está indo para a mesa
+reparacion.miel_alejalo	Está trabajando en el motor: aléjalo primero	He is working on the engine: get him away first	Ele está mexendo no motor: afaste-o primeiro
 reparacion.sabotea_miel	Sabotea el motor con la miel del campista	Sabotage the engine with the camper's honey	Sabote o motor com o mel do campista
 reparacion.sabotea_miel_espera	Aquí va la miel: espera a que el campista la saque	The honey goes here: wait till he takes it out	O mel vai aqui: espere ele tirar o mel
 reparacion.sabotea_miel_pronto	Aquí va la miel: saldrá cuando el motor esté en la mesa	Honey goes here: it comes out once the engine is on the bench	O mel vai aqui: ele sai quando o motor estiver na bancada
@@ -464,6 +467,7 @@ objetivo.miel_roba_ya	¡Se levantó! Roba la miel de su mesita	He got up! Steal 
 objetivo.miel_roba	Roba la miel de la mesita del campista	Steal the honey from the camper's side table	Roube o mel da mesinha do campista
 objetivo.miel_libre	Nadie vigila la miel: róbala de su mesita	Nobody guards the honey: steal it from his side table	Ninguém vigia o mel: roube da mesinha
 objetivo.miel_cubre	Tu equipo tiene la miel: distrae al campista	Your team has the honey: keep the camper busy	Sua equipe tem o mel: distraia o campista
+objetivo.miel_alejalo	Aleja al campista del motor y echa la miel	Get the camper away from the engine, then pour the honey	Afaste o campista do motor e jogue o mel
 objetivo.coge_pina	Coge la piña gigante	Get the giant pine cone	Pegue a pinha gigante
 objetivo.ayuda_pina	Ayuda con la piña: hagan torre en el escape	Help with the cone: make a tower at the exhaust	Ajude com a pinha: façam torre no escapamento
 objetivo.bocina	Toca la bocina del carro para distraer al campista	Honk the car's horn to distract the camper	Toque a buzina do carro para distrair o campista

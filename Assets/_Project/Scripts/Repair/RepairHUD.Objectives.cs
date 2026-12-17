@@ -205,6 +205,10 @@ namespace BetterTogether.Repair
                 {
                     if (repair.WindowOpen(TrapKind.Honey))
                         return new Objective(Loc.T("objetivo.miel_echa"), RowHoney, Loc.T("objetivo.f_motor"), EnginePosition(repair));
+                    // He works at the engine (up to five minutes): it opens only once someone gets him away from it.
+                    var worker = BetterTogether.Bot.CampistaBot.Instance;
+                    if (repair.Step == RepairStep.Repair && worker != null && worker.WorkingOnEngine && repair.HoneyActOn)
+                        return new Objective(Loc.T("objetivo.miel_alejalo"), RowHoney, Loc.T("objetivo.f_motor"), EnginePosition(repair));
                     return repair.HoneyActOn
                         ? new Objective(Loc.T("objetivo.miel_espera"), RowHoney, Loc.T("objetivo.f_motor"), EnginePosition(repair))
                         : new Objective(Loc.T("objetivo.miel_tarde"), RowHoney);
@@ -430,12 +434,17 @@ namespace BetterTogether.Repair
         }
 
         // The gnomes' honey countdown (Bryan, 2026-12-17: the 5 minute wait has to be felt): how long the camper still sits before he
-        // eats it. It stops while a lure has him up (shown faded), and turns to the warning colour in the last seconds.
+        // eats it, then how long he still works at the engine before it is repaired without honey. It stops while a lure has him away
+        // (shown faded), and turns to the warning colour in the last seconds.
         private void UpdateHoneyClock(bool camper, CarRepair repair)
         {
             var bot = BetterTogether.Bot.CampistaBot.Instance;
-            var show = !camper && bot != null && repair.HoneyState == HoneyStage.OnTable && bot.HoneyGuarding && bot.HoneyWatchStarted
-                       && !bot.HoneyAboutToEat;
+            var breakfast = !camper && bot != null && repair.HoneyState == HoneyStage.OnTable && bot.HoneyGuarding && bot.HoneyWatchStarted
+                            && !bot.HoneyAboutToEat;
+            // Then his work on the engine: how long until it is repaired and the honey prank is lost.
+            var engine = !breakfast && !camper && bot != null && repair.Step == RepairStep.Repair && repair.HoneyActOn
+                         && !repair.IsArmed(TrapKind.Honey) && bot.EngineWorkStarted;
+            var show = breakfast || engine;
             if (_signTimer.gameObject.activeSelf != show)
             {
                 _signTimer.gameObject.SetActive(show);
@@ -444,8 +453,8 @@ namespace BetterTogether.Repair
             if (!show)
                 return;
 
-            var left = Mathf.CeilToInt(bot.HoneyWaitLeft);
-            var paused = !bot.HoneyClockRunning;
+            var left = Mathf.CeilToInt(breakfast ? bot.HoneyWaitLeft : bot.EngineWorkLeft);
+            var paused = breakfast ? !bot.HoneyClockRunning : !bot.EngineClockRunning;
             if (left == _timerShown && paused == _timerPaused)
                 return;
 
