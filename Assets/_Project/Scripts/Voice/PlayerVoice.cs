@@ -32,8 +32,9 @@ namespace BetterTogether.Voice
         private VoiceNetworkObject _voiceObject;
         private FusionVoiceClient _voiceClient;
         private bool _isLocalHuman;
+        private InputAction _toggleMicAction;
 
-        // Set with the mute key (M).
+        // Set with M or the gamepad's D-pad down.
         // Static on purpose: only the local player drives it, and it must survive a role respawn (gnome to camper or back),
         // which creates a new PlayerVoice instance; otherwise a muted player would be unmuted by the respawn.
         private static bool _muted;
@@ -41,6 +42,8 @@ namespace BetterTogether.Voice
         public static PlayerVoice Local { get; private set; }
 
         public VoiceChatSettings Settings => _settings;
+        public Key ToggleMicKey => _toggleMicKey;
+        public InputAction ToggleMicAction => _toggleMicAction;
         public bool IsMicOn => _voiceObject.RecorderInUse != null && !_muted;
 
         [Networked] public NetworkBool IsTalking { get; private set; }
@@ -70,6 +73,14 @@ namespace BetterTogether.Voice
             if (!_isLocalHuman)
                 return;
 
+            if (_toggleMicAction == null)
+            {
+                _toggleMicAction = new InputAction("ToggleMic", InputActionType.Button);
+                if (_toggleMicKey != Key.None)
+                    _toggleMicAction.AddBinding("<Keyboard>/" + _toggleMicKey.ToString().ToLowerInvariant());
+                _toggleMicAction.AddBinding("<Gamepad>/dpad/down");
+            }
+            _toggleMicAction.Enable();
             Local = this;
             _voiceClient = Runner.GetComponent<FusionVoiceClient>();
             if (_voiceClient == null)
@@ -85,6 +96,7 @@ namespace BetterTogether.Voice
 
         public override void Despawned(NetworkRunner runner, bool hasState)
         {
+            _toggleMicAction?.Disable();
             if (Local == this)
                 Local = null;
 
@@ -94,11 +106,11 @@ namespace BetterTogether.Voice
 
         private void Update()
         {
-            if (Local != this || Keyboard.current == null)
+            if (Local != this)
                 return;
 
             bool typing = FirstPersonCamera.IsTyping;
-            if (!typing && Keyboard.current[_toggleMicKey].wasPressedThisFrame)
+            if (!typing && _toggleMicAction != null && _toggleMicAction.WasPressedThisFrame())
                 _muted = !_muted;
 
             var recorder = _voiceObject.RecorderInUse;
@@ -108,6 +120,8 @@ namespace BetterTogether.Voice
             // The Recorder only applies a change when the value differs, so this per-frame set is cheap.
             recorder.TransmitEnabled = !_muted;
         }
+
+        private void OnDestroy() => _toggleMicAction?.Dispose();
 
         public override void FixedUpdateNetwork()
         {

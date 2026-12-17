@@ -33,14 +33,10 @@ namespace BetterTogether.UI
         [SerializeField] private GameObject _promptRoot;
         [Tooltip("Label inside the prompt panel.")]
         [SerializeField] private TMP_Text _promptText;
-        [Tooltip("Red warning at the top shown to a gnome the camper is looking at.")]
-        [SerializeField] private TMP_Text _watchedWarning;
 
         [Header("Style")]
         [Tooltip("Colour of the crosshair dot.")]
         [SerializeField] private Color _crosshairColor = new(1f, 1f, 1f, 0.8f); // ui-color-ok: serialized default for a world/scene-space graphic (tunable in the prefab), not themed text
-        [Tooltip("Colour of the 'the camper is looking at you' warning.")]
-        [SerializeField] private Color _watchedColor = new(1f, 0.25f, 0.2f); // ui-color-ok: serialized default for a world/scene-space graphic (tunable in the prefab), not themed text
 
         [Header("Behaviour")]
         [Tooltip("Seconds between prompt re-evaluations. The text is built from strings, so it is not rebuilt every frame.")]
@@ -86,18 +82,15 @@ namespace BetterTogether.UI
                      & HudSupport.Require(this, _helpIcon, nameof(_helpIcon))
                      & HudSupport.Require(this, _secondaryRoot, nameof(_secondaryRoot))
                      & HudSupport.Require(this, _secondaryText, nameof(_secondaryText))
-                     & HudSupport.Require(this, _secondaryIcon, nameof(_secondaryIcon))
-                     & HudSupport.Require(this, _watchedWarning, nameof(_watchedWarning));
+                     & HudSupport.Require(this, _secondaryIcon, nameof(_secondaryIcon));
             if (!_valid)
                 return;
 
             _crosshair.color = _crosshairColor;
             _crosshair.enabled = false;
-            _watchedWarning.color = _watchedColor;
             _helpIcon.preserveAspect = _secondaryIcon.preserveAspect = true;
             foreach (var graphic in _promptContainer.GetComponentsInChildren<Graphic>(true)) graphic.raycastTarget = false;
             ShowPrompts(default);
-            _watchedWarning.gameObject.SetActive(false);
             BuildMarker();
         }
 
@@ -156,15 +149,11 @@ namespace BetterTogether.UI
             if (Petrifiable.Local is { IsStone: true } or { IsLockedInCage: true })
             {
                 ShowPrompts(new PromptContent { HelpText = Loc.T("prompt.escapar"), HelpAction = "Player/Jump" });
-                HudSupport.SetActive(_watchedWarning.gameObject, false);
                 _nextRefresh = 0f;
                 HideMarker();
                 SetCrosshairFocus(false);
                 return;
             }
-
-            // C8.2: the "camper is looking at you" text is gone; GazeFeedbackHUD shows the three-level lens glint instead.
-            HudSupport.SetActive(_watchedWarning.gameObject, false);
 
             // A change in anything that decides the prompt forces an immediate refresh.
             if (DecidingStateChanged(local))
@@ -234,7 +223,6 @@ namespace BetterTogether.UI
         private void HideAll()
         {
             HudSupport.SetEnabled(_crosshair, false);
-            HudSupport.SetActive(_watchedWarning.gameObject, false);
             ShowPrompts(default);
             _shownText = null;
             _nextRefresh = 0f;

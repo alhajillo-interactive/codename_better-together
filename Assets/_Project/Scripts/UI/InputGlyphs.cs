@@ -48,6 +48,8 @@ namespace BetterTogether.UI
         public string InlineAction(TMP_Text label, InputAction action) =>
             InlineSprite(label, ForAction(action)) ?? $"[{ControlLabels.KeyText(action)}]";
 
+        public Sprite ForKeyboardKey(Key key) => key == Key.None ? null : ForPath("<Keyboard>/" + key);
+
         public string InlineKey(TMP_Text label, string key) => InlineSprite(label, ForPath("<Keyboard>/" + key));
 
         private string InlineSprite(TMP_Text label, Sprite sprite)

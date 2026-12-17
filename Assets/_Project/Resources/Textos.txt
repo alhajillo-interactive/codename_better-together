@@ -263,8 +263,8 @@ camara.sin_placas	Sin placas	No plates	Sem chapas
 camara.disparar_una	{0} · Disparar  ·  {1} placa	{0} · Shoot  ·  {1} plate	{0} · Disparar  ·  {1} chapa
 camara.disparar	{0} · Disparar  ·  {1} placas	{0} · Shoot  ·  {1} plates	{0} · Disparar  ·  {1} chapas
 camara.enjaulado	Enjaulado · prepárate para escapar	Caged · get ready to escape	Enjaulado · prepare-se para escapar
-hud.micro_abierto	Micro abierto · M	Mic on · M	Microfone ligado · M
-hud.micro_apagado	Micro apagado · M	Mic off · M	Microfone desligado · M
+hud.micro_abierto	Activo	On	Ativo
+hud.micro_apagado	Silenciado	Muted	Silenciado
 ping.ayuda	¡Ayuda!	Help!	Socorro!
 ping.ven	Ven aquí	Come here	Vem aqui
 ping.distrae	Distrae	Distract	Distraia

@@ -4,6 +4,7 @@ using BetterTogether.Gaze;
 using BetterTogether.Interaction;
 using BetterTogether.Match;
 using BetterTogether.Player;
+using BetterTogether.Voice;
 using PrimeTween;
 using TMPro;
 using UnityEngine;
@@ -12,7 +13,7 @@ using UnityEngine.UI;
 namespace BetterTogether.UI
 {
     /// <summary>
-    /// Top-right row (gnome only) with the two other gnomes: an icon per teammate that tells at a glance whether it is free,
+    /// Teammate grid (gnome only): an icon per teammate that tells at a glance whether it is free,
     /// frozen, carried or caged, plus its name. Purely presentation: everything is derived from replicated state
     /// (<see cref="Petrifiable"/>, <see cref="GnomeCapture"/>), so a late joiner sees the current state and no old pulses.
     /// Slots keep their teammate for the whole match unless someone joins or leaves.
@@ -36,6 +37,7 @@ namespace BetterTogether.UI
             public Petrifiable Gnome;
             public GnomeCapture Capture;
             public PlayerCharacter Character;
+            public PlayerVoice Voice;
             public string Name;
             public float NameUntil;
             public float NextNameRead;
@@ -45,8 +47,10 @@ namespace BetterTogether.UI
         {
             public RectTransform Root;
             public Image Icon;
+            public Sprite GnomeIcon;
             public RectTransform IconRect;
             public TMP_Text Name;
+            public CanvasGroup Group;
             public Mate Mate;
             public bool HasShown;
             public State ShownState;
@@ -58,12 +62,18 @@ namespace BetterTogether.UI
         }
 
         [Header("Slots")]
+        [Tooltip("Reusable teammate slot prefab. Its Icon and NameBG/Name fill the grid on this object.")]
+        [SerializeField] private RectTransform _slotPrefab;
         [Tooltip("The fixed slots (root of each: icon + name).")]
         [SerializeField] private RectTransform[] _slotRoots;
         [Tooltip("Icon image of each slot, same order as the slot roots.")]
         [SerializeField] private Image[] _icons;
         [Tooltip("Name label of each slot, same order as the slot roots.")]
         [SerializeField] private TMP_Text[] _names;
+
+        [Header("Voice")]
+        [SerializeField, Range(0f, 1f)] private float _idleAlpha = 0.6f;
+        [SerializeField, Range(0f, 1f)] private float _talkingAlpha = 1f;
 
         [Header("Feel")]
         [Tooltip("Opacity of the icon of a free teammate.")]
@@ -78,44 +88,68 @@ namespace BetterTogether.UI
         [SerializeField] private float _pulseSeconds = 0.2f;
 
         private readonly Dictionary<ParticipantId, Mate> _mates = new();
-        private Slot[] _slots;
+        private readonly List<Slot> _slots = new();
 
         private static UiTheme Theme => UiTheme.Safe;
 
         private void Awake()
         {
+            if (_slotPrefab != null)
+            {
+                var icon = _slotPrefab.Find("Icon")?.GetComponent<Image>();
+                var nameLabel = _slotPrefab.Find("NameBG/Name")?.GetComponent<TMP_Text>();
+                if (icon == null || nameLabel == null)
+                {
+                    Debug.LogError("[TeammatesHUD] The slot prefab needs Icon (Image) and NameBG/Name (TMP_Text).", this);
+                    enabled = false;
+                }
+                return;
+            }
+
+            // Existing HUDs can keep their authored slots until they adopt the shared prefab.
             var count = _slotRoots != null ? _slotRoots.Length : 0;
             if (count == 0 || _icons == null || _icons.Length < count || _names == null || _names.Length < count)
             {
-                Debug.LogError("[TeammatesHUD] Slots are not wired; run GnoMore/Construir HUD de juego.", this);
+                Debug.LogError("[TeammatesHUD] Assign the teammate slot prefab or the existing slot references.", this);
                 enabled = false;
                 return;
             }
 
-            _slots = new Slot[count];
             for (var i = 0; i < count; i++)
             {
-                var icon = _icons[i];
-                _slots[i] = new Slot
-                {
-                    Root = _slotRoots[i],
-                    Icon = icon,
-                    IconRect = icon.rectTransform,
-                    Name = _names[i],
-                };
-
-                icon.raycastTarget = false;
-                _slots[i].Badge = BuildBadge(icon.rectTransform);
-                SetSlotActive(_slots[i], false);
+                if (_slotRoots[i] != null && _icons[i] != null && _names[i] != null)
+                    AddSlot(_slotRoots[i], _icons[i], _names[i]);
             }
+        }
+
+        private Slot AddSlot(RectTransform root, Image icon, TMP_Text nameLabel)
+        {
+            var group = root.GetComponent<CanvasGroup>();
+            if (group == null) group = root.gameObject.AddComponent<CanvasGroup>();
+            group.alpha = _idleAlpha;
+            group.interactable = false;
+            group.blocksRaycasts = false;
+            var slot = new Slot
+            {
+                Root = root,
+                Icon = icon,
+                GnomeIcon = icon.sprite,
+                IconRect = icon.rectTransform,
+                Name = nameLabel,
+                Group = group,
+                Badge = BuildBadge(icon.rectTransform),
+            };
+            icon.raycastTarget = false;
+            icon.preserveAspect = true;
+            nameLabel.raycastTarget = false;
+            _slots.Add(slot);
+            SetSlotActive(slot, false);
+            return slot;
         }
 
         private void OnDisable()
         {
-            if (_slots == null)
-                return;
-
-            for (var i = 0; i < _slots.Length; i++)
+            for (var i = 0; i < _slots.Count; i++)
                 _slots[i].Pulse.Stop();
         }
 
@@ -130,7 +164,7 @@ namespace BetterTogether.UI
             DropGoneMates();
             AssignNewMates();
 
-            for (var i = 0; i < _slots.Length; i++)
+            for (var i = 0; i < _slots.Count; i++)
                 Refresh(_slots[i]);
         }
 
@@ -147,7 +181,7 @@ namespace BetterTogether.UI
 
         private void ReleaseAll()
         {
-            for (var i = 0; i < _slots.Length; i++)
+            for (var i = 0; i < _slots.Count; i++)
                 ClearSlot(_slots[i]);
 
             if (_mates.Count > 0)
@@ -157,7 +191,7 @@ namespace BetterTogether.UI
         // A slot whose gnome left (or is no longer available) is freed; the others keep their place.
         private void DropGoneMates()
         {
-            for (var i = 0; i < _slots.Length; i++)
+            for (var i = 0; i < _slots.Count; i++)
             {
                 var slot = _slots[i];
                 var mate = slot.Mate;
@@ -223,9 +257,11 @@ namespace BetterTogether.UI
         {
             gnome.TryGetComponent<GnomeCapture>(out var capture);
             gnome.TryGetComponent<PlayerCharacter>(out var character);
+            gnome.TryGetComponent<PlayerVoice>(out var voice);
             mate.Gnome = gnome;
             mate.Capture = capture;
             mate.Character = character;
+            mate.Voice = voice;
         }
 
         // A participant that has no slot takes the first free one, lowest participant first so the order is the same on
@@ -264,12 +300,14 @@ namespace BetterTogether.UI
 
                 gnome.TryGetComponent<GnomeCapture>(out var capture);
                 gnome.TryGetComponent<PlayerCharacter>(out var character);
+                gnome.TryGetComponent<PlayerVoice>(out var voice);
                 var mate = new Mate
                 {
                     Participant = id,
                     Gnome = gnome,
                     Capture = capture,
                     Character = character,
+                    Voice = voice,
                     NameUntil = Time.unscaledTime + NameRefreshWindow,
                     NextNameRead = Time.unscaledTime + NameRefreshInterval,
                 };
@@ -287,13 +325,16 @@ namespace BetterTogether.UI
 
         private Slot FreeSlot()
         {
-            for (var i = 0; i < _slots.Length; i++)
+            for (var i = 0; i < _slots.Count; i++)
             {
                 if (_slots[i].Mate == null)
                     return _slots[i];
             }
 
-            return null;
+            if (_slotPrefab == null) return null;
+            var root = Instantiate(_slotPrefab, transform, false);
+            root.name = _slotPrefab.name + " " + (_slots.Count + 1);
+            return AddSlot(root, root.Find("Icon").GetComponent<Image>(), root.Find("NameBG/Name").GetComponent<TMP_Text>());
         }
 
         private static State StateOf(Mate mate)
@@ -318,6 +359,11 @@ namespace BetterTogether.UI
             var mate = slot.Mate;
             if (mate == null)
                 return;
+
+            var voice = mate.Voice;
+            var talking = voice != null && voice.Object != null && voice.Object.IsValid && voice.IsTalking;
+            var alpha = talking ? _talkingAlpha : _idleAlpha;
+            if (!Mathf.Approximately(slot.Group.alpha, alpha)) slot.Group.alpha = alpha;
 
             // The name can arrive after the gnome spawns: it is read again for a few seconds, and written only if it changed.
             var now = Time.unscaledTime;
@@ -364,7 +410,8 @@ namespace BetterTogether.UI
         private void ApplyLook(Slot slot, State state)
         {
             var theme = Theme;
-            var sprite = theme.Icon(state == State.Caged ? UiIcon.Cage : UiIcon.Gnome);
+            var sprite = state == State.Caged ? theme.Icon(UiIcon.Cage)
+                : slot.GnomeIcon != null ? slot.GnomeIcon : theme.Icon(UiIcon.Gnome);
             slot.Icon.sprite = sprite;
             slot.Icon.enabled = sprite != null;
 

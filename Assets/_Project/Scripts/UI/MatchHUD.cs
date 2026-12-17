@@ -222,7 +222,7 @@ namespace BetterTogether.UI
             }
 
             SetAnnouncerAlpha(0f);
-            _waiting.gameObject.SetActive(false);
+            if (_waiting != null) _waiting.gameObject.SetActive(false);
             _endScreen.SetActive(false);
 
             if (_endScores == null && _endSubtitle != null)
@@ -860,6 +860,7 @@ namespace BetterTogether.UI
 
         private void UpdateWaiting(MatchManager match, MatchPhase phase)
         {
+            if (_waiting == null) return;
             // The lobby screen already says who is missing and who starts: the HUD's own line would sit on top of the room code.
             var flow = LobbyFlow.Instance;
             // Once the door is open, whoever is still inside sees how many are out and how long until they are moved out.
