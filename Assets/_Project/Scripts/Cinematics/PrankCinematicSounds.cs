@@ -24,6 +24,9 @@ namespace BetterTogether.Cinematics
         [Tooltip("Buzz of the swarm, looped while the bees are out (a seamless loop works best).")]
         public AudioClip BuzzLoop;
 
+        [Tooltip("The jet of honey leaving the engine (a wet 'splort').")]
+        public SoundCue Squirt;
+
         private static PrankCinematicSounds _loaded;
         private static bool _tried;
 

@@ -33,15 +33,18 @@ Si se salta la cinemática, no sale el sello. La vibración solo se siente en qu
 - **Juice: the stare and the bolt**: `Stare At`, `Stare Seconds`, `Stare Spin`, `Yelp Cue`, `Flail Arms`, `Flail Raise`, `Flail Speed`, `Stare Rumble`, `Bolt Rumble`.
 - **Bees**: `Bees After Hit` (1,1 → 0,95), `Bee Stagger` (0,7 → 0,45), `Bee Travel Seconds` (0,9 → 0,8), `Bee Arrive From` (dispersión 1,6 → 0,7 m: llegan como enjambre), `Buzz Pitch` (tono en la mirada y en la persecución).
 - **Comic stamp at the end**: `Stamp` (activar), `Stamp Key` (texto en `Resources/Textos.txt`, clave `cinematica.sello_miel`), `Stamp Lead`, `Stamp Slam`, `Stamp From`, `Stamp Tilt`, `Stamp Size`, `Stamp Anchor`, `Stamp Cue`, `Stamp Rumble`.
-- Sonidos por defecto: `Resources/PrankCinematicSounds` (Splat = SFX_BalloonSplash, Yelp = SFX_StrainCamper, Stamp = SFX_StatuePlace, Buzz Loop = swarm.wav, Drip vacío). Un sonido puesto en el componente gana sobre estos.
+- Sonidos por defecto: `Resources/PrankCinematicSounds`. Desde el 17 dic 2026 (pedido de Bryan: "le hacen falta efectos de sonido") son propios, sintetizados con `Tools/generate-sfx.py` (`python Tools/generate-sfx.py honey_splat honey_drip honey_squirt camper_yelp comic_stamp bee_buzz_loop`) y en 2D, para que suenen igual en todos los planos: Squirt = SFX_HoneySquirt (el chorro sale del motor), Splat = SFX_HoneySplat (golpe espeso y pegajoso), Drip = SFX_HoneyDrip ("plip"), Yelp = SFX_CamperYelp ("¡AAAH!" de caricatura), Stamp = SFX_ComicStamp ("¡tunk!" del sello), Buzz Loop = bee_buzz_loop.wav (2 s, loop sin corte, casi 2D). Un sonido puesto en el componente gana sobre estos. `GnoMore/Construir sonidos generados` los vuelve a importar.
+
+### Cara cubierta de miel (17 dic 2026)
+
+Pedido de Bryan: "quiero que la cara esté llena de miel ... cubierta por una capa delante de miel, así como medio naranja ... semi-transparentosa, casi no tanta transparencia". No cambia la cámara ni los planos.
+
+- `PrankCinematic.HoneyCoat.cs` + shader `Resources/Shaders/HoneyCoat.shader` (GnoMore/HoneyCoat): desde el splat, los mismos meshes del campista se dibujan otra vez encima con una capa ámbar brillante, un poco separada de la piel, solo dentro de una bola alrededor de la cara que crece desde el splat y chorrea hacia abajo. No toca sus materiales.
+- Se va (fundido) cuando termina la cinemática, así que si la partida sigue ya no la tiene. Las gotas sueltas de antes siguen encima.
+- Inspector del componente `PrankCinematic`, sección **Honey coat on his face**: `Honey Coat` (activar), `Coat Color`, `Coat Opacity` (0,82), `Coat Radius` (0,17 m), `Coat Depth`, `Coat Spread Seconds`, `Coat Front Bias`, `Coat Drip`, `Coat Gloss`, `Coat Thickness`, `Coat Fade Seconds`.
 
 ### Lo que falta (assets)
 
-- **Zumbido en loop sin corte**: hoy se usa `swarm.wav` (1,4 s, hecho para sonar una vez); puede notarse el corte al repetirse.
-- **Grito del campista**: no hay; se usa `strain_camper.wav` (un quejido) de relleno.
-- **"Plip" de la gota**: no hay sonido; el gancho `Drip` está vacío.
-- **Sonido de sello**: se usa `SFX_StatuePlace` de relleno; conviene un "¡tunk!" de sello.
-- **Splat de miel**: se usa el globo de agua; uno más espeso y pegajoso quedaría mejor.
 - **Animaciones**: no hay clip de correr con los brazos arriba ni de ojos abiertos (el modelo no tiene blendshapes). Los brazos se agitan por código encima de la carrera; los ojos quedan pendientes de arte.
 
 ## Auditoría (17 dic 2026)

@@ -12,8 +12,9 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 99913a87c5d64699b5993315538ea3ed, type: 3}
   m_Name: PrankCinematicSounds
   m_EditorClassIdentifier: Assembly-CSharp::BetterTogether.Cinematics.PrankCinematicSounds
-  Splat: {fileID: 11400000, guid: 21ad293af7b996e4892977b272748726, type: 2}
-  Drip: {fileID: 0}
-  Yelp: {fileID: 11400000, guid: 790d799f419f5844987d1cd9933c77b4, type: 2}
-  Stamp: {fileID: 11400000, guid: b0c0417b3bd141448921a639f296f078, type: 2}
-  BuzzLoop: {fileID: 8300000, guid: f52be8a46e0090e429387899b28d2741, type: 3}
+  Splat: {fileID: 11400000, guid: 778143e4506f44258c4210a4552c37fd, type: 2}
+  Drip: {fileID: 11400000, guid: 886a309955db4beeb2649d3a8f935238, type: 2}
+  Yelp: {fileID: 11400000, guid: d86db735635a4130b31715f2ad2c3d5e, type: 2}
+  Stamp: {fileID: 11400000, guid: 448befa2d81e413ebef5cab043547801, type: 2}
+  BuzzLoop: {fileID: 8300000, guid: afc96c71ab0a4d8697a5a2042ddba730, type: 3}
+  Squirt: {fileID: 11400000, guid: a16dc5cca1c141ea9254ef74675267c1, type: 2}

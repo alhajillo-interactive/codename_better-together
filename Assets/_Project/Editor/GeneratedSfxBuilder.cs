@@ -87,6 +87,12 @@ namespace BetterTogether.EditorTools
             new("SFX_RabbitHole", "rabbit_hole", 0.6f, true, 14f, 0.1f, 0.06f),
             new("SFX_StatuePlace", "statue_place", 0.5f, true, 10f, 0.1f, 0.06f),
             new("SFX_StatueBoom", "statue_boom", 1f, true, 34f, 0.1f, 0.05f),
+            // The honey cinematic (2D: heard the same in every shot). The swarm loop (bee_buzz_loop) is a clip, not a cue.
+            new("SFX_HoneySplat", "honey_splat", 1f, false, 20f, 0.2f, 0.04f),
+            new("SFX_HoneyDrip", "honey_drip", 0.7f, false, 20f, 0.1f, 0.08f),
+            new("SFX_HoneySquirt", "honey_squirt", 0.85f, false, 20f, 0.2f, 0.05f),
+            new("SFX_CamperYelp", "camper_yelp", 0.9f, false, 20f, 0.5f, 0.03f),
+            new("SFX_ComicStamp", "comic_stamp", 1f, false, 20f, 0.3f, 0.02f),
         };
 
         [MenuItem("GnoMore/Construir sonidos generados")]

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Synthesises the game's placeholder-free sound effects into Assets/_Project/Audio/SFX/Clips/Generated.
 
-Usage: python Tools/generate-sfx.py
+Usage: python Tools/generate-sfx.py [clip names...]   (no names = every clip)
 Every sound is made from noise, tones and struck-object resonances, so the project owns them outright. The output is
 deterministic: the same script gives the same files. Only numpy is required. GeneratedSfxBuilder.cs turns them into cues.
 """
@@ -345,6 +345,111 @@ def ui_hover():
     return modal(0.05, [(2100, 0.008, 0.5)])
 
 
+# ------------------------------------------------------------------ Honey cinematic (each with its own seed, so --only gives the
+# same file as a full run)
+
+def reseed(seed):
+    global rng
+    rng = np.random.default_rng(seed)
+
+
+def saw(d, f0, f1=None, harmonics=24, vibrato=0.0, vibrato_rate=6.0):
+    """Band-limited sawtooth gliding from f0 to f1, with an optional vibrato (fraction of the pitch)."""
+    f1 = f0 if f1 is None else f1
+    t = times(d)
+    freq = (f0 + (f1 - f0) * t / d) * (1.0 + vibrato * np.sin(2 * np.pi * vibrato_rate * t))
+    phase = 2 * np.pi * np.cumsum(freq) / SR
+    out = np.zeros(len(t))
+    for k in range(1, harmonics + 1):
+        out += np.sin(k * phase) / k * (k * freq < SR * 0.45)
+    return out
+
+
+def formants(x, peaks):
+    """Shapes a buzz into a vowel: (centre Hz, width Hz, level) resonances, applied by FFT."""
+    spectrum = np.fft.rfft(x)
+    freqs = np.fft.rfftfreq(len(x), 1.0 / SR)
+    gain = np.zeros(len(freqs))
+    for centre, width, level in peaks:
+        gain += level * np.exp(-(((freqs - centre) / width) ** 2))
+    return np.fft.irfft(spectrum * gain, len(x))
+
+
+def honey_splat():
+    """Thick, sticky splat: a low wet thud, a short smack and slow gloopy bubbles."""
+    reseed(91001)
+    d = 0.75
+    smack = attack(band(noise(d), 180, 2600) * decay(d, 0.07), 0.002)
+    body = thud(0.3, 170, 55, 0.09) * 1.3
+    gloop = bubbles(0.55, 9, 140, 380) * 0.55
+    squelch = swept_noise(0.4, 900, 250, 220) * decay(0.4, 0.14) * 0.9
+    return mix(d, (0.0, smack), (0.0, body), (0.05, squelch), (0.12, gloop))
+
+
+def honey_drip():
+    """A fat drop letting go and landing: the classic rising 'plip'."""
+    reseed(91002)
+    d = 0.22
+    plip = tone(0.07, 520, 1500, 0.5) * np.hanning(int(0.07 * SR)) ** 0.7
+    ring = modal(0.15, [(1450, 0.03, 0.35), (2900, 0.01, 0.1)])
+    return mix(d, (0.0, plip), (0.05, ring))
+
+
+def honey_squirt():
+    """The jet leaving the engine: a wet 'splort' rising in pitch, with a gurgle."""
+    reseed(91003)
+    d = 0.45
+    jet = swept_noise(d, 250, 1500, 300) * np.hanning(int(d * SR)) ** 0.8
+    gurgle = bubbles(0.3, 7, 180, 420, rising=True) * 0.6
+    return mix(d, (0.0, jet), (0.03, gurgle), (0.0, thud(0.12, 140, 70, 0.04) * 0.5))
+
+
+def camper_yelp():
+    """His cartoon 'AAAH!' as he bolts: a wobbling vowel that cracks up and falls away."""
+    reseed(91004)
+    d = 0.95
+    t = times(d)
+    voice = saw(d, 330, 250, 30, vibrato=0.035, vibrato_rate=7.5)
+    crack = saw(0.18, 340, 560, 30) * np.hanning(int(0.18 * SR))
+    voice = mix(d, (0.0, voice), (0.0, crack * 0.9))
+    vowel = formants(voice, [(820, 120, 1.0), (1220, 150, 0.7), (2700, 260, 0.35)])
+    breath = band(noise(d), 1500, 6000) * 0.05
+    envelope = np.clip(t / 0.03, 0, 1) * np.clip((d - t) / 0.35, 0, 1) ** 1.5
+    return (vowel + breath) * envelope
+
+
+def comic_stamp():
+    """The stamp slamming onto the screen: a heavy wooden 'THUNK' with a paper slap."""
+    reseed(91005)
+    d = 0.5
+    slap = hit(0.06, 1500, 8000, 0.008, 0.8)
+    wood_hit = modal(0.4, [(210, 0.09, 1.0), (470, 0.05, 0.5), (1150, 0.02, 0.3)])
+    boom = thud(0.45, 130, 42, 0.12) * 1.1
+    return mix(d, (0.0, slap), (0.0, wood_hit), (0.0, boom))
+
+
+def bee_buzz_loop():
+    """A swarm, seamless: every pitch, flutter and drift fits a whole number of times in the loop, and the noise is circular."""
+    reseed(91006)
+    d = 2.0
+    t = times(d)
+    out = np.zeros(len(t))
+    for k in range(7):
+        base = round(rng.uniform(170, 270) * d) / d
+        drift_rate = (1 + k % 3) / d
+        drift = 0.03 * np.sin(2 * np.pi * drift_rate * t + rng.uniform(0, 6.28))
+        flutter_rate = round(rng.uniform(28, 42) * d) / d
+        flutter = 0.6 + 0.4 * np.sin(2 * np.pi * flutter_rate * t + rng.uniform(0, 6.28))
+        # The drift integrates to a whole number of cycles too (sine over whole periods), so the phase meets itself.
+        phase = 2 * np.pi * np.cumsum(base * (1.0 + drift)) / SR
+        voice = np.zeros(len(t))
+        for h in range(1, 12):
+            voice += np.sin(h * phase) / h
+        out += voice * flutter * rng.uniform(0.6, 1.0)
+    hiss = band(noise(d), 400, 3500) * 0.25
+    return band(out, 140, 4500) + hiss
+
+
 CLIPS = {
     "photo_shutter": shutter, "photo_raise": photo_raise, "photo_dry": photo_dry, "photo_ready": photo_ready,
     "photo_hit": photo_hit, "locked_tick": locked_tick,
@@ -369,14 +474,20 @@ CLIPS = {
     "watched": watched, "break_press": break_press, "break_free": break_free,
     "butterfly_catch": butterfly_catch, "mission_step": mission_step, "mission_complete": mission_complete, "swarm": swarm,
     "horn": horn, "rabbit_hole": rabbit_hole, "statue_place": statue_place, "statue_boom": statue_boom,
+    "honey_splat": honey_splat, "honey_drip": honey_drip, "honey_squirt": honey_squirt, "camper_yelp": camper_yelp,
+    "comic_stamp": comic_stamp, "bee_buzz_loop": bee_buzz_loop,
 }
+
+# Loops keep their last samples (no fade-out), so the end meets the start.
+LOOPS = {"bee_buzz_loop"}
 
 
 def write(name, signal):
     peak = np.max(np.abs(signal))
     signal = signal / peak * PEAK
-    fade = min(len(signal) // 4, int(0.01 * SR))
-    signal[-fade:] *= np.linspace(1.0, 0.0, fade)
+    if name not in LOOPS:
+        fade = min(len(signal) // 4, int(0.01 * SR))
+        signal[-fade:] *= np.linspace(1.0, 0.0, fade)
     path = os.path.join(OUT, name + ".wav")
     with wave.open(path, "wb") as out:
         out.setnchannels(1)
@@ -387,8 +498,13 @@ def write(name, signal):
 
 
 def main():
+    """All clips, or only the ones named: python Tools/generate-sfx.py honey_splat honey_drip"""
+    import sys
+    only = set(sys.argv[1:])
     os.makedirs(OUT, exist_ok=True)
     for name, make in CLIPS.items():
+        if only and name not in only:
+            continue
         length, rms = write(name, make())
         print("{:20s} {:.2f} s  rms {:.3f}".format(name, length, rms))
 

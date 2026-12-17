@@ -153,7 +153,7 @@ namespace BetterTogether.Cinematics
         private float _showRealStart;  // Time.time at the start (the stare and the bolt keep the bot's real time).
         private float _beeSpin;        // The swarm's circling, integrated (so it can slow down for the stare without a jump).
         private float _swarmSize;      // Smoothed share of the bees that are out (the buzz grows with it).
-        private bool _stareCued, _boltCued, _dripCued;
+        private bool _stareCued, _boltCued, _dripCued, _squirtCued;
         private Transform _anchor;
         private Vector3 _faceAnchor;
         private Transform _fallingDrop;
@@ -185,11 +185,12 @@ namespace BetterTogether.Cinematics
             _showRealStart = Time.time;
             _beeSpin = 0f;
             _swarmSize = 0f;
-            _stareCued = _boltCued = _dripCued = false;
+            _stareCued = _boltCued = _dripCued = _squirtCued = false;
             _showOn = true;
             _showRoot.gameObject.SetActive(true);
             _fallingDrop.gameObject.SetActive(false);
             TakeBody(camper);
+            BeginHoneyCoat(camper);
 
             // The camera's side of his face (the close-up's planned angle; PrankCinematic.Run re-aims it at the angle it really
             // picks, AimHoney), so the honey covers what we see.
@@ -330,6 +331,7 @@ namespace BetterTogether.Cinematics
             UpdateJet(sinceHit);
             UpdateSplash(sinceHit);
             var honeyOn = UpdateHoney(sinceHit);
+            UpdateHoneyCoat(sinceHit, camper);
             UpdateDripFall(sinceHit);
             var beesOn = UpdateBees(sinceHit, now, real, dt);
             UpdateBeats(real, camper);
@@ -516,6 +518,15 @@ namespace BetterTogether.Cinematics
         {
             if (_jet.Length == 0)
                 return;
+
+            // The jet leaves the engine with a wet 'splort'.
+            if (!_squirtCued && sinceHit + _jetSeconds >= 0f)
+            {
+                _squirtCued = true;
+                var squirt = Sounds != null ? Sounds.Squirt : null;
+                if (squirt != null)
+                    squirt.PlayAt(_jetFrom);
+            }
 
             var face = _anchor.TransformPoint(_faceAnchor);
             var spacing = 0.035f;
@@ -732,7 +743,8 @@ namespace BetterTogether.Cinematics
                 _buzz.outputAudioMixerGroup = AudioManager.SfxGroup;
                 _buzz.loop = true;
                 _buzz.playOnAwake = false;
-                _buzz.spatialBlend = 1f;
+                // Mostly 2D: a cinematic sound, heard as well in the wide shot as in the close-up.
+                _buzz.spatialBlend = 0.35f;
                 _buzz.minDistance = 1.5f;
                 _buzz.maxDistance = 25f;
                 _buzz.volume = 0f;
@@ -792,6 +804,7 @@ namespace BetterTogether.Cinematics
 
         private void DestroyShowAssets()
         {
+            DestroyHoneyCoat();
             if (_ownHoney != null)
                 Destroy(_ownHoney);
             if (_ownBody != null)
