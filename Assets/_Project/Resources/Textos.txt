@@ -532,3 +532,4 @@ reparacion.pina_torre	Hay que subir: hagan torre o súbete a las cajas	You need 
 reparacion.miel_motor_carro	El motor aún está en el carro	The engine is still in the car	O motor ainda está no carro
 reparacion.miel_motor_mesa	El motor está en la mesa	The engine is on the bench	O motor está na bancada
 objetivo.miel_sigue_motor	Sigue el motor: ahí le echarán la miel	Follow the engine: that is where the honey goes	Siga o motor: é nele que vai o mel
+cinematica.saltar	Espacio: saltar	Space: skip	Espaço: pular

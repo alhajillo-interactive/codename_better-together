@@ -163,6 +163,9 @@ namespace BetterTogether.Repair
         private void OnBurst(TrapKind trap)
         {
             _disasterCue.PlayAt(CarPosition);
+            // The prank's mini cinematic (camera on his face, honey and bees for the honey): local, started here on every peer.
+            var engineItem = _repair.EngineItem;
+            BetterTogether.Cinematics.PrankCinematic.OnPrankBurst(trap, engineItem != null ? engineItem.transform.position : CarPosition);
             switch (trap)
             {
                 case TrapKind.Honey:

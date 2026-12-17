@@ -64,6 +64,18 @@ En código: `CampistaBot.EngineWork.cs` (`_engineWork`, `_engineWorkSeconds` 300
 - La linterna del campista ilumina buena parte de la escena: se apaga y se prende en 0,25 s al cargar algo, y su color y su pulso siguen la rabia en unos 2 s en lugar de saltar con cada travesura (`CampistaRageView`).
 - El flash de la foto (al fotografiar a un gnomo) sigue siendo un destello a propósito.
 
+## Decisiones de Bryan (2026-12-17): mini cinemática de las travesuras principales
+
+Pedido: "cuando le explote el motor en la cara, si lo logramos, salga como una mini cinemática in game donde veamos cómo le explota la cara, se le llena de miel y le siguen abejas".
+
+10. **Cuándo sale:** cuando la miel del motor le revienta en la cara (el contador replicado `CarRepair.Bursts`). `CarRepairView.OnBurst` llama a `PrankCinematic.OnPrankBurst` en cada cliente, así que todos la ven al mismo tiempo. Quien entra tarde no la repite.
+11. **Qué se ve (unos 4 s):** corte rápido a un primer plano de su cara de tres cuartos (de lado, para que la mesa no tape) con golpe de cámara al llegar la miel; luego un plano más abierto que lo rodea mientras las abejas salen de la miel y le dan vueltas a la cabeza; luego vuelve a la cámara del jugador. Barras de cine arriba y abajo.
+12. **Saltable:** Espacio, Enter o A/Start del mando, después de 0.6 s (el golpe siempre se ve). Texto `cinematica.saltar`.
+13. **No rompe la partida:** es solo presentación local. No pausa nada ni toca el reloj de la partida; los bots siguen. Solo se congela el movimiento y la mirada del jugador local mientras la cámara está fuera (como la cinemática de la puerta).
+14. **La miel y las abejas se quedan:** la miel le queda pegada a la cara 12 s y gotea del mentón; las abejas lo persiguen 14 s y luego se van volando. Esto lo ven todos, aunque su cámara no se haya movido.
+15. **Reutilizable:** el mismo componente sirve para otras travesuras principales. Ya tiene la opción del cono del escape (solo cámara, apagada por defecto). La lógica de tiempos está en `Bot/Logic/PrankCinematicPlan.cs` con pruebas.
+16. **Montaje:** no hace falta nada en la escena; el componente se crea solo con valores por defecto. Para afinarlo (materiales de miel y abejas, sonido de salpicón, zumbido en bucle, distancias de cámara), se pone un objeto con `PrankCinematic` en AlturasRed.
+
 ## Lo que ya existe
 
 - `BotBrain` (utility AI, metas Cook/Eat/Investigate/Chase/Carry/Recover; pesos fijos en `Score`): convertir los pesos en `Settings` serializados y cambiar Cook/Eat por metas de la secuencia (o una meta Reparar con subpasos).
