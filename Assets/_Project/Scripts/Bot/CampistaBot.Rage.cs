@@ -89,6 +89,11 @@ namespace BetterTogether.Bot
 
         /// <summary>Presentation: rage 0..1 (replicated as a byte). 0 before Spawned.</summary>
         public float Rage01 => _isSpawned ? NetRage / CamperRage.Max : 0f;
+        /// <summary>Rage each prank adds (presentation: the prank medallions' "+N").</summary>
+        public float HornRagePoints => _rageHornPoints;
+        public float CampfireRagePoints => _rageCampfirePoints;
+        public float HoneyRagePoints => _rageHoneyPoints;
+        public float BigPrankRagePoints => _rageBigPrankPoints;
 
         /// <summary>Presentation: 0 calm, 1 angry, 2 furious (the stage of the meter).</summary>
         public int RageTier

@@ -1,5 +1,6 @@
 using BetterTogether.Bot.Logic;
 using BetterTogether.Fireplace;
+using BetterTogether.Interaction;
 using BetterTogether.Match;
 using BetterTogether.Player;
 using BetterTogether.Repair;
@@ -15,7 +16,8 @@ namespace BetterTogether.Bot
     ///   so the spot light alone does not show on the ground or the gnomes. At high rage the beam breathes;
     /// - the rage bar over his head, with ticks at the stage edges, that jumps on a tantrum;
     /// - a crossed camera over his head once the only photo of the match is spent;
-    /// - an angry face over each one-shot annoyance still available (the horn, the campfire).
+    /// - a prank medallion (<see cref="PrankMedallion"/>: the camper's face, angrier the more rage the prank is worth) over each
+    ///   prank the local gnome can do right now: the horn, the campfire, stealing the honey, the honey on the engine, the cone.
     /// Presentation only (LateUpdate): reads the replicated values of <see cref="CampistaBot"/>, <see cref="CarRepair"/> and
     /// <see cref="FireplaceManager"/>. Added at runtime by CampistaBot, so it needs no prefab or scene change; its sprites are drawn in
     /// code. Late joiner and master change: nothing to replay, every frame shows the current state. No allocation per frame.
@@ -86,9 +88,15 @@ namespace BetterTogether.Bot
         [Tooltip("Seconds the bar keeps jumping after a tantrum.")]
         [SerializeField, Min(0f)] private float _tantrumPunch = 0.6f;
 
-        [Header("Angry faces over the annoyances")]
-        [Tooltip("Size (m) of the angry face.")]
-        [SerializeField, Min(0.05f)] private float _beaconSize = 0.55f;
+        [Header("Prank medallions")]
+        [Tooltip("Diameter (m) of a prank medallion (the main-mission ones are a bit bigger).")]
+        [SerializeField, Min(0.05f)] private float _beaconSize = 0.62f;
+        [Tooltip("A medallion shows only while the local gnome is this close (m, flat) to the prank and can do it now.")]
+        [SerializeField, Min(0.5f)] private float _medallionReach = 2.8f;
+        [Tooltip("Height (m) of the medallion over the honey jar on the side table.")]
+        [SerializeField, Min(0f)] private float _jarHeight = 0.95f;
+        [Tooltip("Height (m) of the medallion over a main-mission item (engine, exhaust): on top of the mission's light column.")]
+        [SerializeField, Min(0f)] private float _mainHeight = 2.5f;
         [Tooltip("Height (m) of the face over the car's door (the horn).")]
         [SerializeField, Min(0f)] private float _hornHeight = 1.8f;
         [Tooltip("Height (m) of the face over the campfire.")]
@@ -96,7 +104,6 @@ namespace BetterTogether.Bot
 
         private static Sprite _pixel;
         private static Sprite _pixelLeft;
-        private static Sprite _angryFace;
         private static Sprite _noPhoto;
         private static Sprite _glow;
         private static readonly RaycastHit[] Hits = new RaycastHit[8];
@@ -132,10 +139,11 @@ namespace BetterTogether.Bot
         private SpriteRenderer _tick1;
         private SpriteRenderer _tick2;
         private SpriteRenderer _noPhotoIcon;
-        private SpriteRenderer _hornBeacon;
-        private SpriteRenderer _fireBeacon;
-        private SpriteRenderer _honeyBeacon;
-        private SpriteRenderer _coneBeacon;
+        private PrankMedallion _hornBeacon;
+        private PrankMedallion _fireBeacon;
+        private PrankMedallion _stealBeacon;
+        private PrankMedallion _honeyBeacon;
+        private PrankMedallion _coneBeacon;
         private byte _shownTantrum;
         private float _punchUntil;
         private bool _primed;
@@ -167,10 +175,12 @@ namespace BetterTogether.Bot
             _tick1 = MakeRenderer("Hito1", _barRoot, _pixel, Color.white, 2);
             _tick2 = MakeRenderer("Hito2", _barRoot, _pixel, Color.white, 2);
             _noPhotoIcon = MakeRenderer("SinFoto", _barRoot, _noPhoto, Color.white, 2);
-            _hornBeacon = MakeRenderer("MolestiaBocina", null, _angryFace, Color.white, 3);
-            _fireBeacon = MakeRenderer("MolestiaFogata", null, _angryFace, Color.white, 3);
-            _honeyBeacon = MakeRenderer("TravesuraMiel", null, _angryFace, Color.white, 3);
-            _coneBeacon = MakeRenderer("TravesuraPina", null, _angryFace, Color.white, 3);
+            // Each medallion has its own block of sorting orders so their parts never interleave.
+            _hornBeacon = new PrankMedallion("MedallonBocina", 10, _glow);
+            _fireBeacon = new PrankMedallion("MedallonFogata", 16, _glow);
+            _stealBeacon = new PrankMedallion("MedallonRobaMiel", 22, _glow);
+            _honeyBeacon = new PrankMedallion("MedallonMielMotor", 28, _glow);
+            _coneBeacon = new PrankMedallion("MedallonPina", 34, _glow);
             Show(false);
         }
 
@@ -188,14 +198,11 @@ namespace BetterTogether.Bot
                 Destroy(_poolMaterial);
             if (_poolMesh != null)
                 Destroy(_poolMesh);
-            if (_hornBeacon != null)
-                Destroy(_hornBeacon.gameObject);
-            if (_fireBeacon != null)
-                Destroy(_fireBeacon.gameObject);
-            if (_honeyBeacon != null)
-                Destroy(_honeyBeacon.gameObject);
-            if (_coneBeacon != null)
-                Destroy(_coneBeacon.gameObject);
+            _hornBeacon?.Destroy();
+            _fireBeacon?.Destroy();
+            _stealBeacon?.Destroy();
+            _honeyBeacon?.Destroy();
+            _coneBeacon?.Destroy();
         }
 
         private void LateUpdate()
@@ -222,11 +229,7 @@ namespace BetterTogether.Bot
 
             UpdateLight(rage, started);
             UpdateBar(rage, started, facing);
-            UpdateBeacon(_hornBeacon, started && _bot.AnnoyanceAvailable(CamperAnnoyance.Horn), HornPoint(), facing);
-            UpdateBeacon(_fireBeacon, started && _bot.AnnoyanceAvailable(CamperAnnoyance.Campfire), FirePoint(), facing);
-            // The car's traps: a face over the spot while its window is open (the honey on the engine, the cone in the exhaust).
-            UpdateBeacon(_honeyBeacon, started, TrapPoint(TrapKind.Honey), facing);
-            UpdateBeacon(_coneBeacon, started, TrapPoint(TrapKind.Cone), facing);
+            UpdateMedallions(started, facing);
         }
 
         private void UpdateLight(float rage, bool started)
@@ -581,16 +584,56 @@ namespace BetterTogether.Bot
             tick.transform.localScale = new Vector3(0.02f, height + 0.06f, 1f);
         }
 
-        private void UpdateBeacon(SpriteRenderer beacon, bool visible, Vector3? point, Quaternion facing)
+        // The prank medallions: each one only while the local gnome is next to that prank and can do it now (Bryan, 2026-12-17:
+        // "justo cuando pueda interactuar"). The camper never sees them.
+        private void UpdateMedallions(bool started, Quaternion facing)
         {
-            var show = visible && point.HasValue;
-            beacon.gameObject.SetActive(show);
-            if (!show)
-                return;
+            var now = Time.time;
+            var local = PlayerInteractor.Local;
+            var gnome = started && local != null && local.Role != PlayerRole.Camper;
+            var at = gnome ? local.transform.position : Vector3.zero;
+            var carried = gnome ? local.CarriedOrPredicted : null;
+            var repair = CarRepair.Current;
 
-            var bob = Mathf.Sin(Time.time * 3f) * 0.08f;
-            beacon.transform.SetPositionAndRotation(point.Value + Vector3.up * bob, facing);
-            beacon.transform.localScale = Vector3.one * (_beaconSize * (1f + 0.06f * Mathf.Sin(Time.time * 6f)));
+            var horn = gnome && _bot.AnnoyanceAvailable(CamperAnnoyance.Horn) ? HornPoint() : null;
+            Medallion(_hornBeacon, horn, at, _bot.HornRagePoints, "enojo.bocina", false, facing, now);
+
+            var fire = gnome && _bot.AnnoyanceAvailable(CamperAnnoyance.Campfire) ? FirePoint() : null;
+            Medallion(_fireBeacon, fire, at, _bot.CampfireRagePoints, "enojo.fogata", false, facing, now);
+
+            // Stealing his honey from the side table: empty hands, the honey act on and the jar on the table.
+            Vector3? steal = null;
+            if (gnome && carried == null && repair != null && repair.IsReady && repair.HoneyRoutine && repair.HoneyActOn
+                && repair.HoneyState == HoneyStage.OnTable)
+            {
+                var jar = repair.GetIngredient(TrapKind.Honey);
+                if (jar != null)
+                    steal = jar.transform.position + Vector3.up * _jarHeight;
+            }
+            Medallion(_stealBeacon, steal, at, _bot.HoneyRagePoints, "enojo.miel", false, facing, now);
+
+            // The big pranks (main mission): carrying the ingredient to its open spot.
+            var honey = gnome && repair != null && carried != null && carried == repair.GetIngredient(TrapKind.Honey)
+                ? TrapPoint(TrapKind.Honey) : null;
+            Medallion(_honeyBeacon, honey, at, _bot.BigPrankRagePoints, "enojo.travesura", true, facing, now);
+            var cone = gnome && repair != null && carried != null && carried == repair.GetIngredient(TrapKind.Cone)
+                ? TrapPoint(TrapKind.Cone) : null;
+            Medallion(_coneBeacon, cone, at, _bot.BigPrankRagePoints, "enojo.travesura", true, facing, now);
+        }
+
+        private void Medallion(PrankMedallion medallion, Vector3? point, Vector3 player, float points, string label, bool main,
+            Quaternion facing, float now)
+        {
+            var near = false;
+            if (point.HasValue)
+            {
+                var dx = point.Value.x - player.x;
+                var dz = point.Value.z - player.z;
+                near = dx * dx + dz * dz <= _medallionReach * _medallionReach;
+            }
+            // Gone while still at the spot: the prank was just done (or the ingredient used), so it pops instead of shrinking.
+            var done = !point.HasValue && medallion.Showing;
+            medallion.Tick(near, done, point ?? Vector3.zero, points, label, main, _beaconSize, facing, now);
         }
 
         private Vector3? HornPoint()
@@ -610,7 +653,7 @@ namespace BetterTogether.Bot
             if (trap == TrapKind.Honey && repair.HoneyRoutine && (repair.HoneyState != HoneyStage.Taken || !repair.HoneyActOn))
                 return null;
             var spot = trap == TrapKind.Honey ? repair.EngineSpot : repair.Exhaust;
-            return spot != null ? spot.Position + Vector3.up * _hornHeight : null;
+            return spot != null ? spot.Position + Vector3.up * _mainHeight : null;
         }
 
         private Vector3? FirePoint()
@@ -633,14 +676,14 @@ namespace BetterTogether.Bot
                 _pool.gameObject.SetActive(false);
             if (_barRoot != null)
                 _barRoot.gameObject.SetActive(on);
-            if (_hornBeacon != null)
-                _hornBeacon.gameObject.SetActive(on);
-            if (_fireBeacon != null)
-                _fireBeacon.gameObject.SetActive(on);
-            if (_honeyBeacon != null)
-                _honeyBeacon.gameObject.SetActive(on);
-            if (_coneBeacon != null)
-                _coneBeacon.gameObject.SetActive(on);
+            if (!on)
+            {
+                _hornBeacon?.Hide();
+                _fireBeacon?.Hide();
+                _stealBeacon?.Hide();
+                _honeyBeacon?.Hide();
+                _coneBeacon?.Hide();
+            }
         }
 
         private static SpriteRenderer MakeRenderer(string name, Transform parent, Sprite sprite, Color color, int order)
@@ -670,7 +713,6 @@ namespace BetterTogether.Bot
             white.Apply();
             _pixel = Sprite.Create(white, new Rect(0, 0, 4, 4), new Vector2(0.5f, 0.5f), 4f);
             _pixelLeft = Sprite.Create(white, new Rect(0, 0, 4, 4), new Vector2(0f, 0.5f), 4f);
-            _angryFace = Sprite.Create(DrawAngryFace(64), new Rect(0, 0, 64, 64), new Vector2(0.5f, 0.5f), 64f);
             _noPhoto = Sprite.Create(DrawNoPhoto(64), new Rect(0, 0, 64, 64), new Vector2(0.5f, 0.5f), 64f);
             _glow = Sprite.Create(DrawGlow(64), new Rect(0, 0, 64, 64), new Vector2(0.5f, 0.5f), 64f);
         }
@@ -689,44 +731,6 @@ namespace BetterTogether.Bot
                     var d = Mathf.Sqrt(dx * dx + dy * dy);
                     var a = d <= 0.22f ? 1f : d >= 1f ? 0f : Mathf.Pow(1f - (d - 0.22f) / 0.78f, 2f) * 0.8f;
                     tex.SetPixel(x, y, new Color(1f, 1f, 1f, a));
-                }
-            }
-
-            tex.Apply();
-            return tex;
-        }
-
-        private static Texture2D DrawAngryFace(int size)
-        {
-            var tex = new Texture2D(size, size, TextureFormat.RGBA32, false) { name = "RageAngryFace" };
-            var c = (size - 1) * 0.5f;
-            var r = size * 0.46f;
-            var face = new Color(1f, 0.42f, 0.12f, 1f);
-            var rim = new Color(0.45f, 0.08f, 0.02f, 1f);
-            var ink = new Color(0.15f, 0.03f, 0.01f, 1f);
-            for (var y = 0; y < size; y++)
-            {
-                for (var x = 0; x < size; x++)
-                {
-                    var dx = (x - c) / r;
-                    var dy = (y - c) / r;
-                    var d = Mathf.Sqrt(dx * dx + dy * dy);
-                    var color = d > 1f ? Color.clear : d > 0.88f ? rim : face;
-                    if (d <= 0.88f)
-                    {
-                        // Eyes.
-                        if (Dot(dx, dy, -0.33f, 0.12f, 0.11f) || Dot(dx, dy, 0.33f, 0.12f, 0.11f))
-                            color = ink;
-                        // Brows: slanted down towards the nose.
-                        if (Line(dx, dy, -0.6f, 0.5f, -0.12f, 0.3f, 0.07f) || Line(dx, dy, 0.6f, 0.5f, 0.12f, 0.3f, 0.07f))
-                            color = ink;
-                        // Frown: an arc that opens down.
-                        var arc = Mathf.Sqrt(dx * dx + (dy + 0.75f) * (dy + 0.75f));
-                        if (Mathf.Abs(arc - 0.45f) < 0.07f && dy > -0.45f && Mathf.Abs(dx) < 0.42f)
-                            color = ink;
-                    }
-
-                    tex.SetPixel(x, y, color);
                 }
             }
 

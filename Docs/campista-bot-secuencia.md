@@ -89,6 +89,13 @@ Pedido: "que el campista primero saque la miel y se siente a comerla, dejándola
 23. **Luz fija:** la luz de AlturasRed se queda como está en la escena (el punto de vista que muestra el editor, `SkyLighting._previewTimeOfDay`). Ya no cambia con la reparación ni con el reloj (`DayNightCycle._fixedLight`, encendido por defecto). La linterna del campista ya no cambia de color con la rabia (`CampistaRageView._rageTintsTorch` apagado) y no se apaga al cargar algo (`_pocketTorch` apagado). El fuego y el flash de la foto no cambian. Esto reemplaza la sección «Luz de la escena» de arriba.
 24. **La ira no baja:** la rabia del campista solo sube durante la partida (`CampistaBot._rageCalms` apagado). Solo se reinicia al empezar otra partida.
 
+## Decisiones de Bryan (2026-12-17): medallones de travesura
+
+25. **Reemplazan a las caritas enojadas.** Un medallón de piedra lila con musgo y pergamino, con la cara del campista (las mismas caras del medidor de enojo), y debajo una pastilla con lo que suma («+6 ¡Bocina!»). Propuesta en `figma-ref/10-caritas-travesura-propuesta.png`.
+26. **Solo cuando se puede hacer:** aparece si el gnomo local está a menos de 2,8 m y la travesura se puede hacer ya: bocina y fogata disponibles, robar la miel de la mesita con las manos vacías, o llevar la miel o la piña a su sitio con la ventana abierta. El campista nunca los ve.
+27. **La cara según lo que suma:** molesto hasta 8 (bocina, fogata), enojado hasta 15 (robar la miel), furioso arriba (miel en el motor, piña en el escape). En la misión principal es más grande y va arriba de la columna de luz.
+28. **Juice:** entra con rebote y tambaleo, la pastilla sale un instante después, flota y respira, brillo que late, el enojado resopla cada tanto y el furioso tiembla con vapor. Al alejarse se encoge; al hacer la travesura revienta más grande y se desvanece. En código: `Bot/PrankMedallion.cs`, `Bot/MedallionArt.cs` (arte hecho en código a partir de las caras), `Bot/Logic/MedallionMotion.cs` con pruebas en `Tests/Editor/MedallionMotionTests.cs`; ajustes en `CampistaRageView` (tamaño, alcance, alturas).
+
 ## Lo que ya existe
 
 - `BotBrain` (utility AI, metas Cook/Eat/Investigate/Chase/Carry/Recover; pesos fijos en `Score`): convertir los pesos en `Settings` serializados y cambiar Cook/Eat por metas de la secuencia (o una meta Reparar con subpasos).
