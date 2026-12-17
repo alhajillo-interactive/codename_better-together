@@ -155,6 +155,8 @@ namespace BetterTogether.EditorTools.V2
                     Object.DestroyImmediate(car.GetChild(i).gameObject);
 
             var environment = LayerMask.NameToLayer("Environment");
+            // The spots only catch the crosshair: on NoCollision nobody bumps into them and they hide nothing from sight.
+            var spotLayer = LayerMask.NameToLayer("NoCollision");
             var bodyMaterial = MaterialOf(car.Find("Carroceria"));
             var metalMaterial = MaterialOf(FindDeep(map.transform, "Parrilla")) ?? bodyMaterial;
             var woodMaterial = MaterialOf(FindDeep(map.transform, "Mesa")) ?? metalMaterial;
@@ -168,11 +170,11 @@ namespace BetterTogether.EditorTools.V2
             var view = rootGo.AddComponent<CarRepairView>();
 
             // A · the car: hood and door (the spots are solid boxes a little bigger than what they cover, so the crosshair finds them first).
-            var hood = Spot(root, "PuntoCapo", RepairSpotKind.Hood, car.TransformPoint(HoodCentre), car.rotation, HoodSize, environment);
+            var hood = Spot(root, "PuntoCapo", RepairSpotKind.Hood, car.TransformPoint(HoodCentre), car.rotation, HoodSize, spotLayer);
             var doorVisual = car.Find("Carroceria/Puerta");
             var doorPosition = doorVisual != null ? doorVisual.position : car.TransformPoint(new Vector3(0f, 0.8f, -1.17f));
             doorPosition.z -= DoorOut;
-            var door = Spot(root, "PuntoPuerta", RepairSpotKind.Door, doorPosition, car.rotation, new Vector3(1.0f, 1.4f, 0.3f), environment);
+            var door = Spot(root, "PuntoPuerta", RepairSpotKind.Door, doorPosition, car.rotation, new Vector3(1.0f, 1.4f, 0.3f), spotLayer);
             // The visible horn a gnome honks at the door (look only: the door spot above stays the interaction).
             Horn(car, doorVisual);
             // The hood stays open the whole match (Bryan, 2026-12-16): the engine at EngineInCar sits in a visible bay.
@@ -188,7 +190,7 @@ namespace BetterTogether.EditorTools.V2
             foreach (var (x, z) in new[] { (-0.85f, -0.38f), (0.85f, -0.38f), (-0.85f, 0.38f), (0.85f, 0.38f) })
                 Solid(bench, "Pata", new Vector3(x, 0.41f, z), new Vector3(0.09f, 0.82f, 0.09f), environment);
             RepairPropModels.Bench(bench);
-            var benchSpot = Spot(root, "PuntoBanco", RepairSpotKind.Bench, benchFloor + Vector3.up * 0.95f, benchRotation, new Vector3(2.0f, 0.3f, 1.0f), environment);
+            var benchSpot = Spot(root, "PuntoBanco", RepairSpotKind.Bench, benchFloor + Vector3.up * 0.95f, benchRotation, new Vector3(2.0f, 0.3f, 1.0f), spotLayer);
             var onBench = Point(bench, "MotorEnBanco", new Vector3(0f, 0.9f, 0f));
             var oilOnBench = Point(bench, "AceiteEnBanco", new Vector3(-0.7f, 0.9f, 0.1f));
             var toolsOnBench = Point(bench, "HerramientasEnBanco", new Vector3(0.7f, 0.9f, 0.1f));
@@ -235,7 +237,7 @@ namespace BetterTogether.EditorTools.V2
             departEnd.position = DepartEnd;
 
             // D · the traps: the exhaust spot up on the snorkel, the gnomes' two ingredients and the clues.
-            var exhaustSpot = Spot(root, "PuntoEscape", RepairSpotKind.Exhaust, car.TransformPoint(ExhaustPoint), car.rotation, new Vector3(0.6f, 0.6f, 0.6f), environment);
+            var exhaustSpot = Spot(root, "PuntoEscape", RepairSpotKind.Exhaust, car.TransformPoint(ExhaustPoint), car.rotation, new Vector3(0.6f, 0.6f, 0.6f), spotLayer);
 
             // The honey break: the jar at home in the caravan, its place on the table, the chair's seat and where he stands to sit.
             // Riding with the car (as the engine's place in it): the hidden jar leaves with the caravan at the end.

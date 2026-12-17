@@ -176,6 +176,11 @@ namespace BetterTogether.Interaction
         private void Awake()
         {
             _character = GetComponent<PlayerCharacter>();
+            // Volumes that only catch the crosshair (the car's repair spots) live on NoCollision so nobody bumps into them; both
+            // roles must see them, whatever the prefab's mask says.
+            var crosshairOnly = LayerMask.NameToLayer("NoCollision");
+            if (crosshairOnly >= 0)
+                _interactionMask |= 1 << crosshairOnly;
             TryGetComponent(out _stack); // Only gnomes can stack.
             TryGetComponent(out _cues); // Only the camper turns his body towards where he walks.
             TryGetComponent(out _ik);

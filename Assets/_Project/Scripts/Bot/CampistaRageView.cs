@@ -55,6 +55,8 @@ namespace BetterTogether.Bot
         [SerializeField] private LayerMask _poolMask = ~0;
         [Tooltip("Size (m) of the glow on the lens.")]
         [SerializeField, Min(0f)] private float _flareSize = 0.35f;
+        [Tooltip("Seconds the torch takes to fade in or out when he picks something up or puts it down.")]
+        [SerializeField, Min(0f)] private float _torchFadeSeconds = 0.25f;
         [Tooltip("How much the beam breathes at full rage (0 = steady).")]
         [SerializeField, Range(0f, 0.6f)] private float _furiousPulse = 0.25f;
         [Tooltip("Transparent shader with vertex colours for the beam (BetterTogether/Gaze Cone). Empty: found by name, then Sprites/Default.")]
@@ -102,6 +104,7 @@ namespace BetterTogether.Bot
         private CampistaBot _bot;
         private Light _light;
         private Transform _torch;
+        private float _torchLevel;
         private Transform _beam;
         private Material _beamMaterial;
         private Mesh _beamMesh;
@@ -221,10 +224,15 @@ namespace BetterTogether.Bot
         {
             // Anything in his hands (the engine, the oil, a gnome) and the torch goes in his pocket: light off, beam gone. It also
             // reads as a window for the gnomes: while he carries, he is not searching.
+            // The torch fades in and out instead of snapping, because he picks things up and puts them down often.
             var lit = started && _bot.Carry == CampistaCarga.Nada;
-            _torch.gameObject.SetActive(lit);
-            _light.enabled = lit;
-            if (!lit)
+            _torchLevel = started
+                ? Mathf.MoveTowards(_torchLevel, lit ? 1f : 0f, Time.deltaTime / Mathf.Max(0.01f, _torchFadeSeconds))
+                : 0f;
+            var shown = _torchLevel > 0f;
+            _torch.gameObject.SetActive(shown);
+            _light.enabled = shown;
+            if (!shown)
             {
                 if (_pool != null)
                     _pool.gameObject.SetActive(false);
@@ -252,7 +260,7 @@ namespace BetterTogether.Bot
             _light.spotAngle = Mathf.Clamp(_bot.SightHalfAngle * 2f, 10f, 170f);
             _light.innerSpotAngle = _light.spotAngle * 0.6f;
             var color = Color.Lerp(_lightCalm, _lightFurious, rage);
-            var pulse = FlashlightShape.RagePulse(rage, _furiousPulse, Mathf.Sin(Time.time * 6f));
+            var pulse = FlashlightShape.RagePulse(rage, _furiousPulse, Mathf.Sin(Time.time * 6f)) * _torchLevel;
             _light.color = color;
             _light.intensity = _lightIntensity * pulse;
             Tint(_beamMaterial, color, _beamOpacity * pulse);
@@ -605,6 +613,8 @@ namespace BetterTogether.Bot
 
         private void Show(bool on)
         {
+            if (!on)
+                _torchLevel = 0f;
             if (_light != null)
                 _light.enabled = on;
             if (_torch != null)
