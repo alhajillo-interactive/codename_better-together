@@ -518,6 +518,9 @@ namespace BetterTogether.Interaction
         /// <summary>Local player: how far the current "hold E" is, 0 to 1 (0 when nothing is being held).</summary>
         public float HoldProgress { get; private set; }
 
+        /// <summary>True after a hold interaction starts, including its first frame at zero progress.</summary>
+        public bool IsHoldingInteraction => _holdTarget != null;
+
         /// <summary>Local player: <see cref="HoldProgress"/> in steps of 10 % (0 to 100), so the HUD only rewrites text on a step.</summary>
         public int HoldPercentStep => (int)(HoldProgress * 10f) * 10;
 

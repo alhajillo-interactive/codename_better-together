@@ -55,16 +55,18 @@ namespace BetterTogether.UI
         [Header("References: gnome (wired by GameHudBuilder)")]
         [Tooltip("Lens glint that sits at the screen edge towards the camper (threat levels 1 and 2).")]
         [SerializeField] private Image _threatGlint;
-        [Tooltip("Root of the frozen widgets (sepia frame, ring, label); active only while the local gnome is stone.")]
+        [Tooltip("Shared interaction bar: hold progress and escape minigames.")]
         [SerializeField] private GameObject _frozenRoot;
         [Tooltip("4 Image children: top, bottom, left, right sepia frame, 24 px wide.")]
         [SerializeField] private RectTransform _frozenFrame;
         [Tooltip("Root of the break-free ring around the crosshair (ring + key glyph); it throbs on each key press.")]
         [SerializeField] private RectTransform _ringRoot;
-        [Tooltip("Filled radial Image: break-free progress.")]
+        [Tooltip("Filled radial Image: interaction or escape progress.")]
         [SerializeField] private Image _ringImage;
-        [Tooltip("'Sacudete' label under the ring.")]
+        [Tooltip("'Mantén' or 'Aplasta' label under the ring.")]
         [SerializeField] private TMP_Text _shakeLabel;
+        [SerializeField] private Image _interactionKey;
+        [SerializeField] private TMP_Text _interactionPercent;
         [SerializeField] private InputGlyphs _inputGlyphs;
 
         [Header("Audio")]
@@ -192,11 +194,12 @@ namespace BetterTogether.UI
         private GnomeCapture _capture;
         private Petrifiable _captureOwner;
         // What the frozen view shows (written on change only): 0 stone on the ground, 1 struggling in the camper's hands,
-        // 2 caged and waiting, 3 caged with the minigame on. -1 = nothing yet.
+        // 2 caged and waiting, 3 caged with the minigame on, 4 holding an interaction. -1 = hidden.
         private int _frozenMode = -1;
         // False after a device or binding change: the prompt is written again with the new button glyph.
         private bool _shakePromptInitialized;
         private bool _shakePromptGamepad;
+        private int _interactionPercentShown = -1;
 
         // Album.
         private Tween _albumTween;
@@ -220,7 +223,6 @@ namespace BetterTogether.UI
                      & HudSupport.Require(this, _albumImage, nameof(_albumImage))
                      & HudSupport.Require(this, _threatGlint, nameof(_threatGlint))
                      & HudSupport.Require(this, _frozenRoot, nameof(_frozenRoot))
-                     & HudSupport.Require(this, _frozenFrame, nameof(_frozenFrame))
                      & HudSupport.Require(this, _ringRoot, nameof(_ringRoot))
                      & HudSupport.Require(this, _ringImage, nameof(_ringImage))
                      & HudSupport.Require(this, _shakeLabel, nameof(_shakeLabel));
@@ -235,7 +237,7 @@ namespace BetterTogether.UI
             }
 
             if (_dimRoot.childCount < 4 || _cornerRoot.childCount < 4 || _thirdsRoot.childCount < 4
-                || _bracketRoot.childCount < 4 || _frozenFrame.childCount < 4 || _platesRow.childCount < 1)
+                || _bracketRoot.childCount < 4 || _platesRow.childCount < 1)
             {
                 Debug.LogError($"[{nameof(GazeFeedbackHUD)}] A viewfinder group on '{name}' has too few children. " +
                                "Run the menu GnoMore/Construir HUD de juego.", this);
@@ -247,6 +249,15 @@ namespace BetterTogether.UI
             _labelPunch = UIPunch.Of(_shakeLabel);
 
             CacheChildren();
+            if (_interactionKey == null) _interactionKey = _ringRoot.Find("Key")?.GetComponent<Image>();
+            if (_interactionPercent == null) _interactionPercent = _ringRoot.Find("Progress")?.GetComponent<TMP_Text>();
+            if (_interactionKey != null)
+            {
+                _interactionKey.preserveAspect = true;
+                _interactionKey.raycastTarget = false;
+            }
+            _ringImage.type = Image.Type.Filled;
+            _ringImage.fillMethod = Image.FillMethod.Radial360;
             ApplyTheme();
             if (_shakeLabel.TryGetComponent<LocalizedText>(out var localizedShake)) localizedShake.enabled = false;
 
@@ -276,6 +287,7 @@ namespace BetterTogether.UI
             InputDeviceWatcher.Changed -= OnDeviceChanged;
             InputSystem.onActionChange -= OnActionChanged;
             Loc.Changed -= RefreshControlLabels;
+            if (_valid) HideInteractionBar();
         }
 
         private void OnDeviceChanged(bool gamepad) => RefreshControlLabels();
@@ -313,7 +325,8 @@ namespace BetterTogether.UI
             {
                 _dim[i] = _dimRoot.GetChild(i).GetComponent<Image>();
                 _thirds[i] = _thirdsRoot.GetChild(i).GetComponent<Image>();
-                _frameEdges[i] = _frozenFrame.GetChild(i).GetComponent<Image>();
+                _frameEdges[i] = _frozenFrame != null && i < _frozenFrame.childCount
+                    ? _frozenFrame.GetChild(i).GetComponent<Image>() : null;
                 _corners[i] = (RectTransform)_cornerRoot.GetChild(i);
                 _brackets[i] = (RectTransform)_bracketRoot.GetChild(i);
                 _bracketImages[i] = _brackets[i].GetComponent<Image>();
@@ -769,10 +782,16 @@ namespace BetterTogether.UI
 
         private void UpdateGnomeView(Petrifiable gnome, Vector2 size)
         {
+            if (MatchHUD.Instance != null && MatchHUD.Instance.EndScreenShown)
+            {
+                HudSupport.SetEnabled(_threatGlint, false);
+                HideInteractionBar();
+                return;
+            }
             if (gnome == null)
             {
                 HudSupport.SetEnabled(_threatGlint, false);
-                HudSupport.SetActive(_frozenRoot, false);
+                UpdateHoldInteraction();
                 return;
             }
 
@@ -788,31 +807,11 @@ namespace BetterTogether.UI
                 // Stone on the ground: the needle. In the camper's hands: the ring fills while mashing Space. In the cage: a short
                 // wait, then the needle again (harder) to get out.
                 var mode = caged ? (gnome.CageMinigameReady ? 3 : 2) : gnome.IsStruggling ? 1 : 0;
-                if (mode != _frozenMode || !_shakePromptInitialized || _shakePromptGamepad != InputDeviceWatcher.UsingGamepad)
-                {
-                    _frozenMode = mode;
-                    _shakePromptInitialized = true;
-                    _shakePromptGamepad = InputDeviceWatcher.UsingGamepad;
-                    var button = MinigameButtonText();
-                    _shakeLabel.text = mode == 2 ? Loc.T("camara.enjaulado")
-                        : Loc.T(mode switch { 1 => "hud.machaca", 3 => "hud.jaula_escapa", _ => "hud.sacudete" }, button);
-                    _ringRoot.gameObject.SetActive(mode <= 1);
-                    _frozenFrame.gameObject.SetActive(!caged); // Not a photo any more: the sepia frame stays for the stone.
-                    _lastRingFill = -1f;
-                    _shownHits = -1;
-                }
+                ShowInteractionBar(mode, "Player/Jump", gnome.BreakFraction, mode != 2);
+                if (_frozenFrame != null) HudSupport.SetActive(_frozenFrame.gameObject, !caged);
 
                 _lastThreatLevel = 3;
                 HudSupport.SetEnabled(_threatGlint, false);
-                HudSupport.SetActive(_frozenRoot, true);
-                var fill = gnome.BreakFraction;
-                if (mode <= 1 && !Mathf.Approximately(fill, _lastRingFill))
-                {
-                    _lastRingFill = fill;
-                    _ringImage.fillAmount = fill;
-                    // The ring heats up from ember to white as it fills: the break is close.
-                    _ringImage.color = Color.Lerp(UiTheme.Safe.ember, Color.white, fill * fill);
-                }
 
                 if (mode == 0 || mode == 3)
                     UpdateNeedleBar(gnome);
@@ -821,10 +820,67 @@ namespace BetterTogether.UI
                 return;
             }
 
-            _frozenMode = -1;
-            HudSupport.SetActive(_frozenRoot, false);
-            _lastRingFill = -1f;
+            UpdateHoldInteraction();
             UpdateThreat(gnome, size);
+        }
+
+        private void UpdateHoldInteraction()
+        {
+            var local = PlayerInteractor.Local;
+            if (local != null && local.IsHoldingInteraction && ClickIntent.Use == ClickAction.Interact
+                && local.Focused is IHoldInteractable hold && hold.GetHoldTime(local) > 0f
+                && local.Focused.CanInteract(local))
+            {
+                ShowInteractionBar(4, "Player/Interact", local.HoldProgress);
+                if (_frozenFrame != null) HudSupport.SetActive(_frozenFrame.gameObject, false);
+                HudSupport.SetActive(_needleBar, false);
+                return;
+            }
+            HideInteractionBar();
+        }
+
+        private void ShowInteractionBar(int mode, string actionPath, float progress, bool canPress = true)
+        {
+            if (mode != _frozenMode || !_shakePromptInitialized || _shakePromptGamepad != InputDeviceWatcher.UsingGamepad)
+            {
+                _frozenMode = mode;
+                _shakePromptInitialized = true;
+                _shakePromptGamepad = InputDeviceWatcher.UsingGamepad;
+                _shakeLabel.SetText(!canPress ? "" : Loc.T(mode == 4 ? "hud.interaccion_manten" : "hud.interaccion_aplasta"));
+                if (_interactionKey != null)
+                {
+                    var sprite = canPress && _inputGlyphs != null
+                        ? _inputGlyphs.ForAction(InputSystem.actions?.FindAction(actionPath)) : null;
+                    _interactionKey.sprite = sprite;
+                    _interactionKey.enabled = sprite != null;
+                }
+                _lastRingFill = -1f;
+                _interactionPercentShown = -1;
+                _shownHits = -1;
+            }
+            HudSupport.SetActive(_frozenRoot, true);
+            HudSupport.SetActive(_ringRoot.gameObject, true);
+            var fill = Mathf.Clamp01(progress);
+            if (!Mathf.Approximately(fill, _lastRingFill))
+            {
+                _lastRingFill = fill;
+                _ringImage.fillAmount = fill;
+                _ringImage.color = Color.Lerp(UiTheme.Safe.ember, Color.white, fill * fill);
+            }
+            var percent = Mathf.RoundToInt(fill * 100f);
+            if (_interactionPercent != null && percent != _interactionPercentShown)
+            {
+                _interactionPercentShown = percent;
+                _interactionPercent.SetText("{0}%", percent);
+            }
+        }
+
+        private void HideInteractionBar()
+        {
+            _frozenMode = -1;
+            _lastRingFill = -1f;
+            _interactionPercentShown = -1;
+            HudSupport.SetActive(_frozenRoot, false);
         }
 
         // ---- The stone minigame (Docs/diseno-partida.md §8): a needle sweeps a bar; click when it is in the green ----
@@ -894,20 +950,6 @@ namespace BetterTogether.UI
             go.GetComponent<Image>().color = color;
             go.GetComponent<Image>().raycastTarget = false;
             return rect;
-        }
-
-        // Every minigame plays on the jump button (Space / A). The prompt always names it in words, with its glyph in front when
-        // there is one: the inline sprite alone can render as nothing, and then the player is never told which key to press.
-        // Built only when the prompt changes (mode or device), never per frame.
-        private string MinigameButtonText()
-        {
-            var jump = InputSystem.actions?.FindAction("Player/Jump");
-            var key = ControlLabels.KeyText(jump);
-            if (key == "?")
-                key = Loc.T("tecla.espacio");
-
-            var glyph = _inputGlyphs != null ? _inputGlyphs.InlineAction(_shakeLabel, jump) : null;
-            return glyph != null && glyph.StartsWith("<sprite", System.StringComparison.Ordinal) ? glyph + " " + key : key;
         }
 
         // Starts the short tint of the needle bar after a press: red with a shake on a miss, green with a pop of the green zone

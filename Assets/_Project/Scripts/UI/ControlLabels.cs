@@ -64,7 +64,7 @@ namespace BetterTogether.UI
         private static readonly Entry[] CamperEntries =
         {
             new("primary", "patear / foto", "Player/Primary"),
-            new("interact", "usar / agarrar / soltar", "Player/Interact"),
+            new("interact", "Interactuar", "Player/Interact"),
             new("secondary", "cámara", "Player/Secondary"),
             new("jump", "saltar", "Player/Jump"),
             new("sprint", "correr", "Player/Sprint"),
@@ -72,7 +72,7 @@ namespace BetterTogether.UI
 
         private static readonly Entry[] GnomeEntries =
         {
-            new("interact", "usar / agarrar / subirte", "Player/Interact"),
+            new("interact", "Interactuar", "Player/Interact"),
             new("secondary", "lanzar / aupar", "Player/GnomeSecondary"),
             new("emote", "emotes y órdenes", "Player/Emote"),
             new("jump", "saltar", "Player/Jump"),

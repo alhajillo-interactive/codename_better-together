@@ -65,7 +65,6 @@ namespace BetterTogether.UI
         private bool _lastCanRequestThrow;
         private bool _lastKickReady;
         private bool _lastConfirmed;
-        private int _lastHoldStep = -1;
         private ClickAction _lastPrimary;
         private ClickAction _lastUse;
         private ClickAction _lastSecondary;
@@ -153,12 +152,11 @@ namespace BetterTogether.UI
 
             HudSupport.SetEnabled(_crosshair, true);
 
-            // Channel A: one thing in the centre. A petrified or caged gnome sees its own widget only, so no prompt.
+            // The help names the action; the shared circular bar explains the press and shows progress.
             if (Petrifiable.Local is { IsStone: true } or { IsLockedInCage: true })
             {
-                ShowPrompts(default);
+                ShowPrompts(new PromptContent { HelpText = Loc.T("prompt.escapar"), HelpAction = "Player/Jump" });
                 HudSupport.SetActive(_watchedWarning.gameObject, false);
-                _shownText = null;
                 _nextRefresh = 0f;
                 HideMarker();
                 SetCrosshairFocus(false);
@@ -197,13 +195,11 @@ namespace BetterTogether.UI
             var canRequestThrow = stack != null && stack.CanRequestThrow;
             var kickReady = CamperKick.Local is { HasTargetInRange: true, IsReady: true };
             var confirmed = local.Carried != null;
-            var holdStep = local.HoldProgress > 0f ? local.HoldPercentStep : -1;
             var primary = ClickIntent.Primary;
             var secondary = ClickIntent.Secondary;
             var use = ClickIntent.Use;
 
-            var changed = holdStep != _lastHoldStep
-                          || !ReferenceEquals(focused, _lastFocused)
+            var changed = !ReferenceEquals(focused, _lastFocused)
                           || carried != _lastCarried
                           || stunned != _lastStunned
                           || riding != _lastRiding
@@ -229,7 +225,6 @@ namespace BetterTogether.UI
             _lastAimed = aimed;
             _lastKickReady = kickReady;
             _lastConfirmed = confirmed;
-            _lastHoldStep = holdStep;
             _lastPrimary = primary;
             _lastUse = use;
             _lastSecondary = secondary;
@@ -320,19 +315,16 @@ namespace BetterTogether.UI
             if (carried != null && local.Carried == null)
             {
                 _resolvedDenied = true;
-                return new PromptContent { HelpText = Loc.T("prompt.tomando", carried.DisplayName) };
+                return new PromptContent { HelpText = Loc.T("prompt.tomando") };
             }
 
             // Aiming a throw: only the release and the cancel matter (nothing else is used meanwhile).
             if (carried != null && local.IsAimingThrow)
             {
-                var aiming = Loc.T("prompt.apuntando_objeto", carried.DisplayName);
-                var separator = aiming.IndexOf('·');
-                if (separator < 0) return new PromptContent { HelpText = aiming };
                 return new PromptContent
                 {
-                    HelpText = aiming.Substring(separator + 1).Trim(), HelpAction = "Player/Jump",
-                    SecondaryText = aiming.Substring(0, separator).Trim(), SecondaryAction = ClickIntent.SecondaryActionPath,
+                    HelpText = Loc.T("prompt.cancelar"), HelpAction = "Player/Jump",
+                    SecondaryText = Loc.T("prompt.apuntando_objeto"), SecondaryAction = ClickIntent.SecondaryActionPath,
                 };
             }
 
@@ -340,10 +332,10 @@ namespace BetterTogether.UI
             var helpDenied = _resolvedDenied;
             if (!string.IsNullOrWhiteSpace(content.HelpText) && !helpDenied) content.HelpAction = "Player/Interact";
             // A repair spot that can't be used now says why (no key: a press does nothing there).
-            var spotStatus = SpotStatusLine(local, string.IsNullOrWhiteSpace(content.HelpText));
+            var spotStatus = string.IsNullOrWhiteSpace(content.HelpText) ? SpotStatusLine(local) : null;
             if (!string.IsNullOrWhiteSpace(spotStatus))
             {
-                content.HelpText = string.IsNullOrWhiteSpace(content.HelpText) ? spotStatus : content.HelpText + "\n" + spotStatus;
+                content.HelpText = spotStatus;
                 helpDenied = _resolvedDenied;
             }
             var primary = PrimaryLine();
@@ -353,10 +345,6 @@ namespace BetterTogether.UI
                 content.HelpAction = "Player/Primary";
                 primary = null;
             }
-            var status = carried != null ? CarriedStatus(local, carried) : null;
-            if (!string.IsNullOrWhiteSpace(status))
-                content.HelpText = string.IsNullOrWhiteSpace(content.HelpText) ? status : status + "\n" + content.HelpText;
-
             _resolvedDenied = false;
             content.SecondaryText = SecondaryLine(local, carried);
             if (!string.IsNullOrWhiteSpace(content.SecondaryText) && !_resolvedDenied)
@@ -373,7 +361,7 @@ namespace BetterTogether.UI
         // A repair spot that can't be used right now but says why or what to do (the engine's "sabotage it with honey", "not now:
         // the engine is going to the bench"): shown without a key, since a press does nothing. Only when the use key isn't already
         // promising something there.
-        private static string SpotStatusLine(PlayerInteractor local, bool only)
+        private static string SpotStatusLine(PlayerInteractor local)
         {
             if (ClickIntent.Use == ClickAction.Interact || local.Focused is not BetterTogether.Repair.RepairSpot spot || spot.CanInteract(local))
                 return null;
@@ -382,7 +370,7 @@ namespace BetterTogether.UI
             var prompt = repair != null ? repair.StatusFor(local, spot) : null;
             if (string.IsNullOrWhiteSpace(prompt))
                 return null;
-            _resolvedDenied |= only;
+            _resolvedDenied = true;
             return prompt;
         }
 
@@ -403,20 +391,15 @@ namespace BetterTogether.UI
                     var focused = local.Focused;
                     if (focused == null || !focused.CanInteract(local))
                         return null;
-                    var prompt = focused.GetPrompt(local);
-                    if (string.IsNullOrWhiteSpace(prompt))
-                        return null;
-                    return focused is IHoldInteractable hold && hold.GetHoldTime(local) > 0f
-                        ? HoldText(local, prompt)
-                        : Loc.T("prompt.clic") + " " + prompt;
+                    return Loc.T("prompt.interactuar");
                 case ClickAction.UseCarried:
                     return carried != null ? CarriedUseLine(local, carried) : null;
                 case ClickAction.DropGnome:
                     var gnome = GnomeCarrier.Local != null ? GnomeCarrier.Local.Carried : null;
-                    return gnome != null ? Loc.T("prompt.soltar_a", gnome.DisplayName) : null;
+                    return gnome != null ? Loc.T("prompt.soltar_a") : null;
                 case ClickAction.Climb:
                     var aimed = GnomeStack.Local != null ? GnomeStack.Local.Aimed : null;
-                    return aimed != null ? Loc.T("prompt.subirte_a", aimed.GetComponent<PlayerCharacter>().DisplayName) : null;
+                    return aimed != null ? Loc.T("prompt.subirte_a") : null;
                 case ClickAction.None:
                     // A teammate in the crosshair that can't be climbed: say why.
                     var stack = GnomeStack.Local;
@@ -442,69 +425,47 @@ namespace BetterTogether.UI
                 case ClickAction.PassCarried:
                     if (carried == null || stack == null)
                         return null;
-                    return PassLine(local, carried, stack.Rider, Loc.T("prompt.clic_der"), Loc.T("prompt.arriba"))
-                           ?? PassLine(local, carried, stack.Mount, Loc.T("prompt.clic_der"), Loc.T("prompt.abajo"));
+                    return PassLine(local, carried, stack.Rider) ?? PassLine(local, carried, stack.Mount);
                 case ClickAction.Dismount:
                     return Loc.T("prompt.bajarte");
                 case ClickAction.ThrowCan:
                     return Loc.T("prompt.lanzar_lata");
                 case ClickAction.ThrowCarried:
-                    return carried != null ? Loc.T("prompt.lanzar_objeto", carried.DisplayName) : null;
+                    return carried != null ? Loc.T("prompt.lanzar_objeto") : null;
                 case ClickAction.AskThrow:
                     return Loc.T("prompt.pedir_lanzamiento");
                 case ClickAction.ThrowRider:
-                    return stack != null && stack.Rider != null ? Loc.T("prompt.lanzar_a", stack.Rider.GetComponent<PlayerCharacter>().DisplayName) : null;
+                    return stack != null && stack.Rider != null ? Loc.T("prompt.lanzar_a") : null;
                 case ClickAction.Assist:
                     if (assist == null)
                         return null;
                     if (assist.PullTarget != null)
-                        return Loc.T("prompt.subir_a", assist.PullTarget.GetComponent<PlayerCharacter>().DisplayName);
+                        return Loc.T("prompt.subir_a");
                     if (assist.PullRequestTarget != null)
-                        return Loc.T("prompt.que_te_suba", assist.PullRequestTarget.GetComponent<PlayerCharacter>().DisplayName);
+                        return Loc.T("prompt.que_te_suba");
                     if (assist.HandsOfferTarget != null)
-                        return Loc.T("prompt.subir_manos", assist.HandsOfferTarget.GetComponent<PlayerCharacter>().DisplayName);
-                    return assist.BoostTarget != null ? Loc.T("prompt.aupar_a", assist.BoostTarget.GetComponent<PlayerCharacter>().DisplayName) : null;
+                        return Loc.T("prompt.subir_manos");
+                    return assist.BoostTarget != null ? Loc.T("prompt.aupar_a") : null;
                 default:
                     // The camera is always on the right click and taught by the role card; listing it here would only add noise.
                     return null;
             }
         }
 
-        // "[Mantén clic] Registrar arbusto", with the progress in steps of 10 % while the button is held.
-        private static string HoldText(PlayerInteractor local, string prompt) =>
-            local.HoldProgress > 0f ? Loc.T("prompt.manten_progreso", prompt, local.HoldPercentStep) : Loc.T("prompt.manten", prompt);
-
-        // What the hands hold, when it has something to say (sausage, bucket, logs left).
-        private static string CarriedStatus(PlayerInteractor local, Carryable carried)
-        {
-            var status = carried.StatusFor(local);
-            if (status == null && carried.TryGetComponent<Sausage>(out var sausage))
-                status = Loc.T("prompt.salchicha", sausage.StateLabel);
-
-            var fire = FireplaceManager.Instance;
-            if (status == null && fire != null && !fire.IsLit && !fire.HasEnoughWood && carried.TryGetComponent<Matches>(out _))
-                status = Loc.T("prompt.faltan_lenos", fire.RequiredWood - fire.WoodCount);
-
-            if (status == null && carried.TryGetComponent<WaterBucket>(out var bucket))
-                status = Loc.T(bucket.IsFull ? "prompt.cubeta_llena" : "prompt.cubeta_vacia");
-
-            return status;
-        }
-
-        // What the left click does with the hands full (mirror of PlayerInteractor.UseCarried).
+        // The use action with the hands full (mirror of PlayerInteractor.UseCarried).
         private static string CarriedUseLine(PlayerInteractor local, Carryable carried)
         {
             var keySlot = BurrowKeySlot.Current;
             var fire = FireplaceManager.Instance;
             var hasBucket = carried.TryGetComponent<WaterBucket>(out var bucket);
             if (keySlot != null && carried.TryGetComponent<BurrowKey>(out _) && keySlot.CanPlace(local))
-                return Loc.T("prompt.clic") + " " + keySlot.GetPrompt(local);
+                return Loc.T("prompt.interactuar");
             if (fire != null && fire.CanPlace(local))
-                return Loc.T("prompt.colocar", carried.DisplayName, fire.WoodCount + 1, fire.RequiredWood);
+                return Loc.T("prompt.interactuar");
             if (hasBucket && bucket.CanFill(local))
-                return Loc.T("prompt.llenar_cubeta");
+                return Loc.T("prompt.interactuar");
             if (fire != null && fire.CanPour(local))
-                return Loc.T("prompt.apagar_fogata");
+                return Loc.T("prompt.interactuar");
             if (fire != null && fire.PourBlockedMessage(local) is { } pourBlocked)
             {
                 _resolvedDenied = true;
@@ -514,16 +475,16 @@ namespace BetterTogether.UI
             return local.EdibleCarried != null ? Loc.T("prompt.comer_salchicha") : Loc.T("prompt.soltar");
         }
 
-        private static string PassLine(PlayerInteractor local, Carryable carried, GnomeStack target, string key, string direction)
+        private static string PassLine(PlayerInteractor local, Carryable carried, GnomeStack target)
         {
             if (target == null || target.Interactor == null)
                 return null;
 
             if (carried.CanHandOff(local, target.Interactor, out var reason))
-                return Loc.T("prompt.pasar", key, carried.DisplayName, direction);
+                return Loc.T("prompt.pasar");
 
             _resolvedDenied |= reason != null;
-            return reason;
+            return reason != null ? Loc.T("prompt.manos_ocupadas") : null;
         }
 
     }

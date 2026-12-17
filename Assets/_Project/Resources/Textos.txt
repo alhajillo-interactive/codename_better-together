@@ -132,23 +132,28 @@ rol.campista_objetivo	1 Leños → 2 Fósforos → 3 Salchicha	1 Logs → 2 Matc
 rol.gnomo_titulo	Eres un GNOMO	You are a GNOME	Você é um GNOMO
 rol.gnomo_objetivo	Roba, esconde y apaga la fogata	Steal, hide and put out the campfire	Roube, esconda e apague a fogueira
 prompt.aturdido	¡Aturdido!	Stunned!	Atordoado!
-prompt.bajarte	[Clic der.] Bajarte	[Right click] Get down	[Clique dir.] Descer
-prompt.lanzar_lata	[Clic der.] Lanzar la lata al campista	[Right click] Throw the can at the camper	[Clique dir.] Jogar a lata no campista
+prompt.bajarte	[Clic der.] Bajar	[Right click] Get down	[Clique dir.] Descer
+prompt.lanzar_lata	[Clic der.] Lanzar	[Right click] Throw	[Clique dir.] Lançar
 prompt.pedir_lanzamiento	[Clic der.] Pedir lanzamiento	[Right click] Ask for a throw	[Clique dir.] Pedir lançamento
-prompt.lanzar_a	[Clic der.] Lanzar a {0}	[Right click] Throw {0}	[Clique dir.] Lançar {0}
-prompt.lanzar_objeto	[Mantén clic der.] Lanzar {0}	[Hold right click] Throw {0}	[Segure clique dir.] Jogar {0}
-prompt.apuntando_objeto	[Suelta clic der.] Lanzar {0} · [Espacio] Cancelar	[Release right click] Throw {0} · [Space] Cancel	[Solte clique dir.] Jogar {0} · [Espaço] Cancelar
-prompt.aupar_a	[Clic der.] Aupar a {0}	[Right click] Boost {0}	[Clique dir.] Impulsionar {0}
-prompt.subir_a	[Clic der.] Subir a {0}	[Right click] Lift {0} up	[Clique dir.] Levantar {0}
-prompt.que_te_suba	[Clic der.] Que {0} te suba	[Right click] Ask {0} to lift you	[Clique dir.] Pedir para {0} te levantar
-prompt.subir_manos	[Clic der.] Subir a las manos de {0}	[Right click] Climb into {0}'s hands	[Clique dir.] Subir nas mãos de {0}
-prompt.subirte_a	[E] Subirte a {0}	[E] Climb on {0}	[E] Subir em {0}
-prompt.soltar_a	[E] Soltar a {0}	[E] Drop {0}	[E] Soltar {0}
-prompt.lanzar_bomba	[Clic] Lanzar bomba	[Click] Throw balloon	[Clique] Jogar balão
-prompt.llenar_bomba	[Clic] Llenar bomba	[Click] Fill balloon	[Clique] Encher balão
+prompt.lanzar_a	[Clic der.] Lanzar	[Right click] Throw	[Clique dir.] Lançar
+prompt.lanzar_objeto	[Mantén clic der.] Lanzar	[Hold right click] Throw	[Segure clique dir.] Lançar
+prompt.apuntando_objeto	[Suelta clic der.] Lanzar	[Release right click] Throw	[Solte clique dir.] Lançar
+prompt.aupar_a	[Clic der.] Aupar	[Right click] Boost	[Clique dir.] Impulsionar
+prompt.subir_a	[Clic der.] Levantar	[Right click] Lift	[Clique dir.] Levantar
+prompt.que_te_suba	[Clic der.] Pedir ayuda	[Right click] Ask for help	[Clique dir.] Pedir ajuda
+prompt.subir_manos	[Clic der.] Subir	[Right click] Climb	[Clique dir.] Subir
+prompt.subirte_a	[E] Subir	[E] Climb	[E] Subir
+prompt.soltar_a	[E] Soltar	[E] Drop	[E] Soltar
+prompt.lanzar_bomba	[Clic] Lanzar	[Click] Throw	[Clique] Lançar
+prompt.llenar_bomba	[Clic] Interactuar	[Click] Interact	[Clique] Interagir
 prompt.patear	[Clic] Patear	[Click] Kick	[Clique] Chutar
-prompt.tomando	Tomando {0}...	Picking up {0}...	Pegando {0}...
-prompt.manten_progreso	[Mantén E] {0}… {1} %	[Hold E] {0}… {1}%	[Segure E] {0}… {1}%
+prompt.tomando	Recogiendo…	Picking up…	Pegando…
+prompt.interactuar	Interactuar	Interact	Interagir
+prompt.escapar	Escapar	Escape	Escapar
+prompt.cancelar	Cancelar	Cancel	Cancelar
+prompt.manos_ocupadas	Manos ocupadas	Hands full	Mãos ocupadas
+hud.interaccion_manten	Mantén	Hold	Segure
+hud.interaccion_aplasta	Aplasta	Press	Aperte
 prompt.manten	[Mantén E] {0}	[Hold E] {0}	[Segure E] {0}
 prompt.salchicha	Salchicha: {0}	Sausage: {0}	Salsicha: {0}
 prompt.faltan_lenos	Faltan {0} leños	{0} logs to go	Faltam {0} lenhas
@@ -157,12 +162,12 @@ prompt.cubeta_vacia	Cubeta: vacía	Bucket: empty	Balde: vazio
 prompt.arriba	arriba	up	para cima
 prompt.abajo	abajo	down	para baixo
 prompt.clic_der	[Clic der.]	[Right click]	[Clique dir.]
-prompt.colocar	[E] Colocar {0} ({1}/{2})	[E] Place {0} ({1}/{2})	[E] Colocar {0} ({1}/{2})
-prompt.llenar_cubeta	[E] Llenar cubeta	[E] Fill bucket	[E] Encher balde
-prompt.apagar_fogata	[E] ¡Apagar fogata!	[E] Put out the fire!	[E] Apagar a fogueira!
-prompt.comer_salchicha	[E] Comer salchicha	[E] Eat sausage	[E] Comer salsicha
+prompt.colocar	[E] Interactuar	[E] Interact	[E] Interagir
+prompt.llenar_cubeta	[E] Interactuar	[E] Interact	[E] Interagir
+prompt.apagar_fogata	[E] Interactuar	[E] Interact	[E] Interagir
+prompt.comer_salchicha	[E] Comer	[E] Eat	[E] Comer
 prompt.soltar	[E] Soltar	[E] Drop	[E] Soltar
-prompt.pasar	{0} Pasar {1} {2}	{0} Pass {1} {2}	{0} Passar {1} {2}
+prompt.pasar	Pasar	Pass	Passar
 manual.campista_titulo	Manual del Campista	Camper's Handbook	Manual do Campista
 manual.campista_objetivo	Tu objetivo: <b>comerte la salchicha</b> antes de que los gnomos completen {0} travesuras.	Your goal: <b>eat the sausage</b> before the gnomes pull off {0} pranks.	Seu objetivo: <b>comer a salsicha</b> antes que os gnomos completem {0} travessuras.
 manual.campista_lenos	Lleva {0} leños a la fogata ({1} de {0})	Bring {0} logs to the campfire ({1} of {0})	Leve {0} lenhas à fogueira ({1} de {0})
