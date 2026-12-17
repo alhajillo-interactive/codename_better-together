@@ -68,8 +68,11 @@ namespace BetterTogether.Repair
             var show = repair != null && repair.IsReady && match != null && match.Phase == MatchPhase.Playing && local != null;
             if (_root.activeSelf != show)
                 _root.SetActive(show);
-            // The anger thermometer has its own root: it lingers a moment after the gnomes win, to show the cap flying off.
-            UpdateThermometer(repair, match, local);
+            // The anger meter (or the old thermometer) has its own root: it lingers a moment after the gnomes win.
+            if (_rageMeterOn)
+                UpdateRageMeter(repair, match, local);
+            else
+                UpdateThermometer(repair, match, local);
             if (!show)
             {
                 _signKey = -1;
@@ -291,7 +294,10 @@ namespace BetterTogether.Repair
             _beaconLabel.rectTransform.sizeDelta = new Vector2(260f, 30f);
             _beaconLabel.rectTransform.anchoredPosition = new Vector2(0f, -64f);
 
-            BuildThermometer(theme);
+            if (_rageMeterOn)
+                BuildRageMeter(theme);
+            else
+                BuildThermometer(theme);
             BuildCompass(theme);
             _worldBeacon = MissionBeacon.Create(_beaconColor);
 

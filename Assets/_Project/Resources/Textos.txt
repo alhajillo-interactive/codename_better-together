@@ -417,6 +417,13 @@ termometro.nivel0	Tranquilo	Calm	Calmo
 termometro.nivel1	Molesto	Annoyed	Incomodado
 termometro.nivel2	Enojado	Angry	Bravo
 termometro.nivel3	¡Furioso!	Furious!	Furioso!
+enojo.lata	¡Lata!	Can!	Lata!
+enojo.golpe	¡Golpe!	Bonk!	Pancada!
+enojo.baile	¡Baile!	Dance!	Dança!
+enojo.bocina	¡Bocina!	Honk!	Buzina!
+enojo.fogata	¡Fogata!	Campfire!	Fogueira!
+enojo.miel	¡Miel!	Honey!	Mel!
+enojo.travesura	¡Travesura!	Prank!	Travessura!
 reparacion.pina_acto2	Ahora no: la piña es para el Acto 2	Not now: the pine cone is for Act 2	Agora não: a pinha é para o Ato 2
 reparacion.miel_espera	Espera: el motor va a la mesa	Wait: the engine is going to the bench	Espere: o motor está indo para a mesa
 reparacion.miel_alejalo	Está trabajando en el motor: aléjalo primero	He is working on the engine: get him away first	Ele está mexendo no motor: afaste-o primeiro
