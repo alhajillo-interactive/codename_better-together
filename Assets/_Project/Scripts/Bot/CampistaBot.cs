@@ -361,8 +361,9 @@ namespace BetterTogether.Bot
 
             var dt = Runner.DeltaTime;
             WatchHoneyStage();
-            // A tantrum (a stage edge of the rage) or a disaster's reaction: he stands there, then goes on.
-            if (TickRage(dt))
+            // A tantrum (a stage edge of the rage) or a disaster's reaction: he stands there, then goes on. Not on his way to the
+            // honeyed engine (CampistaBot.HoneyRush): the rage still counts, but nothing holds him back.
+            if (TickRage(dt) && !RushIgnoresStops)
             {
                 // After the honey in his face he runs from the bees (CampistaBot.BeeFlee); otherwise he stands there.
                 var fleeing = TickBeeFlee();
@@ -1027,6 +1028,9 @@ namespace BetterTogether.Bot
         // The animation of what the bot does on a spot: put an item down, repair (oil, then the tools), start the car.
         private CampistaAccion ActionAt(RepairSpot spot)
         {
+            // The honeyed engine (CampistaBot.HoneyRush): he grabs it and it blows in his face.
+            if (_honeyRushing && spot == _repair.Bench && _held == null)
+                return CampistaAccion.AgarrarPesado;
             if (spot.Kind == RepairSpotKind.Door && _held == null && !_repair.IsClogged)
                 return CampistaAccion.Arrancar;
             if (_held != null)

@@ -120,6 +120,10 @@ Pedido: "que el campista primero saque la miel y se siente a comerla, dejándola
 
 36. **Solo encuentra la miel robada si pasa cerca y la ve:** el campista nunca va a buscar la miel robada; solo si pasa a menos de `_honeySpotRadius` (3 m, ajustable) y nada le tapa la vista, dice «¡Mi miel!», la recoge y la lleva a su mesita como en su descanso, y se sienta a vigilarla otra vez (los gnomos tienen que robarla de nuevo). No lo hace persiguiendo, con un gnomo en las manos ni cargando el motor, y nunca saca la miel del escondite de los gnomos. Si un gnomo la agarra antes o no la alcanza en `_honeyReclaimSeconds` (10 s), la deja. Archivo `CampistaBot.HoneySpot.cs`, opción `_reclaimSeenHoney` (encendida); en `CarRepair`, `BotReclaimHoney`.
 
+> «Una vez que ya le pusieron la miel… el campista deja de hacer todo, va al motor y apenas empieza se le explota el motor. No hay que esperar mucho.» Y luego: «Esté haciendo lo que esté haciendo, esté donde esté, el momento en que ponen la miel, él deja de hacer lo que está haciendo y va a la mesa. Coge el motor y explota.»
+
+37. **Coge el motor y explota:** con la miel en el motor, el campista corre a la mesa (opción `CampistaBot._honeyRushRuns`), ningún berrinche ni golpe lo frena en el camino (`_honeyRushNoStops`; la ira igual se suma), y al llegar agarra el motor (animación `AgarrarPesado`) y estalla casi enseguida: `CarRepair._holdRepairHoney` (0,3 s) en vez de los 12 s de reparación. Con la miel puesta ya no hacen falta el aceite ni las herramientas en la mesa para que estalle. Solo la explosión de una estatua lo tumba un momento.
+
 ## Lo que ya existe
 
 - `BotBrain` (utility AI, metas Cook/Eat/Investigate/Chase/Carry/Recover; pesos fijos en `Score`): convertir los pesos en `Settings` serializados y cambiar Cook/Eat por metas de la secuencia (o una meta Reparar con subpasos).

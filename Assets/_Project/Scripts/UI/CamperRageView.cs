@@ -43,6 +43,8 @@ namespace BetterTogether.UI
                 RageSlider.transition = Selectable.Transition.None;
                 RageSlider.navigation = new Navigation { mode = Navigation.Mode.None };
                 PatchMissingSprites();
+                // The barrier only a big prank breaks (Bryan, 2026-12-17), over the bar.
+                gameObject.AddComponent<RageBarrierView>().Init(RageSlider);
             }
             else Debug.LogError("[CamperRageView] Assign the anger meter's slider, images and effects in MatchHUD.", this);
             return IsReady;

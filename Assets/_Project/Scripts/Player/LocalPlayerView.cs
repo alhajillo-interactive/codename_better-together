@@ -20,6 +20,9 @@ namespace BetterTogether.Player
         private Renderer[] _bodyRenderers;
         private bool _bodyVisible;
 
+        /// <summary>Local player only: whether the own body is shown right now (false while it is hidden for the first person).</summary>
+        public bool BodyVisible => _bodyVisible;
+
         /// <summary>
         /// Local player only: shows the own body (e.g. while the camera is in third person) or hides it again (shadows stay).
         /// </summary>

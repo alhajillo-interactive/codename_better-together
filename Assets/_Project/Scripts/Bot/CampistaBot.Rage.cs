@@ -154,7 +154,8 @@ namespace BetterTogether.Bot
         private void SpawnedRage()
         {
             var match = MatchManager.Instance;
-            _rage = new CamperRage(_rageStage, _rageBigPrankPoints, match != null ? match.DisastersToWin : 2, _rageAnnoyanceCeiling);
+            _rage = new CamperRage(_rageStage, _rageBigPrankPoints, match != null ? match.DisastersToWin : 2, _rageAnnoyanceCeiling,
+                BuildRageBarriers());
             _annoyances = new CamperAnnoyances
             {
                 HornRage = _rageHornPoints,
@@ -172,7 +173,7 @@ namespace BetterTogether.Bot
             if (_rage == null)
                 return;
 
-            _rage.Restore(NetRage, _repair != null && _repair.IsReady ? _repair.Disasters : 0, NetRageMilestones);
+            _rage.Restore(NetRage, _repair != null && _repair.IsReady ? _repair.Disasters : 0, NetRageMilestones, NetRageBarriersBroken);
             _annoyances.Restore(NetAnnoyancesUsed);
             SeeCountersNow();
             _tantrumUntil = -1f;
@@ -186,6 +187,7 @@ namespace BetterTogether.Bot
             _annoyances?.Reset();
             NetRage = 0;
             NetRageMilestones = 0;
+            NetRageBarriersBroken = 0;
             NetAnnoyancesUsed = 0;
             NetTantrumLevel = 0;
             NetPhotoUsed = false;
@@ -237,6 +239,8 @@ namespace BetterTogether.Bot
                 {
                     _seenDisasters = disasters;
                     var before = _rage.Value;
+                    // The big prank opens its barrier first, so the disaster's points land past it.
+                    BreakRageBarriers(_repair.LastBurstKind == TrapKind.Honey ? BigPrank.HoneyOnEngine : BigPrank.ConeInExhaust);
                     _rage.OnDisaster(disasters); // The burst plays its own reaction and tantrum.
                     Angered(RageHit.Prank, _rage.Value - before);
                     StopFor(_disasterPauseSeconds);
@@ -277,6 +281,8 @@ namespace BetterTogether.Bot
                 {
                     _honeyRaged = true;
                     honeyTantrum = _honeyBreak;
+                    // A big prank in its own right: it opens its barrier (by default the first one), then adds its points.
+                    milestone = Mathf.Max(milestone, BreakRageBarriers(BigPrank.HoneyStolen));
                     milestone = Mathf.Max(milestone, Annoy(RageHit.Honey, _rageHoneyPoints));
                 }
             }

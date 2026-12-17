@@ -17,21 +17,58 @@ namespace BetterTogether.Tests
         [Test]
         public void ShotsFollowEachOther()
         {
-            Assert.AreEqual(PrankShot.None, PrankCinematicPlan.ShotAt(-0.1f, 1.6f, 2f));
-            Assert.AreEqual(PrankShot.Impact, PrankCinematicPlan.ShotAt(0f, 1.6f, 2f));
-            Assert.AreEqual(PrankShot.Impact, PrankCinematicPlan.ShotAt(1.59f, 1.6f, 2f));
-            Assert.AreEqual(PrankShot.Aftermath, PrankCinematicPlan.ShotAt(1.6f, 1.6f, 2f));
-            Assert.AreEqual(PrankShot.Aftermath, PrankCinematicPlan.ShotAt(3.5f, 1.6f, 2f));
-            Assert.AreEqual(PrankShot.Out, PrankCinematicPlan.ShotAt(3.6f, 1.6f, 2f));
-            Assert.AreEqual(3.6f, PrankCinematicPlan.Length(1.6f, 2f), 1e-5f);
+            Assert.AreEqual(PrankShot.None, PrankCinematicPlan.ShotAt(-0.1f, 1.8f, 1.9f, 4f));
+            Assert.AreEqual(PrankShot.Close, PrankCinematicPlan.ShotAt(0f, 1.8f, 1.9f, 4f));
+            Assert.AreEqual(PrankShot.Close, PrankCinematicPlan.ShotAt(1.79f, 1.8f, 1.9f, 4f));
+            Assert.AreEqual(PrankShot.Medium, PrankCinematicPlan.ShotAt(1.8f, 1.8f, 1.9f, 4f));
+            Assert.AreEqual(PrankShot.Medium, PrankCinematicPlan.ShotAt(3.69f, 1.8f, 1.9f, 4f));
+            Assert.AreEqual(PrankShot.Wide, PrankCinematicPlan.ShotAt(3.7f, 1.8f, 1.9f, 4f));
+            Assert.AreEqual(PrankShot.Out, PrankCinematicPlan.ShotAt(7.7f, 1.8f, 1.9f, 4f));
+            Assert.AreEqual(7.7f, PrankCinematicPlan.Length(1.8f, 1.9f, 4f), 1e-5f);
+            Assert.AreEqual(1.8f, PrankCinematicPlan.ShotStart(PrankShot.Medium, 1.8f, 1.9f, 4f), 1e-5f);
+            Assert.AreEqual(3.7f, PrankCinematicPlan.ShotStart(PrankShot.Wide, 1.8f, 1.9f, 4f), 1e-5f);
+            Assert.AreEqual(7.7f, PrankCinematicPlan.ShotStart(PrankShot.Out, 1.8f, 1.9f, 4f), 1e-5f);
         }
 
         [Test]
         public void NegativeLengthsCountAsZero()
         {
-            Assert.AreEqual(2f, PrankCinematicPlan.Length(-1f, 2f), 1e-5f);
-            Assert.AreEqual(PrankShot.Aftermath, PrankCinematicPlan.ShotAt(0f, -1f, 2f));
-            Assert.AreEqual(PrankShot.Out, PrankCinematicPlan.ShotAt(0f, 0f, 0f));
+            Assert.AreEqual(5.9f, PrankCinematicPlan.Length(-1f, 1.9f, 4f), 1e-5f);
+            Assert.AreEqual(PrankShot.Medium, PrankCinematicPlan.ShotAt(0f, -1f, 1.9f, 4f));
+            Assert.AreEqual(PrankShot.Out, PrankCinematicPlan.ShotAt(0f, 0f, 0f, 0f));
+        }
+
+        [Test]
+        public void TheCamperRunsJustBeforeTheWideShot()
+        {
+            var wide = PrankCinematicPlan.ShotStart(PrankShot.Wide, PrankCinematicPlan.CloseSeconds, PrankCinematicPlan.MediumSeconds,
+                PrankCinematicPlan.WideSeconds);
+            Assert.Less(PrankCinematicPlan.ChaseStartSeconds, wide);
+            Assert.Greater(PrankCinematicPlan.ChaseStartSeconds, wide - 0.5f, "he stands there while the bees arrive");
+        }
+
+        [Test]
+        public void MovesStartAndStopAtRest()
+        {
+            Assert.AreEqual(0f, PrankCinematicPlan.SmootherStep(0f));
+            Assert.AreEqual(1f, PrankCinematicPlan.SmootherStep(1f));
+            Assert.AreEqual(0.5f, PrankCinematicPlan.SmootherStep(0.5f), 1e-5f);
+            // Barely moving right after the start and right before the end (no jerk).
+            Assert.Less(PrankCinematicPlan.SmootherStep(0.05f), 0.002f);
+            Assert.Greater(PrankCinematicPlan.SmootherStep(0.95f), 0.998f);
+            Assert.AreEqual(0f, PrankCinematicPlan.Progress(1f, 2f, 1f), "not started yet");
+            Assert.AreEqual(1f, PrankCinematicPlan.Progress(5f, 2f, 1f), "finished");
+            Assert.AreEqual(1f, PrankCinematicPlan.Progress(2f, 2f, 0f), "no time: done at once");
+            Assert.AreEqual(0.5f, PrankCinematicPlan.Fade(2.5f, 2f, 1f, 1f, 0f), 1e-5f);
+        }
+
+        [Test]
+        public void HeRunsFromSideToSide()
+        {
+            Assert.AreEqual(1, PrankCinematicPlan.ChaseSide(0));
+            Assert.AreEqual(-1, PrankCinematicPlan.ChaseSide(1));
+            Assert.AreEqual(1, PrankCinematicPlan.ChaseSide(2));
+            Assert.AreEqual(-1, PrankCinematicPlan.ChaseSide(7));
         }
 
         [Test]

@@ -14,19 +14,31 @@ using UnityEngine.UI;
 namespace BetterTogether.Cinematics
 {
     /// <summary>
-    /// The in-game mini cinematic of a main prank (Bryan 2026-12-17: "cuando le explote el motor en la cara ... una mini cinemática
-    /// in game donde veamos cómo le explota la cara, se le llena de miel y le siguen abejas"). Reusable for every main prank; the
-    /// honey on the engine is the first one with its own show.
+    /// The in-game mini cinematic of a main prank, rebuilt from scratch on Bryan's brief (2026-12-17, shot list in
+    /// Docs/cinematica-miel.md): "un primer plano del rostro de él donde se vea que le salpica la miel a la cara, llegan las abejas en
+    /// un plano un poco más abierto, y ahí le empiezan a seguir, se abre un poco más el plano y él corre de lado a lado mientras las
+    /// abejas le siguen. Trata de que sea limpio."
+    /// <para>Three shots, each wider than the last, all on the same side of him (the cut never flips left and right):
+    /// 1. close-up of his face, a slow push-in while the jet of honey flies in and splashes it (one soft bump at the hit);
+    /// 2. medium shot (head and shoulders, room above him) with a slow arc while the bees fly in from behind him;
+    /// 3. wide shot from a fixed place, panning gently, while he runs from side to side with the swarm after him (CampistaBot.BeeFlee
+    ///    runs him across this shot's frame).
+    /// Every move is eased in and out (<see cref="PrankCinematicPlan.Progress"/>) and the camera follows smoothed points, never his
+    /// head bone frame by frame, so his animation never shakes the shot. It comes in and goes out through a short fade to black,
+    /// never flying through the level; between shots it blends with an ease in and out, or dips to black when the blend would pass
+    /// through a wall.</para>
+    /// <para>Clean frame (PrankCinematic.Stage): each shot's angle is picked once, at its start, among nearby angles with nothing
+    /// solid in the way (no pulling in and out frame by frame); gnomes and players that step between the camera and him are hidden
+    /// for the rest of the cinematic; the HUD, the medallions, the mission notices, the mission beacon, his rage bar and the aim arc
+    /// are hidden and come back afterwards; the local gnome's own body is shown if it is in the shot. The local player's look and
+    /// movement are held, and given back at the end.</para>
     /// <para>Who plays it: <see cref="CarRepairView"/> calls <see cref="OnPrankBurst"/> when the replicated burst counter of the car
     /// moves (CarRepair.Bursts), so every peer that saw the prank live plays it at the same moment; a late joiner primes the counter
     /// and gets no replay. Everything here is local presentation: nothing replicated is read beyond the camper's shown pose, nothing
-    /// is written, the simulation and the match clock keep running, and the bots keep playing.</para>
-    /// <para>Two shots with the gameplay camera taken over by Cinemachine (as in <see cref="BurrowDoorCinematic"/>): a three-quarter
-    /// close-up of his face as a jet of honey flies from the engine and splashes all over it, then a wider shot following him while
-    /// the bees fly in and chase him as he runs (CampistaBot.BeeFlee); then a blend back. Letterbox bars and a skip hint; Space, Enter or the pad's South/Start skip it once the hit is
-    /// seen. The honey on his face and the bees stay a while after the camera is back, for everyone.</para>
+    /// is written, the simulation and the match clock keep running, and the bots keep playing. Space, Enter or the pad's South/Start
+    /// skip it once the hit is seen. The honey on his face and the bees stay a while after the camera is back, for everyone.</para>
     /// <para>The component builds itself if the scene has none (defaults); put one in the scene to tune it or give it materials
-    /// and sounds.</para>
+    /// and sounds. The shot lengths default to <see cref="PrankCinematicPlan"/>'s, which the camper's run is timed on.</para>
     /// </summary>
     public sealed partial class PrankCinematic : MonoBehaviour
     {
@@ -39,62 +51,83 @@ namespace BetterTogether.Cinematics
         [Tooltip("Plays when the plugged exhaust blows up (camera only: no honey, no bees).")]
         [SerializeField] private bool _onCone = true;
 
-        [Header("Shot 1: the hit, close on his face")]
+        [Header("Shot 1: honey in his face (close-up)")]
         [Tooltip("Seconds of the close-up.")]
-        [SerializeField, Min(0.2f)] private float _impactSeconds = 2f;
-        [Tooltip("Distance (m) from his face at the start and at the end of the push-in.")]
-        [SerializeField] private Vector2 _impactDistance = new(1.6f, 0.85f);
-        [Tooltip("Degrees around him from straight in front (to his right), so the bench in front of him is not in the way.")]
-        [SerializeField, Range(0f, 120f)] private float _impactYaw = 50f;
+        [SerializeField, Min(0.2f)] private float _closeSeconds = PrankCinematicPlan.CloseSeconds;
+        [Tooltip("Distance (m) from his face at the start and at the end of the slow push-in.")]
+        [SerializeField] private Vector2 _closeDistance = new(1.1f, 0.85f);
+        [Tooltip("Degrees around him from straight in front, to his right (three-quarter view; the bench in front of him stays out).")]
+        [SerializeField, Range(0f, 90f)] private float _closeYaw = 30f;
         [Tooltip("Height (m) of the camera relative to his face (a little low makes him bigger).")]
-        [SerializeField] private float _impactHeight = -0.05f;
-        [Tooltip("Field of view at the start and end of the close-up.")]
-        [SerializeField] private Vector2 _impactFov = new(50f, 36f);
-        [Tooltip("Seconds after the start when the honey hits his face (FOV kick, shake, splat). Before it the jet of honey flies from " +
-                 "the engine to his face, in the shot.")]
-        [SerializeField, Min(0f)] private float _hitAt = 0.45f;
+        [SerializeField] private float _closeHeight = -0.04f;
+        [Tooltip("Field of view of the close-up (a long lens: his face fills the frame without the camera in his nose).")]
+        [SerializeField, Range(15f, 70f)] private float _closeFov = 30f;
+        [Tooltip("Seconds after the start when the honey hits his face. Before it the jet of honey flies from the engine to his face, " +
+                 "in the shot (after the fade in).")]
+        [SerializeField, Min(0f)] private float _hitAt = 0.6f;
         [Tooltip("Height (m) of the middle of his face above his head bone (the bone sits at the base of the skull).")]
         [SerializeField] private float _faceHeight = 0.08f;
-        [Tooltip("Degrees the close-up's field of view kicks wider when the honey hits.")]
-        [SerializeField] private float _hitFovKick = 9f;
-        [Tooltip("Impulse force of the hit.")]
-        [SerializeField, Min(0f)] private float _hitShake = 0.35f;
+        [Tooltip("One soft bump of the camera when the honey hits (0 = none).")]
+        [SerializeField, Min(0f)] private float _hitShake = 0.1f;
 
-        [Header("Shot 2: the aftermath, circling him")]
+        [Header("Shot 2: the bees arrive (medium)")]
+        [Tooltip("Seconds of the medium shot.")]
+        [SerializeField, Min(0.2f)] private float _mediumSeconds = PrankCinematicPlan.MediumSeconds;
+        [Tooltip("Distance (m) from his face.")]
+        [SerializeField, Min(0.5f)] private float _mediumDistance = 2f;
+        [Tooltip("Degrees around him from straight in front, to his right, at the start and at the end (a slow arc).")]
+        [SerializeField] private Vector2 _mediumYaw = new(38f, 50f);
+        [Tooltip("Height (m) of the camera relative to his face.")]
+        [SerializeField] private float _mediumHeight = 0.12f;
+        [Tooltip("Where the camera aims (m) relative to his face: a little below, so his face sits high with room for the bees above.")]
+        [SerializeField] private float _mediumAim = -0.18f;
+        [Tooltip("Field of view of the medium shot.")]
+        [SerializeField, Range(15f, 70f)] private float _mediumFov = 40f;
+
+        [Header("Shot 3: the chase (wide, from a fixed place)")]
         [Tooltip("Seconds of the wide shot.")]
-        [SerializeField, Min(0f)] private float _aftermathSeconds = 2.6f;
-        [Tooltip("Distance (m) from him (he runs from the bees during this shot: a little wider keeps him and the swarm in frame).")]
-        [SerializeField, Min(0.3f)] private float _aftermathDistance = 2.6f;
-        [Tooltip("Height (m) relative to his face.")]
-        [SerializeField] private float _aftermathHeight = 0.45f;
-        [Tooltip("Degrees the camera circles around him during the shot.")]
-        [SerializeField] private float _aftermathOrbit = 55f;
-        [Tooltip("Field of view of the wide shot (start, end).")]
-        [SerializeField] private Vector2 _aftermathFov = new(50f, 56f);
+        [SerializeField, Min(0.2f)] private float _wideSeconds = PrankCinematicPlan.WideSeconds;
+        [Tooltip("Distance (m) from the middle of the strip he runs along.")]
+        [SerializeField, Min(2f)] private float _wideDistance = 7f;
+        [Tooltip("Degrees around him from straight in front, to his right. Small: he runs to his right and left, across the frame.")]
+        [SerializeField, Range(-45f, 45f)] private float _wideYaw = 18f;
+        [Tooltip("Height (m) of the camera above his feet (a little high, over the bench and the car).")]
+        [SerializeField] private float _wideHeight = 1.9f;
+        [Tooltip("How far (m) behind where he stood the middle of his run is (same as the camper's Bee Chase Back).")]
+        [SerializeField, Min(0f)] private float _wideBack = 1.8f;
+        [Tooltip("Field of view at the start and end of the wide shot (a very slow push-in).")]
+        [SerializeField] private Vector2 _wideFov = new(48f, 44f);
+        [Tooltip("How much the camera pans after him (0 = it stays on the middle of his run, 1 = it keeps him centred).")]
+        [SerializeField, Range(0f, 1f)] private float _widePan = 0.6f;
+        [Tooltip("Seconds the pan lags behind him (higher = calmer).")]
+        [SerializeField, Min(0.05f)] private float _wideLag = 0.45f;
 
-        [Header("Timing and skipping")]
-        [Tooltip("Seconds of the cut into the first shot (short: it should feel like a punch).")]
-        [SerializeField, Min(0f)] private float _blendIn = 0.2f;
-        [Tooltip("Seconds of the blend between the two shots.")]
-        [SerializeField, Min(0f)] private float _blendBetween = 0.45f;
-        [Tooltip("Seconds of the blend back to the player's camera.")]
-        [SerializeField, Min(0f)] private float _blendOut = 0.7f;
-        [Tooltip("Seconds of the blend back when skipped.")]
-        [SerializeField, Min(0f)] private float _skipBlend = 0.3f;
+        [Header("Transitions")]
+        [Tooltip("Seconds of the fade in from black into the close-up.")]
+        [SerializeField, Min(0f)] private float _fadeIn = 0.3f;
+        [Tooltip("Seconds of the eased pull back from the close-up to the medium shot.")]
+        [SerializeField, Min(0f)] private float _blendToMedium = 0.8f;
+        [Tooltip("Seconds of the eased pull back from the medium shot to the wide shot.")]
+        [SerializeField, Min(0f)] private float _blendToWide = 1f;
+        [Tooltip("Seconds of each half of a dip to black, used instead of a blend that would pass through a wall.")]
+        [SerializeField, Min(0.01f)] private float _dipSeconds = 0.18f;
+        [Tooltip("Seconds of the fade to black at the end, and of the fade back in on the player's camera.")]
+        [SerializeField] private Vector2 _fadeOut = new(0.3f, 0.35f);
+        [Tooltip("Seconds of the fade to black and back when skipped.")]
+        [SerializeField, Min(0.01f)] private float _skipFade = 0.18f;
         [Tooltip("Seconds before it can be skipped, so the hit itself is always seen.")]
-        [SerializeField, Min(0f)] private float _skipAfter = 0.8f;
+        [SerializeField, Min(0f)] private float _skipAfter = 1.2f;
         [Tooltip("Height of each letterbox bar, as a fraction of the screen.")]
         [SerializeField, Range(0f, 0.2f)] private float _barHeight = 0.09f;
-
-        [Header("Camera safety")]
-        [Tooltip("Layers that push the camera closer when they stand between him and the shot (walls, the bench, the car).")]
-        [SerializeField] private LayerMask _blockers = Physics.DefaultRaycastLayers;
-        [Tooltip("Radius (m) of the camera when checking for blockers.")]
-        [SerializeField, Min(0.01f)] private float _cameraRadius = 0.15f;
+        [Tooltip("Seconds the camera's aim lags behind his face (absorbs his head's animation: no shake).")]
+        [SerializeField, Min(0.01f)] private float _aimLag = 0.12f;
+        [Tooltip("Seconds the camera's position lags behind him.")]
+        [SerializeField, Min(0.01f)] private float _followLag = 0.35f;
 
         private const int ShotPriority = 1100;
+        private static readonly float[] YawTries = { 0f, 12f, 24f, -12f, 36f, -24f, 50f, -36f };
 
-        private CinemachineCamera _impact, _aftermath;
+        private CinemachineCamera _close, _medium, _wide;
         private CinemachineImpulseSource _impulse;
         private CinemachineBrain _brain;
         private bool _brainWasEnabled;
@@ -104,11 +137,30 @@ namespace BetterTogether.Cinematics
         private bool _skipped;
 
         private RectTransform _barTop, _barBottom;
+        private Image _fade;
         private GameObject _overlay;
         private TMP_Text _skipHint;
 
+        // The shots, chosen once at the start of each (angle and room), and the smoothed points they follow.
+        private Vector3 _facing;
+        private Vector3 _burstFeet;
+        private Vector3 _closeDirection, _mediumDirection, _wideMiddle, _widePosition;
+        private float _closeRoom, _mediumRoom;
+        private Vector3 _aim, _aimVelocity, _follow, _followVelocity, _wideAim, _wideAimVelocity;
+        private bool _closeLive, _mediumLive, _wideLive;
+
         /// <summary>True while the camera is away from the player.</summary>
         public bool IsPlaying => _running != null;
+
+        /// <summary>
+        /// Raised on this peer once a main prank's cinematic is over and the player's camera and control are back (also when it was
+        /// skipped or cut short). For a prank whose cinematic cannot play on this peer (turned off, no camper bot, another cinematic
+        /// owns the camera, no CinemachineBrain) it is raised at once, so anything waiting on it (the gnomes' victory, say) never
+        /// hangs. Local presentation: raised on every peer, never replicated. The prank (Honey, Cone) is passed along.
+        /// </summary>
+        public static event System.Action<TrapKind> OnPrankCinematicFinished;
+
+        private TrapKind _playing;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void ResetStatics() => Current = null;
@@ -121,7 +173,7 @@ namespace BetterTogether.Cinematics
 
         /// <summary>
         /// A main prank went off (the replicated burst counter moved, seen live). <paramref name="origin"/> is where it went off
-        /// (the engine for the honey): the bees come out of there.
+        /// (the engine for the honey): the jet of honey comes from there.
         /// </summary>
         public static void OnPrankBurst(TrapKind prank, Vector3 origin)
         {
@@ -129,7 +181,23 @@ namespace BetterTogether.Cinematics
             var cinematic = Current;
             if (cinematic == null)
                 cinematic = new GameObject("PrankCinematic").AddComponent<PrankCinematic>();
-            cinematic.Play(prank, origin);
+            if (!cinematic.Play(prank, origin))
+                RaiseFinished(prank);
+        }
+
+        private static void RaiseFinished(TrapKind prank)
+        {
+            var handlers = OnPrankCinematicFinished;
+            if (handlers == null)
+                return;
+            try
+            {
+                handlers(prank);
+            }
+            catch (System.Exception exception)
+            {
+                Debug.LogException(exception);
+            }
         }
 
         /// <summary>Plays the cinematic of <paramref name="prank"/> if it has one. Returns true when the camera is taken.</summary>
@@ -166,6 +234,7 @@ namespace BetterTogether.Cinematics
             }
 
             Build();
+            _playing = prank;
             _running = StartCoroutine(Run(camper, head));
             return true;
         }
@@ -173,26 +242,27 @@ namespace BetterTogether.Cinematics
         // Built once, on the first play (never per frame).
         private void Build()
         {
-            if (_impact != null)
+            if (_close != null)
                 return;
 
-            _impact = Shot("Cine_TravesuraGolpe");
-            _aftermath = Shot("Cine_TravesuraDespues");
+            _close = Shot("Cine_MielPrimerPlano", ShotPriority);
+            _medium = Shot("Cine_AbejasPlanoMedio", ShotPriority + 1);
+            _wide = Shot("Cine_PersecucionPlanoAbierto", ShotPriority + 2);
             _impulse = gameObject.AddComponent<CinemachineImpulseSource>();
             var definition = _impulse.ImpulseDefinition;
             definition.ImpulseType = CinemachineImpulseDefinition.ImpulseTypes.Uniform;
             definition.ImpulseShape = CinemachineImpulseDefinition.ImpulseShapes.Bump;
-            definition.ImpulseDuration = 0.3f;
+            definition.ImpulseDuration = 0.25f;
             BuildOverlay();
         }
 
-        private CinemachineCamera Shot(string shotName)
+        private CinemachineCamera Shot(string shotName, int priority)
         {
             var go = new GameObject(shotName);
             go.transform.SetParent(transform, false);
             go.SetActive(false);
             var cam = go.AddComponent<CinemachineCamera>();
-            cam.Priority = ShotPriority;
+            cam.Priority = priority;
             cam.Lens.NearClipPlane = 0.03f;
             go.AddComponent<CinemachineImpulseListener>();
             return cam;
@@ -222,6 +292,17 @@ namespace BetterTogether.Cinematics
             hint.anchoredPosition = new Vector2(-48f, 0f);
             hint.sizeDelta = new Vector2(600f, 60f);
             _skipHint.alignment = TextAlignmentOptions.Right;
+
+            // Full-screen black for the fades in and out and the dips between shots (on top of everything of the cinematic).
+            var fade = new GameObject("Fundido", typeof(RectTransform), typeof(Image));
+            var fadeRect = (RectTransform)fade.transform;
+            fadeRect.SetParent(root, false);
+            fadeRect.anchorMin = Vector2.zero;
+            fadeRect.anchorMax = Vector2.one;
+            fadeRect.offsetMin = fadeRect.offsetMax = Vector2.zero;
+            _fade = fade.GetComponent<Image>();
+            _fade.color = new Color(0f, 0f, 0f, 0f);
+            _fade.raycastTarget = false;
             _overlay.SetActive(false);
         }
 
@@ -248,24 +329,46 @@ namespace BetterTogether.Cinematics
             _savedBlend = _brain.DefaultBlend;
             _skipHint.text = Loc.T("cinematica.saltar");
             _skipHint.enabled = false;
+            SetFade(1f);
+            SetBars(0f);
             _overlay.SetActive(true);
+            HideStage(camper);
 
-            // 1. The hit: a three-quarter close-up of his face, pushing in, with a kick and a shake when the honey lands.
-            _brain.DefaultBlend = new CinemachineBlendDefinition(CinemachineBlendDefinition.Styles.EaseOut, _blendIn);
+            // 1. Close-up, cut to behind the black (never a fly-through from the player's camera).
+            _facing = Facing(camper);
+            _burstFeet = camper.transform.position;
             var face = FacePointNow(camper, head);
-            var facing = Facing(camper);
-            var impactDirection = Quaternion.AngleAxis(_impactYaw, Vector3.up) * facing;
-            Place(_impact, ShotPosition(face, impactDirection, _impactDistance.x, _impactHeight), face, _impactFov.x);
-            _impact.gameObject.SetActive(true);
+            _aim = _follow = face;
+            _aimVelocity = _followVelocity = Vector3.zero;
+            _closeDirection = ChooseDirection(face, _facing, _closeYaw, _closeDistance.x, _closeHeight, camper, out _closeRoom);
+            _brain.DefaultBlend = new CinemachineBlendDefinition(CinemachineBlendDefinition.Styles.Cut, 0f);
+            _close.gameObject.SetActive(true);
+            _closeLive = true;
+            PlaceShots(0f, camper, head, 0f);
 
-            var length = PrankCinematicPlan.Length(_impactSeconds, _aftermathSeconds);
+            var mediumAt = PrankCinematicPlan.ShotStart(PrankShot.Medium, _closeSeconds, _mediumSeconds, _wideSeconds);
+            var wideAt = PrankCinematicPlan.ShotStart(PrankShot.Wide, _closeSeconds, _mediumSeconds, _wideSeconds);
+            var end = PrankCinematicPlan.Length(_closeSeconds, _mediumSeconds, _wideSeconds);
+            var mediumStep = 0; // 0 waiting, 1 chosen (blend or dip decided), 2 on air
+            var wideStep = 0;
+            var mediumDip = false;
+            var wideDip = false;
+            var closeOffAt = float.MaxValue;
+            var mediumOffAt = float.MaxValue;
+            var fadeStart = 0f;
+            var fadeSeconds = _fadeIn;
+            var fadeFrom = 1f;
+            var fadeTo = 0f;
             var hit = false;
-            var aftermathOn = false;
-            var aftermathStartDirection = Quaternion.AngleAxis(_impactYaw * 0.5f, Vector3.up) * facing;
-            for (var t = 0f; t < length; t += Time.deltaTime)
+            var t = 0f;
+            while (true)
             {
-                if (t < 0.3f)
-                    SetBars(Mathf.Clamp01(t / 0.25f));
+                if (camper == null || !camper.IsPresentable)
+                {
+                    _skipped = true; // He is gone (left, despawned): out quickly.
+                    break;
+                }
+
                 if (PrankCinematicPlan.CanSkip(t, _skipAfter))
                 {
                     if (!_skipHint.enabled)
@@ -277,58 +380,178 @@ namespace BetterTogether.Cinematics
                     }
                 }
 
-                face = FacePointNow(camper, head);
-                var shot = PrankCinematicPlan.ShotAt(t, _impactSeconds, _aftermathSeconds);
+                if (t >= end)
+                    break;
 
-                // The close-up keeps pushing in under the blend to the wide shot, so it never freezes mid-blend: slow while the jet
-                // flies, then a quick push onto his face once it lands (ease out).
-                var push = Mathf.Clamp01(t / (_impactSeconds + _blendBetween));
-                var k = 1f - (1f - push) * (1f - push) * (1f - push);
-                var kick = hit ? _hitFovKick * Mathf.Exp(-(t - _hitAt) * 7f) : 0f;
-                if (shot == PrankShot.Impact || t < _impactSeconds + _blendBetween)
-                    Place(_impact, ShotPosition(face, impactDirection, Mathf.Lerp(_impactDistance.x, _impactDistance.y, k), _impactHeight),
-                        face, Mathf.Lerp(_impactFov.x, _impactFov.y, k) + kick);
+                // 2. Medium shot: chosen a dip's length before it starts, so a dip to black can begin in time.
+                if (mediumStep == 0 && t >= mediumAt - _dipSeconds)
+                {
+                    mediumStep = 1;
+                    var at = FacePointNow(camper, head);
+                    _mediumDirection = ChooseDirection(at, _facing, _mediumYaw.x, _mediumDistance, _mediumHeight, camper, out _mediumRoom);
+                    mediumDip = !PathClear(_close.transform.position, at + _mediumDirection * _mediumRoom + Vector3.up * _mediumHeight, camper);
+                    if (mediumDip)
+                        StartFade(t, _dipSeconds, CurrentFade(), 1f, ref fadeStart, ref fadeSeconds, ref fadeFrom, ref fadeTo);
+                }
+                if (mediumStep == 1 && t >= mediumAt)
+                {
+                    mediumStep = 2;
+                    _brain.DefaultBlend = mediumDip
+                        ? new CinemachineBlendDefinition(CinemachineBlendDefinition.Styles.Cut, 0f)
+                        : new CinemachineBlendDefinition(CinemachineBlendDefinition.Styles.EaseInOut, _blendToMedium);
+                    _medium.gameObject.SetActive(true);
+                    _mediumLive = true;
+                    closeOffAt = t + (mediumDip ? 0f : _blendToMedium) + 0.1f;
+                    if (mediumDip)
+                        StartFade(t, _dipSeconds, 1f, 0f, ref fadeStart, ref fadeSeconds, ref fadeFrom, ref fadeTo);
+                }
+
+                // 3. Wide shot, from a fixed place over the strip he runs along.
+                if (wideStep == 0 && t >= wideAt - _dipSeconds)
+                {
+                    wideStep = 1;
+                    _wideMiddle = _burstFeet - _facing * _wideBack + Vector3.up * 1.1f;
+                    var direction = ChooseDirection(_wideMiddle, _facing, _wideYaw, _wideDistance, _wideHeight - 1.1f, camper, out var room);
+                    _widePosition = _wideMiddle + direction * Mathf.Max(3f, room) + Vector3.up * (_wideHeight - 1.1f);
+                    _wideAim = _wideMiddle;
+                    _wideAimVelocity = Vector3.zero;
+                    var from = _medium.gameObject.activeSelf ? _medium.transform.position : _close.transform.position;
+                    wideDip = !PathClear(from, _widePosition, camper);
+                    if (wideDip)
+                        StartFade(t, _dipSeconds, CurrentFade(), 1f, ref fadeStart, ref fadeSeconds, ref fadeFrom, ref fadeTo);
+                }
+                if (wideStep == 1 && t >= wideAt)
+                {
+                    wideStep = 2;
+                    _brain.DefaultBlend = wideDip
+                        ? new CinemachineBlendDefinition(CinemachineBlendDefinition.Styles.Cut, 0f)
+                        : new CinemachineBlendDefinition(CinemachineBlendDefinition.Styles.EaseInOut, _blendToWide);
+                    _wide.gameObject.SetActive(true);
+                    _wideLive = true;
+                    mediumOffAt = t + (wideDip ? 0f : _blendToWide) + 0.1f;
+                    closeOffAt = Mathf.Min(closeOffAt, t);
+                    if (wideDip)
+                        StartFade(t, _dipSeconds, 1f, 0f, ref fadeStart, ref fadeSeconds, ref fadeFrom, ref fadeTo);
+                }
+
+                // A shot that was blended away from stops being evaluated once the blend is done.
+                if (_closeLive && t >= closeOffAt)
+                {
+                    _closeLive = false;
+                    _close.gameObject.SetActive(false);
+                }
+                if (_mediumLive && t >= mediumOffAt)
+                {
+                    _mediumLive = false;
+                    _medium.gameObject.SetActive(false);
+                }
 
                 if (!hit && t >= _hitAt)
                 {
                     hit = true;
-                    _impulse.GenerateImpulseWithVelocity(-impactDirection * _hitShake);
+                    if (_hitShake > 0f)
+                        _impulse.GenerateImpulseWithVelocity(-_closeDirection * _hitShake);
                 }
 
-                if (shot == PrankShot.Aftermath)
-                {
-                    if (!aftermathOn)
-                    {
-                        aftermathOn = true;
-                        _brain.DefaultBlend = new CinemachineBlendDefinition(CinemachineBlendDefinition.Styles.EaseInOut, _blendBetween);
-                        _aftermath.gameObject.SetActive(true);
-                    }
-
-                    // 2. The aftermath: wider, a little higher, circling him while the bees come for him and he runs.
-                    var a = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((t - _impactSeconds) / Mathf.Max(0.01f, _aftermathSeconds)));
-                    var direction = Quaternion.AngleAxis(_aftermathOrbit * a, Vector3.up) * aftermathStartDirection;
-                    Place(_aftermath, ShotPosition(face, direction, _aftermathDistance, _aftermathHeight), face + Vector3.up * 0.1f,
-                        Mathf.Lerp(_aftermathFov.x, _aftermathFov.y, a));
-                }
-
+                SetBars(PrankCinematicPlan.Progress(t, 0f, 0.35f));
+                SetFade(PrankCinematicPlan.Fade(t, fadeStart, fadeSeconds, fadeFrom, fadeTo));
+                PlaceShots(t, camper, head, Time.deltaTime);
+                UpdateStage(t, camper, head);
                 yield return null;
+                t += Time.deltaTime;
             }
 
-            // 3. Back to the player.
-            var back = _skipped ? _skipBlend : _blendOut;
-            _brain.DefaultBlend = new CinemachineBlendDefinition(CinemachineBlendDefinition.Styles.EaseInOut, back);
-            _impact.gameObject.SetActive(false);
-            _aftermath.gameObject.SetActive(false);
+            // Out: fade to black while the shot keeps playing, cut back to the player behind the black, then fade in on his camera.
+            var outSeconds = _skipped ? _skipFade : _fadeOut.x;
+            var black = CurrentFade();
             _skipHint.enabled = false;
-            for (var t = 0f; t < back; t += Time.deltaTime)
+            for (var o = 0f; o < outSeconds; o += Time.deltaTime)
             {
-                SetBars(1f - t / Mathf.Max(0.01f, back));
+                SetFade(PrankCinematicPlan.Fade(o, 0f, outSeconds, black, 1f));
+                if (camper != null && camper.IsPresentable)
+                    PlaceShots(t + o, camper, head, Time.deltaTime);
                 yield return null;
             }
 
-            // Released after the blend, so the key that skipped doesn't also jump.
+            SetFade(1f);
+            _brain.DefaultBlend = new CinemachineBlendDefinition(CinemachineBlendDefinition.Styles.Cut, 0f);
+            StopShots();
+            RestoreStage();
+            yield return null; // The brain cuts to the player's camera under the black.
+
+            var inSeconds = _skipped ? _skipFade : _fadeOut.y;
+            for (var o = 0f; o < inSeconds; o += Time.deltaTime)
+            {
+                var k = PrankCinematicPlan.Progress(o, 0f, inSeconds);
+                SetFade(1f - k);
+                SetBars(1f - k);
+                yield return null;
+            }
+
+            // Released after the fade, so the key that skipped doesn't also jump.
             Hold(false);
             Finish();
+        }
+
+        // Every live shot, placed from the smoothed points: the aim lags a little behind his face, the position a little more.
+        private void PlaceShots(float t, CampistaBot camper, Transform head, float dt)
+        {
+            var face = FacePointNow(camper, head);
+            if (dt > 0f)
+            {
+                _aim = Vector3.SmoothDamp(_aim, face, ref _aimVelocity, _aimLag, Mathf.Infinity, dt);
+                _follow = Vector3.SmoothDamp(_follow, face, ref _followVelocity, _followLag, Mathf.Infinity, dt);
+            }
+
+            if (_closeLive)
+            {
+                // A slow push-in over the whole shot and its blend out (eased: it starts and ends at rest).
+                var k = PrankCinematicPlan.Progress(t, 0f, _closeSeconds + _blendToMedium);
+                var room = _closeRoom / Mathf.Max(0.01f, _closeDistance.x);
+                var distance = Mathf.Lerp(_closeDistance.x, _closeDistance.y, k) * Mathf.Min(1f, room);
+                Place(_close, _follow + _closeDirection * distance + Vector3.up * _closeHeight, _aim, _closeFov);
+            }
+
+            if (_mediumLive)
+            {
+                // A slow arc around him over the shot and its blend out.
+                var mediumAt = PrankCinematicPlan.ShotStart(PrankShot.Medium, _closeSeconds, _mediumSeconds, _wideSeconds);
+                var k = PrankCinematicPlan.Progress(t, mediumAt, _mediumSeconds + _blendToWide);
+                var direction = Quaternion.AngleAxis((_mediumYaw.y - _mediumYaw.x) * k, Vector3.up) * _mediumDirection;
+                Place(_medium, _follow + direction * _mediumRoom + Vector3.up * _mediumHeight, _aim + Vector3.up * _mediumAim, _mediumFov);
+            }
+
+            if (_wideLive)
+            {
+                // The camera stays put; its aim drifts after him, part of the way and with a lag, so the pan stays calm.
+                var wideAt = PrankCinematicPlan.ShotStart(PrankShot.Wide, _closeSeconds, _mediumSeconds, _wideSeconds);
+                var chest = camper.transform.position + Vector3.up * 1.1f;
+                var target = Vector3.Lerp(_wideMiddle, chest, _widePan);
+                if (dt > 0f)
+                    _wideAim = Vector3.SmoothDamp(_wideAim, target, ref _wideAimVelocity, _wideLag, Mathf.Infinity, dt);
+                var k = PrankCinematicPlan.Progress(t, wideAt, _wideSeconds);
+                Place(_wide, _widePosition, _wideAim, Mathf.Lerp(_wideFov.x, _wideFov.y, k));
+            }
+        }
+
+        private void StopShots()
+        {
+            _closeLive = _mediumLive = _wideLive = false;
+            if (_close != null)
+                _close.gameObject.SetActive(false);
+            if (_medium != null)
+                _medium.gameObject.SetActive(false);
+            if (_wide != null)
+                _wide.gameObject.SetActive(false);
+        }
+
+        private static void StartFade(float t, float seconds, float from, float to, ref float start, ref float length, ref float fadeFrom,
+            ref float fadeTo)
+        {
+            start = t;
+            length = seconds;
+            fadeFrom = from;
+            fadeTo = to;
         }
 
         private static bool SkipPressed()
@@ -342,24 +565,19 @@ namespace BetterTogether.Cinematics
 
         private void SetBars(float amount)
         {
-            var height = 1080f * _barHeight * Mathf.SmoothStep(0f, 1f, amount);
+            var height = 1080f * _barHeight * Mathf.Clamp01(amount);
             _barTop.sizeDelta = new Vector2(0f, height);
             _barBottom.sizeDelta = new Vector2(0f, height);
         }
 
-        // The camera at distance d from his face, along a horizontal direction, pulled in if something stands in between.
-        private Vector3 ShotPosition(Vector3 face, Vector3 direction, float distance, float height)
+        private void SetFade(float alpha)
         {
-            var wanted = face + direction * distance + Vector3.up * height;
-            var ray = wanted - face;
-            var length = ray.magnitude;
-            if (length < 1e-3f)
-                return wanted;
-            // The cast starts inside his own capsule, which casts ignore; anything else in the way brings the camera in front of it.
-            if (Physics.SphereCast(face, _cameraRadius, ray / length, out var blocker, length, _blockers, QueryTriggerInteraction.Ignore))
-                return face + ray / length * Mathf.Max(0.35f, blocker.distance);
-            return wanted;
+            var color = _fade.color;
+            color.a = Mathf.Clamp01(alpha);
+            _fade.color = color;
         }
+
+        private float CurrentFade() => _fade != null ? _fade.color.a : 0f;
 
         private static void Place(CinemachineCamera cam, Vector3 position, Vector3 lookAt, float fov)
         {
@@ -422,19 +640,21 @@ namespace BetterTogether.Cinematics
 
             if (_overlay != null)
                 _overlay.SetActive(false);
+            var wasRunning = _running != null;
             _running = null;
+            if (wasRunning)
+                RaiseFinished(_playing);
         }
 
-        // Unloaded or disabled mid-cinematic: give the camera and the controls back, and clear the show.
+        // Unloaded or disabled mid-cinematic: give the camera, the HUD and the controls back, and clear the show.
         private void OnDisable()
         {
+            var wasRunning = _running != null;
             if (_running != null)
                 StopCoroutine(_running);
-            if (_impact != null)
-                _impact.gameObject.SetActive(false);
-            if (_aftermath != null)
-                _aftermath.gameObject.SetActive(false);
-            if (_running != null || _holding)
+            StopShots();
+            RestoreStage();
+            if (wasRunning || _holding)
             {
                 Hold(false);
                 Finish();

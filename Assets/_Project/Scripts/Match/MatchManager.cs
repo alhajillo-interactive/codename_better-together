@@ -670,6 +670,13 @@ namespace BetterTogether.Match
             {
                 // The camper waits outside while gnomes are still in the burrow (the tutorial hold); the repair clock is not used.
                 UpdateTutorialHold();
+                // A big prank can win it outright, once its cinematic is over (MatchManager.PrankWin).
+                if (UpdatePrankWin(repair))
+                {
+                    End(MatchResult.GnomesWin, "big_prank");
+                    return;
+                }
+
                 var cause = repair.HasLeft ? "car_left" : "acts";
                 switch (ActRules.Outcome(repair.Sabotage, repair.HasLeft))
                 {

@@ -110,6 +110,55 @@ namespace BetterTogether.Tests
         }
 
         [Test]
+        public void Rage_WithBarriers_EachOneOnlyOpensWithItsPrank()
+        {
+            // Given out of order on purpose: the meter sorts them (40 = the stolen honey, 70 = the honey on the engine).
+            var rage = new CamperRage(35f, 20f, 2, 90f, new[] { 70f, 40f });
+            Assert.AreEqual(2, rage.BarrierCount);
+            Assert.AreEqual(40f, rage.BarrierAt(0), 0.001f);
+            for (var i = 0; i < 30; i++)
+                rage.Add(4f);
+            Assert.AreEqual(40f, rage.Value, 0.001f, "throws, cans and dances stop at the first barrier");
+            Assert.AreEqual(0, rage.HoldingIndex);
+            Assert.AreEqual(0, rage.Add(4f), "nothing more while it holds");
+
+            rage.Break(0);
+            rage.Add(10f);
+            Assert.AreEqual(50f, rage.Value, 0.001f, "the stolen honey opens the first one and its points land past it");
+            rage.Add(500f);
+            Assert.AreEqual(70f, rage.Value, 0.001f, "then the annoyances stop at the second one");
+
+            rage.Break(1);
+            rage.OnDisaster(1);
+            Assert.IsFalse(rage.BarrierHolds);
+            Assert.AreEqual(90f, rage.Value, 0.001f, "the honey on the engine opens the second one, plus the big prank's bonus");
+            rage.OnDisaster(2);
+            Assert.AreEqual(100f, rage.Value, 0.001f);
+        }
+
+        [Test]
+        public void Rage_WithBarriers_BreakingOneBreaksTheOnesUnderIt()
+        {
+            var rage = new CamperRage(35f, 20f, 2, 90f, new[] { 40f, 70f });
+            rage.Add(8f);
+            rage.Break(1);
+            Assert.IsTrue(rage.IsBroken(0), "the engine before the honey still opens the honey's barrier");
+            Assert.AreEqual(70f, rage.Value, 0.001f, "the rage goes up to the barrier it broke");
+            rage.Calm(100f);
+            Assert.AreEqual(70f, rage.Value, 0.001f, "calming (when on) never brings him back under a broken barrier");
+            Assert.AreEqual(0, rage.Break(1), "breaking it again does nothing");
+
+            var restored = new CamperRage(35f, 20f, 2, 90f, new[] { 40f, 70f });
+            restored.Restore(80f, 0, 1, 1);
+            Assert.AreEqual(70f, restored.Value, 0.001f, "a new master keeps the barriers that still stand");
+            restored.Restore(80f, 0, 1);
+            Assert.AreEqual(40f, restored.Value, 0.001f);
+
+            var none = new CamperRage(35f, 20f, 2, 90f, new[] { 0f });
+            Assert.AreEqual(0, none.BarrierCount, "a barrier at 0 is skipped");
+        }
+
+        [Test]
         public void Rage_Effects_GrowWithRage()
         {
             Assert.AreEqual(1f, RageEffects.SpeedFactor(0f), 0.001f);

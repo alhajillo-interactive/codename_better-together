@@ -103,6 +103,8 @@ namespace BetterTogether.Repair
         [Header("Hold times (s)")]
         [SerializeField, Min(0.2f), Tooltip("Hold to leave an item on the bench or the engine in the car.")] private float _holdPlace = 2f;
         [SerializeField, Min(0.2f), Tooltip("Hold to repair the engine on the bench, with the oil and the tools.")] private float _holdRepair = 12f;
+        [SerializeField, Min(0.1f), Tooltip("Hold to repair the engine with the honey on it: it blows almost as soon as he starts (Bryan, 2026-12-17: \"apenas empieza, se le explota el motor\").")]
+        private float _holdRepairHoney = 0.3f;
         [SerializeField, Min(0.2f), Tooltip("Hold to put the engine back in the car.")] private float _holdMount = 6f;
         [SerializeField, Min(0.2f), Tooltip("Hold to start the car.")] private float _holdStart = 5f;
 
@@ -561,8 +563,12 @@ namespace BetterTogether.Repair
             switch (spot.Kind)
             {
                 case RepairSpotKind.Bench:
+                    // With the honey on it he only has to grab the engine for it to blow (Bryan, 2026-12-17: "coge el motor y explota"):
+                    // no oil or tools needed.
                     if (carried == null)
-                        return StepValue == RepairStep.Repair && EngineOnBench && OilOnBench && ToolsOnBench ? BenchAction.Repair : BenchAction.None;
+                        return StepValue == RepairStep.Repair && EngineOnBench && (IsArmed(TrapKind.Honey) || OilOnBench && ToolsOnBench)
+                            ? BenchAction.Repair
+                            : BenchAction.None;
                     if (carried == _engine)
                         return StepValue == RepairStep.TakeEngine ? BenchAction.LeaveEngine : BenchAction.None;
                     if (StepValue > RepairStep.Repair)
@@ -652,7 +658,7 @@ namespace BetterTogether.Repair
 
         private float StepHoldTime(RepairSpot spot, Carryable carried) => BenchActionFor(spot, carried) switch
         {
-            BenchAction.Repair => _holdRepair,
+            BenchAction.Repair => IsArmed(TrapKind.Honey) ? _holdRepairHoney : _holdRepair,
             BenchAction.MountEngine => _holdMount,
             BenchAction.Start => _holdStart,
             _ => _holdPlace,
@@ -904,7 +910,8 @@ namespace BetterTogether.Repair
                     // The honey blows: the engine spits the oil in the camper's face; the repair starts again (the oil stays on the bench when
                     // the supplies wait there, otherwise it is lost and goes back to its start).
                     Disarm(TrapKind.Honey);
-                    UseUpSupply(_oil, SlotOil);
+                    if (OilOnBench)
+                        UseUpSupply(_oil, SlotOil);
                     SootTimer = TickTimer.CreateFromSeconds(Runner, _sootSeconds);
                     Burst(TrapKind.Honey);
                     break;

@@ -7,8 +7,8 @@ namespace BetterTogether.Cinematics
 {
     /// <summary>
     /// The honey prank's own show: a jet of honey flies from the engine into the camper's face, splashes off it and coats it, drips
-    /// off his chin; then a swarm of bees flies in from behind him and chases his head for a while (lagging behind as he runs from them,
-    /// CampistaBot.BeeFlee) before flying off. Built once from primitives (no prefab needed), shown on every peer
+    /// off his chin; then a swarm of bees flies in from behind him and chases his head for a while (lagging behind as he runs from side
+    /// to side, CampistaBot.BeeFlee) before flying off. Built once from primitives (no prefab needed), shown on every peer
     /// from the same replicated burst, whether or not that peer's camera is taken. Presentation only; no allocations per frame.
     /// </summary>
     public sealed partial class PrankCinematic
@@ -46,12 +46,12 @@ namespace BetterTogether.Cinematics
         [SerializeField, Range(0, 24)] private int _beeCount = 12;
         [Tooltip("Size of each bee (1 = about 7 cm long, cartoon size).")]
         [SerializeField, Min(0.1f)] private float _beeSize = 1f;
-        [Tooltip("Seconds after the hit when the first bee flies in.")]
-        [SerializeField, Min(0f)] private float _beesAfterHit = 0.35f;
+        [Tooltip("Seconds after the hit when the first bee flies in (they arrive during the medium shot, before he runs).")]
+        [SerializeField, Min(0f)] private float _beesAfterHit = 1.1f;
         [Tooltip("Seconds between the first and the last bee flying in.")]
-        [SerializeField, Min(0f)] private float _beeStagger = 0.9f;
+        [SerializeField, Min(0f)] private float _beeStagger = 0.7f;
         [Tooltip("Seconds each bee takes to fly in to his head.")]
-        [SerializeField, Min(0.05f)] private float _beeTravelSeconds = 1.1f;
+        [SerializeField, Min(0.05f)] private float _beeTravelSeconds = 0.9f;
         [Tooltip("Where the bees fly in from, from his face at the hit: metres behind him (x) and above (y), spread sideways (z).")]
         [SerializeField] private Vector3 _beeArriveFrom = new(5f, 2.5f, 1.6f);
         [Tooltip("How fast the swarm keeps up with his head (per second; lower = it trails further behind when he runs).")]
@@ -116,7 +116,7 @@ namespace BetterTogether.Cinematics
             _showRoot.gameObject.SetActive(true);
 
             // The camera's side of his face: the close-up looks at him from there, so the honey covers what we see.
-            var toCamera = Quaternion.AngleAxis(_impactYaw * 0.6f, Vector3.up) * facing;
+            var toCamera = Quaternion.AngleAxis(_closeYaw * 0.7f, Vector3.up) * facing;
             var right = Vector3.Cross(Vector3.up, toCamera);
             for (var i = 0; i < Blobs.Length; i++)
             {
