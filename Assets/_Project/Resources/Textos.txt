@@ -405,6 +405,10 @@ objetivo.paso_arrancar	Arranca y vete	Start it and drive away	Dê a partida e v�
 objetivo.desastres	Desastres {0}/{1}	Disasters {0}/{1}	Desastres {0}/{1}
 termometro.crac	¡Crac!	Crack!	Crac!
 reparacion.pina_acto2	Ahora no: la piña es para el Acto 2	Not now: the pine cone is for Act 2	Agora não: a pinha é para o Ato 2
+reparacion.miel_espera	Espera: el motor va a la mesa	Wait: the engine is going to the bench	Espere: o motor está indo para a mesa
+reparacion.miel_puesta	La miel ya está puesta	The honey is already on	O mel já está colocado
+reparacion.miel_estallo	Ya estalló: el Acto 1 es vuestro	It already blew: Act 1 is yours	Já explodiu: o Ato 1 é de vocês
+reparacion.miel_tarde	Ahora no: el motor ya está reparado	Not now: the engine is already repaired	Agora não: o motor já está consertado
 objetivo.sal_casa	Sal de la casa	Get out of the house	Saia da casa
 objetivo.espera_puerta	Espera: los gnomos abren su madriguera	Wait: the gnomes are opening their burrow	Espere: os gnomos estão abrindo a toca
 objetivo.pantalones_gnomo	¡Un gnomo tiene tus pantalones!	A gnome has your trousers!	Um gnomo está com suas calças!
@@ -424,8 +428,10 @@ objetivo.coge_seta	Coged la seta llave	Get the key mushroom	Peguem o cogumelo ch
 objetivo.sube_seta	Torre de 3 junto al tronco: el de arriba pone la seta (E)	Tower of 3 by the trunk: the top one places the mushroom (E)	Torre de 3 junto ao tronco: o de cima coloca o cogumelo (E)
 objetivo.miel_echa	Echa la miel en el motor	Pour the honey on the engine	Jogue o mel no motor
 objetivo.miel_tarde	Miel: ya no es el momento	Honey: too late for that now	Mel: agora já não dá
+objetivo.miel_espera	Espera: el campista lleva el motor a la mesa	Wait: the camper is taking the engine to the bench	Espere: o campista está levando o motor para a mesa
 objetivo.pina_escape	Piña al escape: haced torre	Cone in the exhaust: make a tower	Pinha no escapamento: façam torre
 objetivo.pina_tarde	Piña: el escape ya está caliente	Cone: the exhaust is already hot	Pinha: o escapamento já está quente
+objetivo.pina_espera	Guarda la piña: el escape se abre en el Acto 2	Keep the cone: the exhaust opens in Act 2	Guarde a pinha: o escapamento abre no Ato 2
 objetivo.rescata	Rescata a tu compañero de la jaula	Free your teammate from the cage	Liberte seu colega da jaula
 objetivo.coge_miel	Coge la miel del panal: haced torre de 2	Get the honey from the hive: tower of 2	Pegue o mel da colmeia: torre de 2
 objetivo.coge_pina	Coge la piña gigante	Get the giant pine cone	Pegue a pinha gigante
@@ -438,6 +444,8 @@ objetivo.fila_bocina	Tocar la bocina	Honk the horn	Tocar a buzina
 objetivo.estado_puesta	puesta	planted	plantada
 objetivo.estado_ahora	¡ahora!	now!	agora!
 objetivo.estado_aun_no	aún no	not yet	ainda não
+objetivo.estado_estallo	¡estalló!	it blew!	explodiu!
+objetivo.estado_escapo	se escapó	missed	escapou
 objetivo.el_campista	El campista: {0}	The camper: {0}	O campista: {0}
 objetivo.f_puerta	Puerta	Door	Porta
 objetivo.f_pantalones	Pantalones	Trousers	Calças

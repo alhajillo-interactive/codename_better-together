@@ -152,14 +152,23 @@ namespace BetterTogether.Repair
 
             if (carried != null && carried.TryGetComponent<RepairItem>(out var item))
             {
+                // The arrow follows the engine itself (on the car, on the bench or in the camper's arms), not the spot it left.
                 if (item.Kind == RepairItemKind.Honey)
-                    return repair.WindowOpen(TrapKind.Honey)
-                        ? new Objective(Loc.T("objetivo.miel_echa"), RowHoney, Loc.T("objetivo.f_motor"), repair.EngineSpot.Position)
+                {
+                    if (repair.WindowOpen(TrapKind.Honey))
+                        return new Objective(Loc.T("objetivo.miel_echa"), RowHoney, Loc.T("objetivo.f_motor"), EnginePosition(repair));
+                    return repair.HoneyActOn
+                        ? new Objective(Loc.T("objetivo.miel_espera"), RowHoney, Loc.T("objetivo.f_motor"), EnginePosition(repair))
                         : new Objective(Loc.T("objetivo.miel_tarde"), RowHoney);
+                }
                 if (item.Kind == RepairItemKind.Cone)
-                    return repair.WindowOpen(TrapKind.Cone)
-                        ? new Objective(Loc.T("objetivo.pina_escape"), RowCone, Loc.T("objetivo.f_escape"), repair.Exhaust.Position)
+                {
+                    if (repair.WindowOpen(TrapKind.Cone))
+                        return new Objective(Loc.T("objetivo.pina_escape"), RowCone, Loc.T("objetivo.f_escape"), repair.Exhaust.Position);
+                    return repair.ConeActAhead
+                        ? new Objective(Loc.T("objetivo.pina_espera"), RowCone, Loc.T("objetivo.f_escape"), repair.Exhaust.Position)
                         : new Objective(Loc.T("objetivo.pina_tarde"), RowCone);
+                }
             }
 
             var from = local.transform.position;
@@ -173,7 +182,7 @@ namespace BetterTogether.Repair
             for (var trap = TrapKind.Honey; trap <= TrapKind.Cone; trap++)
             {
                 var ingredient = repair.GetIngredient(trap);
-                if (ingredient == null || !repair.WindowOpen(trap) || repair.IsArmed(trap))
+                if (ingredient == null || !WorthFetching(repair, trap))
                     continue;
 
                 if (ingredient.IsHeld)
@@ -204,6 +213,20 @@ namespace BetterTogether.Repair
 
             return new Objective(Loc.T("objetivo.molesta"), NoRow);
         }
+
+        // An ingredient is worth fetching while its act is on, even if the window is shut for a moment (the engine on its way to the
+        // bench), and the cone already once Act 1 is won, so the gnomes are ready when Act 2 opens.
+        private static bool WorthFetching(CarRepair repair, TrapKind trap)
+        {
+            if (repair.IsArmed(trap))
+                return false;
+            if (repair.WindowOpen(trap))
+                return true;
+            return trap == TrapKind.Honey ? repair.HoneyActOn : repair.ConeActAhead && repair.ActSabotaged(1);
+        }
+
+        private static Vector3 EnginePosition(CarRepair repair) =>
+            repair.EngineItem != null ? repair.EngineItem.transform.position : repair.EngineSpot.Position;
 
         private static bool HornAvailable(CarRepair repair) =>
             repair.Door != null && !repair.HornUsed && repair.Step >= RepairStep.Repair && repair.Step < RepairStep.Gone;
@@ -260,10 +283,10 @@ namespace BetterTogether.Repair
             else
             {
                 var needed = MatchManager.Instance != null ? MatchManager.Instance.DisastersToWin : 2;
-                var traps = TrapState(repair, TrapKind.Honey) | (TrapState(repair, TrapKind.Cone) << 2);
+                var traps = TrapState(repair, TrapKind.Honey) | (TrapState(repair, TrapKind.Cone) << 3);
                 var horn = repair.HornUsed ? 2 : HornAvailable(repair) ? 1 : 0;
                 var gone = repair.Step >= RepairStep.Gone ? 1 : 0;
-                key = 2 | ((now.Row + 1) << 2) | (traps << 6) | (horn << 10) | (gone << 12) | (Mathf.Clamp(needed, 0, 63) << 13) | (language << 24);
+                key = 2 | ((now.Row + 1) << 2) | (traps << 6) | (horn << 12) | (gone << 14) | (Mathf.Clamp(needed, 0, 63) << 15) | (language << 24);
             }
 
             if (key != _listKey)
@@ -295,8 +318,24 @@ namespace BetterTogether.Repair
             }
         }
 
-        // 0 = closed (not its moment), 1 = open, 2 = planted.
-        private static int TrapState(CarRepair repair, TrapKind trap) => repair.IsArmed(trap) ? 2 : repair.WindowOpen(trap) ? 1 : 0;
+        private const int TrapLater = 0, TrapNow = 1, TrapPlanted = 2, TrapBlew = 3, TrapMissed = 4;
+
+        // How a trap's line reads. The honey stays "now" for its whole act (the window only shuts while the engine is carried, and
+        // flickering "not yet" there read as broken); a trap that blew says so, and one whose act passed without it says it was missed.
+        private static int TrapState(CarRepair repair, TrapKind trap)
+        {
+            if (repair.IsArmed(trap))
+                return TrapPlanted;
+
+            var act = trap == TrapKind.Honey ? 1 : 2;
+            if (repair.ActSabotaged(act))
+                return TrapBlew;
+            if (repair.WindowOpen(trap) || trap == TrapKind.Honey && repair.HoneyActOn)
+                return TrapNow;
+
+            var missed = trap == TrapKind.Honey ? repair.Step > RepairStep.Repair : repair.Step >= RepairStep.Gone;
+            return missed ? TrapMissed : TrapLater;
+        }
 
         private void FillCamperList(int current)
         {
@@ -348,8 +387,20 @@ namespace BetterTogether.Repair
 
         private void SetTrapRow(int row, string label, int state, bool current, bool gone)
         {
-            var word = state == 2 ? Loc.T("objetivo.estado_puesta") : state == 1 ? Loc.T("objetivo.estado_ahora") : Loc.T("objetivo.estado_aun_no");
-            var look = gone ? RowLook.Closed : current ? RowLook.Current : state == 2 ? RowLook.Planted : state == 1 ? RowLook.Pending : RowLook.Closed;
+            var word = state switch
+            {
+                TrapPlanted => Loc.T("objetivo.estado_puesta"),
+                TrapNow => Loc.T("objetivo.estado_ahora"),
+                TrapBlew => Loc.T("objetivo.estado_estallo"),
+                TrapMissed => Loc.T("objetivo.estado_escapo"),
+                _ => Loc.T("objetivo.estado_aun_no"),
+            };
+            var look = state == TrapBlew ? RowLook.Done
+                : gone || state == TrapMissed ? RowLook.Closed
+                : current ? RowLook.Current
+                : state == TrapPlanted ? RowLook.Planted
+                : state == TrapNow ? RowLook.Pending
+                : RowLook.Closed;
             SetRow(row, label + ": " + word, look);
         }
 

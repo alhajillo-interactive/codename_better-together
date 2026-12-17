@@ -227,6 +227,15 @@ namespace BetterTogether.Repair
         }
 
         /// <summary>
+        /// The honey's act is still to be played (not planted, not blown, the engine not repaired yet). Its window can still be shut for
+        /// a moment, while the camper carries the engine from the car to the bench: the hints wait for it instead of giving up.
+        /// </summary>
+        public bool HoneyActOn => _isSpawned && !IsArmed(TrapKind.Honey) && !ActSabotaged(1) && StepValue <= RepairStep.Repair;
+
+        /// <summary>The cone's act has not started yet (Act 1 still running): the cone can be fetched and kept for it.</summary>
+        public bool ConeActAhead => _isSpawned && !IsArmed(TrapKind.Cone) && !ActSabotaged(2) && StepValue < RepairStep.MountEngine;
+
+        /// <summary>
         /// Only the camper takes items off the car or the bench, and only what the step needs: the engine out of the car to repair it,
         /// the repaired engine off the bench; the oil and the tools while they are not used yet.
         /// </summary>
@@ -531,7 +540,11 @@ namespace BetterTogether.Repair
             return item.Kind switch
             {
                 RepairItemKind.Honey when (spot.Kind == RepairSpotKind.Hood || spot.Kind == RepairSpotKind.Bench) && spot == EngineSpot =>
-                    WindowOpen(TrapKind.Honey) ? Loc.FromSpanish("Echar miel al motor") : Loc.FromSpanish("Ahora no: la miel ya está o no es su momento"),
+                    WindowOpen(TrapKind.Honey) ? Loc.FromSpanish("Echar miel al motor")
+                    : IsArmed(TrapKind.Honey) ? Loc.T("reparacion.miel_puesta")
+                    : ActSabotaged(1) ? Loc.T("reparacion.miel_estallo")
+                    : HoneyActOn ? Loc.T("reparacion.miel_espera")
+                    : Loc.T("reparacion.miel_tarde"),
                 RepairItemKind.Cone when spot.Kind == RepairSpotKind.Exhaust =>
                     WindowOpen(TrapKind.Cone) ? Loc.FromSpanish("Meter la piña en el escape")
                     : StepValue < RepairStep.MountEngine ? Loc.T("reparacion.pina_acto2")
