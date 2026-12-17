@@ -73,7 +73,7 @@ namespace BetterTogether.UI
         private static readonly Entry[] GnomeEntries =
         {
             new("interact", "usar / agarrar / subirte", "Player/Interact"),
-            new("secondary", "lanzar / aupar", "Player/Secondary"),
+            new("secondary", "lanzar / aupar", "Player/GnomeSecondary"),
             new("emote", "emotes y órdenes", "Player/Emote"),
             new("jump", "saltar", "Player/Jump"),
             new("sprint", "correr", "Player/Sprint"),

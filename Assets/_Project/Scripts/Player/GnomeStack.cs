@@ -346,7 +346,7 @@ namespace BetterTogether.Player
 
             // The hop itself runs in LateUpdate, after PlayerMovement.Update has seen (and ignored) this same press.
             // Space, or the right click while riding (ClickIntent: Dismount), hops off.
-            if (IsRiding && ((_jump != null && _jump.WasPressedThisFrame()) || ClickIntent.SecondaryPressed(ClickAction.Dismount))
+            if (!GnomePing.WheelBusy && IsRiding && ((_jump != null && _jump.WasPressedThisFrame()) || ClickIntent.SecondaryPressed(ClickAction.Dismount))
                 && !_movement.IsFrozen && !IsTowerFrozen)
                 _dismountRequested = true;
 

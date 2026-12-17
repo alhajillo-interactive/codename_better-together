@@ -373,7 +373,7 @@ namespace BetterTogether.Player
         private void ApplyLook()
         {
             _look ??= InputSystem.actions.FindAction("Player/Look");
-            if (LookLocks > 0 || _look == null)
+            if (LookLocks > 0 || GnomePing.WheelBusy || _look == null)
                 return;
 
             var delta = _look.ReadValue<Vector2>();

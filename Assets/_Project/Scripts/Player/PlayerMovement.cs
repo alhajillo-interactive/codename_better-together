@@ -340,6 +340,7 @@ namespace BetterTogether.Player
         public override void Despawned(NetworkRunner runner, bool hasState)
         {
             _isSpawned = false;
+            IsSprinting = false;
         }
 
         /// <summary>True between Spawned and Despawned: networked state may be read (presentation scripts guard with it).</summary>
@@ -462,6 +463,9 @@ namespace BetterTogether.Player
         /// <summary>True while the player is in the air (replicated, so remote players report it too). False when not spawned.</summary>
         public bool IsAirborne => Object != null && Object.IsValid && AnimationJump;
 
+        /// <summary>Owner only: the last movement tick ran with sprint intent and nonzero movement input.</summary>
+        public bool IsSprinting { get; private set; }
+
         /// <summary>Multiplies walk and sprint speed while carrying other gnomes on the head (see GnomeStack).</summary>
         public float LoadMultiplier { get; set; } = 1f;
 
@@ -567,6 +571,14 @@ namespace BetterTogether.Player
 
         private void Update()
         {
+            if (IntentSource is HumanMoveIntent human)
+                human.UpdateInput();
+            // The south button confirms the wheel; it must not also leave a buffered jump behind.
+            if (_jump != null && GnomePing.WheelBusy)
+            {
+                ClearJump();
+                return;
+            }
             // FixedUpdateNetwork may not run every rendered frame, so buffer the press.
             // _jump is only assigned on the state authority (see Spawned).
             if (_jump != null && _jump.WasPressedThisFrame() && !IsRiding && !IsCaptured)
@@ -672,6 +684,7 @@ namespace BetterTogether.Player
         {
             if (!HasStateAuthority)
                 return;
+            IsSprinting = false;
 
             // After a master migration the new master never runs Spawned for the bot it inherits: give it its intent source here (once).
             if (IntentSource == null && _character != null && _character.IsBot)
@@ -732,6 +745,7 @@ namespace BetterTogether.Player
 
             // A gnome carrying something walks: it cannot sprint with an item in its hands (Bryan, 2026-12-16).
             var sprinting = !locked && !AimHold && !crouching && !_floating && intent.Sprint && !(isGnome && _heldItem != null);
+            IsSprinting = sprinting && !stunned && intent.Move.sqrMagnitude > 0.04f;
             var waterSpeed = 1f;
             if (_floating)
                 waterSpeed = _swimSpeedMultiplier;

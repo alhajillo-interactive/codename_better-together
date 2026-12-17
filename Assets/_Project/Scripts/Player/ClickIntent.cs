@@ -60,6 +60,7 @@ namespace BetterTogether.Player
     {
         private static InputAction _primary;
         private static InputAction _secondary;
+        private static InputAction _gnomeSecondary;
         private static InputAction _use;
         private static InputAction _jump;
         private static int _frame = -1;
@@ -81,6 +82,10 @@ namespace BetterTogether.Player
         private static bool _secondaryDown;
         private static bool _primaryHeld;
         private static bool _secondaryHeld;
+
+        /// <summary>Gnomes keep tower/throw actions on RB while LT opens their wheel; campers keep LT for the camera.</summary>
+        public static string SecondaryActionPath => PlayerInteractor.Local != null && PlayerInteractor.Local.Role == PlayerRole.Gnome
+            ? "Player/GnomeSecondary" : "Player/Secondary";
 
         /// <summary>What the use key (E) would do now (for the prompt). None while the cursor is free or a text field has focus.</summary>
         public static ClickAction Use
@@ -148,6 +153,7 @@ namespace BetterTogether.Player
         {
             _primary = null;
             _secondary = null;
+            _gnomeSecondary = null;
             _use = null;
             _jump = null;
             _frame = -1;
@@ -168,6 +174,7 @@ namespace BetterTogether.Player
             {
                 _primary = InputSystem.actions.FindAction("Player/Primary");
                 _secondary = InputSystem.actions.FindAction("Player/Secondary");
+                _gnomeSecondary = InputSystem.actions.FindAction("Player/GnomeSecondary");
                 _use = InputSystem.actions.FindAction("Player/Interact");
                 _jump = InputSystem.actions.FindAction("Player/Jump");
             }
@@ -178,7 +185,8 @@ namespace BetterTogether.Player
 
             // Secondary first: the camera held decides what the left click is.
             _secondaryNow = free || interactor == null ? ClickAction.None : ResolveSecondary(interactor);
-            Latch(_secondary, _secondaryNow, ref _secondaryLatch, out _secondaryDown, out _secondaryHeld);
+            var secondaryInput = interactor != null && interactor.Role == PlayerRole.Gnome ? _gnomeSecondary : _secondary;
+            Latch(secondaryInput, _secondaryNow, ref _secondaryLatch, out _secondaryDown, out _secondaryHeld);
 
             _useNow = free || interactor == null ? ClickAction.None : ResolveUse(interactor);
             Latch(_use, _useNow, ref _useLatch, out _useDown, out _useHeld);

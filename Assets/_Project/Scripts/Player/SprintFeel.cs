@@ -7,6 +7,7 @@ namespace BetterTogether.Player
     /// Presentation of running. Every peer derives "is sprinting on the ground" from the real horizontal speed between frames
     /// (nothing is networked, no RPC) and puffs dust and leaves at the feet every <see cref="_emitInterval"/> seconds, scaled by role.
     /// The owner also exposes <see cref="SpeedFxAmount"/> (0..1, 200 ms fade) that <c>SpeedLinesHUD</c> turns into wind lines.
+    /// Wind lines require the owner's actual sprint state as well, so fast walking or knockback cannot activate them.
     /// Nothing is drawn in the water, in the air, riding a stack, or while the camper has the camera raised.
     /// A late joiner or a master change only starts measuring from the current position; a player who leaves takes it along.
     /// </summary>
@@ -125,7 +126,7 @@ namespace BetterTogether.Player
             {
                 var gaze = CamperGaze.Local;
                 var raised = gaze != null && gaze.Focusing;
-                var target = sprinting && !raised ? 1f : 0f;
+                var target = _movement.IsSprinting && onGround && _speed > 0.1f && !raised ? 1f : 0f;
                 _amount = Mathf.MoveTowards(_amount, target, dt / _fadeTime);
             }
 

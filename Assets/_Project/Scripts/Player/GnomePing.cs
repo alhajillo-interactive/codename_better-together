@@ -20,12 +20,14 @@ namespace BetterTogether.Player
     /// With bots in the match (B2.5) holding the key for <see cref="BotBarkTable.holdSeconds"/> opens the ping wheel. Repeating a ping on the
     /// marker of the last order cancels it. Markers carry one glyph per kind (eye, arrow down, hand, raised hand) so colour is not the only cue.
     /// <para>
-    /// The emote wheel (Player/Emote: middle mouse button, F, d-pad up) is the same wheel with every option (<see cref="PingWheelView"/>): the orders
+    /// The emote wheel (Player/Emote: middle mouse button, F, gamepad LT) is the same wheel with every option (<see cref="PingWheelView"/>): the orders
     /// to the bot gnomes (¡Ayuda!, Ven aquí, Distrae, Torre aquí), the camper warning (¡Cuidado!) and the emotes (Bailar, Reír, Estatua). Hold the key, move
     /// the mouse or stick to an option and release; a quick tap leaves the wheel open until the key, E or a click picks the option under the dot.
+    /// On gamepad the right stick selects; releasing LT or pressing the south button confirms, with no sticky tap.
     /// Emotes work in the lobby and with no bot; an order needs a bot gnome, a running match and an aimed spot, otherwise its plate is dimmed.
     /// </para>
     /// </summary>
+    [DefaultExecutionOrder(-400)] // Consume wheel input before camera look, tower actions and jump buffering.
     public class GnomePing : NetworkBehaviour
     {
         [Header("Sending")]
@@ -85,6 +87,7 @@ namespace BetterTogether.Player
 
         // Ping wheel (B2.5), local human only.
         private InputAction _wheelKey;
+        private Gamepad _wheelGamepad;
         private float _openedAt;
         private bool _sticky;
         private PlayerMovement _movement;
@@ -304,6 +307,7 @@ namespace BetterTogether.Player
             _wheelOpen = true;
             WheelOpen = true;
             _wheelKey = key;
+            _wheelGamepad = key.activeControl?.device as Gamepad;
             _openedAt = Time.unscaledTime;
             _sticky = false;
             _selection = Vector2.zero;
@@ -324,7 +328,8 @@ namespace BetterTogether.Player
             var table = BotBarkTable.Current;
             var hud = BotFeedbackHUD.Instance;
             var alive = hud != null && hud.Wheel != null && hud.Wheel.IsOpen && _wheelKey != null && Cursor.lockState == CursorLockMode.Locked
-                && !FirstPersonCamera.IsTyping && _character != null && _character.Role == PlayerRole.Gnome;
+                && !FirstPersonCamera.IsTyping && _character != null && _character.Role == PlayerRole.Gnome
+                && (_wheelGamepad == null || (_wheelGamepad.added && _wheelGamepad.enabled));
             if (!alive)
             {
                 CloseWheel(false);
@@ -333,7 +338,15 @@ namespace BetterTogether.Player
 
             // Mouse: the travel accumulates. Gamepad: the stick direction is absolute, with a wider dead zone.
             var deadZone = table.wheelDeadZone;
-            if (_look != null)
+            if (_wheelGamepad != null)
+            {
+                deadZone = table.wheelStickDeadZone;
+                var value = _wheelGamepad.rightStick.ReadValue();
+                // Let go of LT and the stick together: keep the direction from the last held frame.
+                if (_wheelKey.IsPressed() || value.sqrMagnitude >= deadZone * deadZone)
+                    _selection = Vector2.ClampMagnitude(value, 1f);
+            }
+            else if (_look != null)
             {
                 var value = _look.ReadValue<Vector2>();
                 if (_look.activeControl != null && _look.activeControl.device is Gamepad)
@@ -364,7 +377,11 @@ namespace BetterTogether.Player
             wheel.SetSelection(_selection, option, deadZone);
 
             bool pick;
-            if (_sticky)
+            if (_wheelGamepad != null)
+            {
+                pick = !_wheelKey.IsPressed() || _wheelGamepad.buttonSouth.wasPressedThisFrame;
+            }
+            else if (_sticky)
             {
                 // Sticky (opened with a tap): the key again, E or a click picks; the dead zone cancels.
                 pick = _wheelKey.WasPressedThisFrame() || (_use != null && _use.WasPressedThisFrame()) || (_primary != null && _primary.WasPressedThisFrame());
@@ -442,6 +459,7 @@ namespace BetterTogether.Player
                 WheelClosedFrame = Time.frameCount;
             WheelOpen = false;
             _wheelKey = null;
+            _wheelGamepad = null;
             _sticky = false;
             _holding = false;
             var hud = BotFeedbackHUD.Instance;

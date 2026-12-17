@@ -811,7 +811,7 @@ namespace BetterTogether.Interaction
                 return;
 
             var item = _aimItem;
-            var blocked = Carried != item || !item.CanThrow(this) || FirstPersonCamera.IsTyping || Cursor.lockState != CursorLockMode.Locked
+            var blocked = Carried != item || !item.CanThrow(this) || GnomePing.WheelBusy || FirstPersonCamera.IsTyping || Cursor.lockState != CursorLockMode.Locked
                           || (_movement != null && (_movement.IsStunned || _movement.IsFrozen)) || MatchManager.HoldsMovement(_character);
             if (blocked || JumpPressed())
             {

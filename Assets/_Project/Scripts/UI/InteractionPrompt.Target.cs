@@ -138,7 +138,7 @@ namespace BetterTogether.UI
         {
             if (text.IndexOf('[') < 0) return text;
             var primaryAction = InputSystem.actions?.FindAction("Player/Primary");
-            var secondaryAction = InputSystem.actions?.FindAction("Player/Secondary");
+            var secondaryAction = InputSystem.actions?.FindAction(ClickIntent.SecondaryActionPath);
             var primary = _inputGlyphs != null ? _inputGlyphs.InlineAction(_promptText, primaryAction) : ControlLabels.KeyText(primaryAction);
             var secondary = _inputGlyphs != null ? _inputGlyphs.InlineAction(_promptText, secondaryAction) : ControlLabels.KeyText(secondaryAction);
             // The texts name the use key "E" ("[E]", "[Mantén E]"): on a gamepad it becomes its button.
@@ -353,7 +353,7 @@ namespace BetterTogether.UI
             if (ClickIntent.Use == ClickAction.Climb && stack != null && stack.CanClimbAimed)
                 return stack.Aimed;
 
-            action = "Player/Secondary";
+            action = ClickIntent.SecondaryActionPath;
             var assist = GnomeAssist.Local;
             if (ClickIntent.Secondary == ClickAction.Assist && assist != null)
             {
