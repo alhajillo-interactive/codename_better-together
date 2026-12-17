@@ -157,8 +157,7 @@ namespace BetterTogether.Repair
         private static int HoneyRow(CarRepair repair) =>
             repair.HasHoneySafe && !repair.EngineReadyForHoney ? RowHoneySteal : RowHoney;
 
-        // The gnomes' objective, in order: leave the house; open the burrow (a level with one); plant what is in hand; free a caged
-        // teammate; fetch the nearest ingredient of an open trap (or help with the cone's tower); sound the horn; otherwise annoy him.
+        // Carrying an item only changes the next step of its active act; it never selects another mission.
         private Objective GnomeObjective(CarRepair repair, PlayerCharacter local, PlayerInteractor me)
         {
             var lobby = LobbyFlow.Instance;
@@ -183,7 +182,7 @@ namespace BetterTogether.Repair
             if (carried != null && carried.TryGetComponent<RepairItem>(out var item))
             {
                 // The arrow follows the engine itself (on the car, on the bench or in the camper's arms), not the spot it left.
-                if (item.Kind == RepairItemKind.Honey)
+                if (item.Kind == RepairItemKind.Honey && IsMissionTrap(repair, TrapKind.Honey))
                 {
                     if (repair.WindowOpen(TrapKind.Honey))
                         return new Objective(Loc.T("objetivo.miel_echa"), RowHoney, Loc.T("objetivo.f_motor"), EnginePosition(repair));
@@ -198,7 +197,7 @@ namespace BetterTogether.Repair
                         ? new Objective(Loc.T("objetivo.miel_espera"), RowHoney, Loc.T("objetivo.f_motor"), EnginePosition(repair))
                         : new Objective(Loc.T("objetivo.miel_tarde"), RowHoney);
                 }
-                if (item.Kind == RepairItemKind.Cone)
+                if (item.Kind == RepairItemKind.Cone && IsMissionTrap(repair, TrapKind.Cone))
                 {
                     if (repair.WindowOpen(TrapKind.Cone))
                         return new Objective(Loc.T("objetivo.pina_escape"), RowCone, Loc.T("objetivo.f_escape"), repair.Exhaust.Position);
@@ -330,15 +329,17 @@ namespace BetterTogether.Repair
             return false;
         }
 
-        // An ingredient is worth fetching while its act is on, even if the window is shut for a moment (the engine on its way to the
-        // bench), and the cone already once Act 1 is won, so the gnomes are ready when Act 2 opens.
+        private static bool IsMissionTrap(CarRepair repair, TrapKind trap) =>
+            MatchAct.ForStep(repair.Step) == (trap == TrapKind.Honey ? 1 : 2);
+
+        // Navigation follows the active act. Objects from other acts can still be picked up normally.
         private static bool WorthFetching(CarRepair repair, TrapKind trap)
         {
-            if (repair.IsArmed(trap))
+            if (!IsMissionTrap(repair, trap) || repair.IsArmed(trap))
                 return false;
             if (repair.WindowOpen(trap))
                 return true;
-            return trap == TrapKind.Honey ? repair.HoneyActOn : repair.ConeActAhead && repair.ActSabotaged(1);
+            return trap == TrapKind.Honey && repair.HoneyActOn;
         }
 
         private static Vector3 EnginePosition(CarRepair repair) =>

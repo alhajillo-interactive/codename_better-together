@@ -130,22 +130,25 @@ namespace BetterTogether.Repair
                 SetCompass(CompassObjective, now.Target, now.Label, _beaconColor);
 
             var slot = CompassObjective + 1;
-            if (repair.Door != null && repair.Step < RepairStep.Gone)
+            var honeyMission = now.Row == RowHoney || now.Row == RowHoneySteal;
+            var coneMission = now.Row == RowCone;
+            if (repair.Door != null && repair.Step < RepairStep.Gone && (camper || coneMission || now.Row == RowHorn))
                 slot = AddCompass(slot, repair.Door.Position, Loc.T("objetivo.f_carro"), _compassCream, now);
-            if (repair.EngineItem != null && repair.Step < RepairStep.Gone)
+            if (repair.EngineItem != null && repair.Step < RepairStep.Gone && (camper || honeyMission))
                 slot = AddCompass(slot, EnginePosition(repair), Loc.T("objetivo.f_motor"), _compassCream, now);
 
             if (camper)
                 return;
 
             var them = CamperTransform();
-            if (them != null)
+            if (them != null && honeyMission)
                 slot = AddCompass(slot, them.position, Loc.T("objetivo.f_campista"), _compassCamperColor, now);
             // The gnomes' hiding place for his honey, while the honey act is on.
-            if (repair.HasHoneySafe && repair.HoneyActOn)
+            if (honeyMission && repair.HasHoneySafe && repair.HoneyActOn)
                 slot = AddCompass(slot, repair.HoneySafePoint, Loc.T("objetivo.f_escondite"), _compassCream, now);
             for (var trap = TrapKind.Honey; trap <= TrapKind.Cone && slot < CompassSlots; trap++)
             {
+                if (trap == TrapKind.Honey ? !honeyMission : !coneMission) continue;
                 var ingredient = repair.GetIngredient(trap);
                 if (ingredient != null && WorthFetching(repair, trap) && repair.IngredientFree(trap) && !ingredient.IsHeld)
                     slot = AddCompass(slot, ingredient.transform.position,
