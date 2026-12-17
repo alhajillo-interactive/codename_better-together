@@ -21,6 +21,7 @@ namespace BetterTogether.UI
 
         [Tooltip("Root of the panel; shown by Open and hidden by Close.")]
         [SerializeField] private GameObject _content;
+        [SerializeField] private MainMenuPanelTransition _transition;
         [Tooltip("Parent of the session rows (a vertical layout group).")]
         [SerializeField] private RectTransform _listRoot;
         [Tooltip("Inactive row to clone: children 'Name', 'Players', 'State' (TMP_Text) and 'Join' (Button).")]
@@ -63,7 +64,11 @@ namespace BetterTogether.UI
                 _backButton.onClick.AddListener(Close);
             if (_rowTemplate != null)
                 _rowTemplate.SetActive(false);
-            if (_content != null)
+            if (_transition == null && _content != null)
+                _transition = _content.GetComponent<MainMenuPanelTransition>();
+            if (_transition != null)
+                _transition.HideImmediate();
+            else if (_content != null)
                 _content.SetActive(false);
         }
 
@@ -82,23 +87,33 @@ namespace BetterTogether.UI
 
         public void Open()
         {
+            if (_open)
+                return;
+
+            // Activating only Content cannot reveal a panel whose root was disabled in the scene.
+            // Awake must run first so its initial hide does not override this opening.
+            gameObject.SetActive(true);
             _open = true;
-            if (_content != null)
-                _content.SetActive(true);
             SetStatus(null);
             Refresh(Array.Empty<SessionInfo>());
             SetInteractable(true);
+            if (_transition != null)
+                _transition.Show(0.28f);
+            else if (_content != null)
+                _content.SetActive(true);
             _ = BeginBrowsing();
         }
 
         public void Close()
         {
-            if (_busy)
+            if (_busy || !_open)
                 return;
 
             _open = false;
             StopBrowsing();
-            if (_content != null)
+            if (_transition != null)
+                _transition.Hide();
+            else if (_content != null)
                 _content.SetActive(false);
             Closed?.Invoke();
         }

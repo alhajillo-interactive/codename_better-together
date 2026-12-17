@@ -33,6 +33,7 @@ namespace BetterTogether.UI
         [SerializeField] Button joinRoomBTN;
         [SerializeField] Button creditsBTN;
         [SerializeField] Button exitBTN;
+        [SerializeField] private MainMenuCamera _menuCamera;
         [Tooltip("Optional: opens the settings panel (built by GnoMore/Construir ajustes).")]
         [SerializeField] Button settingsBTN;
         [SerializeField] SettingsPanel settingsPanel;
@@ -43,18 +44,24 @@ namespace BetterTogether.UI
         [SerializeField] Button creditsCloseBTN;
         [SerializeField] GameObject credits;
         [SerializeField] GameObject mainMenu;
+        [SerializeField] private GameObject _buttonsContainer;
         [SerializeField] GameObject joinUI;
         [SerializeField] TMP_InputField roomName;
         [SerializeField] TMP_InputField playerName;
-        [Tooltip("Label for validation, progress and connection errors. Created at runtime next to the join button if left empty.")]
+        [Tooltip("Optional label for validation, progress and connection errors. No label is created when left empty.")]
         [SerializeField] TMP_Text _status;
         [Tooltip("Optional: 'Back' button of the connect screen (Esc does the same).")]
         [SerializeField] Button backBTN;
 
         private bool _busy;
+        private MainMenuPanelTransition _buttonsTransition;
+        private MainMenuPanelTransition _connectionTransition;
 
         private void Awake()
         {
+            joinUI.SetActive(false);
+            _buttonsTransition = MainMenuPanelTransition.GetOrAdd(_buttonsContainer);
+            _connectionTransition = MainMenuPanelTransition.GetOrAdd(joinUI);
             createRoomBTN.onClick.AddListener(OpenCreateMenu);
             joinRoomBTN.onClick.AddListener(OpenJoinMenu);
             creditsBTN.onClick.AddListener(ShowCredits);
@@ -74,10 +81,11 @@ namespace BetterTogether.UI
             roomName.onValueChanged.AddListener(OnRoomNameChanged);
             playerName.characterLimit = LocalPlayerProfile.MaxNameLength;
 
-            EnsureStatusLabel();
+            SetStatus(null);
 
             mainMenu.SetActive(true);
-            joinUI.SetActive(false);
+            _buttonsTransition.HideImmediate();
+            _connectionTransition.HideImmediate();
             credits.SetActive(false);
         }
 
@@ -93,6 +101,7 @@ namespace BetterTogether.UI
                 OpenJoinPanel(JoinMode.Join);
                 SetStatus(pending, true);
             }
+            else _buttonsTransition.Show();
         }
 
         private void OnDestroy()
@@ -129,10 +138,10 @@ namespace BetterTogether.UI
                     CreditClose();
                 else if (publicPanel != null && publicPanel.IsOpen)
                     publicPanel.Close();
-                else if (joinUI.activeSelf && !_busy)
+                else if (_connectionTransition.IsShown && !_busy)
                     BackToMainMenu();
             }
-            else if (joinUI.activeSelf && !_busy
+            else if (_connectionTransition.CanInteract && !_busy
                 && (keyboard.enterKey.wasPressedThisFrame || keyboard.numpadEnterKey.wasPressedThisFrame))
             {
                 OnSubmitClicked();
@@ -150,15 +159,30 @@ namespace BetterTogether.UI
             if (publicPanel == null)
                 return;
 
-            mainMenu.SetActive(false);
+            _buttonsTransition.Hide();
             publicPanel.Open();
+            if (_menuCamera != null) _menuCamera.MoveToPublic();
         }
 
-        private void OnPublicClosed() => mainMenu.SetActive(true);
+        private void OnPublicClosed()
+        {
+            _buttonsTransition.Show(0.28f);
+            if (_menuCamera != null) _menuCamera.MoveToMainMenu();
+        }
 
-        private void CreditClose() => credits.SetActive(false);
+        private void CreditClose()
+        {
+            credits.SetActive(false);
+            _buttonsTransition.Show(0.28f);
+            if (_menuCamera != null) _menuCamera.MoveToMainMenu();
+        }
 
-        private void ShowCredits() => credits.SetActive(true);
+        private void ShowCredits()
+        {
+            credits.SetActive(true);
+            _buttonsTransition.Hide();
+            if (_menuCamera != null) _menuCamera.MoveToCredits();
+        }
 
         private void ExitGame() => Application.Quit();
 
@@ -168,16 +192,17 @@ namespace BetterTogether.UI
 
         private void BackToMainMenu()
         {
-            joinUI.SetActive(false);
-            mainMenu.SetActive(true);
+            _connectionTransition.Hide();
+            _buttonsTransition.Show(0.28f);
             SetStatus(null);
+            if (_menuCamera != null) _menuCamera.MoveToMainMenu();
         }
 
         /// <summary>Opens the connect panel: Create fills a fresh random code, Join prefills the last used one.</summary>
         private void OpenJoinPanel(JoinMode mode)
         {
-            mainMenu.SetActive(false);
-            joinUI.SetActive(true);
+            _buttonsTransition.Hide();
+            if (_menuCamera != null) _menuCamera.MoveToConnection();
 
             roomName.text = mode == JoinMode.Create ? GenerateRoomCode() : PlayerPrefs.GetString(LastRoomKey, "");
             playerName.text = LocalPlayerProfile.Name;
@@ -187,6 +212,7 @@ namespace BetterTogether.UI
                 joinLabel.text = Loc.T(mode == JoinMode.Create ? "menu.crear" : "menu.unirse");
             SetStatus(null);
             SetInteractable(true);
+            _connectionTransition.Show(0.28f);
         }
 
         private static string GenerateRoomCode()
@@ -208,7 +234,7 @@ namespace BetterTogether.UI
 
         private async Task SubmitAsync()
         {
-            if (_busy)
+            if (_busy || !_connectionTransition.CanInteract)
                 return;
 
             var code = roomName.text.Trim().ToUpperInvariant();
@@ -280,33 +306,5 @@ namespace BetterTogether.UI
             _status.gameObject.SetActive(!string.IsNullOrEmpty(message));
         }
 
-        /// <summary>Uses the assigned status label or builds one as the last child of the join button's layout group.</summary>
-        private void EnsureStatusLabel()
-        {
-            if (_status == null)
-            {
-                var go = new GameObject("Status", typeof(RectTransform));
-                go.transform.SetParent(joinBTN.transform.parent, false);
-                go.transform.SetAsLastSibling();
-
-                var label = go.AddComponent<TextMeshProUGUI>();
-                var source = roomName.textComponent;
-                if (source != null)
-                {
-                    label.font = source.font;
-                    label.fontSize = source.fontSize;
-                }
-                label.alignment = TextAlignmentOptions.Center;
-                label.textWrappingMode = TextWrappingModes.Normal;
-                label.raycastTarget = false;
-
-                var layout = go.AddComponent<LayoutElement>();
-                layout.preferredHeight = 60f;
-
-                _status = label;
-            }
-
-            SetStatus(null);
-        }
     }
 }
