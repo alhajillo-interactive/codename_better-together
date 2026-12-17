@@ -55,6 +55,10 @@ namespace BetterTogether.Combat
         [Tooltip("Field of view change when the kick hits nothing (negative = a small tug in).")]
         [SerializeField] private float _missFovPunch = -1.5f;
         [SerializeField] private float _missFovPunchTime = 0.2f;
+        [Tooltip("Vibration of the camper's gamepad when the kick lands: heavy motor, light motor (0..1) and seconds.")]
+        [SerializeField] private Vector3 _hitRumble = new(0.55f, 0.75f, 0.16f);
+        [Tooltip("Vibration of the camper's gamepad when the kick whiffs: heavy motor, light motor (0..1) and seconds.")]
+        [SerializeField] private Vector3 _missRumble = new(0.05f, 0.25f, 0.06f);
 
         private readonly Collider[] _overlap = new Collider[16];
         private readonly List<Kickable> _targets = new();
@@ -107,6 +111,9 @@ namespace BetterTogether.Combat
                 _impactTime = -1f;
                 if (_kickRecoil != null)
                     _kickRecoil.GenerateImpulseWithForce(_impactHit ? _recoilForce : _missRecoilForce);
+
+                var rumble = _impactHit ? _hitRumble : _missRumble;
+                BetterTogether.UI.Rumble.Pulse(rumble.x, rumble.y, rumble.z);
 
                 if (_impactHit)
                     _pendingFovPunchTime = Time.unscaledTime + _hitStopTime;

@@ -29,6 +29,10 @@ namespace BetterTogether.Gaze
         [Tooltip("C9.9: degrees of camera roll when the owner breaks free (random side).")]
         [SerializeField] private float _freeRollPunch = 2.5f;
         [SerializeField] private float _freePunchTime = 0.25f;
+        [Tooltip("Vibration of the gnome's gamepad when it turns to stone (a heavy thud): heavy motor, light motor (0..1) and seconds.")]
+        [SerializeField] private Vector3 _stoneRumble = new(0.7f, 0.2f, 0.3f);
+        [Tooltip("Vibration of the gnome's gamepad when the stone shatters: heavy motor, light motor (0..1) and seconds.")]
+        [SerializeField] private Vector3 _freeRumble = new(0.3f, 0.75f, 0.15f);
         [Tooltip("Strength multiplier of the free-from-stone camera punch with 'Reducir destellos'.")]
         [SerializeField, Range(0f, 1f)] private float _reducedPunchScale = 0.4f;
 
@@ -110,6 +114,7 @@ namespace BetterTogether.Gaze
                 return;
 
             BlendScreen(1f);
+            Rumble.Pulse(_stoneRumble.x, _stoneRumble.y, _stoneRumble.z);
             if (CameraPunch.Instance != null)
                 CameraPunch.Instance.PunchFov(_fovSqueeze, _fovSqueezeTime);
         }
@@ -124,6 +129,7 @@ namespace BetterTogether.Gaze
                 return;
 
             BlendScreen(0f);
+            Rumble.Pulse(_freeRumble.x, _freeRumble.y, _freeRumble.z);
             if (CameraPunch.Instance != null)
             {
                 var scale = FlashSettings.ReduceFlashes ? _reducedPunchScale : 1f;

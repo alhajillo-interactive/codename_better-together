@@ -43,6 +43,8 @@ namespace BetterTogether.Combat
         [SerializeField] private float _kickRollTime = 0.4f;
         [SerializeField] private Color _kickFlashColor = new(1f, 0.1f, 0.1f, 0.3f);
         [SerializeField] private float _kickFlashTime = 0.3f;
+        [Tooltip("Vibration of the kicked gnome's gamepad: heavy motor, light motor (0..1) and seconds.")]
+        [SerializeField] private Vector3 _kickRumble = new(0.8f, 0.9f, 0.3f);
 
         [Header("Sound")]
         [Tooltip("Hit when this player gets kicked. Heard by everyone, from where it happens.")]
@@ -187,6 +189,8 @@ namespace BetterTogether.Combat
 
             if (ScreenFlash.Instance != null)
                 ScreenFlash.Instance.Flash(_kickFlashColor, _kickFlashTime);
+
+            Rumble.Pulse(_kickRumble.x, _kickRumble.y, _kickRumble.z);
         }
 
         private void DropCarried(Vector3 kickerPosition)

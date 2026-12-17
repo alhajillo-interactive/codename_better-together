@@ -738,11 +738,13 @@ namespace BetterTogether.UI
                     Flash(new Color(1f, 0.6f, 0.2f, 0.2f), 0.4f); // ui-color-ok: full-screen flash, not text
                     if (CameraPunch.Instance != null)
                         CameraPunch.Instance.PunchFov(5f, 0.4f);
+                    Rumble.Pulse(0.35f, 0.45f, 0.25f);
                 }
                 else
                 {
                     Announce(camper ? Loc.T("hud.apagada_campista") : Loc.T("hud.apagada_duendes"), Theme.roleGnome, true, 1.6f);
                     Flash(new Color(0.3f, 0.5f, 1f, 0.25f), 0.4f); // ui-color-ok: full-screen flash, not text
+                    Rumble.Pulse(0.2f, 0.45f, 0.2f);
                 }
             }
 
@@ -966,6 +968,12 @@ namespace BetterTogether.UI
             _endSubtitle.color = victory ? Theme.leafDark : Theme.hatDark; // sits on the paper end card
             _titlePunch.Pop(0.6f, 1.15f, 0.4f);
             BuildScoreboard();
+
+            // A bright buzz for the win, a long low rumble for the loss.
+            if (victory)
+                Rumble.Pulse(0.4f, 0.9f, 0.45f);
+            else
+                Rumble.Pulse(0.6f, 0.15f, 0.6f);
 
             if (camperWon)
             {

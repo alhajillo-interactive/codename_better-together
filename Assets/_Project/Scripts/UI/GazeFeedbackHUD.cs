@@ -963,6 +963,12 @@ namespace BetterTogether.UI
             _barFlashAge = 0f;
             if (miss)
                 _barPunch.Shake(_missShakePixels, _pressFlashSeconds);
+
+            // A thud off the green, a short tick in it.
+            if (miss)
+                Rumble.Pulse(0.45f, 0.15f, 0.12f);
+            else
+                Rumble.Pulse(0.15f, 0.5f, 0.07f);
         }
 
         private void UpdatePressFlash()

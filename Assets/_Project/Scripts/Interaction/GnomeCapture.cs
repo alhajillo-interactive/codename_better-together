@@ -62,6 +62,12 @@ namespace BetterTogether.Interaction
         [SerializeField] private float _escapeRollPunch = 1.5f;
         [Tooltip("Seconds the escape camera punch takes to settle.")]
         [SerializeField, Min(0.05f)] private float _escapePunchTime = 0.25f;
+        [Tooltip("Vibration of the gnome's gamepad when the camper picks it up: heavy motor, light motor (0..1) and seconds.")]
+        [SerializeField] private Vector3 _caughtRumble = new(0.5f, 0.35f, 0.2f);
+        [Tooltip("Vibration of the gnome's gamepad when it is locked in the cage: heavy motor, light motor (0..1) and seconds.")]
+        [SerializeField] private Vector3 _cagedRumble = new(0.75f, 0.4f, 0.35f);
+        [Tooltip("Vibration of the camper's gamepad when a gnome slips out of its hands: heavy motor, light motor (0..1) and seconds.")]
+        [SerializeField] private Vector3 _escapeRumble = new(0.35f, 0.6f, 0.15f);
 
         [Header("Cage")]
         [Tooltip("Seconds after leaving the cage during which the camper cannot petrify this gnome again.")]
@@ -566,10 +572,20 @@ namespace BetterTogether.Interaction
 
             if (HasStateAuthority)
             {
+                // A bot gnome's authority is the master, whose gamepad belongs to someone else: no vibration there.
+                var mine = PlayerCharacter.IsLocalHumanObject(this);
                 if (carried && !_lastCarried)
+                {
                     Announce(Loc.T("obj.te_atraparon"));
+                    if (mine)
+                        Rumble.Pulse(_caughtRumble.x, _caughtRumble.y, _caughtRumble.z);
+                }
                 else if (caged && !_lastCaged)
+                {
                     Announce(Loc.T("obj.en_jaula"));
+                    if (mine)
+                        Rumble.Pulse(_cagedRumble.x, _cagedRumble.y, _cagedRumble.z);
+                }
             }
 
             if (carried)
@@ -603,6 +619,8 @@ namespace BetterTogether.Interaction
                     CameraPunch.Instance.PunchFov(_escapeFovPunch, _escapePunchTime);
                     CameraPunch.Instance.PunchRoll(Random.value < 0.5f ? -_escapeRollPunch : _escapeRollPunch, _escapePunchTime);
                 }
+                if (_wasCarriedByLocal && !IsStoneNow)
+                    Rumble.Pulse(_escapeRumble.x, _escapeRumble.y, _escapeRumble.z);
             }
 
             if (!carried)

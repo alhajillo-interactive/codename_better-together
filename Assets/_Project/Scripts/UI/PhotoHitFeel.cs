@@ -33,6 +33,8 @@ namespace BetterTogether.UI
         [SerializeField] private float _fovPunch = -3f;
         [Tooltip("Seconds the FOV punch takes to ease back.")]
         [SerializeField, Min(0.02f)] private float _fovPunchTime = 0.15f;
+        [Tooltip("Vibration of the camper's gamepad when a photo lands: heavy motor, light motor (0..1) and seconds.")]
+        [SerializeField] private Vector3 _hitRumble = new(0.25f, 0.6f, 0.12f);
         [Tooltip("Opacity multiplier of the frame and the FOV punch with 'Reducir destellos'.")]
         [SerializeField, Range(0f, 1f)] private float _reducedScale = 0.5f;
         [Tooltip("Played for the camper when a photo lands. Empty = silent (for the audio team).")]
@@ -125,6 +127,7 @@ namespace BetterTogether.UI
             _hitSfx.Play();
             if (CameraPunch.Instance != null)
                 CameraPunch.Instance.PunchFov(reduced ? _fovPunch * _reducedScale : _fovPunch, _fovPunchTime);
+            Rumble.Pulse(_hitRumble.x, _hitRumble.y, _hitRumble.z);
         }
 
         private void LateUpdate()

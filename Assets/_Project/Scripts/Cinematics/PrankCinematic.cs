@@ -125,6 +125,7 @@ namespace BetterTogether.Cinematics
         /// </summary>
         public static void OnPrankBurst(TrapKind prank, Vector3 origin)
         {
+            Rumble.Pulse(0.75f, 0.8f, 0.4f);
             var cinematic = Current;
             if (cinematic == null)
                 cinematic = new GameObject("PrankCinematic").AddComponent<PrankCinematic>();

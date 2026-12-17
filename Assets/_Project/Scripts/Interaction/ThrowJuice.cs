@@ -84,6 +84,14 @@ namespace BetterTogether.Interaction
         [SerializeField] private Color _camperFlash = new(1f, 1f, 1f, 0.25f);
         [SerializeField, Min(0f)] private float _camperFlashTime = 0.1f;
 
+        [Header("Gamepad")]
+        [Tooltip("Vibration of the thrower's gamepad at the throw: heavy motor, light motor (0..1) and seconds.")]
+        [SerializeField] private Vector3 _throwRumble = new(0.1f, 0.3f, 0.08f);
+        [Tooltip("Vibration of the thrower's gamepad when the throw hits someone: heavy motor, light motor (0..1) and seconds.")]
+        [SerializeField] private Vector3 _confirmRumble = new(0.35f, 0.55f, 0.12f);
+        [Tooltip("Vibration of the gamepad of whoever is hit: heavy motor, light motor (0..1) and seconds.")]
+        [SerializeField] private Vector3 _victimRumble = new(0.7f, 0.8f, 0.22f);
+
         [Header("Trail")]
         [Tooltip("Seconds the trail lasts behind the item, and its width (m) at the head.")]
         [SerializeField] private Vector2 _trail = new(0.22f, 0.12f);
@@ -158,6 +166,8 @@ namespace BetterTogether.Interaction
                 punch.PunchRoll(_throwRoll.x, _throwRoll.y);
             }
 
+            Rumble.Pulse(_throwRumble.x, _throwRumble.y, _throwRumble.z);
+
             if (_throwSound != null && View() != null)
                 _throwSound.PlayAt(_camera.transform.position);
         }
@@ -193,6 +203,11 @@ namespace BetterTogether.Interaction
                 else
                     Flinch(victim.GetComponentInChildren<Animator>());
             }
+
+            if (localThrower)
+                Rumble.Pulse(_confirmRumble.x, _confirmRumble.y, _confirmRumble.z);
+            else if (localVictim)
+                Rumble.Pulse(_victimRumble.x, _victimRumble.y, _victimRumble.z);
 
             var punch = CameraPunch.Instance;
             if (localThrower)

@@ -552,6 +552,7 @@ namespace BetterTogether.Bot
             {
                 _shownTantrum = _bot.TantrumSeq;
                 _punchUntil = Time.time + _tantrumPunch;
+                BetterTogether.UI.Rumble.Pulse(0.25f, 0.35f, 0.2f);
             }
 
             var punch = Time.time < _punchUntil ? 1f + 0.25f * Mathf.Abs(Mathf.Sin((_punchUntil - Time.time) * 25f)) : 1f;
@@ -633,6 +634,8 @@ namespace BetterTogether.Bot
             }
             // Gone while still at the spot: the prank was just done (or the ingredient used), so it pops instead of shrinking.
             var done = !point.HasValue && medallion.Showing;
+            if (done)
+                BetterTogether.UI.Rumble.Pulse(main ? 0.3f : 0.15f, main ? 0.6f : 0.45f, main ? 0.15f : 0.1f);
             medallion.Tick(near, done, point ?? Vector3.zero, points, label, main, _beaconSize, facing, now);
         }
 
