@@ -9,22 +9,19 @@ using UnityEngine.UI;
 namespace BetterTogether.Cinematics
 {
     /// <summary>
-    /// "Todo naranja" (Bryan, 2026-12-18: "en vez de verse la cara, se vea todo naranja como de miel"). Three layers on top of the
-    /// honey coat (PrankCinematic.HoneyCoat), all presentation only and local to each screen:
+    /// "Todo naranja" (Bryan, 2026-12-18: "en vez de verse la cara, se vea todo naranja como de miel"). Two layers on top of the
+    /// honey coat (PrankCinematic.HoneyCoat), both presentation only and local to each screen:
     /// 1. Honey on the lens: at the splat a sheet of honey covers the whole screen, holds a moment and runs down off it in uneven
-    ///    columns, uncovering his face already coated (Resources/Shaders/HoneyLens, a UI shader on the cinematic's own canvas,
-    ///    under the bars and the stamp).
-    /// 2. Eyes through the honey: two cartoon eyes on the coat that pop in as the lens clears and blink (the model has no
-    ///    blendshapes; Resources/Shaders/HoneyEyes, drawn with Graphics.RenderMesh like the coat).
-    /// 3. An amber pulse: a global Volume built at runtime (warm colour filter, vignette, chromatic aberration, lens bulge) that
-    ///    peaks under the honey and eases out as it runs off, the screen seen through what is left of it. Softer with
-    ///    "Reducir destellos". No camera shake (the cinematic's rule).
+    ///    columns, uncovering the shot (Resources/Shaders/HoneyLens, a UI shader on the cinematic's own canvas, under the bars and
+    ///    the stamp). Kept short (Bryan, after trying it: "dura demasiado, quítale un segundito").
+    /// 2. An amber pulse: a global Volume built at runtime (warm colour filter, vignette, chromatic aberration, lens bulge) that
+    ///    peaks under the honey and eases out as it runs off. Softer with "Reducir destellos". No camera shake (the cinematic's rule).
     /// Only while this screen is playing the cinematic; a skip or the end takes all of it off at once.
+    /// (The cartoon eyes over the coat were taken out on 2026-12-18: Bryan saw them float over the face.)
     /// </summary>
     public sealed partial class PrankCinematic
     {
         private const string LensShaderPath = "Shaders/HoneyLens";
-        private const string EyesShaderPath = "Shaders/HoneyEyes";
 
         private static readonly int LensColorId = Shader.PropertyToID("_Color");
         private static readonly int LensOpacityId = Shader.PropertyToID("_Opacity");
@@ -33,9 +30,6 @@ namespace BetterTogether.Cinematics
         private static readonly int LensImpactId = Shader.PropertyToID("_Impact");
         private static readonly int LensAspectId = Shader.PropertyToID("_Aspect");
         private static readonly int LensSeedId = Shader.PropertyToID("_Seed");
-        private static readonly int EyeOpacityId = Shader.PropertyToID("_Opacity");
-        private static readonly int EyeBlinkId = Shader.PropertyToID("_Blink");
-        private static readonly int EyeLookId = Shader.PropertyToID("_Look");
 
         [Header("Honey on the lens (the screen goes orange)")]
         [Tooltip("At the splat, honey covers the whole screen and then runs down off it.")]
@@ -45,31 +39,13 @@ namespace BetterTogether.Cinematics
         [Tooltip("How opaque it is (1 = nothing of the shot shows through).")]
         [SerializeField, Range(0f, 1f)] private float _lensOpacity = 0.97f;
         [Tooltip("Seconds after the splat the honey takes to cover the whole screen.")]
-        [SerializeField, Min(0.01f)] private float _lensCover = 0.1f;
+        [SerializeField, Min(0.01f)] private float _lensCover = 0.08f;
         [Tooltip("Seconds the screen stays all orange.")]
-        [SerializeField, Min(0f)] private float _lensHold = 0.45f;
+        [SerializeField, Min(0f)] private float _lensHold = 0.12f;
         [Tooltip("Seconds it takes to run down off the screen (it speeds up as it goes, like something heavy).")]
-        [SerializeField, Min(0.05f)] private float _lensSlide = 0.85f;
+        [SerializeField, Min(0.05f)] private float _lensSlide = 0.3f;
         [Tooltip("Where on the screen it lands first (0..1, from the bottom left).")]
         [SerializeField] private Vector2 _lensImpact = new(0.5f, 0.56f);
-
-        [Header("Eyes through the honey")]
-        [Tooltip("Two cartoon eyes on the coat, so it still reads as him, blinking through the honey.")]
-        [SerializeField] private bool _honeyEyes = true;
-        [Tooltip("Seconds after the splat they pop in (by default as the honey starts to run off the screen).")]
-        [SerializeField, Min(0f)] private float _eyeAppear = 0.5f;
-        [Tooltip("Half the distance between the eyes (m).")]
-        [SerializeField, Min(0f)] private float _eyeSpacing = 0.042f;
-        [Tooltip("Height of the eyes above the point the camera aims at on his face (m).")]
-        [SerializeField] private float _eyeHeight = 0.005f;
-        [Tooltip("How far in front of that point the eyes sit (m): on the outside of the honey.")]
-        [SerializeField, Min(0f)] private float _eyeForward = 0.13f;
-        [Tooltip("Width and height of each eye (m).")]
-        [SerializeField] private Vector2 _eyeSize = new(0.046f, 0.058f);
-        [Tooltip("Seconds between blinks, shortest and longest (the first two come together, a comic double blink).")]
-        [SerializeField] private Vector2 _blinkEvery = new(1.2f, 2.4f);
-        [Tooltip("Seconds of one blink.")]
-        [SerializeField, Min(0.02f)] private float _blinkSeconds = 0.14f;
 
         [Header("Amber pulse (post-processing)")]
         [Tooltip("At the splat the screen warms to amber, bulges and splits its colours a little, then eases back as the honey runs off.")]
@@ -77,11 +53,11 @@ namespace BetterTogether.Cinematics
         [Tooltip("Seconds to reach the full pulse at the splat.")]
         [SerializeField, Min(0.01f)] private float _amberRise = 0.06f;
         [Tooltip("Seconds it takes to ease down to the rest level once the honey starts running off the screen.")]
-        [SerializeField, Min(0.01f)] private float _amberFall = 0.7f;
+        [SerializeField, Min(0.01f)] private float _amberFall = 0.4f;
         [Tooltip("How much of it stays for the rest of the close-up (0..1).")]
         [SerializeField, Range(0f, 1f)] private float _amberRest = 0.25f;
         [Tooltip("Seconds after the splat it starts to go away completely, and how long that takes.")]
-        [SerializeField] private Vector2 _amberEnd = new(1.15f, 0.45f);
+        [SerializeField] private Vector2 _amberEnd = new(0.7f, 0.35f);
         [Tooltip("Warm colour filter at the full pulse.")]
         [SerializeField] private Color _amberTint = new(1f, 0.8f, 0.52f, 1f);
         [Tooltip("Vignette strength at the full pulse (amber-brown).")]
@@ -96,13 +72,6 @@ namespace BetterTogether.Cinematics
         private RawImage _lensImage;
         private Material _lensMaterial;
         private bool _lensShaderTried;
-
-        private Material _eyeMaterial;
-        private Mesh _eyeQuad;
-        private RenderParams _eyeParams;
-        private bool _eyeShaderTried;
-        private float _nextBlinkAt, _blinkStartedAt;
-        private int _blinkCount;
 
         private Volume _amberVolume;
         private VolumeProfile _amberProfile;
@@ -128,9 +97,6 @@ namespace BetterTogether.Cinematics
         {
             if (_lensImage != null)
                 _lensImage.enabled = false;
-            _blinkCount = 0;
-            _blinkStartedAt = -10f;
-            _nextBlinkAt = _eyeAppear + 0.45f;
             if (_lensMaterial != null)
                 _lensMaterial.SetFloat(LensSeedId, Random.value * 17f);
             if (_amberVolume != null)
@@ -143,7 +109,6 @@ namespace BetterTogether.Cinematics
             var onScreen = IsPlaying && _playing == TrapKind.Honey && sinceHit > 0f;
             UpdateHoneyLens(onScreen, sinceHit);
             UpdateAmberPulse(onScreen, sinceHit);
-            UpdateHoneyEyes(sinceHit);
         }
 
         // The end of the show, a skip or the end of the cinematic: off at once.
@@ -261,88 +226,11 @@ namespace BetterTogether.Cinematics
             return true;
         }
 
-        private void UpdateHoneyEyes(float sinceHit)
-        {
-            var age = sinceHit - _eyeAppear;
-            if (!_honeyEyes || age <= 0f || _coatEndFade <= 0f || _anchor == null || !EnsureEyeMaterial())
-                return;
-
-            var view = Camera.main;
-            if (view == null)
-                return;
-
-            var face = _anchor.TransformPoint(_faceAnchor);
-            var facing = (_bodyAnimator != null ? _bodyAnimator.transform : _anchor).forward;
-            facing.y = 0f;
-            facing = facing.sqrMagnitude > 1e-4f ? facing.normalized : Vector3.forward;
-
-            // Only from his front: from behind they would show through his head.
-            var toView = view.transform.position - face;
-            toView.y = 0f;
-            if (toView.sqrMagnitude < 1e-4f || Vector3.Dot(toView.normalized, facing) < 0.15f)
-                return;
-
-            // A pop with a little overshoot when they appear, then blinks: a double blink first, then now and then.
-            var pop = Mathf.Clamp01(age / 0.18f);
-            pop = 1f + 2.2f * Mathf.Pow(pop - 1f, 3f) + 1.2f * Mathf.Pow(pop - 1f, 2f);
-            if (age >= _nextBlinkAt - _eyeAppear)
-            {
-                _blinkStartedAt = age;
-                _blinkCount++;
-                var wait = _blinkCount == 1
-                    ? _blinkSeconds + 0.08f
-                    : Mathf.Lerp(_blinkEvery.x, _blinkEvery.y, Fraction(_blinkCount * 0.618034f));
-                _nextBlinkAt = _eyeAppear + age + wait;
-            }
-
-            var blink = Mathf.Clamp01((age - _blinkStartedAt) / _blinkSeconds);
-            blink = blink < 1f ? Mathf.Sin(blink * Mathf.PI) : 0f;
-
-            _eyeMaterial.SetFloat(EyeOpacityId, Mathf.Clamp01(_coatEndFade));
-            _eyeMaterial.SetFloat(EyeBlinkId, blink);
-            _eyeMaterial.SetVector(EyeLookId, new Vector4(0f, -0.15f, 0f, 0f));
-
-            var right = Vector3.Cross(Vector3.up, facing);
-            var centre = face + Vector3.up * _eyeHeight + facing * _eyeForward;
-            var size = new Vector3(_eyeSize.x * pop, _eyeSize.y * pop, 1f);
-            _eyeParams.layer = _anchor.gameObject.layer;
-            for (var side = -1; side <= 1; side += 2)
-            {
-                var at = centre + right * (_eyeSpacing * side);
-                var rotation = Quaternion.LookRotation(at - view.transform.position, Vector3.up);
-                Graphics.RenderMesh(_eyeParams, _eyeQuad, 0, Matrix4x4.TRS(at, rotation, size));
-            }
-        }
-
-        private bool EnsureEyeMaterial()
-        {
-            if (_eyeMaterial != null)
-                return true;
-            if (_eyeShaderTried)
-                return false;
-
-            _eyeShaderTried = true;
-            var shader = Resources.Load<Shader>(EyesShaderPath);
-            if (shader == null || !shader.isSupported)
-            {
-                Debug.LogWarning($"[Cinemática] {EyesShaderPath} is missing or not supported: no eyes through the honey.", this);
-                return false;
-            }
-
-            _eyeMaterial = new Material(shader) { name = "HoneyEyes" };
-            _eyeQuad = PrimitiveMesh(PrimitiveType.Quad);
-            _eyeParams = new RenderParams(_eyeMaterial) { shadowCastingMode = ShadowCastingMode.Off, receiveShadows = false };
-            return true;
-        }
-
         private void DestroyHoneyMask()
         {
             if (_lensMaterial != null)
                 Destroy(_lensMaterial);
             _lensMaterial = null;
-            if (_eyeMaterial != null)
-                Destroy(_eyeMaterial);
-            _eyeMaterial = null;
             if (_amberProfile != null)
                 Destroy(_amberProfile);
             _amberProfile = null;
