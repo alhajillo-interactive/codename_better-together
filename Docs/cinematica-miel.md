@@ -104,7 +104,7 @@ Pedido de Bryan (por voz): "en vez de verse la cara, se vea todo naranja como de
 | 0,50 s | Aparecen los ojos sobre la máscara (con un pequeño rebote) |
 | 0,55 – 1,40 s | La miel chorrea hacia abajo, cada vez más rápido y en columnas desparejas, y deja ver su cara convertida en una máscara de miel opaca. El pulso baja a un 25 % |
 | 1,0 s | Doble parpadeo; después parpadea cada 1,2 a 2,4 s |
-| 1,15 – 1,60 s | El pulso ámbar se va del todo antes del plano medio |
+| 1,15 – 1,60 s | El pulso ámbar se va del todo mientras la cámara retrocede al plano medio |
 
 - **Capa de la cara** (`PrankCinematic.HoneyCoat.cs`): opacidad 82 % → 100 %, radio 0,17 → 0,26 m, profundidad 0,06 → 0,04, sesgo atrás 0,6 → 0,35, grosor 0,006 → 0,012, color un poco más naranja. Cubre toda la cabeza por delante.
 - **Miel en la pantalla**: una imagen a pantalla completa en el canvas de la cinemática, debajo de las barras, del sello y del fundido. Se apaga al saltar o al terminar.
