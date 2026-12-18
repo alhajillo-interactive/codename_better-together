@@ -145,6 +145,8 @@ namespace BetterTogether.Cinematics
         private Vector3 _splashFrom;
         private bool _splashSet;
         private AudioSource _buzz;
+        private float _buzzOut = 1f;   // 1 while this screen plays the cinematic; eases to 0 once it is over or skipped.
+        private const float BuzzOutSeconds = 0.35f;
         private Material _ownHoney, _ownBody, _ownStripe, _ownWing;
         private Mesh _sphere, _quad;
 
@@ -186,6 +188,7 @@ namespace BetterTogether.Cinematics
             _beeSpin = 0f;
             _swarmSize = 0f;
             _stareCued = _boltCued = _dripCued = _squirtCued = false;
+            _buzzOut = 1f;
             _showOn = true;
             _showRoot.gameObject.SetActive(true);
             _fallingDrop.gameObject.SetActive(false);
@@ -336,10 +339,30 @@ namespace BetterTogether.Cinematics
             UpdateHoneyCoat(sinceHit, camper);
             UpdateHoneyMask(sinceHit);
             UpdateDripFall(sinceHit);
+            FadeBuzzOut(dt);
             var beesOn = UpdateBees(sinceHit, now, real, dt);
             UpdateBeats(real, camper);
             if (!honeyOn && !beesOn && sinceHit > 0f)
                 StopHoneyShow();
+        }
+
+        // The bees go on chasing him in the world after the cinematic (up to _beeChaseSeconds), but their buzz is the cinematic's:
+        // once this screen is no longer playing it (it ended, was skipped, or never played here) the buzz fades out and stops, so
+        // it does not go on over the gnomes' win (Bryan, 2026-12-18: "cuando termina la escena ... no se están quitando el sonido
+        // de las abejas").
+        private void FadeBuzzOut(float dt)
+        {
+            // A skip fades it with the screen, not after.
+            if ((IsPlaying && !_skipped) || _buzz == null)
+                return;
+
+            _buzzOut = Mathf.MoveTowards(_buzzOut, 0f, dt / BuzzOutSeconds);
+            if (_buzzOut <= 0f)
+            {
+                _buzz.volume = 0f;
+                if (_buzz.isPlaying)
+                    _buzz.Stop();
+            }
         }
 
         // His body: slowed with the show in the hit-stop, squashed and wobbling at the hit, arms flailing while he runs. Each frame
@@ -666,7 +689,7 @@ namespace BetterTogether.Cinematics
                 _swarmSize = Mathf.Lerp(_swarmSize, (float)arrived / count, PrankCinematicPlan.FollowFactor(dt, 4f));
                 var swell = any ? Mathf.Lerp(0.25f, 1f, _swarmSize) : 0f;
                 _buzz.transform.position = face;
-                _buzz.volume = _buzzVolume * swell * (leave > 0f ? 1f - leave : 1f);
+                _buzz.volume = _buzzVolume * swell * (leave > 0f ? 1f - leave : 1f) * _buzzOut;
                 var chase = real >= PrankCinematicPlan.ChaseStartSeconds ? 1f : 0f;
                 var pitch = Mathf.Lerp(1f, _buzzPitch.y, chase);
                 _buzz.pitch = Mathf.Lerp(pitch, _buzzPitch.x, stare);

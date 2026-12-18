@@ -110,3 +110,7 @@ Ajuste tras probarlo en Unity (Bryan, 18 dic): "la miel en la pantalla funciona 
 - **Miel en la pantalla**: una imagen a pantalla completa en el canvas de la cinemática, debajo de las barras, del sello y del fundido. Se apaga al saltar o al terminar.
 - **Pulso ámbar**: un Volume global creado en tiempo de ejecución (prioridad 100). Con "Reducir destellos" la separación de colores y el abombado bajan al 35 %.
 - **Inspector** (componente `PrankCinematic`, se crea en Play): secciones *Honey on the lens* y *Amber pulse (post-processing)*, además de *Honey coat on his face*.
+
+### Zumbido de las abejas al terminar (18 dic 2026)
+
+Bryan: "cuando termina la escena ... no se están quitando el sonido de las abejas". Las abejas siguen persiguiéndolo en el mundo hasta 14 s después del golpe (más de lo que dura la cinemática), y el zumbido es casi 2D, así que seguía sonando sobre la victoria de los gnomos. Ahora el zumbido es de la cinemática: cuando en esa pantalla termina, se salta (Espacio) o no se reproduce, baja a cero en 0,35 s y se detiene (`PrankCinematic.FadeBuzzOut`). Al saltar, baja junto con el fundido a negro. Las abejas se siguen viendo hasta irse.
