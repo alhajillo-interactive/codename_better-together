@@ -6,6 +6,8 @@ using UnityEngine.Rendering;
 namespace BetterTogether.Cinematics
 {
     /// <summary>
+    /// 2026-12-18 (Bryan: "en vez de verse la cara, se vea todo naranja"): opaque and over his whole head from the front, a
+    /// mask of honey; the eyes blinking through it, the honey on the lens and the amber pulse are in PrankCinematic.HoneyMask.
     /// His whole face coated in honey (Bryan, 2026-12-17: "quiero que la cara esté llena de miel ... cubierta por una capa delante
     /// de miel, así como medio naranja ... semi-transparentosa, casi no tanta transparencia"). From the splat to the end of the
     /// cinematic, his own meshes are drawn once more with GnoMore/HoneyCoat (Resources/Shaders/HoneyCoat), kept to a ball around
@@ -31,23 +33,23 @@ namespace BetterTogether.Cinematics
         [Tooltip("Coat his whole face in honey from the splat to the end of the cinematic.")]
         [SerializeField] private bool _honeyCoat = true;
         [Tooltip("Colour of the coat (amber, a bit orange).")]
-        [SerializeField] private Color _coatColor = new(1f, 0.55f, 0.08f, 1f);
+        [SerializeField] private Color _coatColor = new(1f, 0.52f, 0.06f, 1f);
         [Tooltip("How opaque the coat is (1 = you no longer see his face under it).")]
-        [SerializeField, Range(0f, 1f)] private float _coatOpacity = 0.82f;
+        [SerializeField, Range(0f, 1f)] private float _coatOpacity = 1f;
         [Tooltip("Radius (m) of the coat around his face.")]
-        [SerializeField, Min(0.02f)] private float _coatRadius = 0.17f;
+        [SerializeField, Min(0.02f)] private float _coatRadius = 0.26f;
         [Tooltip("How far (m) the centre of the coat sits behind the front of his face (more = more of his head is covered).")]
-        [SerializeField, Min(0f)] private float _coatDepth = 0.06f;
+        [SerializeField, Min(0f)] private float _coatDepth = 0.04f;
         [Tooltip("Seconds the coat takes to spread over his face after the splat.")]
         [SerializeField, Min(0.01f)] private float _coatSpreadSeconds = 0.3f;
         [Tooltip("How much less of it is on the back of his head (0 = all round the same).")]
-        [SerializeField, Range(0f, 1f)] private float _coatFrontBias = 0.6f;
+        [SerializeField, Range(0f, 1f)] private float _coatFrontBias = 0.35f;
         [Tooltip("How far it runs down in drips (0 = none).")]
         [SerializeField, Range(0f, 1.5f)] private float _coatDrip = 0.6f;
         [Tooltip("How glossy it is.")]
         [SerializeField, Range(0f, 1f)] private float _coatGloss = 0.8f;
         [Tooltip("Thickness (m): how far it stands off his skin.")]
-        [SerializeField, Range(0f, 0.03f)] private float _coatThickness = 0.006f;
+        [SerializeField, Range(0f, 0.03f)] private float _coatThickness = 0.012f;
         [Tooltip("Seconds it takes to fade once the cinematic is over.")]
         [SerializeField, Min(0.01f)] private float _coatFadeSeconds = 0.4f;
 

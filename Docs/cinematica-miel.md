@@ -92,3 +92,22 @@ Saltar (Espacio, Enter, A o Start en mando) se permite desde 1,2 s: fundido cort
 ## Fin de la cinemática
 
 `PrankCinematic.OnPrankCinematicFinished` (evento estático `Action<TrapKind>`): se lanza en cada peer cuando la cámara y el control ya volvieron al jugador, también si se saltó. Si en ese peer la cinemática no puede reproducirse, se lanza enseguida, para que nada se quede esperando. La pantalla de victoria de los gnomos se engancha aquí (la hace otro hilo).
+
+## Todo naranja: miel en la pantalla, máscara, ojos y pulso ámbar (18 dic 2026)
+
+Pedido de Bryan (por voz): "en vez de verse la cara, se vea todo naranja como de miel". Código: `PrankCinematic.HoneyMask.cs`, shaders `Resources/Shaders/HoneyLens.shader` (GnoMore/HoneyLens) y `Resources/Shaders/HoneyEyes.shader` (GnoMore/HoneyEyes). Todo es presentación local; no toca la red ni el reloj, y no mueve la cámara.
+
+| Desde el splat | Qué se ve |
+|----------------|-----------|
+| 0 – 0,10 s | La miel cae sobre la pantalla desde el centro y la cubre entera, con borde de salpicadura. Al mismo tiempo, pulso ámbar (tinte cálido, viñeta, colores un poco separados y lente abombado) |
+| 0,10 – 0,55 s | Pantalla toda naranja, con brillos y burbujas |
+| 0,50 s | Aparecen los ojos sobre la máscara (con un pequeño rebote) |
+| 0,55 – 1,40 s | La miel chorrea hacia abajo, cada vez más rápido y en columnas desparejas, y deja ver su cara convertida en una máscara de miel opaca. El pulso baja a un 25 % |
+| 1,0 s | Doble parpadeo; después parpadea cada 1,2 a 2,4 s |
+| 1,15 – 1,60 s | El pulso ámbar se va del todo antes del plano medio |
+
+- **Capa de la cara** (`PrankCinematic.HoneyCoat.cs`): opacidad 82 % → 100 %, radio 0,17 → 0,26 m, profundidad 0,06 → 0,04, sesgo atrás 0,6 → 0,35, grosor 0,006 → 0,012, color un poco más naranja. Cubre toda la cabeza por delante.
+- **Miel en la pantalla**: una imagen a pantalla completa en el canvas de la cinemática, debajo de las barras, del sello y del fundido. Se apaga al saltar o al terminar.
+- **Ojos**: dos óvalos de caricatura (contorno de tinta, blanco crema, pupila y brillo) que miran a la cámara. Solo se dibujan si la cámara está delante de él; se van con la capa.
+- **Pulso ámbar**: un Volume global creado en tiempo de ejecución (prioridad 100). Con "Reducir destellos" la separación de colores y el abombado bajan al 35 %.
+- **Inspector** (componente `PrankCinematic`, se crea en Play): secciones *Honey on the lens*, *Eyes through the honey* y *Amber pulse (post-processing)*, además de *Honey coat on his face*.

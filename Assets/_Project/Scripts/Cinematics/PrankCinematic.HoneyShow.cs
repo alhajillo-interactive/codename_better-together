@@ -191,6 +191,7 @@ namespace BetterTogether.Cinematics
             _fallingDrop.gameObject.SetActive(false);
             TakeBody(camper);
             BeginHoneyCoat(camper);
+            ResetHoneyMask();
 
             // The camera's side of his face (the close-up's planned angle; PrankCinematic.Run re-aims it at the angle it really
             // picks, AimHoney), so the honey covers what we see.
@@ -270,6 +271,7 @@ namespace BetterTogether.Cinematics
                 _showRoot.gameObject.SetActive(false);
             if (_buzz != null)
                 _buzz.Stop();
+            EndHoneyMask();
         }
 
         // His animator, his model (for the squash) and his arms (for the flailing), found once per show.
@@ -332,6 +334,7 @@ namespace BetterTogether.Cinematics
             UpdateSplash(sinceHit);
             var honeyOn = UpdateHoney(sinceHit);
             UpdateHoneyCoat(sinceHit, camper);
+            UpdateHoneyMask(sinceHit);
             UpdateDripFall(sinceHit);
             var beesOn = UpdateBees(sinceHit, now, real, dt);
             UpdateBeats(real, camper);
@@ -805,6 +808,7 @@ namespace BetterTogether.Cinematics
         private void DestroyShowAssets()
         {
             DestroyHoneyCoat();
+            DestroyHoneyMask();
             if (_ownHoney != null)
                 Destroy(_ownHoney);
             if (_ownBody != null)
