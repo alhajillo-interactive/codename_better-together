@@ -1,0 +1,21 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 583cae65d273414da584e46e807feb85, type: 3}
+  m_Name: 04_EscapeYRescate
+  m_EditorClassIdentifier: Assembly-CSharp::BetterTogether.UI.TutorialDefinition
+  _title: '¡Aquí nadie se queda!'
+  _description: |-
+    Evita la cámara del campista y busca cobertura.
+    Si te atrapa, sigue la barra: pulsa en la zona verde o repetidamente, según lo que indique.
+    {interact} Mantén para liberar a un compañero petrificado o abrir su jaula.
+  _illustration: {fileID: 21300000, guid: 1390846e0f5b44c40886c971678ff435, type: 3}
+  _control: 5

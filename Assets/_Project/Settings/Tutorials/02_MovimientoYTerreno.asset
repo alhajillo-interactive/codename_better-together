@@ -1,0 +1,21 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 583cae65d273414da584e46e807feb85, type: 3}
+  m_Name: 02_MovimientoYTerreno
+  m_EditorClassIdentifier: Assembly-CSharp::BetterTogether.UI.TutorialDefinition
+  _title: '¡Patas en marcha!'
+  _description: |-
+    {move} Muévete. {jump} Salta para superar obstáculos.
+    Pulsa correr mientras te mueves para activarlo; pulsa de nuevo o detente para parar.
+    ¡Ojo dónde pisas! Algunos objetos te impulsan o te llevan a otro lugar.
+  _illustration: {fileID: 21300000, guid: e967d08ba946a4948b05e62c4d4a17bf, type: 3}
+  _control: 6
