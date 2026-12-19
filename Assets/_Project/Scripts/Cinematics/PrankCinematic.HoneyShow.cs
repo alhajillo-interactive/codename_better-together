@@ -517,10 +517,15 @@ namespace BetterTogether.Cinematics
                 return false;
             }
 
+            // The round blobs are the splat itself: once the coat covers his face (as the honey on the lens runs off) they shrink
+            // away, so they never hide the coat or his glasses, nor float off his face when the camera arcs round him.
+            var blobsKeep = _coatMaterial != null && _coatRenderers.Count > 0
+                ? 1f - PrankCinematicPlan.Progress(sinceHit, _lensCover + _lensHold, 0.3f)
+                : 1f;
             var diameter = _faceRadius * 1.15f;
             for (var i = 0; i < Blobs.Length; i++)
             {
-                var splat = PrankCinematicPlan.Splat((sinceHit - i * 0.025f) / _splatSeconds) * fade;
+                var splat = PrankCinematicPlan.Splat((sinceHit - i * 0.025f) / _splatSeconds) * fade * blobsKeep;
                 _blobs[i].position = _anchor.TransformPoint(_blobAnchor[i]);
                 // Flattened against the face a little, so it reads as a coat and not as balls.
                 _blobs[i].localScale = new Vector3(1.1f, 0.85f, 1f) * (Blobs[i].w * diameter * splat);

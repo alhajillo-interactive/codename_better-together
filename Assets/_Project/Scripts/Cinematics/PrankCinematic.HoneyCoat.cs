@@ -6,49 +6,61 @@ using UnityEngine.Rendering;
 namespace BetterTogether.Cinematics
 {
     /// <summary>
-    /// 2026-12-18 (Bryan: "en vez de verse la cara, se vea todo naranja"): opaque and over his whole head from the front, a
-    /// mask of honey; the eyes blinking through it, the honey on the lens and the amber pulse are in PrankCinematic.HoneyMask.
-    /// His whole face coated in honey (Bryan, 2026-12-17: "quiero que la cara esté llena de miel ... cubierta por una capa delante
-    /// de miel, así como medio naranja ... semi-transparentosa, casi no tanta transparencia"). From the splat to the end of the
-    /// cinematic, his own meshes are drawn once more with GnoMore/HoneyCoat (Resources/Shaders/HoneyCoat), kept to a ball around
-    /// his face that grows from the splat and runs down in drips. His materials are never touched; it is gone once the cinematic
-    /// ends and the match goes on. Presentation only, every peer the same way.
+    /// His face coated in honey. From the splat to the end of the cinematic his own meshes are drawn once more with
+    /// GnoMore/HoneyCoat (Resources/Shaders/HoneyCoat), kept to his face: from the brow to the beard, the cap, the ears and the
+    /// back of his head left clean, the glasses left on top. The look is Bryan's reference (2026-12-18): almost opaque, wet amber
+    /// honey with a crisp wavy edge, a darker bead along it, sharp glints and drips off the beard. The face frame is measured once
+    /// per show on his glasses ("lentes"), in his head bone's space, so it follows his head when he runs. His materials are never
+    /// touched; it fades once the cinematic ends and the match goes on. Presentation only, every peer the same way.
+    /// (Rivers of honey down the beard and chest, the lumps and the two strands off his brow come in the next steps:
+    /// Docs/cinematica-miel.md.)
     /// </summary>
     public sealed partial class PrankCinematic
     {
         private const string CoatShaderPath = "Shaders/HoneyCoat";
+        private const string GlassesName = "lentes";
+        private const string GlassesSwirlName = "RemolinoGafas";
 
-        private static readonly int CoatColorId = Shader.PropertyToID("_Color");
+        private static readonly int CoatColorThinId = Shader.PropertyToID("_ColorThin");
+        private static readonly int CoatColorThickId = Shader.PropertyToID("_ColorThick");
         private static readonly int CoatOpacityId = Shader.PropertyToID("_Opacity");
-        private static readonly int CoatCenterId = Shader.PropertyToID("_Center");
-        private static readonly int CoatFacingId = Shader.PropertyToID("_Facing");
-        private static readonly int CoatRadiusId = Shader.PropertyToID("_Radius");
+        private static readonly int CoatFadeId = Shader.PropertyToID("_Fade");
+        private static readonly int CoatOriginId = Shader.PropertyToID("_MaskOrigin");
+        private static readonly int CoatRightId = Shader.PropertyToID("_MaskRight");
+        private static readonly int CoatUpId = Shader.PropertyToID("_MaskUp");
+        private static readonly int CoatForwardId = Shader.PropertyToID("_MaskForward");
+        private static readonly int CoatSizeId = Shader.PropertyToID("_MaskSize");
         private static readonly int CoatCoverageId = Shader.PropertyToID("_Coverage");
-        private static readonly int CoatFrontBiasId = Shader.PropertyToID("_FrontBias");
         private static readonly int CoatDripId = Shader.PropertyToID("_Drip");
+        private static readonly int CoatEdgeNoiseId = Shader.PropertyToID("_EdgeNoise");
         private static readonly int CoatGlossId = Shader.PropertyToID("_Gloss");
         private static readonly int CoatInflateId = Shader.PropertyToID("_Inflate");
 
         [Header("Honey coat on his face")]
-        [Tooltip("Coat his whole face in honey from the splat to the end of the cinematic.")]
+        [Tooltip("Coat his face in honey from the splat to the end of the cinematic.")]
         [SerializeField] private bool _honeyCoat = true;
-        [Tooltip("Colour of the coat (amber, a bit orange).")]
-        [SerializeField] private Color _coatColor = new(1f, 0.52f, 0.06f, 1f);
-        [Tooltip("How opaque the coat is (1 = you no longer see his face under it).")]
-        [SerializeField, Range(0f, 1f)] private float _coatOpacity = 1f;
-        [Tooltip("Radius (m) of the coat around his face.")]
-        [SerializeField, Min(0.02f)] private float _coatRadius = 0.26f;
-        [Tooltip("How far (m) the centre of the coat sits behind the front of his face (more = more of his head is covered).")]
-        [SerializeField, Min(0f)] private float _coatDepth = 0.04f;
-        [Tooltip("Seconds the coat takes to spread over his face after the splat.")]
+        [Tooltip("Colour where the honey is thin (light, yellow) and where it is thick (dark amber).")]
+        [SerializeField] private Color _coatColorThin = new(1f, 0.72f, 0.15f, 1f);
+        [SerializeField] private Color _coatColorThick = new(0.85f, 0.38f, 0.03f, 1f);
+        [Tooltip("How opaque it is (about 0.9: his skin no longer shows, the shape of his face does).")]
+        [SerializeField, Range(0f, 1f)] private float _coatOpacity = 0.9f;
+        [Tooltip("How far past his glasses it reaches to each side (1 = the width of the glasses).")]
+        [SerializeField, Range(0.5f, 2f)] private float _coatWidth = 1.2f;
+        [Tooltip("How far above the top of his glasses it reaches (m): up to the brow, the cap stays clean.")]
+        [SerializeField] private float _coatBrow = 0.03f;
+        [Tooltip("How far below his eyes it reaches (m): over the beard to the chin (more in the drips).")]
+        [SerializeField, Min(0.02f)] private float _coatChin = 0.17f;
+        [Tooltip("How far behind his glasses it reaches (m): his cheeks yes, his ears and the back of his head no.")]
+        [SerializeField, Min(0f)] private float _coatBack = 0.06f;
+        [Tooltip("Seconds the coat takes to spread over his face after the splat (done before the honey on the lens runs off).")]
         [SerializeField, Min(0.01f)] private float _coatSpreadSeconds = 0.3f;
-        [Tooltip("How much less of it is on the back of his head (0 = all round the same).")]
-        [SerializeField, Range(0f, 1f)] private float _coatFrontBias = 0.35f;
-        [Tooltip("How far it runs down in drips (0 = none).")]
-        [SerializeField, Range(0f, 1.5f)] private float _coatDrip = 0.6f;
+        [Tooltip("How far the bottom edge runs down in drips (0 = none).")]
+        [SerializeField, Range(0f, 1.5f)] private float _coatDrip = 0.7f;
+        [Tooltip("How wavy its edge is.")]
+        [SerializeField, Range(0f, 0.4f)] private float _coatEdgeNoise = 0.14f;
         [Tooltip("How glossy it is.")]
-        [SerializeField, Range(0f, 1f)] private float _coatGloss = 0.8f;
-        [Tooltip("Thickness (m): how far it stands off his skin.")]
+        [SerializeField, Range(0f, 1f)] private float _coatGloss = 0.85f;
+        [Tooltip("Thickness (m): how far it stands off his skin (more where it pools and along its edge).")]
         [SerializeField, Range(0f, 0.03f)] private float _coatThickness = 0.012f;
         [Tooltip("Seconds it takes to fade once the cinematic is over.")]
         [SerializeField, Min(0.01f)] private float _coatFadeSeconds = 0.4f;
@@ -60,7 +72,13 @@ namespace BetterTogether.Cinematics
         private bool _coatShaderTried;
         private float _coatEndFade;
 
-        // Once per show, after TakeBody: his visible meshes (the model when it is known, never the show's own honey and bees).
+        // The face frame, measured once per show on his glasses, in his head bone's space (so it follows his head).
+        private Vector3 _coatLocalOrigin, _coatLocalRight, _coatLocalUp, _coatLocalForward;
+        private float _coatHalfWidth = 0.075f, _coatGlassesTop = 0.025f;
+        private Mesh _coatMeasure;
+
+        // Once per show, after TakeBody: his visible meshes (the model when it is known, never the show's own honey and bees, never
+        // his glasses, which stay on top of the honey), and the face frame.
         private void BeginHoneyCoat(CampistaBot camper)
         {
             _coatRenderers.Clear();
@@ -70,13 +88,73 @@ namespace BetterTogether.Cinematics
 
             var root = _bodyAnimator != null ? _bodyAnimator.transform : camper.transform;
             root.GetComponentsInChildren(false, _coatRenderers);
+            SkinnedMeshRenderer glasses = null;
             for (var i = _coatRenderers.Count - 1; i >= 0; i--)
             {
                 var coated = _coatRenderers[i];
                 var keep = coated is SkinnedMeshRenderer || (coated is MeshRenderer && coated.TryGetComponent<MeshFilter>(out _));
+                var rendererName = coated.name;
+                if (rendererName == GlassesName && coated is SkinnedMeshRenderer lenses)
+                {
+                    glasses = lenses;
+                    keep = false;
+                }
+                else if (rendererName.Contains(GlassesSwirlName))
+                {
+                    keep = false;
+                }
+
                 if (!keep || (_showRoot != null && coated.transform.IsChildOf(_showRoot)))
                     _coatRenderers.RemoveAt(i);
             }
+
+            MeasureFace(camper, glasses);
+        }
+
+        // Between his eyes, how wide his glasses are and how high they reach, from the glasses' own vertices in this pose. Without
+        // glasses (another model): a guess from the point the camera aims at.
+        private void MeasureFace(CampistaBot camper, SkinnedMeshRenderer glasses)
+        {
+            var body = _bodyAnimator != null ? _bodyAnimator.transform : camper.transform;
+            var forward = body.forward;
+            forward.y = 0f;
+            forward = forward.sqrMagnitude > 1e-4f ? forward.normalized : Vector3.forward;
+            var right = Vector3.Cross(Vector3.up, forward);
+            var origin = _anchor.TransformPoint(_faceAnchor) + forward * 0.09f;
+            _coatHalfWidth = 0.075f;
+            _coatGlassesTop = 0.025f;
+
+            if (glasses != null && glasses.sharedMesh != null)
+            {
+                if (_coatMeasure == null)
+                    _coatMeasure = new Mesh { name = "HoneyCoatMeasure" };
+                glasses.BakeMesh(_coatMeasure, true);
+                var t = glasses.transform;
+                var matrix = Matrix4x4.TRS(t.position, t.rotation, Vector3.one);
+                var vertices = _coatMeasure.vertices;
+                if (vertices.Length > 0)
+                {
+                    var min = new Vector3(float.MaxValue, float.MaxValue, float.MaxValue);
+                    var max = new Vector3(float.MinValue, float.MinValue, float.MinValue);
+                    for (var i = 0; i < vertices.Length; i++)
+                    {
+                        var p = matrix.MultiplyPoint3x4(vertices[i]);
+                        var local = new Vector3(Vector3.Dot(p, right), p.y, Vector3.Dot(p, forward));
+                        min = Vector3.Min(min, local);
+                        max = Vector3.Max(max, local);
+                    }
+
+                    var centre = (min + max) * 0.5f;
+                    origin = right * centre.x + Vector3.up * centre.y + forward * centre.z;
+                    _coatHalfWidth = Mathf.Max(0.03f, (max.x - min.x) * 0.5f);
+                    _coatGlassesTop = Mathf.Max(0.005f, (max.y - min.y) * 0.5f);
+                }
+            }
+
+            _coatLocalOrigin = _anchor.InverseTransformPoint(origin);
+            _coatLocalRight = _anchor.InverseTransformDirection(right);
+            _coatLocalUp = _anchor.InverseTransformDirection(Vector3.up);
+            _coatLocalForward = _anchor.InverseTransformDirection(forward);
         }
 
         private bool EnsureCoatMaterial()
@@ -112,19 +190,19 @@ namespace BetterTogether.Cinematics
 
             var spread = Mathf.Clamp01(sinceHit / _coatSpreadSeconds);
             spread = 1f - (1f - spread) * (1f - spread);
-            var face = _anchor.TransformPoint(_faceAnchor);
-            var facing = (_bodyAnimator != null ? _bodyAnimator.transform : camper.transform).forward;
-            facing.y = 0f;
-            facing = facing.sqrMagnitude > 1e-4f ? facing.normalized : Vector3.forward;
 
-            _coatMaterial.SetColor(CoatColorId, _coatColor);
-            _coatMaterial.SetFloat(CoatOpacityId, _coatOpacity * Mathf.Clamp01(_coatEndFade));
-            _coatMaterial.SetVector(CoatCenterId, face - facing * _coatDepth);
-            _coatMaterial.SetVector(CoatFacingId, facing);
-            _coatMaterial.SetFloat(CoatRadiusId, _coatRadius);
+            _coatMaterial.SetColor(CoatColorThinId, _coatColorThin);
+            _coatMaterial.SetColor(CoatColorThickId, _coatColorThick);
+            _coatMaterial.SetFloat(CoatOpacityId, _coatOpacity);
+            _coatMaterial.SetFloat(CoatFadeId, Mathf.Clamp01(_coatEndFade));
+            _coatMaterial.SetVector(CoatOriginId, _anchor.TransformPoint(_coatLocalOrigin));
+            _coatMaterial.SetVector(CoatRightId, _anchor.TransformDirection(_coatLocalRight));
+            _coatMaterial.SetVector(CoatUpId, _anchor.TransformDirection(_coatLocalUp));
+            _coatMaterial.SetVector(CoatForwardId, _anchor.TransformDirection(_coatLocalForward));
+            _coatMaterial.SetVector(CoatSizeId, new Vector4(_coatHalfWidth * _coatWidth, _coatGlassesTop + _coatBrow, _coatChin, _coatBack));
             _coatMaterial.SetFloat(CoatCoverageId, spread);
-            _coatMaterial.SetFloat(CoatFrontBiasId, _coatFrontBias);
             _coatMaterial.SetFloat(CoatDripId, _coatDrip);
+            _coatMaterial.SetFloat(CoatEdgeNoiseId, _coatEdgeNoise);
             _coatMaterial.SetFloat(CoatGlossId, _coatGloss);
             _coatMaterial.SetFloat(CoatInflateId, _coatThickness);
 
@@ -175,6 +253,9 @@ namespace BetterTogether.Cinematics
 
             _coatBaked.Clear();
             _coatRenderers.Clear();
+            if (_coatMeasure != null)
+                Destroy(_coatMeasure);
+            _coatMeasure = null;
         }
     }
 }
