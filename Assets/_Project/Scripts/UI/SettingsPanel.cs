@@ -146,8 +146,10 @@ namespace BetterTogether.UI
 
         private void Update()
         {
+            // Esc on a keyboard; Start on a gamepad, which is also the pause button of the touch controls (an on-screen gamepad).
             var keyboard = Keyboard.current;
-            if (keyboard == null || !keyboard.escapeKey.wasPressedThisFrame)
+            var gamepad = Gamepad.current;
+            if ((keyboard == null || !keyboard.escapeKey.wasPressedThisFrame) && (gamepad == null || !gamepad.startButton.wasPressedThisFrame))
                 return;
 
             if (_open)

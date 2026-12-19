@@ -246,7 +246,7 @@ namespace BetterTogether.Fireplace
             if (!_isSpawned || Local != this || _attack == null)
                 return;
 
-            if (Has && _attack.WasPressedThisFrame() && Cursor.lockState == CursorLockMode.Locked && !FirstPersonCamera.IsTyping)
+            if (Has && _attack.WasPressedThisFrame() && FirstPersonCamera.InputCaptured && !FirstPersonCamera.IsTyping)
                 _throwRequested = true;
         }
 
@@ -485,7 +485,7 @@ namespace BetterTogether.Fireplace
         private void UpdateAimLine()
         {
             var view = FirstPersonCamera.Instance;
-            if (view == null || Cursor.lockState != CursorLockMode.Locked)
+            if (view == null || !FirstPersonCamera.InputCaptured)
             {
                 SetAimVisible(false);
                 return;

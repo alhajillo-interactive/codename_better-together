@@ -56,7 +56,9 @@ namespace BetterTogether.Diagnostics
         private string _fileName = "";
         private NetworkRunner _loggedRunner;
         private string _sendRateText = Missing;
+        // Phones have no F3: the overlay starts visible there and a three-finger tap toggles it.
         private bool _overlayVisible;
+        private int _lastTouchCount;
         private bool _hasSample;
 
         // Bandwidth. Fusion's statistics snapshot is replaced on every update, so each frame adds its values here and
@@ -113,6 +115,7 @@ namespace BetterTogether.Diagnostics
 
             // The overlay uses absolute Rects, so skip the GUILayout pass. OnGUI still runs for every IMGUI event.
             useGUILayout = false;
+            _overlayVisible = Application.isMobilePlatform;
         }
 
         private void OnEnable()
@@ -203,8 +206,23 @@ namespace BetterTogether.Diagnostics
             if (Keyboard.current != null && !FirstPersonCamera.IsTyping && Keyboard.current.f3Key.wasPressedThisFrame)
                 _overlayVisible = !_overlayVisible;
 
+            var touches = Touchscreen.current != null ? CountTouches(Touchscreen.current) : 0;
+            if (touches >= 3 && _lastTouchCount < 3)
+                _overlayVisible = !_overlayVisible;
+            _lastTouchCount = touches;
+
             if (_sampleElapsed >= SampleInterval)
                 CloseSample();
+        }
+
+        private static int CountTouches(Touchscreen screen)
+        {
+            var count = 0;
+            var touches = screen.touches;
+            for (var i = 0; i < touches.Count; i++)
+                if (touches[i].press.isPressed)
+                    count++;
+            return count;
         }
 
         /// <summary>Computes one sample, writes a CSV row while connected and refreshes the overlay text.</summary>

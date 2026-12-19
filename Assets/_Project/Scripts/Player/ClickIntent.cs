@@ -180,7 +180,7 @@ namespace BetterTogether.Player
             }
 
             // The emote wheel takes the buttons while it is open, and on the frame its pick closes it.
-            var free = Cursor.lockState != CursorLockMode.Locked || FirstPersonCamera.IsTyping || GnomePing.WheelBusy;
+            var free = !FirstPersonCamera.InputCaptured || FirstPersonCamera.IsTyping || GnomePing.WheelBusy;
             var interactor = PlayerInteractor.Local;
 
             // Secondary first: the camera held decides what the left click is.

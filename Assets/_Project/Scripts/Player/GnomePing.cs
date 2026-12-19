@@ -251,7 +251,7 @@ namespace BetterTogether.Player
                 return;
 
             // Ignore it while the cursor is free (debug panels, typing) and during the cooldown.
-            if (Cursor.lockState != CursorLockMode.Locked || FirstPersonCamera.IsTyping || Time.time < _readyTime)
+            if (!FirstPersonCamera.InputCaptured || FirstPersonCamera.IsTyping || Time.time < _readyTime)
                 return;
 
             // With no bot in the match there is no wheel: the ping goes out at once, as always. With bots it waits for the release, so a
@@ -277,7 +277,7 @@ namespace BetterTogether.Player
         // A free gnome with the cursor locked, in the lobby or in a match. The HUD is made again if a scene change took it away.
         private bool CanOpenEmoteWheel()
         {
-            return Cursor.lockState == CursorLockMode.Locked && !FirstPersonCamera.IsTyping && _character != null
+            return FirstPersonCamera.InputCaptured && !FirstPersonCamera.IsTyping && _character != null
                 && _character.Role == PlayerRole.Gnome
                 && Petrifiable.Local is not ({ IsStone: true } or { IsLockedInCage: true })
                 && BotFeedbackHUD.EnsureExists(Runner) != null;
@@ -327,7 +327,7 @@ namespace BetterTogether.Player
         {
             var table = BotBarkTable.Current;
             var hud = BotFeedbackHUD.Instance;
-            var alive = hud != null && hud.Wheel != null && hud.Wheel.IsOpen && _wheelKey != null && Cursor.lockState == CursorLockMode.Locked
+            var alive = hud != null && hud.Wheel != null && hud.Wheel.IsOpen && _wheelKey != null && FirstPersonCamera.InputCaptured
                 && !FirstPersonCamera.IsTyping && _character != null && _character.Role == PlayerRole.Gnome
                 && (_wheelGamepad == null || (_wheelGamepad.added && _wheelGamepad.enabled));
             if (!alive)

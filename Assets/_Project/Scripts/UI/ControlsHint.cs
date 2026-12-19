@@ -195,7 +195,7 @@ namespace BetterTogether.UI
         private void DetectUse()
         {
             // Menu clicks and typing in chat are not gameplay: only count input while the cursor is captured.
-            if (Cursor.lockState != CursorLockMode.Locked || FirstPersonCamera.IsTyping)
+            if (!FirstPersonCamera.InputCaptured || FirstPersonCamera.IsTyping)
                 return;
 
             var keyboard = Keyboard.current;

@@ -35,7 +35,7 @@ namespace BetterTogether.Player
             _lastInputFrame = Time.frameCount;
 
             var move = _move != null ? _move.ReadValue<Vector2>() : Vector2.zero;
-            if (move.sqrMagnitude <= 0.04f || Cursor.lockState != CursorLockMode.Locked || FirstPersonCamera.IsTyping ||
+            if (move.sqrMagnitude <= 0.04f || !FirstPersonCamera.InputCaptured || FirstPersonCamera.IsTyping ||
                 _movement.IsFrozen || _movement.IsStunned || _movement.IsCaptured || _movement.IsRiding || !MatchManager.AllowsMovement)
             {
                 _sprintLatched = false;

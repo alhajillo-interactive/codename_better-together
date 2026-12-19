@@ -583,3 +583,12 @@ aviso.miel_en_motor_alguien	¡Miel en el motor!	Honey on the engine!	Mel no moto
 aviso.pina_lleva	{0} lleva la piña al escape	{0} is taking the pine cone to the exhaust	{0} está levando a pinha ao escapamento
 aviso.pina_puesta	¡{0} metió la piña en el escape!	{0} stuffed the pine cone in the exhaust!	{0} enfiou a pinha no escapamento!
 aviso.pina_puesta_alguien	¡Piña en el escape!	Pine cone in the exhaust!	Pinha no escapamento!
+# Controles táctiles (Android)
+tactil.saltar	Saltar	Jump	Pular
+tactil.usar	Usar	Use	Usar
+tactil.lanzar	Lanzar	Throw	Jogar
+tactil.correr	Correr	Run	Correr
+tactil.rueda	Rueda	Wheel	Roda
+tactil.pausa	Pausa	Pause	Pausa
+tactil.mic_on	Mic: sí	Mic: on	Mic: sim
+tactil.mic_off	Mic: no	Mic: off	Mic: não

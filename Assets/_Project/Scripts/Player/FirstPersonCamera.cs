@@ -19,6 +19,8 @@ namespace BetterTogether.Player
 
         [Tooltip("Degrees per pixel of mouse delta.")]
         [SerializeField] private float _mouseSensitivity = 0.1f;
+        [Tooltip("Degrees the camera turns when a finger drags across the full screen height (touch controls), before the player's sensitivity setting.")]
+        [SerializeField, Min(0f)] private float _touchLookDegrees = 200f;
         [Tooltip("Degrees per second at full stick tilt, before the player's sensitivity setting.")]
         [SerializeField, Min(0f)] private float _gamepadLookSpeed = 180f;
         [SerializeField] private float _maxPitch = 85f;
@@ -75,6 +77,8 @@ namespace BetterTogether.Player
 
         private Transform _target;
         private InputAction _look;
+        // Touch drag of this frame in screen pixels (TouchLookArea), consumed by ApplyLook and cleared every LateUpdate.
+        private static Vector2 _touchLook;
         private float _pitch;
         private bool _wasCursorFree;
         private PlayerMovement _targetMovement;
@@ -172,6 +176,23 @@ namespace BetterTogether.Player
         /// <summary>While true the cursor stays unlocked and mouse look is paused, e.g. while a debug panel is open.</summary>
         public static bool CursorFree { get; set; }
 
+        /// <summary>
+        /// Touch screen play (Android, or the editor with touch simulated): there is no cursor to lock, so gameplay input is captured
+        /// whenever no menu frees it. Set once at start by <c>TouchControls</c>.
+        /// </summary>
+        public static bool TouchMode { get; set; }
+
+        /// <summary>
+        /// True while gameplay reads input: the cursor is locked on desktop; with <see cref="TouchMode"/>, while no menu or lobby frees it.
+        /// Every gameplay input check asks this instead of <see cref="Cursor.lockState"/>, which mobile platforms ignore.
+        /// </summary>
+        public static bool InputCaptured => TouchMode
+            ? !CursorFree && !MatchManager.LobbyFreesCursor
+            : Cursor.lockState == CursorLockMode.Locked;
+
+        /// <summary>The camera follows a local player (it is in a lobby or a match, not a menu).</summary>
+        public bool HasTarget => _target != null;
+
         /// <summary>True while an IMGUI text field has keyboard focus, so hotkeys must be ignored.</summary>
         public static bool IsTyping => GUIUtility.keyboardControl != 0 || UiTyping;
 
@@ -238,7 +259,7 @@ namespace BetterTogether.Player
             if (_target == null)
                 return;
 
-            var cursorLocked = Cursor.lockState == CursorLockMode.Locked;
+            var cursorLocked = InputCaptured;
 
             var cursorFree = CursorFree || MatchManager.LobbyFreesCursor;
             var menuClosed = _wasCursorFree && !cursorFree;
@@ -257,6 +278,9 @@ namespace BetterTogether.Player
                 SetCursorLocked(true);
             else if (cursorLocked)
                 ApplyLook();
+
+            // A drag the look did not use (menu open, wheel, locks) never carries over to a later frame.
+            _touchLook = Vector2.zero;
 
             if (!cursorFree && !IsTyping && Keyboard.current != null && Keyboard.current.vKey.wasPressedThisFrame)
             {
@@ -382,9 +406,20 @@ namespace BetterTogether.Player
             var device = _look.activeControl?.device;
             var sensitivity = (device is Gamepad or Joystick ? _gamepadLookSpeed * Time.unscaledDeltaTime : _mouseSensitivity)
                               * SensitivityScale * SensitivityMultiplier;
+            // Touch drag: degrees per screen height, so the feel is the same on every resolution.
+            if (_touchLook != Vector2.zero && Screen.height > 0)
+            {
+                var touchSensitivity = _touchLookDegrees / Screen.height * SensitivityScale * SensitivityMultiplier;
+                delta = delta * sensitivity + _touchLook * touchSensitivity;
+                sensitivity = 1f;
+            }
+
             Yaw += delta.x * sensitivity;
             _pitch = Mathf.Clamp(_pitch - delta.y * sensitivity, -_maxPitch, _maxPitch);
         }
+
+        /// <summary>Adds a touch drag, in screen pixels, to this frame's look (touch controls only).</summary>
+        public static void AddTouchLook(Vector2 pixels) => _touchLook += pixels;
 
         private static void SetCursorLocked(bool locked)
         {

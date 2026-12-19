@@ -103,7 +103,7 @@ public class StartMatchUI : MonoBehaviour
     {
         var flow = LobbyFlow.Instance;
         var doorLobby = flow != null && flow.UsesDoor;
-        if (_raycaster != null) _raycaster.enabled = !doorLobby || Cursor.lockState != CursorLockMode.Locked;
+        if (_raycaster != null) _raycaster.enabled = !doorLobby || !FirstPersonCamera.InputCaptured;
         if (flow != null && !doorLobby && flow.Loading && !flow.HasStarted)
         {
             gameObject.SetActive(false);
