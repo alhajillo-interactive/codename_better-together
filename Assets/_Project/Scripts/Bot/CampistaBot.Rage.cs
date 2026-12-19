@@ -29,7 +29,7 @@ namespace BetterTogether.Bot
         [SerializeField, Min(0f)] private float _rageBigPrankPoints = 20f;
         [Tooltip("Rage for honking the car's horn (once per match).")]
         [SerializeField, Min(0f)] private float _rageHornPoints = 6f;
-        [Tooltip("Rage for putting the campfire out (once per match; he lights it again anyway).")]
+        [Tooltip("Rage each time the campfire is put out (a gnome stomps or douses it; he lights it again).")]
         [SerializeField, Min(0f)] private float _rageCampfirePoints = 6f;
         [Tooltip("Rage per second for each gnome dancing in his sight (two count at most).")]
         [SerializeField, Min(0f)] private float _rageDancePoints = 2f;
@@ -268,7 +268,9 @@ namespace BetterTogether.Bot
                 if (outs > _seenFireOuts)
                 {
                     _seenFireOuts = outs;
-                    milestone = Mathf.Max(milestone, Annoy(RageHit.Campfire, _annoyances.Use(CamperAnnoyance.Campfire)));
+                    // Every time it goes out (stomped or doused): the first time marks the annoyance as used (the hint goes away).
+                    var firePoints = _annoyances.Use(CamperAnnoyance.Campfire);
+                    milestone = Mathf.Max(milestone, Annoy(RageHit.Campfire, firePoints > 0f ? firePoints : _rageCampfirePoints));
                 }
             }
 

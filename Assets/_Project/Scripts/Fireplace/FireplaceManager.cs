@@ -103,6 +103,12 @@ namespace BetterTogether.Fireplace
         [Tooltip("Heard by everyone, from the fireplace, when a pour starts (the hiss).")]
         [SerializeField] private SoundCue _pourSfx;
 
+        [Header("Stomp (a gnome puts the fire out bare-handed)")]
+        [Tooltip("A gnome with empty hands next to the lit fire can stomp it out: a quick prank that angers the camper, who lights it again.")]
+        [SerializeField] private bool _stompEnabled = true;
+        [Tooltip("Seconds the fire burns after being lit before a gnome can stomp it out (so it is not put out right away again).")]
+        [SerializeField, Min(0f)] private float _stompGrace = 15f;
+
         [Header("Water balloons")]
         [Tooltip("A balloon only counts when it lands within this distance (m, horizontally) of the fire.")]
         [SerializeField, Min(0f)] private float _balloonHitRadius = 2.5f;
@@ -255,6 +261,9 @@ namespace BetterTogether.Fireplace
         private int ExtinguishCount { get; set; }
 
         [Networked] private TickTimer LitGrace { get; set; }
+
+        // Started when the fire is lit; a stomp is accepted only once it expired (or when the fire never was lit by anyone).
+        [Networked] private TickTimer StompGrace { get; set; }
 
         // Written only by the master when a comeback starts; the camper's gaze and the HUD read it replicated.
         [Networked] private TickTimer ComebackTimer { get; set; }
@@ -411,12 +420,18 @@ namespace BetterTogether.Fireplace
             Loc.T(interactor.Role == PlayerRole.Gnome ? "fogata.apagar" : "fogata.prender");
 
         /// <summary>Mirrors the authority's rules using the replicated state.</summary>
-        public bool CanInteract(PlayerInteractor interactor) => CanLight(interactor) || CanPour(interactor, 0f);
+        public bool CanInteract(PlayerInteractor interactor) =>
+            CanLight(interactor) || CanPour(interactor, 0f) || CanStomp(interactor, 0f);
 
         public void Interact(PlayerInteractor interactor)
         {
             if (interactor.Role == PlayerRole.Gnome)
-                RequestPour(interactor);
+            {
+                if (CanPour(interactor, 0f))
+                    RequestPour(interactor);
+                else
+                    RPC_RequestStomp(interactor.Id);
+            }
             else
                 RPC_RequestLight(interactor.Id);
         }
@@ -470,6 +485,24 @@ namespace BetterTogether.Fireplace
                 return false;
 
             if (IsDisabled(who))
+                return false;
+
+            return HorizontalDistance(who.transform.position) <= _pourRange + tolerance;
+        }
+
+        /// <summary>
+        /// Whether this gnome can stomp the lit fire out bare-handed right now: empty hands, in reach, no pour going on, and the
+        /// fire has burned for its stomp grace since it was lit. Mirrors the authority's rules using the replicated state.
+        /// </summary>
+        public bool CanStomp(PlayerInteractor who) => CanStomp(who, 0f);
+
+        private bool CanStomp(PlayerInteractor who, float tolerance)
+        {
+            if (!_stompEnabled || !_isSpawned || !MatchManager.AllowsInteraction || !IsLit || who.Role != PlayerRole.Gnome
+                || PourTimer.IsRunning || !LitGrace.ExpiredOrNotRunning(Runner) || !StompGrace.ExpiredOrNotRunning(Runner))
+                return false;
+
+            if (who.Carried != null || IsDisabled(who))
                 return false;
 
             return HorizontalDistance(who.transform.position) <= _pourRange + tolerance;
@@ -549,6 +582,7 @@ namespace BetterTogether.Fireplace
 
             IsLit = true;
             LitGrace = TickTimer.CreateFromSeconds(Runner, _litGraceTime);
+            StompGrace = TickTimer.CreateFromSeconds(Runner, _stompGrace);
             WeakenedTick = 0;
             ClearPour();
             if (MatchManager.Instance != null) MatchManager.Instance.NoteFireLit();
@@ -562,10 +596,21 @@ namespace BetterTogether.Fireplace
 
             IsLit = true;
             LitGrace = TickTimer.CreateFromSeconds(Runner, _litGraceTime);
+            StompGrace = TickTimer.CreateFromSeconds(Runner, _stompGrace);
             WeakenedTick = 0;
             ClearPour();
             if (Telemetry.Enabled) Telemetry.Begin("fire_lit", who).Int("logs", LogsInside).Send();
             if (MatchManager.Instance != null) MatchManager.Instance.NoteFireLit();
+        }
+
+        // A gnome stomps the fire out: the same outcome as a finished pour (the camper hears it go out and gets angry).
+        [Rpc(RpcSources.All, RpcTargets.StateAuthority)]
+        private void RPC_RequestStomp(NetworkBehaviourId interactorId)
+        {
+            if (!Runner.TryFindBehaviour(interactorId, out PlayerInteractor who) || !CanStomp(who, _pourTolerance))
+                return;
+
+            PutOut(who);
         }
 
         [Rpc(RpcSources.All, RpcTargets.StateAuthority)]
@@ -1132,7 +1177,7 @@ namespace BetterTogether.Fireplace
             if (_labelPercent >= 0)
                 _amountLabel.SetText(Loc.T("fogata.apagando"), _labelPercent); // SetText with a format doesn't allocate a string.
             else if (IsLit)
-                _amountLabel.SetText(Loc.T("fogata.encendida"));
+                _amountLabel.SetText(string.Empty); // A lit fire speaks for itself: no "¡Encendida!" over it.
             else if (_prebuilt)
                 _amountLabel.SetText(string.Empty);
             else
