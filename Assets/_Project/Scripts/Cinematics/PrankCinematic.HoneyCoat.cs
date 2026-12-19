@@ -64,6 +64,8 @@ namespace BetterTogether.Cinematics
         [SerializeField, Range(0f, 0.03f)] private float _coatThickness = 0.012f;
         [Tooltip("Seconds it takes to fade once the cinematic is over.")]
         [SerializeField, Min(0.01f)] private float _coatFadeSeconds = 0.4f;
+        [Tooltip("Test only: paint his whole head and chest, ignoring the cut to his face, to check that the coat is drawn at all.")]
+        [SerializeField] private bool _coatDebugNoCut;
 
         private readonly List<Renderer> _coatRenderers = new();
         private readonly List<Mesh> _coatBaked = new();
@@ -109,14 +111,18 @@ namespace BetterTogether.Cinematics
             }
 
             MeasureFace(camper, glasses);
+            var glassesFound = glasses != null ? "encontradas" : "NO encontradas";
+            var offset = Vector3.Distance(_anchor.TransformPoint(_coatLocalOrigin), _anchor.TransformPoint(_faceAnchor));
+            Debug.Log($"[Cinemática] Miel en la cara: {_coatRenderers.Count} malla(s), gafas {glassesFound}, ancho {_coatHalfWidth * 200f:0} cm, " +
+                      $"de los ojos a la ceja {(_coatGlassesTop + _coatBrow) * 100f:0} cm, centro a {offset * 100f:0} cm del punto de la cara.", this);
         }
 
         // Between his eyes, how wide his glasses are and how high they reach, from the glasses' own vertices in this pose. Without
         // glasses (another model): a guess from the point the camera aims at.
         private void MeasureFace(CampistaBot camper, SkinnedMeshRenderer glasses)
         {
-            var body = _bodyAnimator != null ? _bodyAnimator.transform : camper.transform;
-            var forward = body.forward;
+            // His networked root's facing (as PrankCinematic.Facing): the model under it may be imported with a rotation.
+            var forward = camper.transform.forward;
             forward.y = 0f;
             forward = forward.sqrMagnitude > 1e-4f ? forward.normalized : Vector3.forward;
             var right = Vector3.Cross(Vector3.up, forward);
@@ -145,9 +151,20 @@ namespace BetterTogether.Cinematics
                     }
 
                     var centre = (min + max) * 0.5f;
-                    origin = right * centre.x + Vector3.up * centre.y + forward * centre.z;
-                    _coatHalfWidth = Mathf.Max(0.03f, (max.x - min.x) * 0.5f);
-                    _coatGlassesTop = Mathf.Max(0.005f, (max.y - min.y) * 0.5f);
+                    var measured = right * centre.x + Vector3.up * centre.y + forward * centre.z;
+                    var halfWidth = (max.x - min.x) * 0.5f;
+                    var top = (max.y - min.y) * 0.5f;
+                    // Only if it looks like a pair of glasses on his face; otherwise keep the guess.
+                    if (Vector3.Distance(measured, origin) < 0.25f && halfWidth > 0.02f && halfWidth < 0.15f && top < 0.1f)
+                    {
+                        origin = measured;
+                        _coatHalfWidth = halfWidth;
+                        _coatGlassesTop = Mathf.Max(0.005f, top);
+                    }
+                    else
+                    {
+                        Debug.LogWarning("[Cinemática] The glasses did not measure like glasses on his face: the honey coat uses a guess.", this);
+                    }
                 }
             }
 
@@ -199,7 +216,9 @@ namespace BetterTogether.Cinematics
             _coatMaterial.SetVector(CoatRightId, _anchor.TransformDirection(_coatLocalRight));
             _coatMaterial.SetVector(CoatUpId, _anchor.TransformDirection(_coatLocalUp));
             _coatMaterial.SetVector(CoatForwardId, _anchor.TransformDirection(_coatLocalForward));
-            _coatMaterial.SetVector(CoatSizeId, new Vector4(_coatHalfWidth * _coatWidth, _coatGlassesTop + _coatBrow, _coatChin, _coatBack));
+            _coatMaterial.SetVector(CoatSizeId, _coatDebugNoCut
+                ? new Vector4(0.6f, 0.6f, 0.9f, 0.6f)
+                : new Vector4(_coatHalfWidth * _coatWidth, _coatGlassesTop + _coatBrow, _coatChin, _coatBack));
             _coatMaterial.SetFloat(CoatCoverageId, spread);
             _coatMaterial.SetFloat(CoatDripId, _coatDrip);
             _coatMaterial.SetFloat(CoatEdgeNoiseId, _coatEdgeNoise);
