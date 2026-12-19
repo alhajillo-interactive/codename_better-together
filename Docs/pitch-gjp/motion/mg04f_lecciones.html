@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<script src="assets/gsap.min.js"></script>
+<link rel="stylesheet" href="assets/estilo.css" />
+<style>
+  .hoja { top: 225px; width: 846px; }
+  #bien { left: 96px; } #mal { left: 978px; }
+  .dentro .et { margin-bottom: 12px; font-size: 30px; }
+  #bien .et { color: var(--hoja-osc); }
+  .it { display: flex; gap: 14px; align-items: center; font-size: 31px; line-height: 1.08; margin-bottom: 14px; }
+  .ic { flex: 0 0 48px; height: 48px; border-radius: 50%; border: 5px solid var(--tinta); color: var(--papel2); text-align: center; font-size: 30px; line-height: 38px; }
+  #bien .ic { background: var(--hoja); } #mal .ic { background: var(--rojo); }
+  .it b { font-weight: normal; color: var(--rojo); }
+  #bien .it b { color: var(--hoja-osc); }
+  #lema { position: absolute; left: 96px; right: 96px; top: 800px; text-align: center; font-size: 46px; }
+</style>
+</head>
+<body>
+<div class="stage" id="root" data-composition-id="mg04f_lecciones" data-start="0" data-duration="12" data-width="1920" data-height="1080" data-fps="30">
+  <div class="cab clip" data-start="0" data-duration="12">
+    <div class="kicker">What we learned from the competition</div>
+    <div class="titulo">What players reward and what they punish</div>
+  </div>
+  <div id="bien" class="hoja marco pergamino clip" data-start="0" data-duration="12"><div class="dentro">
+    <div class="et">Genre strengths</div>
+    <div class="it"><div class="ic">✓</div><div>Playing with friends <b>(20 of 23 games)</b></div></div>
+    <div class="it"><div class="ic">✓</div><div>Humor <b>(17 of 23)</b></div></div>
+    <div class="it"><div class="ic">✓</div><div>5–8 min rounds with a clear ending</div></div>
+    <div class="it"><div class="ic">✓</div><div>A price of <b>US$7.99–9.99</b>: sells twice as much</div></div>
+  </div></div>
+  <div id="mal" class="hoja marco pergamino clip" data-start="0" data-duration="12"><div class="dentro">
+    <div class="et">Weaknesses they punish</div>
+    <div class="it"><div class="ic">✗</div><div>Empty lobbies <b>(11 of 23)</b></div></div>
+    <div class="it"><div class="ic">✗</div><div>A single loop: down to 10% within months</div></div>
+    <div class="it"><div class="ic">✗</div><div>Bugs and broken promises</div></div>
+    <div class="it"><div class="ic">✗</div><div>Waiting around without playing</div></div>
+  </div></div>
+  <div id="lema" class="sobre clip" data-start="0" data-duration="12">GnoMore takes the strengths <b>and covers every weakness</b>: bots, new levels and friends who rescue you</div>
+  <div class="fuente clip" data-start="0" data-duration="12">Source: Steam reviews of 23 similar games (Dec 2026) · Gamalytic, 339 games · Chris Zukowski (Jul 2026) · Alhajillo market study</div>
+</div>
+<script>
+  const tl = gsap.timeline({ paused: true });
+  tl.fromTo(".cab", { y: -40, opacity: 0 }, { y: 0, opacity: 1, duration: .4 }, 0)
+    .fromTo("#bien", { x: -80, opacity: 0 }, { x: 0, opacity: 1, duration: .45, ease: "back.out(2)" }, .3)
+    .fromTo("#bien .it", { x: -30, opacity: 0 }, { x: 0, opacity: 1, duration: .3, stagger: .5 }, .8)
+    .fromTo("#mal", { x: 80, opacity: 0 }, { x: 0, opacity: 1, duration: .45, ease: "back.out(2)" }, 3.4)
+    .fromTo("#mal .it", { x: 30, opacity: 0 }, { x: 0, opacity: 1, duration: .3, stagger: .5 }, 3.9)
+    .fromTo("#lema", { y: 30, opacity: 0 }, { y: 0, opacity: 1, duration: .4 }, 7.6);
+  window.__timelines = window.__timelines || {};
+  window.__timelines["mg04f_lecciones"] = tl;
+</script>
+</body>
+</html>

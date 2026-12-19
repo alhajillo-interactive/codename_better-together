@@ -132,3 +132,16 @@ Thumbs.db
 
 # Captures and videos of QA sessions (heavy; kept local).
 /Docs/capturas/
+
+# Pitch video (Game Jam Plus): heavy media stays on Bryan's machine; scripts and sources are versioned
+/Docs/pitch-gjp/juego/
+/Docs/pitch-gjp/tomas/
+/Docs/pitch-gjp/premontaje/
+/Docs/pitch-gjp/sonido/
+/Docs/pitch-gjp/voces/grabadas/
+/Docs/pitch-gjp/voces/pruebas_narrador/
+/Docs/pitch-gjp/motion/node_modules/
+/Docs/pitch-gjp/motion/renders/
+/Docs/pitch-gjp/motion/revision/
+/Docs/pitch-gjp/motion/assets/
+/Docs/pitch-gjp/motion/.hyperframes/

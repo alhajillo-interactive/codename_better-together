@@ -1,0 +1,28 @@
+{
+  "out_dir": "es",
+  "voices": {
+    "narrador": "PENDIENTE",
+    "equipo": "PENDIENTE",
+    "gnoma": "PENDIENTE",
+    "morado": "PENDIENTE",
+    "campista": "PENDIENTE"
+  },
+  "lines": [
+    {"id": "01a_equipo_porque", "voice": "equipo", "text": "Nuestros mejores recuerdos con un videojuego nunca fueron jugando solos. Fueron la partida que perdimos por culpa de un amigo... y esas noches en que alguien, entre ronda y ronda, por fin contó cómo estaba. Por eso hacemos juegos entre amigos. Para jugarlos entre amigos."},
+    {"id": "01b_morado_remate", "voice": "morado", "text": "...y para fastidiar campistas."},
+    {"id": "02a_narrador_campista", "voice": "narrador", "text": "Un campista de ciudad llega al bosque con un motor que gotea aceite. Los gnomos que lo protegen... tienen un plan."},
+    {"id": "02b_gnoma_plan", "voice": "gnoma", "text": "Le lanzamos cosas, le robamos la miel... y se la echamos al motor."},
+    {"id": "02c_narrador_reglas", "voice": "narrador", "text": "Cooperativo online para cuatro. Cada travesura llena su barra de ira; si estalla, ganan los gnomos. Y si faltan amigos, los bots completan el grupo."},
+    {"id": "03_narrador_playtests", "voice": "narrador", "text": "Lo probaron ciento cincuenta personas, y cada partida del prototipo termina con una encuesta. Lo que aburría, lo quitamos: por eso pasó de un uno contra tres... a un cooperativo contra la máquina."},
+    {"id": "04a_gnoma_mercado", "voice": "gnoma", "text": "Los juegos entre amigos pasaron de doscientos ochenta mil a trescientos sesenta y seis mil jugadores conectados."},
+    {"id": "04b_morado_moda", "voice": "morado", "text": "¡Y es normal! Todos bajan al diez por ciento en unos meses… y vuelven cuando hay algo nuevo."},
+    {"id": "04c_narrador_campana", "voice": "narrador", "text": "Por eso no hicimos un bucle: hicimos una campaña. Cada nivel nuevo trae al grupo de vuelta. Y como las reseñas castigan las salas vacías, nuestros bots las llenan."},
+    {"id": "05a_campista_paga", "voice": "campista", "text": "¿Y quién paga todo esto?"},
+    {"id": "05b_narrador_dinero", "voice": "narrador", "text": "Nueve noventa y nueve, con pase de amigo: tres dólares netos por copia. Con publisher, el juego típico del género vende treinta y un mil copias; sin él, cinco mil. Por eso buscamos distribución: Kinetic y Aggro Crab, primero."},
+    {"id": "06_narrador_presupuesto", "voice": "narrador", "text": "Invertimos diecinueve mil quinientos dólares, de nuestro bolsillo. Se recuperan con seis mil quinientas copias: la quinta parte de lo que vende el juego típico con publisher."},
+    {"id": "07_narrador_roadmap", "voice": "narrador", "text": "Marzo: GDC, con el apoyo del ICCA. Abril: lanzamos en Steam con tres o cuatro niveles. Después, nivel a nivel, el Capítulo uno. Y como está hecho en Unity... consolas."},
+    {"id": "08_equipo_alhajillo", "voice": "equipo", "text": "Somos Alhajillo: catorce personas de Quito. En la última final de Game Jam Plus ganamos Mejor Juego de Latinoamérica y Mejor Pitch... así que esta vez trajimos gnomos."},
+    {"id": "09a_narrador_pedido", "voice": "narrador", "text": "GnoMore Campers. Buscamos un publisher que lo distribuya, y patrocinadores para darlo a conocer."},
+    {"id": "09b_equipo_gracias", "voice": "equipo", "text": "Gracias por jugar con nosotros."}
+  ]
+}

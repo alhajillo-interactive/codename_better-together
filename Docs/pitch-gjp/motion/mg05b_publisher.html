@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<script src="assets/gsap.min.js"></script>
+<link rel="stylesheet" href="assets/estilo.css" />
+<style>
+  #barras { left: 96px; top: 225px; width: 1060px; }
+  #barras .dentro { justify-content: center; }
+  .fila { display: flex; align-items: center; gap: 20px; margin: 8px 0 26px; }
+  .b { height: 86px; border: 6px solid var(--tinta); border-radius: 14px; transform-origin: 0 50%; }
+  #b1 { width: 620px; background: var(--miel); } #b2 { width: 104px; background: var(--piedra); }
+  .v { font-size: 60px; }
+  #x6 { position: absolute; left: 96px; top: 800px; font-size: 120px; line-height: 1; color: var(--rojo);
+    -webkit-text-stroke: 13px var(--tinta); paint-order: stroke fill; text-shadow: 0 10px 0 var(--tinta); }
+  #x6 span { font-size: 52px; color: var(--papel2); -webkit-text-stroke: 9px var(--tinta); }
+  #busca { left: 1204px; top: 230px; width: 620px; }
+  #busca h3 { font-weight: normal; font-size: 58px; line-height: 1; color: var(--menta); margin: 4px 0 18px;
+    -webkit-text-stroke: 7px var(--tinta); paint-order: stroke fill; }
+  #busca .pill { align-self: flex-start; font-size: 28px; padding: 2px 18px; margin-bottom: 12px; }
+  #busca .mas { font-size: 24px; line-height: 1.25; margin-top: 6px; }
+</style>
+</head>
+<body>
+<div class="stage" id="root" data-composition-id="mg05b_publisher" data-start="0" data-duration="7" data-width="1920" data-height="1080" data-fps="30">
+  <div class="cab clip" data-start="0" data-duration="7">
+    <div class="kicker">Why a publisher</div>
+    <div class="titulo">Visibility sells more than quality</div>
+  </div>
+  <div id="barras" class="marco pergamino clip" data-start="0" data-duration="7">
+    <div class="dentro">
+      <div class="et">Copies of the typical niche game · with a publisher</div>
+      <div class="fila"><div class="b" id="b1"></div><div class="v num">31,388</div></div>
+      <div class="et">Without a publisher</div>
+      <div class="fila"><div class="b" id="b2"></div><div class="v num">5,267</div></div>
+    </div>
+  </div>
+  <div id="x6" class="clip" data-start="0" data-duration="7">×6 <span>copies with a publisher</span></div>
+  <div id="busca" class="marco tablero clip" data-start="0" data-duration="7">
+    <div class="dentro">
+      <div class="et">We're looking for</div>
+      <h3>Distribution</h3>
+      <div class="pill lila">Kinetic Publishing</div>
+      <div class="pill lila">Aggro Crab Presents</div>
+      <div class="mas">Next: Evil Landfall and Outersloth.<br>At GDC: TARK, TENSTACK and 2P Games.</div>
+    </div>
+  </div>
+  <div class="fuente clip" data-start="0" data-duration="7">Source: Gamalytic, 339 paid multiplayer games on Steam since 2020, medians, Dec 2026. Publishers pick games that already show promise.</div>
+</div>
+<script>
+  const tl = gsap.timeline({ paused: true });
+  tl.fromTo(".cab", { y: -30, opacity: 0 }, { y: 0, opacity: 1, duration: .4 }, 0)
+    .fromTo("#barras", { x: -80, opacity: 0 }, { x: 0, opacity: 1, duration: .4, ease: "back.out(2)" }, .2)
+    .fromTo("#b1", { scaleX: 0 }, { scaleX: 1, duration: .9, ease: "power3.out" }, .6)
+    .fromTo("#b2", { scaleX: 0 }, { scaleX: 1, duration: .5, ease: "power3.out" }, 1.0)
+    .fromTo(".v", { opacity: 0 }, { opacity: 1, duration: .3, stagger: .3 }, 1.3)
+    .fromTo("#x6", { scale: 0, rotation: -12 }, { scale: 1, rotation: -3, duration: .4, ease: "back.out(3.5)" }, 2.2)
+    .fromTo("#busca", { x: 80, opacity: 0 }, { x: 0, opacity: 1, duration: .4, ease: "back.out(2)" }, 3.0)
+    .fromTo("#busca .pill", { scale: 0 }, { scale: 1, duration: .3, ease: "back.out(3)", stagger: .2 }, 3.5)
+    .fromTo("#busca .mas", { opacity: 0 }, { opacity: 1, duration: .3 }, 4.1);
+  window.__timelines = window.__timelines || {};
+  window.__timelines["mg05b_publisher"] = tl;
+</script>
+</body>
+</html>

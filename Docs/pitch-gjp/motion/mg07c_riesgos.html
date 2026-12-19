@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<script src="assets/gsap.min.js"></script>
+<link rel="stylesheet" href="assets/estilo.css" />
+<style>
+  #tabla { left: 210px; top: 200px; width: 1500px; }
+  .fila { display: grid; grid-template-columns: 520px 60px 1fr; align-items: center; min-height: 104px; border-bottom: 3px dashed rgba(94,44,18,.28); font-size: 34px; line-height: 1.08; }
+  .fila:last-child { border-bottom: 0; }
+  .fila.cabeza { min-height: 60px; }
+  .fila.cabeza > div { font-size: 26px; color: var(--rojo); letter-spacing: .04em; text-transform: uppercase; }
+  .fila .r { color: var(--rojo); }
+  .fila .fl { font-size: 46px; color: var(--miel-osc); text-align: center; }
+  .fila .s b { font-weight: normal; color: var(--hoja-osc); }
+  #gn { left: 1690px; top: 790px; height: 170px; }
+</style>
+</head>
+<body>
+<div class="stage" id="root" data-composition-id="mg07c_riesgos" data-start="0" data-duration="13" data-width="1920" data-height="1080" data-fps="30">
+  <div class="cab clip" data-start="0" data-duration="13">
+    <div class="kicker">Risks</div>
+    <div class="titulo">What could go wrong… and how we cover it</div>
+  </div>
+  <div id="tabla" class="marco pergamino clip" data-start="0" data-duration="13"><div class="dentro">
+    <div class="fila cabeza"><div>Risk</div><div></div><div>How we cover it</div></div>
+    <div class="fila"><div class="r">Handmade levels cost more</div><div class="fl">→</div><div class="s"><b>In-house tools</b> to build levels fast</div></div>
+    <div class="fila"><div class="r">Empty lobbies</div><div class="fl">→</div><div class="s"><b>Bots</b> that fill out the group</div></div>
+    <div class="fila"><div class="r">Not being found</div><div class="fl">→</div><div class="s"><b>Publisher</b> for distribution + GDC, BIG Festival, gamescom latam</div></div>
+    <div class="fila"><div class="r">Online servers</div><div class="fl">→</div><div class="s"><b>Photon budgeted</b>: year 1 is paid by 375–600 copies</div></div>
+  </div></div>
+  <img id="gn" class="gnomo clip" src="assets/ui/BlueGnome.png" data-start="0" data-duration="13" />
+  <div class="fuente clip" data-start="0" data-duration="13">Source: Alhajillo business annex (Dec 2026) · Photon US$1,500–2,400 in year 1 · 2027 festival calendar</div>
+</div>
+<script>
+  const tl = gsap.timeline({ paused: true });
+  tl.fromTo(".cab", { y: -40, opacity: 0 }, { y: 0, opacity: 1, duration: .4 }, 0)
+    .fromTo("#tabla", { scale: .92, opacity: 0 }, { scale: 1, opacity: 1, duration: .4, ease: "back.out(2)" }, .2)
+    .fromTo(".fila.cabeza", { opacity: 0 }, { opacity: 1, duration: .3 }, .5);
+  document.querySelectorAll(".fila:not(.cabeza)").forEach((el, i) => {
+    const t = .9 + i * 2.2;
+    tl.fromTo(el.querySelector(".r"), { x: -40, opacity: 0 }, { x: 0, opacity: 1, duration: .3 }, t)
+      .fromTo(el.querySelector(".fl"), { scale: 0 }, { scale: 1, duration: .25, ease: "back.out(3)" }, t + .5)
+      .fromTo(el.querySelector(".s"), { x: 40, opacity: 0 }, { x: 0, opacity: 1, duration: .3 }, t + .7);
+  });
+  tl.fromTo("#gn", { y: 120, opacity: 0 }, { y: 0, opacity: 1, duration: .45, ease: "back.out(3)" }, 9.6);
+  window.__timelines = window.__timelines || {};
+  window.__timelines["mg07c_riesgos"] = tl;
+</script>
+</body>
+</html>

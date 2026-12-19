@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<script src="assets/gsap.min.js"></script>
+<link rel="stylesheet" href="assets/estilo.css" />
+<style>
+  #logo { position: absolute; left: 96px; top: 80px; width: 600px; filter: drop-shadow(0 12px 0 var(--sombra)); }
+  #gracias { position: absolute; left: 96px; top: 500px; font-size: 136px; margin: 0; }
+  #datos { position: absolute; left: 100px; top: 690px; width: 960px; }
+  #datos .n { font-size: 58px; line-height: 1.1; }
+  #datos .c { font-size: 34px; margin-bottom: 18px; }
+  #datos .l { font-size: 34px; line-height: 1.4; }
+  #qr { left: 1124px; top: 236px; width: 700px; }
+  #qr .dentro { align-items: center; justify-content: center; }
+  #qr img { width: 280px; height: 280px; display: block; }
+  #qr .q { font-size: 34px; margin-top: 10px; }
+  #gnomo { left: 1690px; top: 820px; width: 140px; }
+</style>
+</head>
+<body>
+<div class="stage" id="root" data-composition-id="mg09b_contacto" data-start="0" data-duration="5" data-width="1920" data-height="1080" data-fps="30">
+  <img id="logo" class="clip" data-start="0" data-duration="5" src="assets/ui/Logo.png" alt="GnoMore Campers" />
+  <div id="gracias" class="titulo clip" data-start="0" data-duration="5">Thank you!</div>
+  <div id="datos" class="sobre clip" data-start="0" data-duration="5">
+    <div class="n">Bryan Flores</div>
+    <div class="c"><b>Producer · Alhajillo</b></div>
+    <div class="l">bryan97_flores@hotmail.com<br>+593 999 709 957<br>toka404.itch.io/gnomore-campers</div>
+  </div>
+  <div id="qr" class="marco piedra clip" data-start="0" data-duration="5">
+    <div class="dentro">
+      <img src="assets/qr.svg" alt="QR al prototipo" />
+      <div class="q">Play the prototype</div>
+    </div>
+  </div>
+  <img id="gnomo" class="gnomo clip" data-start="0" data-duration="5" src="assets/ui/BlueGnome.png" alt="" />
+</div>
+<script>
+  const tl = gsap.timeline({ paused: true });
+  tl.fromTo("#logo", { scale: 0, rotation: -6 }, { scale: 1, rotation: 0, duration: .5, ease: "back.out(2.5)" }, 0)
+    .fromTo("#gracias", { scale: 0, rotation: -10 }, { scale: 1, rotation: -3, duration: .45, ease: "back.out(3)" }, .4)
+    .fromTo("#datos", { x: -40, opacity: 0 }, { x: 0, opacity: 1, duration: .4 }, .8)
+    .fromTo("#qr", { scale: .6, opacity: 0, rotation: 6 }, { scale: 1, opacity: 1, rotation: 1.5, duration: .45, ease: "back.out(2.5)" }, 1.0)
+    .fromTo("#gnomo", { y: 260 }, { y: 0, duration: .4, ease: "back.out(2.5)" }, 1.5)
+    .to("#gnomo", { rotation: 12, duration: .2, yoyo: true, repeat: 5, ease: "sine.inOut" }, 2.0);
+  window.__timelines = window.__timelines || {};
+  window.__timelines["mg09b_contacto"] = tl;
+</script>
+</body>
+</html>

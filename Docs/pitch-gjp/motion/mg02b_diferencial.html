@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<script src="assets/gsap.min.js"></script>
+<link rel="stylesheet" href="assets/estilo.css" />
+<style>
+  #sello { left: 390px; top: 90px; width: 1140px; }
+  #sello .dentro { justify-content: center; align-items: center; text-align: center; gap: 16px; }
+  #sello .et { font-size: 32px; }
+  #a { font-size: 70px; line-height: 1.02; }
+  #a2 { font-size: 70px; line-height: 1.02; color: var(--azul); margin-top: -10px; }
+  #b { font-size: 44px; line-height: 1.1; color: var(--rojo); }
+  .gnomo { top: 790px; width: 170px; }
+  #r { left: 150px; } #z { left: 1600px; }
+</style>
+</head>
+<body>
+<div class="stage" id="root" data-composition-id="mg02b_diferencial" data-start="0" data-duration="4.5" data-width="1920" data-height="1080" data-fps="30">
+  <div id="sello" class="marco piedra clip" data-start="0" data-duration="4.5">
+    <div class="dentro">
+      <div class="et">What sets us apart</div>
+      <div id="a">Untitled Goose Game</div><div id="a2">in online co-op</div>
+      <div id="b">with the physical chaos of friendslop</div>
+    </div>
+  </div>
+  <img id="r" class="gnomo clip" data-start="0" data-duration="4.5" src="assets/ui/RedGnome.png" alt="" />
+  <img id="z" class="gnomo clip" data-start="0" data-duration="4.5" src="assets/ui/BlueGnome.png" alt="" />
+</div>
+<script>
+  const tl = gsap.timeline({ paused: true });
+  tl.fromTo("#sello", { scale: 2.2, opacity: 0, rotation: -10 }, { scale: 1, opacity: 1, rotation: -1.5, duration: .4, ease: "power4.in" }, .1)
+    .fromTo("#root", { y: 0 }, { y: 16, duration: .05, yoyo: true, repeat: 5 }, .5)
+    .fromTo("#b", { y: 30, opacity: 0 }, { y: 0, opacity: 1, duration: .35, ease: "back.out(2)" }, 1.1)
+    .fromTo(".gnomo", { y: 300 }, { y: 0, duration: .4, ease: "back.out(2.5)", stagger: .15 }, 1.4)
+    .to(".gnomo", { rotation: (i) => (i ? 10 : -10), duration: .2, yoyo: true, repeat: 5, ease: "sine.inOut" }, 1.9);
+  window.__timelines = window.__timelines || {};
+  window.__timelines["mg02b_diferencial"] = tl;
+</script>
+</body>
+</html>

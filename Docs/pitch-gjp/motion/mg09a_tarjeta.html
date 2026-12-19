@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<script src="assets/gsap.min.js"></script>
+<link rel="stylesheet" href="assets/estilo.css" />
+<style>
+  #tarjeta { left: 280px; top: 190px; width: 1360px; }
+  #tarjeta .dentro { flex-direction: row; }
+  .k { flex: 1; display: flex; flex-direction: column; justify-content: space-between; text-align: center; padding: 8px 14px 4px;
+    border-left: 3px dashed rgba(94,44,18,.28); }
+  .k:first-child { border-left: 0; }
+  .k .et { font-size: 26px; }
+  .k .v { font-size: 52px; line-height: 1; }
+  .k .d { font-size: 24px; line-height: 1.2; }
+  .k:nth-child(1) .v { color: var(--hoja); } .k:nth-child(2) .v { color: var(--azul); font-size: 44px; }
+  .k:nth-child(3) .v { color: var(--miel-osc); font-size: 44px; } .k:nth-child(4) .v { color: var(--rojo); } .k:nth-child(5) .v { color: #6A5FA6; font-size: 48px; }
+  #pide { position: absolute; left: 96px; right: 96px; top: 888px; text-align: center; font-size: 44px; }
+</style>
+</head>
+<body>
+<div class="stage" id="root" data-composition-id="mg09a_tarjeta" data-start="0" data-duration="8" data-width="1920" data-height="1080" data-fps="30">
+  <div class="cab centro clip" data-start="0" data-duration="8">
+    <div class="kicker">GnoMore Campers in 5 numbers</div>
+    <div class="titulo">For the decision</div>
+  </div>
+  <div id="tarjeta" class="marco pergamino clip" data-start="0" data-duration="8">
+    <div class="dentro">
+      <div class="k"><div class="et">Market</div><div class="v num">366,000</div><div class="d">concurrent players in friends games, and growing</div></div>
+      <div class="k"><div class="et">Edge</div><div class="v">Level-based campaign</div><div class="d">with bots: the lobby is never empty</div></div>
+      <div class="k"><div class="et">Investment</div><div class="v num">US$19,500</div><div class="d">self-funded; minimum viable in 5 months</div></div>
+      <div class="k"><div class="et">Break-even</div><div class="v num">6,500</div><div class="d">copies: a fifth of the typical game with a publisher</div></div>
+      <div class="k"><div class="et">Launch</div><div class="v">April 2027</div><div class="d">on Steam, during the GJ+ final</div></div>
+    </div>
+  </div>
+  <div id="pide" class="sobre clip" data-start="0" data-duration="8">We're looking for <b>a publisher for distribution</b> and <b>sponsors for advertising</b></div>
+</div>
+<script>
+  const tl = gsap.timeline({ paused: true });
+  tl.fromTo(".cab", { y: -30, opacity: 0 }, { y: 0, opacity: 1, duration: .4 }, 0)
+    .fromTo("#tarjeta", { scale: .9, opacity: 0 }, { scale: 1, opacity: 1, duration: .4, ease: "back.out(2)" }, .2)
+    .fromTo(".k", { y: 50, opacity: 0 }, { y: 0, opacity: 1, duration: .4, ease: "back.out(2)", stagger: .45 }, .5)
+    .fromTo("#pide", { scale: .8, opacity: 0 }, { scale: 1, opacity: 1, duration: .4, ease: "back.out(2)" }, 3.2);
+  window.__timelines = window.__timelines || {};
+  window.__timelines["mg09a_tarjeta"] = tl;
+</script>
+</body>
+</html>

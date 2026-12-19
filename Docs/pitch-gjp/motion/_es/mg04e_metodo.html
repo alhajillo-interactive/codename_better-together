@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="UTF-8" />
+<script src="assets/gsap.min.js"></script>
+<link rel="stylesheet" href="assets/estilo.css" />
+<style>
+  .k { top: 225px; width: 410px; }
+  #k1 { left: 96px; } #k2 { left: 536px; } #k3 { left: 976px; } #k4 { left: 1416px; }
+  .k .dentro { justify-content: center; text-align: center; }
+  .k .v { font-size: 92px; line-height: .95; }
+  .k .d { font-size: 27px; line-height: 1.08; margin-top: 6px; }
+  #k1 .v { color: var(--rojo); } #k2 .v { color: var(--azul); } #k3 .v { color: var(--hoja-osc); } #k4 .v { color: var(--miel-osc); }
+  #fuentes { position: absolute; left: 96px; right: 96px; top: 610px; text-align: center; }
+  #fuentes .et2 { font-size: 30px; color: var(--miel); -webkit-text-stroke: 6px var(--tinta); paint-order: stroke fill; margin-bottom: 14px; }
+  #fuentes .pills { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 16px; }
+  #fuentes .pill { font-size: 30px; }
+  #lema { position: absolute; left: 96px; right: 96px; top: 860px; text-align: center; font-size: 46px; }
+</style>
+</head>
+<body>
+<div class="stage" id="root" data-composition-id="mg04e_metodo" data-start="0" data-duration="12" data-width="1920" data-height="1080" data-fps="30">
+  <div class="cab clip" data-start="0" data-duration="12">
+    <div class="kicker">Estudio de mercado · diciembre 2026</div>
+    <div class="titulo">Así lo investigamos</div>
+  </div>
+  <div id="k1" class="k marco piedra clip" data-start="0" data-duration="12"><div class="dentro"><div class="v num" data-to="339">0</div><div class="d">juegos del nicho analizados en Gamalytic</div></div></div>
+  <div id="k2" class="k marco piedra clip" data-start="0" data-duration="12"><div class="dentro"><div class="v num" data-to="23">0</div><div class="d">juegos parecidos: leímos ~230 reseñas</div></div></div>
+  <div id="k3" class="k marco piedra clip" data-start="0" data-duration="12"><div class="dentro"><div class="v num" data-to="11">0</div><div class="d">competidores directos: precios y fichas</div></div></div>
+  <div id="k4" class="k marco piedra clip" data-start="0" data-duration="12"><div class="dentro"><div class="v num" data-to="15">0</div><div class="d">éxitos y fracasos, con sus ingresos y costos</div></div></div>
+  <div id="fuentes" class="clip" data-start="0" data-duration="12">
+    <div class="et2">FUENTES</div>
+    <div class="pills">
+      <div class="pill">Páginas de Steam</div><div class="pill">SteamDB</div><div class="pill">Gamalytic</div>
+      <div class="pill lila">GameDiscoverCo</div><div class="pill lila">Chris Zukowski</div><div class="pill">PC Gamer</div><div class="pill oro">Notas de prensa y postmortems</div>
+    </div>
+  </div>
+  <div id="lema" class="sobre clip" data-start="0" data-duration="12">Las fortalezas y los riesgos del video <b>salen de estos datos</b></div>
+  <div class="fuente clip" data-start="0" data-duration="12">Nicho: 339 juegos de pago con multijugador en línea lanzados en Steam desde 2020 · ~10 reseñas más útiles por juego · Estudio de mercado Alhajillo</div>
+</div>
+<script>
+  const tl = gsap.timeline({ paused: true });
+  tl.fromTo(".cab", { y: -40, opacity: 0 }, { y: 0, opacity: 1, duration: .4 }, 0)
+    .fromTo(".k", { y: 120, opacity: 0 }, { y: 0, opacity: 1, duration: .45, ease: "back.out(2)", stagger: .3 }, .3);
+  document.querySelectorAll(".k .v").forEach((el, i) => {
+    const o = { n: 0 }, to = +el.dataset.to;
+    tl.to(o, { n: to, duration: 1.0, ease: "power2.out", onUpdate: () => { el.textContent = Math.round(o.n); } }, .6 + i * .3);
+  });
+  tl.fromTo("#fuentes .et2", { opacity: 0 }, { opacity: 1, duration: .3 }, 3.4)
+    .fromTo("#fuentes .pill", { scale: 0 }, { scale: 1, duration: .3, ease: "back.out(3)", stagger: .2 }, 3.6)
+    .fromTo("#lema", { y: 30, opacity: 0 }, { y: 0, opacity: 1, duration: .4 }, 6.2);
+  window.__timelines = window.__timelines || {};
+  window.__timelines["mg04e_metodo"] = tl;
+</script>
+</body>
+</html>

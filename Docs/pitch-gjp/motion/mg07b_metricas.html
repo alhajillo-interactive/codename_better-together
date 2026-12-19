@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<script src="assets/gsap.min.js"></script>
+<link rel="stylesheet" href="assets/estilo.css" />
+<style>
+  .hoja { top: 235px; width: 846px; }
+  #wish { left: 96px; } #exito { left: 978px; }
+  .dentro .et { margin-bottom: 18px; }
+  .fila { margin-bottom: 26px; }
+  .fila .t { font-size: 30px; margin-bottom: 6px; }
+  .riel { height: 52px; border-radius: 14px; background: rgba(94,44,18,.12); border: 5px solid var(--tinta); position: relative; }
+  .llen { position: absolute; left: 0; top: 0; bottom: 0; width: 0; border-radius: 8px; background: var(--piedra); }
+  .meta .llen { background: var(--miel); }
+  .riel .n { position: absolute; right: 14px; top: 4px; font-size: 34px; }
+  .kpi { display: flex; gap: 16px; align-items: center; font-size: 34px; line-height: 1.1; margin-bottom: 22px; }
+  .kpi .ok { flex: 0 0 56px; height: 56px; border-radius: 50%; background: var(--hoja); color: var(--papel2); border: 5px solid var(--tinta); text-align: center; font-size: 34px; line-height: 46px; }
+  .kpi b { font-weight: normal; color: var(--rojo); }
+  #lema { position: absolute; left: 96px; right: 96px; top: 830px; text-align: center; font-size: 46px; }
+</style>
+</head>
+<body>
+<div class="stage" id="root" data-composition-id="mg07b_metricas" data-start="0" data-duration="12" data-width="1920" data-height="1080" data-fps="30">
+  <div class="cab clip" data-start="0" data-duration="12">
+    <div class="kicker">Metrics</div>
+    <div class="titulo">How we'll know it works</div>
+  </div>
+  <div id="wish" class="hoja marco pergamino clip" data-start="0" data-duration="12"><div class="dentro">
+    <div class="et">Wishlists at launch (April 2027)</div>
+    <div class="fila"><div class="t">At the current pace</div><div class="riel"><div class="llen" data-w="38"></div><div class="n num" data-to="5000" data-pre="~">0</div></div></div>
+    <div class="fila meta"><div class="t">Goal with ads · covers the costs</div><div class="riel"><div class="llen" data-w="100"></div><div class="n num" data-to="13100">0</div></div></div>
+  </div></div>
+  <div id="exito" class="hoja marco pergamino clip" data-start="0" data-duration="12"><div class="dentro">
+    <div class="et">Success indicators</div>
+    <div class="kpi"><div class="ok">✓</div><div>Recoup the investment: <b>6,500 copies</b></div></div>
+    <div class="kpi"><div class="ok">✓</div><div>Fund the <b>studio's next game</b> </div></div>
+    <div class="kpi"><div class="ok">✓</div><div>A <b>player spike</b> with every new level</div></div>
+  </div></div>
+  <div id="lema" class="sobre clip" data-start="0" data-duration="12">There's already a <b>Steam page</b> since December: every wishlist counts from today</div>
+  <div class="fuente clip" data-start="0" data-duration="12">Source: Alhajillo business annex (Dec 2026) · Steam page wishlist pace · break-even at ~US$3 net per copy</div>
+</div>
+<script>
+  const tl = gsap.timeline({ paused: true });
+  tl.fromTo(".cab", { y: -40, opacity: 0 }, { y: 0, opacity: 1, duration: .4 }, 0)
+    .fromTo("#wish", { x: -80, opacity: 0 }, { x: 0, opacity: 1, duration: .45, ease: "back.out(2)" }, .3);
+  document.querySelectorAll(".llen").forEach((el, i) => {
+    tl.to(el, { width: el.dataset.w + "%", duration: 1.1, ease: "power2.out" }, .9 + i * 1.3);
+  });
+  document.querySelectorAll(".riel .n").forEach((el, i) => {
+    const o = { n: 0 }, to = +el.dataset.to, pre = el.dataset.pre || "";
+    tl.to(o, { n: to, duration: 1.1, ease: "power2.out", onUpdate: () => { el.textContent = pre + String(Math.round(o.n)).replace(/\B(?=(\d{3})+(?!\d))/g, ","); } }, .9 + i * 1.3);
+  });
+  tl.fromTo("#exito", { x: 80, opacity: 0 }, { x: 0, opacity: 1, duration: .45, ease: "back.out(2)" }, 3.6)
+    .fromTo("#exito .kpi", { x: 30, opacity: 0 }, { x: 0, opacity: 1, duration: .3, stagger: .7 }, 4.1)
+    .fromTo("#lema", { y: 30, opacity: 0 }, { y: 0, opacity: 1, duration: .4 }, 6.6);
+  window.__timelines = window.__timelines || {};
+  window.__timelines["mg07b_metricas"] = tl;
+</script>
+</body>
+</html>

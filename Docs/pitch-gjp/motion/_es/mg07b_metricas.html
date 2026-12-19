@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="UTF-8" />
+<script src="assets/gsap.min.js"></script>
+<link rel="stylesheet" href="assets/estilo.css" />
+<style>
+  .hoja { top: 235px; width: 846px; }
+  #wish { left: 96px; } #exito { left: 978px; }
+  .dentro .et { margin-bottom: 18px; }
+  .fila { margin-bottom: 26px; }
+  .fila .t { font-size: 30px; margin-bottom: 6px; }
+  .riel { height: 52px; border-radius: 14px; background: rgba(94,44,18,.12); border: 5px solid var(--tinta); position: relative; }
+  .llen { position: absolute; left: 0; top: 0; bottom: 0; width: 0; border-radius: 8px; background: var(--piedra); }
+  .meta .llen { background: var(--miel); }
+  .riel .n { position: absolute; right: 14px; top: 4px; font-size: 34px; }
+  .kpi { display: flex; gap: 16px; align-items: center; font-size: 34px; line-height: 1.1; margin-bottom: 22px; }
+  .kpi .ok { flex: 0 0 56px; height: 56px; border-radius: 50%; background: var(--hoja); color: var(--papel2); border: 5px solid var(--tinta); text-align: center; font-size: 34px; line-height: 46px; }
+  .kpi b { font-weight: normal; color: var(--rojo); }
+  #lema { position: absolute; left: 96px; right: 96px; top: 830px; text-align: center; font-size: 46px; }
+</style>
+</head>
+<body>
+<div class="stage" id="root" data-composition-id="mg07b_metricas" data-start="0" data-duration="12" data-width="1920" data-height="1080" data-fps="30">
+  <div class="cab clip" data-start="0" data-duration="12">
+    <div class="kicker">Métricas</div>
+    <div class="titulo">Cómo sabremos que funciona</div>
+  </div>
+  <div id="wish" class="hoja marco pergamino clip" data-start="0" data-duration="12"><div class="dentro">
+    <div class="et">Wishlists al lanzar (abril 2027)</div>
+    <div class="fila"><div class="t">Al ritmo actual</div><div class="riel"><div class="llen" data-w="38"></div><div class="n num" data-to="5000" data-pre="~">0</div></div></div>
+    <div class="fila meta"><div class="t">Meta con publicidad · cubre los costos</div><div class="riel"><div class="llen" data-w="100"></div><div class="n num" data-to="13100">0</div></div></div>
+  </div></div>
+  <div id="exito" class="hoja marco pergamino clip" data-start="0" data-duration="12"><div class="dentro">
+    <div class="et">Indicadores de éxito</div>
+    <div class="kpi"><div class="ok">✓</div><div>Recuperar la inversión: <b>6.500 copias</b></div></div>
+    <div class="kpi"><div class="ok">✓</div><div>Financiar el <b>siguiente juego</b> del estudio</div></div>
+    <div class="kpi"><div class="ok">✓</div><div>Un <b>pico de jugadores</b> con cada nivel nuevo</div></div>
+  </div></div>
+  <div id="lema" class="sobre clip" data-start="0" data-duration="12">Ya hay <b>página en Steam</b> desde diciembre: cada wishlist cuenta desde hoy</div>
+  <div class="fuente clip" data-start="0" data-duration="12">Fuente: anexo de negocio Alhajillo (dic 2026) · ritmo de wishlists de la página de Steam · equilibrio a ~US$3 netos por copia</div>
+</div>
+<script>
+  const tl = gsap.timeline({ paused: true });
+  tl.fromTo(".cab", { y: -40, opacity: 0 }, { y: 0, opacity: 1, duration: .4 }, 0)
+    .fromTo("#wish", { x: -80, opacity: 0 }, { x: 0, opacity: 1, duration: .45, ease: "back.out(2)" }, .3);
+  document.querySelectorAll(".llen").forEach((el, i) => {
+    tl.to(el, { width: el.dataset.w + "%", duration: 1.1, ease: "power2.out" }, .9 + i * 1.3);
+  });
+  document.querySelectorAll(".riel .n").forEach((el, i) => {
+    const o = { n: 0 }, to = +el.dataset.to, pre = el.dataset.pre || "";
+    tl.to(o, { n: to, duration: 1.1, ease: "power2.out", onUpdate: () => { el.textContent = pre + String(Math.round(o.n)).replace(/\B(?=(\d{3})+(?!\d))/g, "."); } }, .9 + i * 1.3);
+  });
+  tl.fromTo("#exito", { x: 80, opacity: 0 }, { x: 0, opacity: 1, duration: .45, ease: "back.out(2)" }, 3.6)
+    .fromTo("#exito .kpi", { x: 30, opacity: 0 }, { x: 0, opacity: 1, duration: .3, stagger: .7 }, 4.1)
+    .fromTo("#lema", { y: 30, opacity: 0 }, { y: 0, opacity: 1, duration: .4 }, 6.6);
+  window.__timelines = window.__timelines || {};
+  window.__timelines["mg07b_metricas"] = tl;
+</script>
+</body>
+</html>

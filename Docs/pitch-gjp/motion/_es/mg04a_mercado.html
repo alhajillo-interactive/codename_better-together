@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="UTF-8" />
+<script src="assets/gsap.min.js"></script>
+<link rel="stylesheet" href="assets/estilo.css" />
+<style>
+  #crece { left: 96px; top: 225px; width: 700px; }
+  #crece > .dentro { left: 19.5%; top: 25%; }
+  #ciclo { left: 824px; top: 240px; width: 1000px; }
+  #mas { font-size: 36px; line-height: 1.1; color: var(--hoja-osc); margin-top: 2px; }
+  .sub { font-size: 24px; color: var(--tinta-suave); }
+  .barras { flex: 1; display: flex; align-items: flex-end; justify-content: center; gap: 56px; padding-bottom: 34px; }
+  .b { width: 150px; border: 6px solid var(--tinta); border-radius: 14px 14px 0 0; transform-origin: 50% 100%; position: relative; }
+  .b span { position: absolute; top: -58px; left: -60px; right: -60px; text-align: center; font-size: 46px; }
+  .b i { position: absolute; bottom: -38px; left: -40px; right: -40px; text-align: center; font-style: normal; font-size: 26px; }
+  #b1 { height: 96px; background: var(--piedra); }
+  #b2 { height: 126px; background: var(--hoja); }
+  svg#graf { display: block; margin-top: 6px; }
+  .eje { stroke: var(--tinta); stroke-width: 5; }
+  #bucle { fill: none; stroke: #8E8FC2; stroke-width: 9; stroke-dasharray: 18 14; stroke-linecap: round; }
+  #nuestra { fill: none; stroke: var(--rojo); stroke-width: 11; stroke-linecap: round; stroke-linejoin: round; }
+  .pico circle { fill: var(--miel); stroke: var(--tinta); stroke-width: 5; }
+  .pico text { font-family: "Lilita", sans-serif; font-size: 32px; fill: var(--tinta); text-anchor: middle; }
+  .ejet { font-family: "Lilita", sans-serif; font-size: 28px; fill: var(--tinta-suave); }
+  #leyenda { font-size: 24px; line-height: 1.3; margin-top: 4px; }
+  #leyenda .l1 { color: #6E6FA0; } #leyenda .l2 { color: var(--rojo); }
+  #leyenda i { display: inline-block; width: 40px; height: 8px; margin-right: 10px; vertical-align: middle; border-radius: 4px; }
+  #leyenda .l1 i { background: repeating-linear-gradient(90deg, #8E8FC2 0 12px, transparent 12px 19px); }
+  #leyenda .l2 i { background: var(--rojo); }
+  #idea { position: absolute; left: 96px; top: 806px; font-size: 46px; line-height: 1.2; }
+</style>
+</head>
+<body>
+<div class="stage" id="root" data-composition-id="mg04a_mercado" data-start="0" data-duration="8" data-width="1920" data-height="1080" data-fps="30">
+  <div class="cab clip" data-start="0" data-duration="8">
+    <div class="kicker">Mercado</div>
+    <div class="titulo">Un público grande que va y vuelve</div>
+  </div>
+  <div id="crece" class="marco piedra clip" data-start="0" data-duration="8">
+    <div class="dentro">
+      <div class="et">Jugadores a la vez</div>
+      <div id="mas">+31 % en 15 meses</div><div class="sub">en juegos entre amigos</div>
+      <div class="barras">
+        <div class="b" id="b1"><span class="num">280.000</span><i>mar 2025</i></div>
+        <div class="b" id="b2"><span class="num">366.000</span><i>jun 2026</i></div>
+      </div>
+    </div>
+  </div>
+  <div id="ciclo" class="marco pergamino clip" data-start="0" data-duration="8">
+    <div class="dentro">
+      <div class="et">Así es el ciclo de un juego entre amigos</div>
+      <svg id="graf" width="760" height="300" viewBox="0 0 950 375">
+        <line class="eje" x1="30" y1="10" x2="30" y2="335" /><line class="eje" x1="30" y1="335" x2="940" y2="335" />
+        <text class="ejet" x="44" y="30">100 %</text>
+        <text class="ejet" x="40" y="368">lanzamiento</text><text class="ejet" x="850" y="368">+1 año</text>
+        <path id="bucle" d="M40 40 C 200 60, 260 280, 420 305 S 760 312, 930 312" />
+        <path id="nuestra" d="M40 40 C 140 60, 200 260, 270 282 C 300 292, 300 170, 325 170 C 350 170, 360 287, 410 287 C 440 287, 445 155, 470 155 C 495 155, 505 282, 555 282 C 585 282, 590 135, 615 135 C 640 135, 655 272, 705 272 C 735 272, 745 118, 770 118 C 795 118, 815 260, 930 260" />
+        <g class="pico" id="p1"><circle cx="325" cy="170" r="13" /><text x="325" y="144">Nivel 5</text></g>
+        <g class="pico" id="p2"><circle cx="470" cy="155" r="13" /><text x="470" y="129">Nivel 6</text></g>
+        <g class="pico" id="p3"><circle cx="615" cy="135" r="13" /><text x="615" y="109">Capítulo 1</text></g>
+        <g class="pico" id="p4"><circle cx="770" cy="118" r="13" /><text x="770" y="92">Consola</text></g>
+      </svg>
+      <div id="leyenda">
+        <div class="l1"><i></i>Juego de un solo bucle: baja al 10 % y ya no vuelve</div>
+        <div class="l2"><i></i>GnoMore: un pico con cada actualización (plan)</div>
+      </div>
+    </div>
+  </div>
+  <div id="idea" class="sobre clip" data-start="0" data-duration="8">Bajar al 10 % en 3 a 9 meses <b>es lo normal</b>.<br>Cada nivel nuevo <b>trae al grupo de vuelta</b>.</div>
+  <div class="fuente clip" data-start="0" data-duration="8">Fuente: Chris Zukowski, «Is Friendslop saturated?», jul 2026 · Estudio de mercado Alhajillo, dic 2026 · La curva roja es nuestro plan, no un dato</div>
+</div>
+<script>
+  const tl = gsap.timeline({ paused: true });
+  const bucle = document.getElementById("bucle"), nuestra = document.getElementById("nuestra");
+  const Ln = nuestra.getTotalLength();
+  tl.set(nuestra, { strokeDasharray: Ln, strokeDashoffset: Ln })
+    .set(".pico", { scale: 0, transformOrigin: "50% 100%" })
+    .fromTo(".cab", { y: -30, opacity: 0 }, { y: 0, opacity: 1, duration: .4 }, 0)
+    .fromTo("#crece", { x: -80, opacity: 0 }, { x: 0, opacity: 1, duration: .45, ease: "back.out(2)" }, .2)
+    .fromTo(".b", { scaleY: 0 }, { scaleY: 1, duration: .7, ease: "back.out(1.6)", stagger: .35 }, .6)
+    .fromTo("#mas", { scale: 0, rotation: -12 }, { scale: 1, rotation: -3, duration: .35, ease: "back.out(4)" }, 1.6)
+    .fromTo("#ciclo", { x: 80, opacity: 0 }, { x: 0, opacity: 1, duration: .45, ease: "back.out(2)" }, 2.2)
+    .fromTo(bucle, { opacity: 0 }, { opacity: 1, duration: .5 }, 2.7)
+    .fromTo("#leyenda .l1", { opacity: 0 }, { opacity: 1, duration: .3 }, 2.9)
+    .to(nuestra, { strokeDashoffset: 0, duration: 2.6, ease: "none" }, 3.4)
+    .fromTo("#leyenda .l2", { opacity: 0 }, { opacity: 1, duration: .3 }, 3.6)
+    .fromTo("#idea", { y: 30, opacity: 0 }, { y: 0, opacity: 1, duration: .4 }, 5.4);
+  [["#p1", .37], ["#p2", .52], ["#p3", .68], ["#p4", .84]].forEach(([p, f]) => {
+    tl.to(p, { scale: 1, duration: .3, ease: "back.out(3)" }, 3.4 + 2.6 * f);
+  });
+  window.__timelines = window.__timelines || {};
+  window.__timelines["mg04a_mercado"] = tl;
+</script>
+</body>
+</html>

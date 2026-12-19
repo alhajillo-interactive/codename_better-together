@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<script src="assets/gsap.min.js"></script>
+<link rel="stylesheet" href="assets/estilo.css" />
+<style>
+  .k { top: 225px; width: 560px; }
+  #k1 { left: 96px; } #k2 { left: 680px; } #k3 { left: 1264px; }
+  .k .dentro { justify-content: center; }
+  .k .v { font-size: 128px; line-height: .95; }
+  .k .d { font-size: 32px; line-height: 1.1; margin-top: 10px; }
+  #k1 .v { color: var(--rojo); } #k2 .v { color: var(--azul); } #k3 .v { color: var(--hoja); }
+  #redes { position: absolute; left: 96px; top: 700px; display: flex; gap: 24px; }
+  #giro { position: absolute; left: 96px; top: 840px; font-size: 48px; }
+  #giro s { color: var(--piedra); text-decoration-thickness: 6px; text-decoration-color: var(--rojo); }
+  #giro b { color: var(--menta); }
+</style>
+</head>
+<body>
+<div class="stage" id="root" data-composition-id="mg03_traccion" data-start="0" data-duration="7" data-width="1920" data-height="1080" data-fps="30">
+  <div class="cab clip" data-start="0" data-duration="7">
+    <div class="kicker">Tested with real players</div>
+    <div class="titulo">What's fun stays</div>
+  </div>
+  <div id="k1" class="k marco piedra clip" data-start="0" data-duration="7"><div class="dentro"><div class="v num" data-to="150">0</div><div class="d">people at the IndieGO playtest</div></div></div>
+  <div id="k2" class="k marco piedra clip" data-start="0" data-duration="7"><div class="dentro"><div class="v num" data-to="37">0</div><div class="d">prototype downloads (156 views on itch.io)</div></div></div>
+  <div id="k3" class="k marco piedra clip" data-start="0" data-duration="7"><div class="dentro"><div class="v num" data-to="100" data-suf="%">0</div><div class="d">of matches end with a survey</div></div></div>
+  <div id="redes" class="clip" data-start="0" data-duration="7">
+    <div class="pill">TikTok 3,270</div><div class="pill">Instagram 1,267</div><div class="pill">Discord 47</div>
+  </div>
+  <div id="giro" class="sobre clip" data-start="0" data-duration="7"><s>Asymmetric 1 vs 3</s> → <b>co-op against the AI</b></div>
+  <div class="fuente clip" data-start="0" data-duration="7">Source: itch.io, Metricool and team records, Dec 2026</div>
+</div>
+<script>
+  const tl = gsap.timeline({ paused: true });
+  tl.fromTo(".cab", { y: -40, opacity: 0 }, { y: 0, opacity: 1, duration: .4 }, 0)
+    .fromTo(".k", { y: 120, opacity: 0 }, { y: 0, opacity: 1, duration: .45, ease: "back.out(2)", stagger: .25 }, .3);
+  document.querySelectorAll(".k .v").forEach((el, i) => {
+    const o = { n: 0 }, to = +el.dataset.to, suf = el.dataset.suf || "";
+    tl.to(o, { n: to, duration: 1.1, ease: "power2.out", onUpdate: () => { el.textContent = Math.round(o.n) + suf; } }, .6 + i * .25);
+  });
+  tl.fromTo("#redes .pill", { scale: 0 }, { scale: 1, duration: .3, ease: "back.out(3)", stagger: .15 }, 2.6)
+    .fromTo("#giro", { x: -60, opacity: 0 }, { x: 0, opacity: 1, duration: .4 }, 3.6);
+  window.__timelines = window.__timelines || {};
+  window.__timelines["mg03_traccion"] = tl;
+</script>
+</body>
+</html>

@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="UTF-8" />
+<script src="assets/gsap.min.js"></script>
+<link rel="stylesheet" href="assets/estilo.css" />
+<style>
+  #tabla { left: 260px; top: 205px; width: 1400px; }
+  .fila { display: grid; grid-template-columns: 500px 1fr 1fr 1fr; align-items: center; height: 82px; border-bottom: 3px dashed rgba(94,44,18,.28); font-size: 34px; }
+  .fila > div:not(:first-child) { text-align: center; font-size: 50px; }
+  .fila.cabeza { height: 96px; }
+  .fila.cabeza > div { font-size: 24px !important; line-height: 1.05; color: var(--rojo); letter-spacing: .02em; }
+  .si { color: var(--hoja); } .no { color: rgba(94,44,18,.3); } .medio { color: var(--miel-osc); }
+  .cap { display: inline-block; height: 44px; vertical-align: middle; border: 3px solid var(--tinta); border-radius: 6px; margin-right: 6px; }
+  .fila.nosotros { border: 6px solid var(--tinta); border-radius: 16px; background: var(--miel); padding-left: 16px; margin-top: 10px; height: 80px; }
+  .fila.nosotros .si { color: var(--tinta); }
+  #bots { position: absolute; left: 96px; right: 96px; top: 912px; text-align: center; font-size: 42px; }
+</style>
+</head>
+<body>
+<div class="stage" id="root" data-composition-id="mg04b_posicion" data-start="0" data-duration="8" data-width="1920" data-height="1080" data-fps="30">
+  <div class="cab clip" data-start="0" data-duration="8">
+    <div class="kicker">Posicionamiento</div>
+    <div class="titulo">Nadie junta las tres cosas</div>
+  </div>
+  <div id="tabla" class="marco pergamino clip" data-start="0" data-duration="8">
+    <div class="dentro">
+      <div class="fila cabeza"><div></div><div>Online con amigos, precio bajo</div><div>Niveles diseñados</div><div>Travesuras contra un personaje que reacciona</div></div>
+      <div class="fila"><div><img class="cap" src="assets/juegos/burglin.jpg"><img class="cap" src="assets/juegos/repo.jpg"><img class="cap" src="assets/juegos/peak.jpg"></div><div class="si">✓</div><div class="no">—</div><div class="medio">½</div></div>
+      <div class="fila"><div><img class="cap" src="assets/juegos/overcooked2.jpg">Overcooked! 2</div><div class="si">✓</div><div class="si">✓</div><div class="no">—</div></div>
+      <div class="fila"><div><img class="cap" src="assets/juegos/goose.jpg">Untitled Goose Game</div><div class="no">—</div><div class="si">✓</div><div class="si">✓</div></div>
+      <div class="fila nosotros"><div>GnoMore Campers</div><div class="si">✓</div><div class="si">✓</div><div class="si">✓</div></div>
+    </div>
+  </div>
+  <div id="bots" class="sobre clip" data-start="0" data-duration="8">Las reseñas castigan las salas vacías en <b>11 de 23</b> juegos parecidos → <b>nuestros bots las llenan</b></div>
+  <div class="fuente clip" data-start="0" data-duration="8">Fuente: reseñas de Steam de 23 juegos parecidos y fichas de Steam, dic 2026 · Estudio de mercado Alhajillo</div>
+</div>
+<script>
+  const tl = gsap.timeline({ paused: true });
+  tl.fromTo(".cab", { y: -30, opacity: 0 }, { y: 0, opacity: 1, duration: .4 }, 0)
+    .fromTo("#tabla", { scale: .9, opacity: 0 }, { scale: 1, opacity: 1, duration: .4, ease: "back.out(2)" }, .2)
+    .fromTo(".fila:not(.nosotros)", { x: -40, opacity: 0 }, { x: 0, opacity: 1, duration: .3, stagger: .45 }, .5)
+    .fromTo(".nosotros", { scale: 0, rotation: -3 }, { scale: 1, rotation: 0, duration: .45, ease: "back.out(2.5)" }, 2.6)
+    .fromTo(".nosotros .si", { scale: 0 }, { scale: 1, duration: .25, ease: "back.out(4)", stagger: .2 }, 3.0)
+    .fromTo("#bots", { y: 30, opacity: 0 }, { y: 0, opacity: 1, duration: .4 }, 4.4);
+  window.__timelines = window.__timelines || {};
+  window.__timelines["mg04b_posicion"] = tl;
+</script>
+</body>
+</html>

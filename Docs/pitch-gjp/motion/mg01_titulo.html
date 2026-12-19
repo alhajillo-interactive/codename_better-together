@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<script src="assets/gsap.min.js"></script>
+<link rel="stylesheet" href="assets/estilo.css" />
+<style>
+  #fondo { position: absolute; left: 260px; top: 120px; width: 1400px; }
+  #logo { position: absolute; left: 500px; top: 150px; width: 920px; filter: drop-shadow(0 14px 0 rgba(20,10,30,.5)); }
+  .gnomo { position: absolute; top: 640px; width: 190px; filter: drop-shadow(0 10px 0 rgba(20,10,30,.5)); }
+  #g1 { left: 240px; } #g2 { left: 1490px; }
+  #lema { position: absolute; left: 0; right: 0; top: 820px; text-align: center; }
+  #lema .etiqueta { font-size: 50px; }
+</style>
+</head>
+<body>
+<div class="stage" id="root" data-composition-id="mg01_titulo" data-start="0" data-duration="3.5" data-width="1920" data-height="1080" data-fps="30">
+  <img id="fondo" class="clip" data-start="0" data-duration="3.5" src="assets/ui/LogoBG.png" alt="" />
+  <img id="logo" class="clip" data-start="0" data-duration="3.5" src="assets/ui/Logo.png" alt="GnoMore Campers" />
+  <img id="g1" class="gnomo clip" data-start="0" data-duration="3.5" src="assets/ui/RedGnome.png" alt="" />
+  <img id="g2" class="gnomo clip" data-start="0" data-duration="3.5" src="assets/ui/BlueGnome.png" alt="" />
+  <div id="lema" class="clip" data-start="0" data-duration="3.5"><span class="etiqueta">A co-op prank game</span></div>
+</div>
+<script>
+  const tl = gsap.timeline({ paused: true });
+  tl.fromTo("#fondo", { scale: .6, opacity: 0 }, { scale: 1, opacity: 1, duration: .45, ease: "back.out(2)" }, 0)
+    .fromTo("#logo", { scale: 0, rotation: -8 }, { scale: 1, rotation: 0, duration: .6, ease: "back.out(2.6)" }, .2)
+    .fromTo("#g1", { y: 320 }, { y: 0, duration: .45, ease: "back.out(2.4)" }, .8)
+    .fromTo("#g2", { y: 320 }, { y: 0, duration: .45, ease: "back.out(2.4)" }, .95)
+    .to(".gnomo", { y: -26, duration: .18, yoyo: true, repeat: 3, ease: "sine.inOut", stagger: .09 }, 1.6)
+    .fromTo("#lema", { scale: .5, opacity: 0 }, { scale: 1, opacity: 1, duration: .4, ease: "back.out(3)" }, 1.4);
+  window.__timelines = window.__timelines || {};
+  window.__timelines["mg01_titulo"] = tl;
+</script>
+</body>
+</html>

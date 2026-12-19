@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="UTF-8" />
+<script src="assets/gsap.min.js"></script>
+<link rel="stylesheet" href="assets/estilo.css" />
+<style>
+  svg#espiral { position: absolute; left: 96px; top: 236px; }
+  .anillo { fill: none; stroke: rgba(255,244,222,.1); stroke-width: 34; }
+  .luz { fill: none; stroke-width: 34; stroke-linecap: round; }
+  #gnomo { left: 386px; top: 500px; width: 150px; }
+  #lista { position: absolute; left: 900px; top: 236px; width: 924px; }
+  .hito { display: flex; align-items: center; gap: 20px; height: 86px; }
+  .hito .n { flex: none; width: 60px; height: 60px; border-radius: 50%; border: 5px solid var(--tinta); text-align: center; line-height: 50px;
+    font-size: 32px; color: var(--papel2); -webkit-text-stroke: 5px var(--tinta); paint-order: stroke fill; box-shadow: 0 5px 0 var(--sombra); }
+  .hito .f { flex: none; width: 180px; font-size: 34px; color: var(--miel); -webkit-text-stroke: 7px var(--tinta); paint-order: stroke fill; }
+  .hito .t { font-size: 34px; line-height: 1.05; color: var(--papel2); -webkit-text-stroke: 7px var(--tinta); paint-order: stroke fill; }
+  .hito.grande .t { font-size: 40px; color: var(--miel); }
+</style>
+</head>
+<body>
+<div class="stage" id="root" data-composition-id="mg07_roadmap" data-start="0" data-duration="9" data-width="1920" data-height="1080" data-fps="30">
+  <div class="cab clip" data-start="0" data-duration="9">
+    <div class="kicker">Roadmap · Game Jam Plus 26/27</div>
+    <div class="titulo">Cada anillo, un paso más cerca</div>
+  </div>
+  <svg id="espiral" class="clip" data-start="0" data-duration="9" width="730" height="730" viewBox="-450 -450 900 900"></svg>
+  <img id="gnomo" class="gnomo clip" data-start="0" data-duration="9" src="assets/ui/RedGnome.png" alt="" />
+  <div id="lista" class="clip" data-start="0" data-duration="9"></div>
+  <div class="fuente clip" data-start="0" data-duration="9">Fechas de GJ+ según la organización · GDC 1–4 mar 2027 (viaje financiado por la Movilidad del ICCA) · gamescom latam 22–25 abr 2027</div>
+</div>
+<script>
+  const hitos = [
+    ["Oct 2026", "Jam y prototipo en itch.io"],
+    ["Dic 2026", "Página en Steam"],
+    ["Ene 2027", "Semifinales GJ+ · BIG Festival"],
+    ["Ene–Feb", "Aceleración: niveles, salas, pase de amigo"],
+    ["Mar 2027", "GDC, con el apoyo del ICCA"],
+    ["Abr 2027", "Lanzamiento en Steam · 3–4 niveles", true],
+    ["+3 meses", "Actualizaciones hasta el Capítulo 1"],
+    ["Después", "Consolas: hecho en Unity"]
+  ];
+  /* game palette: stone, mushroom, leaf, leaf light, gnome blue, hat red, wood light, ember */
+  const colores = ["#9B9CC8", "#C79BFF", "#6BA539", "#7CE38B", "#3D6FA8", "#B8423A", "#EFB577", "#F6C343"];
+  const svg = document.getElementById("espiral"), lista = document.getElementById("lista"), NS = "http://www.w3.org/2000/svg";
+  const tl = gsap.timeline({ paused: true });
+  tl.fromTo(".cab", { y: -30, opacity: 0 }, { y: 0, opacity: 1, duration: .4 }, 0);
+  hitos.forEach(([f, t, grande], i) => {
+    const r = 410 - i * 42;
+    const base = document.createElementNS(NS, "circle");
+    base.setAttribute("r", r); base.setAttribute("class", "anillo"); svg.appendChild(base);
+    const luz = document.createElementNS(NS, "circle");
+    luz.setAttribute("r", r); luz.setAttribute("class", "luz"); luz.setAttribute("stroke", colores[i]);
+    luz.setAttribute("transform", "rotate(-90)"); svg.appendChild(luz);
+    const L = 2 * Math.PI * r;
+    gsap.set(luz, { strokeDasharray: L, strokeDashoffset: L });
+    const h = document.createElement("div");
+    h.className = "hito" + (grande ? " grande" : "");
+    h.innerHTML = `<div class="n" style="background:${colores[i]}">${i + 1}</div><div class="f">${f}</div><div class="t">${t}</div>`;
+    lista.appendChild(h);
+    const t0 = .5 + i * .85;
+    tl.to(luz, { strokeDashoffset: 0, duration: .6, ease: "power2.inOut" }, t0)
+      .fromTo(h, { x: 50, opacity: 0 }, { x: 0, opacity: 1, duration: .35, ease: "back.out(2)" }, t0 + .1);
+  });
+  tl.fromTo("#gnomo", { scale: 0, y: 60 }, { scale: 1, y: 0, duration: .45, ease: "back.out(3)" }, .5 + 8 * .85)
+    .to("#gnomo", { y: -24, duration: .15, yoyo: true, repeat: 3, ease: "sine.inOut" }, .5 + 8 * .85 + .5);
+  window.__timelines = window.__timelines || {};
+  window.__timelines["mg07_roadmap"] = tl;
+</script>
+</body>
+</html>

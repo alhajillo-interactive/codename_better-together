@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<script src="assets/gsap.min.js"></script>
+<link rel="stylesheet" href="assets/estilo.css" />
+<style>
+  #caja { left: 200px; top: 200px; width: 1520px; }
+  #area { position: relative; flex: 1; }
+  .bar { position: absolute; width: 136px; border: 6px solid var(--tinta); border-radius: 10px; transform-origin: 50% 0; }
+  .bar.total { background: var(--miel); transform-origin: 50% 100%; }
+  .bar.final { background: var(--hoja); }
+  .bar.resta { background: rgba(184,66,58,.16); border-style: dashed; border-color: var(--rojo); }
+  .val { position: absolute; width: 200px; text-align: center; font-size: 42px; }
+  .val.neg { color: var(--rojo); }
+  .lab { position: absolute; width: 200px; text-align: center; font-size: 24px; line-height: 1.1; }
+  #base { position: absolute; left: 0; right: 0; height: 6px; background: var(--tinta); border-radius: 3px; }
+</style>
+</head>
+<body>
+<div class="stage" id="root" data-composition-id="mg05a_cascada" data-start="0" data-duration="7" data-width="1920" data-height="1080" data-fps="30">
+  <div class="cab clip" data-start="0" data-duration="7">
+    <div class="kicker">Business model · premium with a friend pass</div>
+    <div class="titulo">From US$9.99 to about US$3 net per copy</div>
+  </div>
+  <div id="caja" class="marco pergamino clip" data-start="0" data-duration="7"><div class="dentro"><div id="area"><div id="base"></div></div></div></div>
+  <div class="fuente clip" data-start="0" data-duration="7">Estimate: Alhajillo business annex, Dec 2026 · typical publisher split (PC Gamer) · regional pricing (SteamDB)</div>
+</div>
+<script>
+  const pasos = [
+    ["Price", 9.99, "total"], ["Steam 30%", -3.0], ["Regional prices, refunds and taxes", -2.0],
+    ["Publisher", -1.8], ["Photon (servers)", -0.2], ["Left for the studio", 2.99, "final"]
+  ];
+  /* area ≈ 1216 × 538 px: values above, bars, base, labels below */
+  const area = document.getElementById("area"), K = 34, BASE = 410, PASO = 206, X0 = 20;
+  document.getElementById("base").style.top = BASE + "px";
+  const fmt = (v) => (v < 0 ? "−" : "") + Math.abs(v).toFixed(2);
+  const tl = gsap.timeline({ paused: true });
+  tl.fromTo(".cab", { y: -30, opacity: 0 }, { y: 0, opacity: 1, duration: .4 }, 0)
+    .fromTo("#caja", { scale: .92, opacity: 0 }, { scale: 1, opacity: 1, duration: .4, ease: "back.out(2)" }, .2);
+  let tope = 0;
+  pasos.forEach(([nombre, v, tipo], i) => {
+    const x = X0 + i * PASO;
+    let top, h;
+    if (tipo) { h = v * K; top = BASE - h; tope = v; } else { h = -v * K; top = BASE - tope * K; tope += v; }
+    const bar = document.createElement("div");
+    bar.className = "bar " + (tipo === "total" ? "total" : tipo === "final" ? "total final" : "resta");
+    Object.assign(bar.style, { left: x + "px", top: top + "px", height: Math.max(h, 8) + "px" });
+    const val = document.createElement("div");
+    val.className = "val num" + (v < 0 ? " neg" : "");
+    val.textContent = fmt(v);
+    Object.assign(val.style, { left: (x - 32) + "px", top: (top - 54) + "px" });
+    const lab = document.createElement("div");
+    lab.className = "lab"; lab.textContent = nombre;
+    Object.assign(lab.style, { left: (x - 32) + "px", top: (BASE + 20) + "px" });
+    area.append(bar, val, lab);
+    const t = .7 + i * .7;
+    tl.fromTo(bar, { scaleY: 0 }, { scaleY: 1, duration: .4, ease: "back.out(1.8)" }, t)
+      .fromTo([val, lab], { opacity: 0, y: 14 }, { opacity: 1, y: 0, duration: .25 }, t + .15);
+  });
+  window.__timelines = window.__timelines || {};
+  window.__timelines["mg05a_cascada"] = tl;
+</script>
+</body>
+</html>

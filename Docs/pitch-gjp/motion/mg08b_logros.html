@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<script src="assets/gsap.min.js"></script>
+<link rel="stylesheet" href="assets/estilo.css" />
+<style>
+  #rongu { left: 96px; top: 200px; width: 960px; }
+  #rongu .dentro { justify-content: center; }
+  #rongu .et { font-size: 24px; margin-top: 10px; } #rongu .lead { font-size: 64px; color: var(--rojo); }
+  #rongu .d { font-size: 30px; margin-bottom: 18px; }
+  #premios { display: flex; flex-wrap: wrap; gap: 6px 14px; }
+  #premios .pill { font-size: 30px; }
+  #otros { position: absolute; left: 1110px; top: 250px; display: flex; flex-direction: column; gap: 34px; align-items: flex-start; }
+  #otros .etiqueta { font-size: 38px; }
+  #otros .etiqueta small { font-size: 26px; color: var(--miel); }
+  #lema { position: absolute; left: 1110px; right: 96px; top: 790px; font-size: 46px; }
+</style>
+</head>
+<body>
+<div class="stage" id="root" data-composition-id="mg08b_logros" data-start="0" data-duration="10" data-width="1920" data-height="1080" data-fps="30">
+  <div class="cab clip" data-start="0" data-duration="10">
+    <div class="kicker">Track record</div>
+    <div class="titulo">We've done it before</div>
+  </div>
+  <div id="rongu" class="marco piedra clip" data-start="0" data-duration="10"><div class="dentro">
+    <div class="et">Game Jam Plus 2025-26 world final</div>
+    <div class="lead">Rongú</div>
+    <div class="d">4 awards</div>
+    <div id="premios">
+      <div class="pill oro">1st · Best LATAM Game</div>
+      <div class="pill">2nd · Game of the Year</div>
+      <div class="pill">Best Audio</div>
+      <div class="pill oro">Best Pitch</div>
+    </div>
+  </div></div>
+  <div id="otros" class="clip" data-start="0" data-duration="10">
+    <div class="etiqueta">2× GJ+ finalists</div>
+    <div class="etiqueta">Supaykuna <small>Pixelatl official selection</small></div>
+    <div class="etiqueta">2 ICCA grants</div>
+    <div class="etiqueta">Capybara Cozy Club <small>on Google Play</small></div>
+  </div>
+  <div id="lema" class="sobre clip" data-start="0" data-duration="10">A team that <b>finishes and ships</b> its games</div>
+  <div class="fuente clip" data-start="0" data-duration="10">Source: official Game Jam Plus 2025-26 results, Pixelatl, ICCA and Google Play</div>
+</div>
+<script>
+  const tl = gsap.timeline({ paused: true });
+  tl.fromTo(".cab", { y: -40, opacity: 0 }, { y: 0, opacity: 1, duration: .4 }, 0)
+    .fromTo("#rongu", { scale: .85, opacity: 0 }, { scale: 1, opacity: 1, duration: .45, ease: "back.out(2)" }, .3)
+    .fromTo("#premios .pill", { scale: 0, rotation: -6 }, { scale: 1, rotation: 0, duration: .35, ease: "back.out(3)", stagger: .35 }, 1.0)
+    .fromTo("#otros .etiqueta", { x: 80, opacity: 0 }, { x: 0, opacity: 1, duration: .35, ease: "back.out(2)", stagger: .5 }, 3.0)
+    .fromTo("#lema", { y: 30, opacity: 0 }, { y: 0, opacity: 1, duration: .4 }, 5.6);
+  window.__timelines = window.__timelines || {};
+  window.__timelines["mg08b_logros"] = tl;
+</script>
+</body>
+</html>

@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<script src="assets/gsap.min.js"></script>
+<link rel="stylesheet" href="assets/estilo.css" />
+<style>
+  .polaroid { position: absolute; background: #FFF8EC; padding: 14px 14px 58px; border-radius: 6px;
+    box-shadow: 0 14px 0 rgba(0,0,0,.35); border: 5px solid var(--tinta); }
+  .polaroid img { display: block; width: 100%; height: 100%; object-fit: cover; border-radius: 3px; }
+  .polaroid span { position: absolute; left: 0; right: 0; bottom: 8px; text-align: center; font-size: 30px; color: var(--tinta); }
+  #f1 { left: 110px; top: 236px; width: 380px; height: 560px; transform: rotate(-4deg); }
+  #f1 img { object-position: 50% 62%; }
+  #f2 { left: 480px; top: 270px; width: 380px; height: 560px; transform: rotate(3.5deg); }
+  #f2 img { object-position: 50% 55%; }
+  #areas { left: 920px; top: 222px; width: 904px; }
+  #areas .dentro { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 26px; align-content: center; }
+  .area .et { font-size: 24px; }
+  .area div:last-child { font-size: 26px; line-height: 1.12; }
+  #sellos { position: absolute; left: 920px; top: 712px; width: 904px; display: flex; gap: 14px 16px; flex-wrap: wrap; }
+  #sellos .pill { font-size: 26px; padding: 2px 16px; }
+</style>
+</head>
+<body>
+<div class="stage" id="root" data-composition-id="mg08_equipo" data-start="0" data-duration="7" data-width="1920" data-height="1080" data-fps="30">
+  <div class="cab clip" data-start="0" data-duration="7">
+    <div class="kicker">The team · Quito, Ecuador</div>
+    <div class="titulo">Alhajillo: 14 people, since 2020</div>
+  </div>
+  <div id="f1" class="polaroid clip" data-start="0" data-duration="7"><img src="assets/equipo/podio.jpg"><span>On the podium!</span></div>
+  <div id="f2" class="polaroid clip" data-start="0" data-duration="7"><img src="assets/equipo/jam.jpg"><span>Mid-jam</span></div>
+  <div id="areas" class="marco pergamino clip" data-start="0" data-duration="7">
+    <div class="dentro">
+      <div class="area"><div class="et">Production</div><div>Bryan Flores</div></div>
+      <div class="area"><div class="et">Narrative</div><div>Nicolay Barreno</div></div>
+      <div class="area"><div class="et">Programming</div><div>Ismael Larrea · Alejandro Salazar · David Pilatasig</div></div>
+      <div class="area"><div class="et">Audio</div><div>Mateo Godoy</div></div>
+      <div class="area"><div class="et">Art</div><div>Serghy Castillo · Alysson Avila · Marlon Coral Guzmán · Sara Piedra · Luis Domínguez</div></div>
+      <div class="area"><div class="et">Team</div><div>Deivis Quispe · Harry Padilla</div></div>
+    </div>
+  </div>
+  <div id="sellos" class="clip" data-start="0" data-duration="7">
+    <div class="pill oro">GJ+ 25-26: Best LATAM Game</div>
+    <div class="pill oro">Best Pitch</div>
+    <div class="pill">2nd Game of the Year · Best Audio</div>
+    <div class="pill lila">Pixelatl</div>
+    <div class="pill lila">2 ICCA grants</div>
+    <div class="pill lila">The Jam @ GDC 2027</div>
+  </div>
+</div>
+<script>
+  const tl = gsap.timeline({ paused: true });
+  tl.fromTo(".cab", { y: -30, opacity: 0 }, { y: 0, opacity: 1, duration: .4 }, 0)
+    .fromTo("#f1", { y: 160, opacity: 0 }, { y: 0, opacity: 1, duration: .45, ease: "back.out(2)" }, .2)
+    .fromTo("#f2", { y: 160, opacity: 0 }, { y: 0, opacity: 1, duration: .45, ease: "back.out(2)" }, .45)
+    .fromTo("#areas", { x: 60, opacity: 0 }, { x: 0, opacity: 1, duration: .4, ease: "back.out(2)" }, .4)
+    .fromTo(".area", { y: 20, opacity: 0 }, { y: 0, opacity: 1, duration: .3, stagger: .15 }, .7)
+    .fromTo("#sellos .pill", { scale: 0, rotation: -10 }, { scale: 1, rotation: 0, duration: .3, ease: "back.out(3)", stagger: .2 }, 2.2);
+  window.__timelines = window.__timelines || {};
+  window.__timelines["mg08_equipo"] = tl;
+</script>
+</body>
+</html>

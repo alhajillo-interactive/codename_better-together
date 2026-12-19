@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<script src="assets/gsap.min.js"></script>
+<link rel="stylesheet" href="assets/estilo.css" />
+<style>
+  .hoja { top: 235px; width: 846px; }
+  #quien { left: 96px; } #como { left: 978px; }
+  .dentro .et { margin-bottom: 14px; }
+  .item { font-size: 32px; line-height: 1.12; display: flex; gap: 14px; align-items: baseline; margin-bottom: 8px; }
+  .item b { font-weight: normal; color: var(--rojo); font-size: 42px; min-width: 130px; flex: 0 0 130px; }
+  .item i { font-style: normal; color: var(--hoja-osc); }
+  #gn1 { left: 140px; top: 735px; height: 150px; } #gn2 { left: 1660px; top: 735px; height: 150px; }
+  #lema { position: absolute; left: 330px; right: 330px; top: 790px; text-align: center; font-size: 46px; }
+</style>
+</head>
+<body>
+<div class="stage" id="root" data-composition-id="mg04c_publico" data-start="0" data-duration="11" data-width="1920" data-height="1080" data-fps="30">
+  <div class="cab clip" data-start="0" data-duration="11">
+    <div class="kicker">Target audience</div>
+    <div class="titulo">Made to play in a group… and to watch live</div>
+  </div>
+  <div id="quien" class="hoja marco pergamino clip" data-start="0" data-duration="11"><div class="dentro">
+    <div class="et">Who buys it</div>
+    <div class="item"><b>4</b><span> friends per match, online</span></div>
+    <div class="item"><b>26–28</b><span> years old on average</span></div>
+    <div class="item"><b>⏰</b><span> syncing schedules matters more than price</span></div>
+    <div class="item"><b>7.4%</b><span> mostly play against others: party games win there</span></div>
+  </div></div>
+  <div id="como" class="hoja marco pergamino clip" data-start="0" data-duration="11"><div class="dentro">
+    <div class="et">How they play co-op</div>
+    <div class="item"><b>37%</b><span> always with the same group → <i>friend pass</i></span></div>
+    <div class="item"><b>25.9%</b><span> with strangers → <i>public lobbies and bots</i></span></div>
+    <div class="item"><b>▶</b><span> streamers → <i>moments made for clips</i></span></div>
+  </div></div>
+  <img id="gn1" class="gnomo clip" src="assets/ui/RedGnome.png" data-start="0" data-duration="11" />
+  <img id="gn2" class="gnomo clip" src="assets/ui/BlueGnome.png" data-start="0" data-duration="11" />
+  <div id="lema" class="sobre clip" data-start="0" data-duration="11">Every kind of player gets <b>an answer in the design</b></div>
+  <div class="fuente clip" data-start="0" data-duration="11">Source: GameDiscoverCo, how Steam fans play co-op (Nov 2026) · Alhajillo market study, Dec 2026</div>
+</div>
+<script>
+  const tl = gsap.timeline({ paused: true });
+  tl.fromTo(".cab", { y: -40, opacity: 0 }, { y: 0, opacity: 1, duration: .4 }, 0)
+    .fromTo("#quien", { x: -80, opacity: 0 }, { x: 0, opacity: 1, duration: .45, ease: "back.out(2)" }, .3)
+    .fromTo("#quien .item", { x: -30, opacity: 0 }, { x: 0, opacity: 1, duration: .3, stagger: .45 }, .8)
+    .fromTo("#como", { x: 80, opacity: 0 }, { x: 0, opacity: 1, duration: .45, ease: "back.out(2)" }, 3.0)
+    .fromTo("#como .item", { x: 30, opacity: 0 }, { x: 0, opacity: 1, duration: .3, stagger: .6 }, 3.5)
+    .fromTo(".gnomo", { y: 80, opacity: 0 }, { y: 0, opacity: 1, duration: .4, ease: "back.out(3)", stagger: .2 }, 5.6)
+    .fromTo("#lema", { y: 30, opacity: 0 }, { y: 0, opacity: 1, duration: .4 }, 5.9);
+  window.__timelines = window.__timelines || {};
+  window.__timelines["mg04c_publico"] = tl;
+</script>
+</body>
+</html>

@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="UTF-8" />
+<script src="assets/gsap.min.js"></script>
+<link rel="stylesheet" href="assets/estilo.css" />
+<style>
+  #logo { position: absolute; left: 0; right: 0; top: 330px; text-align: center; }
+  .linea { display: block; font-size: 210px; line-height: .9; color: var(--miel);
+    -webkit-text-stroke: 10px var(--tinta); paint-order: stroke fill;
+    text-shadow: 14px 14px 0 var(--magenta); }
+  .linea.dos { color: var(--menta); text-shadow: 14px 14px 0 var(--teal); }
+  .letra { display: inline-block; transform-origin: 50% 100%; }
+  #gorro { position: absolute; left: 1395px; top: 205px; width: 0; height: 0;
+    border-left: 70px solid transparent; border-right: 70px solid transparent;
+    border-bottom: 150px solid var(--rojo); filter: drop-shadow(8px 8px 0 var(--tinta)); transform-origin: 50% 100%; }
+  #sub { position: absolute; left: 0; right: 0; top: 820px; text-align: center; font-size: 44px; color: var(--tinta); }
+</style>
+</head>
+<body>
+<div class="stage" id="root" data-composition-id="mg01_titulo" data-start="0" data-duration="3.5" data-width="1920" data-height="1080" data-fps="30">
+  <div id="logo" class="clip" data-start="0" data-duration="3.5">
+    <span class="linea uno" id="l1"></span>
+    <span class="linea dos" id="l2"></span>
+  </div>
+  <div id="gorro" class="clip" data-start="0" data-duration="3.5"></div>
+  <div id="sub" class="clip" data-start="0" data-duration="3.5">Un juego cooperativo de travesuras</div>
+</div>
+<script>
+  // Split words into letters so each one "sprouts" like a mushroom.
+  function brotar(el, txt) { el.innerHTML = [...txt].map(c => c === " " ? " " : `<span class="letra">${c}</span>`).join(""); }
+  brotar(document.getElementById("l1"), "GnoMore");
+  brotar(document.getElementById("l2"), "Campers");
+  const tl = gsap.timeline({ paused: true });
+  tl.fromTo("#l1 .letra", { scaleY: 0, y: 40 }, { scaleY: 1, y: 0, duration: .45, ease: "back.out(3)", stagger: .05 }, .1)
+    .fromTo("#l2 .letra", { scaleY: 0, y: 40 }, { scaleY: 1, y: 0, duration: .45, ease: "back.out(3)", stagger: .05 }, .45)
+    .fromTo("#gorro", { scale: 0, rotation: -30 }, { scale: 1, rotation: 12, duration: .5, ease: "back.out(4)" }, 1.0)
+    .fromTo("#sub", { opacity: 0, y: 20 }, { opacity: 1, y: 0, duration: .4, ease: "power2.out" }, 1.3)
+    .to("#logo", { scale: 1.04, duration: 2, ease: "sine.inOut" }, 1.4);
+  window.__timelines = window.__timelines || {};
+  window.__timelines["mg01_titulo"] = tl;
+</script>
+</body>
+</html>

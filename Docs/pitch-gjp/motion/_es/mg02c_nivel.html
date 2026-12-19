@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="UTF-8" />
+<script src="assets/gsap.min.js"></script>
+<link rel="stylesheet" href="assets/estilo.css" />
+<style>
+  .paso { top: 430px; width: 410px; }
+  #p1 { left: 96px; } #p2 { left: 536px; } #p3 { left: 976px; } #p4 { left: 1416px; }
+  .paso .dentro { justify-content: center; text-align: center; }
+  .paso .n { font-size: 30px; color: var(--rojo); letter-spacing: .04em; }
+  .paso .t { font-size: 34px; line-height: 1.05; }
+  .cara { position: absolute; top: 250px; height: 170px; }
+  #c1 { left: 214px; } #c2 { left: 640px; } #c3 { left: 1090px; } #c4 { left: 1530px; }
+  .flecha { position: absolute; top: 540px; font-size: 64px; color: var(--miel); -webkit-text-stroke: 8px var(--tinta); paint-order: stroke fill; }
+  #f1 { left: 500px; } #f2 { left: 940px; } #f3 { left: 1380px; }
+  #lema { position: absolute; left: 96px; right: 96px; top: 830px; text-align: center; font-size: 48px; }
+</style>
+</head>
+<body>
+<div class="stage" id="root" data-composition-id="mg02c_nivel" data-start="0" data-duration="9" data-width="1920" data-height="1080" data-fps="30">
+  <div class="cab clip" data-start="0" data-duration="9">
+    <div class="kicker">Cómo se juega un nivel</div>
+    <div class="titulo">Travesura a travesura</div>
+  </div>
+  <img id="c1" class="cara gnomo clip" src="assets/ui/RedGnome.png" data-start="0" data-duration="9" />
+  <img id="c2" class="cara gnomo clip" src="assets/ui/BlueGnome.png" data-start="0" data-duration="9" />
+  <img id="c3" class="cara gnomo clip" src="assets/ui/CampistaEnojado.png" data-start="0" data-duration="9" />
+  <img id="c4" class="cara gnomo clip" src="assets/ui/CampistaFurioso.png" data-start="0" data-duration="9" />
+  <div id="p1" class="paso marco piedra clip" data-start="0" data-duration="9"><div class="dentro"><div class="n">1 · EXPLORAR</div><div class="t">Un campamento nuevo en cada nivel</div></div></div>
+  <div id="p2" class="paso marco piedra clip" data-start="0" data-duration="9"><div class="dentro"><div class="n">2 · COORDINAR</div><div class="t">Lanzar, distraer, robar la miel</div></div></div>
+  <div id="p3" class="paso marco piedra clip" data-start="0" data-duration="9"><div class="dentro"><div class="n">3 · ESQUIVAR</div><div class="t">El campista persigue y patea gnomos</div></div></div>
+  <div id="p4" class="paso marco piedra clip" data-start="0" data-duration="9"><div class="dentro"><div class="n">4 · ¡ESTALLA!</div><div class="t">Su ira revienta: siguiente nivel</div></div></div>
+  <div id="f1" class="flecha clip" data-start="0" data-duration="9">›</div>
+  <div id="f2" class="flecha clip" data-start="0" data-duration="9">›</div>
+  <div id="f3" class="flecha clip" data-start="0" data-duration="9">›</div>
+  <div id="lema" class="sobre clip" data-start="0" data-duration="9">Cada nivel nuevo es <b>una excusa para volver con el grupo</b></div>
+  <div class="fuente clip" data-start="0" data-duration="9">Diseño de la campaña, dic 2026 · lanzamiento con 3–4 niveles; el Capítulo 1 (~10 niveles) llega en actualizaciones</div>
+</div>
+<script>
+  const tl = gsap.timeline({ paused: true });
+  tl.fromTo(".cab", { y: -40, opacity: 0 }, { y: 0, opacity: 1, duration: .4 }, 0);
+  ["1", "2", "3", "4"].forEach((k, i) => {
+    const t = .4 + i * .9;
+    tl.fromTo("#p" + k, { y: 120, opacity: 0 }, { y: 0, opacity: 1, duration: .45, ease: "back.out(2)" }, t)
+      .fromTo("#c" + k, { y: 60, scale: .6, opacity: 0 }, { y: 0, scale: 1, opacity: 1, duration: .4, ease: "back.out(3)" }, t + .15);
+    if (i < 3) tl.fromTo("#f" + k, { x: -20, opacity: 0 }, { x: 0, opacity: 1, duration: .3 }, t + .6);
+  });
+  tl.to("#c4", { rotation: 8, yoyo: true, repeat: 5, duration: .08 }, 3.6)
+    .fromTo("#lema", { y: 30, opacity: 0 }, { y: 0, opacity: 1, duration: .4 }, 4.6);
+  window.__timelines = window.__timelines || {};
+  window.__timelines["mg02c_nivel"] = tl;
+</script>
+</body>
+</html>

@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="UTF-8" />
+<script src="assets/gsap.min.js"></script>
+<link rel="stylesheet" href="assets/estilo.css" />
+<style>
+  .esc { position: absolute; bottom: 104px; width: 540px; text-align: center; }
+  #e1 { left: 96px; } #e2 { left: 690px; } #e3 { left: 1284px; }
+  .frasco { position: relative; margin: 0 auto; width: 290px; border: 8px solid var(--tinta); border-top-width: 0;
+    border-radius: 30px 30px 70px 70px; background: rgba(255,244,222,.16); overflow: hidden; box-shadow: 0 12px 0 var(--sombra); }
+  .tapa { width: 326px; height: 46px; margin: 0 auto -4px; background: var(--miel-osc); border: 8px solid var(--tinta); border-radius: 14px; position: relative; z-index: 2; }
+  .miel { position: absolute; left: 0; right: 0; bottom: 0; height: 100%; transform-origin: 50% 100%;
+    background: linear-gradient(180deg, #ffd86a, var(--miel) 40%, var(--miel-osc)); }
+  .monto { position: absolute; left: 0; right: 0; top: 42%; font-size: 52px; color: var(--papel2);
+    -webkit-text-stroke: 10px var(--tinta); paint-order: stroke fill; }
+  .nombre { font-size: 50px; margin-top: 22px; }
+  .det { font-size: 28px; line-height: 1.2; margin: 4px auto 0; width: 470px; color: var(--papel2);
+    -webkit-text-stroke: 5px var(--tinta); paint-order: stroke fill; }
+  .esc .pill { margin-top: 16px; font-size: 30px; }
+  .propia { position: absolute; left: 50%; top: -86px; z-index: 3; font-size: 32px; }
+</style>
+</head>
+<body>
+<div class="stage" id="root" data-composition-id="mg06_presupuesto" data-start="0" data-duration="7" data-width="1920" data-height="1080" data-fps="30">
+  <div class="cab clip" data-start="0" data-duration="7">
+    <div class="kicker">Presupuesto · 3 escenarios</div>
+    <div class="titulo">Rápido, barato y rentable</div>
+  </div>
+  <div class="esc clip" id="e1" data-start="0" data-duration="7">
+    <div class="propia etiqueta">Inversión propia</div>
+    <div class="tapa"></div><div class="frasco" style="height:240px"><div class="miel"></div><div class="monto num">US$19.500</div></div>
+    <div class="nombre sobre">Mínimo viable</div>
+    <div class="det">5 meses · 3–4 niveles · bots, salas públicas, pase de amigo · EN/ES</div>
+    <div class="pill">Equilibrio: 6.500 copias</div>
+  </div>
+  <div class="esc clip" id="e2" data-start="0" data-duration="7">
+    <div class="tapa"></div><div class="frasco" style="height:310px"><div class="miel"></div><div class="monto num">US$35.800</div></div>
+    <div class="nombre sobre">Ideal</div>
+    <div class="det">7 meses · 6 niveles · + portugués y chino</div>
+    <div class="pill">Equilibrio: 11.900 copias</div>
+  </div>
+  <div class="esc clip" id="e3" data-start="0" data-duration="7">
+    <div class="tapa"></div><div class="frasco" style="height:400px"><div class="miel"></div><div class="monto num">US$65.100</div></div>
+    <div class="nombre sobre">Máximo</div>
+    <div class="det">9 meses · Capítulo 1 (~10 niveles) · 6 idiomas · una consola</div>
+    <div class="pill">Equilibrio: 21.700 copias</div>
+  </div>
+  <div class="fuente clip" data-start="0" data-duration="7">Núcleo de 5 personas a US$500/mes + 9 por obra + servidores, legal, marketing y 10 % de contingencia. Equilibrio a ~US$3 netos por copia.</div>
+</div>
+<script>
+  const tl = gsap.timeline({ paused: true });
+  tl.fromTo(".cab", { y: -30, opacity: 0 }, { y: 0, opacity: 1, duration: .4 }, 0)
+    .fromTo(".esc", { y: 80, opacity: 0 }, { y: 0, opacity: 1, duration: .45, ease: "back.out(2)", stagger: .25 }, .3)
+    .fromTo(".miel", { scaleY: 0 }, { scaleY: 1, duration: 1.1, ease: "power2.inOut", stagger: .4 }, 1.0)
+    .fromTo(".monto", { opacity: 0 }, { opacity: 1, duration: .3, stagger: .4 }, 1.6)
+    .fromTo(".propia", { xPercent: -50, rotation: -5, scale: 0 }, { xPercent: -50, rotation: -5, scale: 1, duration: .35, ease: "back.out(4)" }, 3.2)
+    .fromTo(".esc .pill", { scale: 0 }, { scale: 1, duration: .3, ease: "back.out(3)", stagger: .2 }, 3.6);
+  window.__timelines = window.__timelines || {};
+  window.__timelines["mg06_presupuesto"] = tl;
+</script>
+</body>
+</html>
