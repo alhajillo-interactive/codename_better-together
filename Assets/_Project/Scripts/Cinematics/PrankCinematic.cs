@@ -314,6 +314,7 @@ namespace BetterTogether.Cinematics
             scaler.matchWidthOrHeight = 0.5f;
 
             var root = (RectTransform)_overlay.transform;
+            BuildHoneyLens(root); // First, so the bars, the stamp and the fade stay on top of the honey.
             _barTop = Bar("BarraArriba", root, 1f);
             _barBottom = Bar("BarraAbajo", root, 0f);
 
@@ -722,6 +723,7 @@ namespace BetterTogether.Cinematics
             if (_stampText != null)
                 _stampText.enabled = false;
             _stampAt = -1f;
+            EndHoneyMask();
             if (_overlay != null)
                 _overlay.SetActive(false);
             var wasRunning = _running != null;

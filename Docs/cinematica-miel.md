@@ -41,7 +41,7 @@ Pedido de Bryan: "quiero que la cara esté llena de miel ... cubierta por una ca
 
 - `PrankCinematic.HoneyCoat.cs` + shader `Resources/Shaders/HoneyCoat.shader` (GnoMore/HoneyCoat): desde el splat, los mismos meshes del campista se dibujan otra vez encima con una capa ámbar brillante, un poco separada de la piel, solo dentro de una bola alrededor de la cara que crece desde el splat y chorrea hacia abajo. No toca sus materiales.
 - Se va (fundido) cuando termina la cinemática, así que si la partida sigue ya no la tiene. Las gotas sueltas de antes siguen encima.
-- Inspector del componente `PrankCinematic`, sección **Honey coat on his face**: `Honey Coat` (activar), `Coat Color`, `Coat Opacity` (0,82), `Coat Radius` (0,17 m), `Coat Depth`, `Coat Spread Seconds`, `Coat Front Bias`, `Coat Drip`, `Coat Gloss`, `Coat Thickness`, `Coat Fade Seconds`.
+- Inspector: ver la sección «Cara llena de miel, entrega 1 (19 dic 2026)» más abajo (los valores de este apartado ya no aplican).
 
 ### Lo que falta (assets)
 
@@ -92,3 +92,38 @@ Saltar (Espacio, Enter, A o Start en mando) se permite desde 1,2 s: fundido cort
 ## Fin de la cinemática
 
 `PrankCinematic.OnPrankCinematicFinished` (evento estático `Action<TrapKind>`): se lanza en cada peer cuando la cámara y el control ya volvieron al jugador, también si se saltó. Si en ese peer la cinemática no puede reproducirse, se lanza enseguida, para que nada se quede esperando. La pantalla de victoria de los gnomos se engancha aquí (la hace otro hilo).
+
+## Todo naranja: miel en la pantalla, máscara y pulso ámbar (18 dic 2026)
+
+Pedido de Bryan (por voz): "en vez de verse la cara, se vea todo naranja como de miel". Código: `PrankCinematic.HoneyMask.cs` y el shader `Resources/Shaders/HoneyLens.shader` (GnoMore/HoneyLens). Todo es presentación local; no toca la red ni el reloj, y no mueve la cámara.
+
+Ajuste tras probarlo en Unity (Bryan, 18 dic): "la miel en la pantalla funciona bien, pero dura demasiado, quítale un segundito" → de 1,4 s a 0,5 s en el reloj de la miel (unos 0,7 s reales, porque la cámara lenta del golpe la estira). "Los ojos se ven superpuestos ... quita ese efecto" → quitados (código y shader `HoneyEyes`).
+
+| Desde el splat (reloj de la miel) | Qué se ve |
+|----------------|-----------|
+| 0 – 0,08 s | La miel cae sobre la pantalla desde el centro y la cubre entera, con borde de salpicadura. A la vez, pulso ámbar (tinte cálido, viñeta, colores un poco separados y lente abombado) |
+| 0,08 – 0,20 s | Pantalla toda naranja, con brillos y burbujas |
+| 0,20 – 0,50 s | La miel chorrea hacia abajo, cada vez más rápido y en columnas desparejas, y deja ver su cara con la capa de miel. El pulso baja a un 25 % |
+| 0,70 – 1,05 s | El pulso ámbar se va del todo |
+
+- **Capa de la cara** (`PrankCinematic.HoneyCoat.cs`): opacidad 82 % → 100 %, radio 0,17 → 0,26 m, profundidad 0,06 → 0,04, sesgo atrás 0,6 → 0,35, grosor 0,006 → 0,012, color un poco más naranja. Bryan la probó y todavía no da la cara llena de miel: hay una propuesta aparte, pendiente de su ejemplo.
+- **Miel en la pantalla**: una imagen a pantalla completa en el canvas de la cinemática, debajo de las barras, del sello y del fundido. Se apaga al saltar o al terminar.
+- **Pulso ámbar**: un Volume global creado en tiempo de ejecución (prioridad 100). Con "Reducir destellos" la separación de colores y el abombado bajan al 35 %.
+- **Inspector** (componente `PrankCinematic`, se crea en Play): secciones *Honey on the lens* y *Amber pulse (post-processing)*, además de *Honey coat on his face*.
+
+### Zumbido de las abejas al terminar (18 dic 2026)
+
+Bryan: "cuando termina la escena ... no se están quitando el sonido de las abejas". Las abejas siguen persiguiéndolo en el mundo hasta 14 s después del golpe (más de lo que dura la cinemática), y el zumbido es casi 2D, así que seguía sonando sobre la victoria de los gnomos. Ahora el zumbido es de la cinemática: cuando en esa pantalla termina, se salta (Espacio) o no se reproduce, baja a cero en 0,35 s y se detiene (`PrankCinematic.FadeBuzzOut`). Al saltar, baja junto con el fundido a negro. Las abejas se siguen viendo hasta irse.
+
+## Cara llena de miel, entrega 1 (19 dic 2026)
+
+Bryan mandó una imagen de referencia (en la carpeta del canal: `gnomore-codigo/referencia-cara-miel.png`; los ojos superpuestos de esa imagen son el efecto viejo y no van) y aprobó la propuesta (sección 12 del documento de implementación). Esta es la primera de tres entregas.
+
+- **Shader nuevo** (`Resources/Shaders/HoneyCoat.shader`): miel casi opaca (0,9), de amarillo donde es fina a ámbar oscuro donde es gruesa, con luz del cielo (SampleSH) y un brillo propio para que no se apague con la luz morada del bosque. Brillos blancos fijos respecto a la cámara (no al sol), un borde ondulado y nítido con un labio más oscuro y más grueso, y superficie mojada (normal con ruido). Un pase previo de profundidad evita que se mezclen dos capas donde la malla se superpone.
+- **Zona recortada**: ya no es una bola. Se mide al empezar sobre sus gafas (`lentes`): va del borde de arriba de las gafas + 3 cm (la gorra queda limpia) hasta 17 cm por debajo de los ojos (la barba), con goterones en el borde de abajo; de ancho, 1,2 veces las gafas; nada más de 6 cm detrás de las gafas (sin orejas ni nuca). El marco va en el espacio del hueso de la cabeza, así que sigue la cabeza al correr.
+- **Gafas encima**: `lentes` y `RemolinoGafas` no se cubren.
+- **Bolas del golpe**: las 8 esferas del splat se encogen cuando se va la miel de la pantalla, así no tapan la capa ni las gafas.
+- **Inspector** (componente `PrankCinematic`, sección *Honey coat on his face*): `Coat Color Thin`, `Coat Color Thick`, `Coat Opacity`, `Coat Width`, `Coat Brow`, `Coat Chin`, `Coat Back`, `Coat Spread Seconds`, `Coat Drip`, `Coat Edge Noise`, `Coat Gloss`, `Coat Thickness`, `Coat Fade Seconds`.
+- **Para compararlo con la referencia**: pulsar L en Play y luego la pausa del editor cuando llegan las abejas (plano medio, unos 2 a 3 s).
+- **Pendiente (entregas 2 y 3)**: ríos de miel por la barba y goterones hasta el pecho; grumos (la nariz como bola); los dos hilos de miel con gotita sobre la frente (Bryan: "son restos de miel").
+- **Riesgo conocido**: si una mano pasa delante de la cara (brazos agitados al correr) se pinta de miel mientras está dentro de la zona.

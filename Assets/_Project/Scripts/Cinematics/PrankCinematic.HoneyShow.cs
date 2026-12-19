@@ -145,6 +145,8 @@ namespace BetterTogether.Cinematics
         private Vector3 _splashFrom;
         private bool _splashSet;
         private AudioSource _buzz;
+        private float _buzzOut = 1f;   // 1 while this screen plays the cinematic; eases to 0 once it is over or skipped.
+        private const float BuzzOutSeconds = 0.35f;
         private Material _ownHoney, _ownBody, _ownStripe, _ownWing;
         private Mesh _sphere, _quad;
 
@@ -186,11 +188,13 @@ namespace BetterTogether.Cinematics
             _beeSpin = 0f;
             _swarmSize = 0f;
             _stareCued = _boltCued = _dripCued = _squirtCued = false;
+            _buzzOut = 1f;
             _showOn = true;
             _showRoot.gameObject.SetActive(true);
             _fallingDrop.gameObject.SetActive(false);
             TakeBody(camper);
             BeginHoneyCoat(camper);
+            ResetHoneyMask();
 
             // The camera's side of his face (the close-up's planned angle; PrankCinematic.Run re-aims it at the angle it really
             // picks, AimHoney), so the honey covers what we see.
@@ -270,6 +274,7 @@ namespace BetterTogether.Cinematics
                 _showRoot.gameObject.SetActive(false);
             if (_buzz != null)
                 _buzz.Stop();
+            EndHoneyMask();
         }
 
         // His animator, his model (for the squash) and his arms (for the flailing), found once per show.
@@ -332,11 +337,32 @@ namespace BetterTogether.Cinematics
             UpdateSplash(sinceHit);
             var honeyOn = UpdateHoney(sinceHit);
             UpdateHoneyCoat(sinceHit, camper);
+            UpdateHoneyMask(sinceHit);
             UpdateDripFall(sinceHit);
+            FadeBuzzOut(dt);
             var beesOn = UpdateBees(sinceHit, now, real, dt);
             UpdateBeats(real, camper);
             if (!honeyOn && !beesOn && sinceHit > 0f)
                 StopHoneyShow();
+        }
+
+        // The bees go on chasing him in the world after the cinematic (up to _beeChaseSeconds), but their buzz is the cinematic's:
+        // once this screen is no longer playing it (it ended, was skipped, or never played here) the buzz fades out and stops, so
+        // it does not go on over the gnomes' win (Bryan, 2026-12-18: "cuando termina la escena ... no se están quitando el sonido
+        // de las abejas").
+        private void FadeBuzzOut(float dt)
+        {
+            // A skip fades it with the screen, not after.
+            if ((IsPlaying && !_skipped) || _buzz == null)
+                return;
+
+            _buzzOut = Mathf.MoveTowards(_buzzOut, 0f, dt / BuzzOutSeconds);
+            if (_buzzOut <= 0f)
+            {
+                _buzz.volume = 0f;
+                if (_buzz.isPlaying)
+                    _buzz.Stop();
+            }
         }
 
         // His body: slowed with the show in the hit-stop, squashed and wobbling at the hit, arms flailing while he runs. Each frame
@@ -491,10 +517,15 @@ namespace BetterTogether.Cinematics
                 return false;
             }
 
+            // The round blobs are the splat itself: once the coat covers his face (as the honey on the lens runs off) they shrink
+            // away, so they never hide the coat or his glasses, nor float off his face when the camera arcs round him.
+            var blobsKeep = _coatMaterial != null && _coatRenderers.Count > 0
+                ? 1f - PrankCinematicPlan.Progress(sinceHit, _lensCover + _lensHold, 0.3f)
+                : 1f;
             var diameter = _faceRadius * 1.15f;
             for (var i = 0; i < Blobs.Length; i++)
             {
-                var splat = PrankCinematicPlan.Splat((sinceHit - i * 0.025f) / _splatSeconds) * fade;
+                var splat = PrankCinematicPlan.Splat((sinceHit - i * 0.025f) / _splatSeconds) * fade * blobsKeep;
                 _blobs[i].position = _anchor.TransformPoint(_blobAnchor[i]);
                 // Flattened against the face a little, so it reads as a coat and not as balls.
                 _blobs[i].localScale = new Vector3(1.1f, 0.85f, 1f) * (Blobs[i].w * diameter * splat);
@@ -663,7 +694,7 @@ namespace BetterTogether.Cinematics
                 _swarmSize = Mathf.Lerp(_swarmSize, (float)arrived / count, PrankCinematicPlan.FollowFactor(dt, 4f));
                 var swell = any ? Mathf.Lerp(0.25f, 1f, _swarmSize) : 0f;
                 _buzz.transform.position = face;
-                _buzz.volume = _buzzVolume * swell * (leave > 0f ? 1f - leave : 1f);
+                _buzz.volume = _buzzVolume * swell * (leave > 0f ? 1f - leave : 1f) * _buzzOut;
                 var chase = real >= PrankCinematicPlan.ChaseStartSeconds ? 1f : 0f;
                 var pitch = Mathf.Lerp(1f, _buzzPitch.y, chase);
                 _buzz.pitch = Mathf.Lerp(pitch, _buzzPitch.x, stare);
@@ -805,6 +836,7 @@ namespace BetterTogether.Cinematics
         private void DestroyShowAssets()
         {
             DestroyHoneyCoat();
+            DestroyHoneyMask();
             if (_ownHoney != null)
                 Destroy(_ownHoney);
             if (_ownBody != null)
