@@ -7,7 +7,7 @@ using UnityEngine;
 namespace BetterTogether.Bot
 {
     /// <summary>
-    /// Act 1, after the honey break (Bryan, 2026-12-17): he spends up to five minutes at the bench trying to repair the engine. Only the
+    /// Act 1, after the honey break (Bryan, 2026-12-17): he spends up to three and a half minutes at the bench trying to repair the engine. Only the
     /// time he works at it counts (a throw, a gnome in sight or anything else that takes him away stops the clock). While he works at it
     /// nobody can pour the honey on it (<see cref="CarRepair.WindowOpen"/>): the gnomes have to lure him away first. Honey on the engine
     /// when he comes back: the usual short repair, and it blows. His time up with no honey on it: the engine is repaired and the honey
@@ -22,7 +22,7 @@ namespace BetterTogether.Bot
         [SerializeField] private bool _engineWork = true;
         [Tooltip("Longest he works on the engine at the bench (counted only while he works there). Past it the engine is repaired and the " +
                  "gnomes lose the honey prank.")]
-        [SerializeField, Min(5f)] private float _engineWorkSeconds = 300f;
+        [SerializeField, Min(5f)] private float _engineWorkSeconds = 210f;
         [Tooltip("Seconds of work left when he says the engine is nearly done (the gnomes' warning).")]
         [SerializeField, Min(0f)] private float _engineWarnSeconds = 30f;
 

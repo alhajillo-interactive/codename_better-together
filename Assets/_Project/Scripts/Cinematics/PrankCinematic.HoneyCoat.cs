@@ -134,7 +134,9 @@ namespace BetterTogether.Cinematics
             {
                 if (_coatMeasure == null)
                     _coatMeasure = new Mesh { name = "HoneyCoatMeasure" };
-                glasses.BakeMesh(_coatMeasure, true);
+                // Without useScale and with an unscaled matrix: his bones already carry the model's scale (x1.66), so useScale
+                // would shrink him and the face frame would land at his waist.
+                glasses.BakeMesh(_coatMeasure);
                 var t = glasses.transform;
                 var matrix = Matrix4x4.TRS(t.position, t.rotation, Vector3.one);
                 var vertices = _coatMeasure.vertices;
@@ -242,7 +244,7 @@ namespace BetterTogether.Cinematics
                     if (baked == _coatBaked.Count)
                         _coatBaked.Add(new Mesh { name = "HoneyCoatBaked" });
                     mesh = _coatBaked[baked++];
-                    skinned.BakeMesh(mesh, true);
+                    skinned.BakeMesh(mesh); // Unscaled, like the face frame: his bones already carry the model's scale.
                     matrix = Matrix4x4.TRS(t.position, t.rotation, Vector3.one);
                 }
                 else

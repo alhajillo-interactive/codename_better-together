@@ -517,7 +517,7 @@ MonoBehaviour:
   _beeChaseBack: 1.8
   _beeChaseTurn: 0.6
   _engineWork: 1
-  _engineWorkSeconds: 300
+  _engineWorkSeconds: 210
   _engineWarnSeconds: 30
   _escapeWindow: 1
   _escapeWindowSeconds: 4
@@ -567,7 +567,7 @@ MonoBehaviour:
   _stuckProgress: 0.35
   _approachPatience: 1.2
   _honeyBreak: 1
-  _honeyWatchSeconds: 300
+  _honeyWatchSeconds: 210
   _eatHoneySeconds: 3
   _honeyWarnSeconds: 30
   _honeyGuardRadius: 2.5
