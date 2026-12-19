@@ -98,6 +98,14 @@ namespace BetterTogether.Player
         [SerializeField] private SoundCue _mountSfx;
         [Tooltip("Heard by everyone, from where the gnome gets off.")]
         [SerializeField] private SoundCue _dismountSfx;
+        [Tooltip("Bot gnomes only (humans talk on the voice chat): its murmur when it climbs a tower. May be empty.")]
+        [SerializeField] private SoundCue _botTowerSfx;
+        [Tooltip("Bot gnomes only: its balancing mumbles now and then while it rides a tower. May be empty.")]
+        [SerializeField] private SoundCue _botBalanceSfx;
+        [Tooltip("Seconds between two balancing mumbles of a bot rider (random in this range).")]
+        [SerializeField] private Vector2 _botBalanceInterval = new(4f, 8f);
+        private float _nextBalance;
+        private bool IsBotVoice => _character != null && _character.IsBot;
 
         private const float MinSightHeight = 0.15f;
         private const float SightMargin = 0.02f;
@@ -528,8 +536,21 @@ namespace BetterTogether.Player
                 }
 
                 _mountSfx.PlayAt(transform.position);
+                if (IsBotVoice)
+                {
+                    _botTowerSfx.PlayAt(transform.position + Vector3.up * 0.5f);
+                    _nextBalance = Time.time + Random.Range(_botBalanceInterval.x, _botBalanceInterval.y);
+                }
+
                 if (!HasStateAuthority) // The owner starts its own blend when it climbs.
                     BeginClimbBlend(_lastFreePosition);
+            }
+
+            // A bot balancing on top of a tower mumbles now and then (from the replicated mount: every peer, late joiners too).
+            if (_botBalanceSfx != null && IsRiding && IsBotVoice && Time.time >= _nextBalance)
+            {
+                _nextBalance = Time.time + Random.Range(_botBalanceInterval.x, _botBalanceInterval.y);
+                _botBalanceSfx.PlayAt(transform.position + Vector3.up * 0.5f);
             }
         }
 

@@ -1,3 +1,4 @@
+using BetterTogether.Audio;
 using UnityEngine;
 
 namespace BetterTogether.Environment
@@ -14,12 +15,17 @@ namespace BetterTogether.Environment
         [SerializeField] private Vector3 _push;
         [Tooltip("Visual that squashes when used. Optional; defaults to this transform.")]
         [SerializeField] private Transform _visual;
+        [Tooltip("Spatial cue of the bounce (the mushroom's boing). May be empty.")]
+        [SerializeField] private SoundCue _popSfx;
+        [Tooltip("The gnome yells its jump while it flies (a big launch, not a small bounce). Only the gnome who flies hears it.")]
+        [SerializeField] private bool _yell;
 
         private Vector3 _baseScale;
         private float _popTime = -10f;
 
         public float Height => _height;
         public Vector3 Push => _push;
+        public bool Yell => _yell;
 
         private void Awake()
         {
@@ -29,7 +35,13 @@ namespace BetterTogether.Environment
         }
 
         /// <summary>Plays the squash-and-stretch of a launch.</summary>
-        public void Pop() => _popTime = Time.time;
+        /// <param name="withSound">The boing; only the player who bounces hears it (the others are allies).</param>
+        public void Pop(bool withSound = true)
+        {
+            _popTime = Time.time;
+            if (withSound)
+                _popSfx.PlayAt(_visual.position);
+        }
 
         private void LateUpdate()
         {

@@ -43,6 +43,8 @@ namespace BetterTogether.Audio
         [SerializeField, HideInInspector] private AudioSource[] _trackSources;
 
         private readonly List<AudioSource> _sfxSources = new();
+        // SFX sources playing a cue with a fade out (SoundCue.FadeOutAfter); few at a time, capacity reserved up front.
+        private readonly List<SfxFade> _fades = new(16);
         private AudioMixerGroup _sfxGroup;
         private TrackPlayer _music;
         private TrackPlayer _ambience;
@@ -246,12 +248,14 @@ namespace BetterTogether.Audio
                 return;
             _music.Tick(Time.unscaledDeltaTime);
             _ambience.Tick(Time.unscaledDeltaTime);
+            TickFades();
         }
 
         private void PlaySfxInternal(SoundCue cue, Vector3? position)
         {
             var source = GetFreeSfxSource();
             var spatial = cue.Spatial && position.HasValue;
+            StopFading(source);
 
             source.transform.position = spatial ? position.Value : transform.position;
             source.spatialBlend = spatial ? 1f : 0f;
@@ -260,6 +264,53 @@ namespace BetterTogether.Audio
             source.volume = cue.Volume;
             source.pitch = Random.Range(cue.PitchRange.x, cue.PitchRange.y);
             source.Play();
+
+            if (cue.FadeOutAfter > 0f)
+                _fades.Add(new SfxFade
+                {
+                    Source = source, Volume = cue.Volume, From = Time.unscaledTime + cue.FadeOutAfter,
+                    Duration = Mathf.Max(0.01f, cue.FadeOutTime),
+                });
+        }
+
+        // A reused source no longer belongs to the fade of its previous cue.
+        private void StopFading(AudioSource source)
+        {
+            for (var i = _fades.Count - 1; i >= 0; i--)
+            {
+                if (_fades[i].Source == source)
+                    _fades.RemoveAt(i);
+            }
+        }
+
+        private void TickFades()
+        {
+            var now = Time.unscaledTime;
+            for (var i = _fades.Count - 1; i >= 0; i--)
+            {
+                var fade = _fades[i];
+                if (fade.Source == null || !fade.Source.isPlaying)
+                {
+                    _fades.RemoveAt(i);
+                    continue;
+                }
+
+                var left = 1f - Mathf.Clamp01((now - fade.From) / fade.Duration);
+                fade.Source.volume = fade.Volume * left;
+                if (left > 0f)
+                    continue;
+
+                fade.Source.Stop();
+                _fades.RemoveAt(i);
+            }
+        }
+
+        private struct SfxFade
+        {
+            public AudioSource Source;
+            public float Volume;
+            public float From;
+            public float Duration;
         }
 
         private AudioSource GetFreeSfxSource()
@@ -330,6 +381,9 @@ namespace BetterTogether.Audio
             private float _level;
             private float _target;
             private float _trackVolume;
+            // The looping clip that follows an intro, or null.
+            private AudioClip _next;
+            private bool _nextLoop;
 
             public Channel(AudioSource source)
             {
@@ -341,8 +395,11 @@ namespace BetterTogether.Audio
 
             public void FadeIn(MusicTrack track)
             {
-                _source.clip = track.Clip;
-                _source.loop = track.Loop;
+                var intro = track.Intro != null;
+                _source.clip = intro ? track.Intro : track.Clip;
+                _source.loop = !intro && track.Loop;
+                _next = intro ? track.Clip : null;
+                _nextLoop = track.Loop;
                 _trackVolume = track.Volume;
                 _level = 0f;
                 _target = 1f;
@@ -350,12 +407,25 @@ namespace BetterTogether.Audio
                 _source.Play();
             }
 
-            public void FadeOut() => _target = 0f;
+            public void FadeOut()
+            {
+                _target = 0f;
+                _next = null;
+            }
 
             public void Tick(float step)
             {
                 if (!_source.isPlaying)
-                    return;
+                {
+                    // The intro ended while this channel is still wanted: the loop follows.
+                    if (_next == null || _target <= 0f)
+                        return;
+
+                    _source.clip = _next;
+                    _source.loop = _nextLoop;
+                    _next = null;
+                    _source.Play();
+                }
 
                 _level = Mathf.MoveTowards(_level, _target, step);
                 _source.volume = _level * _trackVolume;

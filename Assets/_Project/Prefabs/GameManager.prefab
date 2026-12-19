@@ -12,6 +12,7 @@ GameObject:
   - component: {fileID: 5815272859348726942}
   - component: {fileID: 2170243773456703935}
   - component: {fileID: 6512837046219844361}
+  - component: {fileID: 6695516996354218460}
   m_Layer: 0
   m_Name: GameManager
   m_TagString: Untagged
@@ -115,6 +116,8 @@ MonoBehaviour:
     distractMaxThreat: 0.3
     helpContextRadius: 3
     maxBotDistance: 45
+    keepOrderBelowThreat: 0.85
+    preemptCloserBy: 10
   _botMischief:
     enabled: 1
     maxThreat: 0.3
@@ -169,6 +172,10 @@ MonoBehaviour:
   _swarmSeconds: 6
   _missionDistanceMargin: 3
   _catchDistance: 3.5
+  _winOnBigPrank: 1
+  _winPrank: 1
+  _winPrankMinDelay: 1
+  _winPrankMaxWait: 25
   _travesuraDistance: 3.5
   _bombDistance: 3
   _travesuraPatience: 75
@@ -178,12 +185,14 @@ MonoBehaviour:
   _allowSoloStart: 0
   _autoStart: 0
   _botCamper: 0
+  _keepGnomesInPlace: 0
   _rotateCamper: 1
   _playableLobby: 0
+  _waitingRoom: 0
   _countdown: 3
   _matchDuration: 600
-  _disastersToWin: 3
   _repairSkyEnd: 0.8
+  _repairSkyEaseSeconds: 6
   _endScreen: 20
   _pointsDouse: 3
   _pointsFill: 1
@@ -228,6 +237,34 @@ MonoBehaviour:
   _playing: {fileID: 11400000, guid: d15e4ec1fcaa41ceb29a9a8a7d682df8, type: 2}
   _playingDefend: {fileID: 0}
   _playingNight: {fileID: 0}
-  _ended: {fileID: 11400000, guid: 85085f4290e44e6e881687d67af15eca, type: 2}
+  _ended: {fileID: 0}
   _winSfx: {fileID: 11400000, guid: 2c821a8f315644f5e2ae20317fb2a7eb, type: 2}
   _loseSfx: {fileID: 11400000, guid: 1cde7082ef8ec4b90a3d80732ed11a66, type: 2}
+--- !u!114 &6695516996354218460
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2851556238363012110}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: c7c2e06ca30a0a94b97ad088769a1f19, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::BetterTogether.Audio.NatureAmbience
+  _layers:
+  - Clip: {fileID: 8300000, guid: 430edc2fecac57d43b9f8e2a2c15002d, type: 3}
+    Volume: 0.5
+  - Clip: {fileID: 8300000, guid: 15c2fc32b24b8a1498f354145768d2aa, type: 3}
+    Volume: 0.35
+  - Clip: {fileID: 8300000, guid: 9ab0236ceda6fad47934d3b022a1cf5e, type: 3}
+    Volume: 0.22
+  - Clip: {fileID: 8300000, guid: 64fec632c3fba954496ba1cd3e45c07b, type: 3}
+    Volume: 0.3
+  _fadeIn: 4
+  _fadeOut: 2
+  _oneShots:
+  - {fileID: 11400000, guid: 9400cc63fb3718f4ba485ecf9dc171b7, type: 2}
+  - {fileID: 11400000, guid: 3cc210722ae1fb348a980c8beabf541b, type: 2}
+  _oneShotInterval: {x: 6, y: 16}
+  _oneShotDistance: {x: 5, y: 16}

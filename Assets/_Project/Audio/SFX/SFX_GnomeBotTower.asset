@@ -1,0 +1,26 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: fd77393abf6441459fe19769897749e8, type: 3}
+  m_Name: SFX_GnomeBotTower
+  m_EditorClassIdentifier: Assembly-CSharp::BetterTogether.Audio.SoundCue
+  Sound: {fileID: 0}
+  Variations:
+  - {fileID: 8300000, guid: 961012742f292214d954dbd79c3aaa40, type: 3}
+  - {fileID: 8300000, guid: de5889a671ed6ec40afc58dd383eb9c7, type: 3}
+  - {fileID: 8300000, guid: d0c8e2995f85589438de49eef611b977, type: 3}
+  Volume: 0.6
+  PitchRange: {x: 0.95, y: 1.08}
+  Spatial: 1
+  MaxDistance: 14
+  MinInterval: 0.3
+  FadeOutAfter: 0
+  FadeOutTime: 0.8

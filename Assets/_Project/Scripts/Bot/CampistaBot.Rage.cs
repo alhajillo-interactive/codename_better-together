@@ -114,6 +114,9 @@ namespace BetterTogether.Bot
         public byte TantrumSeq => _isSpawned ? NetTantrumSeq : (byte)0;
         public byte TantrumLevel => _isSpawned ? NetTantrumLevel : (byte)0;
 
+        /// <summary>Presentation: true once the replicated rage can be read (spawned).</summary>
+        public bool RageReady => _isSpawned;
+
         /// <summary>Presentation: changes on every thing that angers him; <see cref="RageHitKind"/> and <see cref="RageHitPoints"/> say what and how much.</summary>
         public byte RageHitSeq => _isSpawned ? NetRageHitSeq : (byte)0;
         public RageHit RageHitKind => _isSpawned ? (RageHit)NetRageHitKind : RageHit.None;

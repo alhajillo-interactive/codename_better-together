@@ -12,10 +12,12 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: fd77393abf6441459fe19769897749e8, type: 3}
   m_Name: SFX_GnomePing
   m_EditorClassIdentifier: Assembly-CSharp::BetterTogether.Audio.SoundCue
-  Sound: {fileID: 8300000, guid: 20ce4269b55387343a6fb36fe2f775e3, type: 3}
+  Sound: {fileID: 8300000, guid: 51d43da8a1705e64fa0ba44cd61ab59e, type: 3}
   Variations: []
   Volume: 0.7
   PitchRange: {x: 0.99, y: 1.01}
-  Spatial: 1
+  Spatial: 0
   MaxDistance: 50
   MinInterval: 0.2
+  FadeOutAfter: 0
+  FadeOutTime: 0.8

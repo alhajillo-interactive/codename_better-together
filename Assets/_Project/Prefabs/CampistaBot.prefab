@@ -361,6 +361,8 @@ GameObject:
   - component: {fileID: 1215914628822701859}
   - component: {fileID: 4548224903537478390}
   - component: {fileID: 6725842190218486639}
+  - component: {fileID: 7091081282054529751}
+  - component: {fileID: 2656061718804333884}
   m_Layer: 8
   m_Name: CampistaBot
   m_TagString: Untagged
@@ -509,15 +511,66 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 50d5f25207414e4478a2acb67c2f92dc, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::BetterTogether.Bot.CampistaBot
+  _beeFlee: 1
+  _beeChaseSeconds: 4.5
+  _beeChaseHalfWidth: 2.6
+  _beeChaseBack: 1.8
+  _beeChaseTurn: 0.6
+  _engineWork: 1
+  _engineWorkSeconds: 300
+  _engineWarnSeconds: 30
+  _escapeWindow: 1
+  _escapeWindowSeconds: 4
+  _escapeFlusterSeconds: 1.2
+  _honeyRush: 1
+  _honeyRushNoStops: 1
+  _honeyRushRuns: 1
+  _reclaimSeenHoney: 1
+  _honeySpotRadius: 3
+  _honeyReclaimSeconds: 10
+  _throwPatrol: 1
+  _throwPatrolStops: 3
+  _throwPatrolRadius: 4.5
+  _throwPatrolLookSeconds: 1.2
+  _throwPatrolStopSeconds: 7
   _rageStage: 35
-  _rageDisasterBonus: 20
-  _rageHorn: 10
-  _rageCampfire: 8
-  _rageDancePerSecond: 3
+  _rageBigPrankPoints: 20
+  _rageHornPoints: 6
+  _rageCampfirePoints: 6
+  _rageDancePoints: 2
+  _rageThrowPoints: 4
+  _rageHoneyPoints: 10
+  _rageAnnoyanceCeiling: 90
+  _rageCalms: 0
+  _rageCalmAfter: 20
+  _rageCalmPerSecond: 1
   _tantrumSeconds: 2.5
   _disasterPauseSeconds: 3
   _rageSpeedBoost: 0.3
   _rageKickBoost: 0.5
+  _throwStartleSeconds: 0.8
+  _throwAlertSeconds: 10
+  _rageBarriers:
+  - Rage: 40
+    BrokenBy: 0
+  - Rage: 70
+    BrokenBy: 1
+  _anticipateSeconds: 1.2
+  _restEvery: 5
+  _restSeconds: 1.2
+  _searchSpeed: 1.6
+  _searchSeconds: 2.5
+  _toolsNoticeRadius: 3
+  _searchLegTimeout: 20
+  _lookAroundDegrees: 60
+  _standArrive: 0.7
+  _stuckProgress: 0.35
+  _approachPatience: 1.2
+  _honeyBreak: 1
+  _honeyWatchSeconds: 300
+  _eatHoneySeconds: 3
+  _honeyWarnSeconds: 30
+  _honeyGuardRadius: 2.5
   _controller: {fileID: 1567137586922724117}
   _eye: {fileID: 3502877562073580945}
   _hand: {fileID: 7375209056243333464}
@@ -537,6 +590,7 @@ MonoBehaviour:
   _walkSpeed: 2.2
   _runSpeed: 4.5
   _carrySpeed: 1.4
+  _gnomeCarrySpeed: 2.8
   _turnSpeed: 420
   _reach: 1.6
   _stepTimeout: 12
@@ -545,6 +599,7 @@ MonoBehaviour:
   _flashWindup: 0.8
   _flashCooldown: 10
   _meshSearchRadius: 3
+  _propStep: 0.35
   _chaseGiveUpSeconds: 18
   _recoverySeconds: 8
   _chaseCooldown: 4
@@ -564,6 +619,7 @@ MonoBehaviour:
   _v2: {fileID: 4548224903537478390}
   _spotChance: 0.5
   _suspectRadius: 4
+  _spotsHoneyOnEngine: 0
   _perception:
     FarRange: 12
     FarAngle: 50
@@ -587,9 +643,14 @@ MonoBehaviour:
     ChaseRecoveryPenalty: 0.3
     InvestigateWeight: 0.7
     InvestigateHurry: 0.15
+    AlertOverWork: 0.3
     EatScore: 1.3
     CarryScore: 0.95
     RecoverScore: 2
+    MissionFirst: 1
+    MissionChaseDistance: 3
+    MissionChaseKeep: 2
+    MissionMargin: 0.05
     Momentum: 0.15
     SwitchMargin: 0.1
     MinGoalSeconds: 1
@@ -715,6 +776,9 @@ MonoBehaviour:
   _followSpeed: 14
   _feetFadeSpeed: 8
   _slopeTilt: 0.7
+  _sinkToGround: 1
+  _maxSink: 0.07
+  _sinkSpeed: 18
   _groundFloor: 1
   _maxToeTilt: 50
   _leftSole:
@@ -799,6 +863,9 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::BetterTogether.Player.CampistaV2Animator
   _animator: {fileID: 7961833222369975536}
   _body: {fileID: 2105382007178892870}
+  _sinkToGround: 1
+  _maxSink: 0.07
+  _sinkSpeed: 18
   _walkStrideSpeeds: {x: 1.0574868, y: 0.9334176, z: 0.915043}
   _runStrideSpeed: 0.860386
   _carryStrideSpeed: 0.7518322
@@ -826,6 +893,52 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::BetterTogether.Bot.CampistaBotAnimationV2
   _bot: {fileID: 7352804792891709822}
   _animator: {fileID: 4548224903537478390}
+--- !u!114 &7091081282054529751
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3913535530055170924}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 8f5cd066f9e7a83395e286fe0b3ffe28, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::BetterTogether.Audio.Footsteps
+  _stepSfx: {fileID: 11400000, guid: 52712caf022d9e140ae29bcfa8ce9fcf, type: 2}
+  _generalStepSfx: {fileID: 0}
+  _tallGrassLoop: {fileID: 0}
+  _tallGrassVolume: 0.5
+  _runStepSfx: {fileID: 0}
+  _runSpeed: 2.8
+  _alliesHearRunning: 0
+  _strideLength: 0.7
+  _runStrideLength: 0
+  _speedSmoothing: 0.1
+  _minSpeed: 0.5
+  _teleportDistance: 2
+  _walkLoop: {fileID: 0}
+  _runLoop: {fileID: 0}
+  _walkLoopVolume: 0.5
+  _runLoopVolume: 0.55
+  _loopFade: 0.08
+--- !u!114 &2656061718804333884
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3913535530055170924}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: a4d1a3187ad743941aa88f2a0ad4546b, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::BetterTogether.Bot.CamperGrunts
+  _gruntSfx: {fileID: 11400000, guid: 4b01597e31f591e4588bc44c45cd1971, type: 2}
+  _tantrumSfx: {fileID: 11400000, guid: 0a5932353cb926048878162bf420800f, type: 2}
+  _mouthHeight: 1.6
+  _cooldown: 1.2
+  _kickSwingSfx: {fileID: 11400000, guid: 37ca6c3ab05708f41972ee71feacd15d, type: 2}
 --- !u!1 &4338353709210303492
 GameObject:
   m_ObjectHideFlags: 0

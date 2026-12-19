@@ -1,0 +1,27 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: fd77393abf6441459fe19769897749e8, type: 3}
+  m_Name: SFX_CamperGrunt
+  m_EditorClassIdentifier: Assembly-CSharp::BetterTogether.Audio.SoundCue
+  Sound: {fileID: 0}
+  Variations:
+  - {fileID: 8300000, guid: eec5db85dad61624388d2d9c4a86d43f, type: 3}
+  - {fileID: 8300000, guid: e5a731c4a3e326b46badc2ed9e6a40c8, type: 3}
+  - {fileID: 8300000, guid: c2fd1b86e40dfcc4e9fe6d7989fc2851, type: 3}
+  - {fileID: 8300000, guid: 9baead4d69a73e344800aab6938d9b55, type: 3}
+  Volume: 0.85
+  PitchRange: {x: 0.95, y: 1.05}
+  Spatial: 1
+  MaxDistance: 30
+  MinInterval: 0.3
+  FadeOutAfter: 0
+  FadeOutTime: 0.8

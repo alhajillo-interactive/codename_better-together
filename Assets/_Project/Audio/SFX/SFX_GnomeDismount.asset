@@ -12,10 +12,12 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: fd77393abf6441459fe19769897749e8, type: 3}
   m_Name: SFX_GnomeDismount
   m_EditorClassIdentifier: Assembly-CSharp::BetterTogether.Audio.SoundCue
-  Sound: {fileID: 8300000, guid: 7f34cd29163c74444a3a66d91b85c2fe, type: 3}
+  Sound: {fileID: 8300000, guid: a57238068c1043a4288def2827192a71, type: 3}
   Variations: []
-  Volume: 0.55
-  PitchRange: {x: 0.92, y: 1.08}
+  Volume: 0.6
+  PitchRange: {x: 0.95, y: 1.05}
   Spatial: 1
-  MaxDistance: 12
+  MaxDistance: 14
   MinInterval: 0.1
+  FadeOutAfter: 0
+  FadeOutTime: 0.8

@@ -484,6 +484,8 @@ MonoBehaviour:
   _height: 2.5
   _push: {x: -2, y: 0, z: -0.4}
   _visual: {fileID: 0}
+  _popSfx: {fileID: 11400000, guid: 8a5da2dec6b75eb429420908f706a5b0, type: 2}
+  _yell: 1
 --- !u!1 &6277338567784984779
 GameObject:
   m_ObjectHideFlags: 0
