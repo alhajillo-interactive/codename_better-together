@@ -96,12 +96,22 @@ namespace BetterTogether.UI
                 Close();
                 return;
             }
+            // Escape or the gamepad's back button always close it, so the reader is never stuck on the sign.
+            if (_transition.CanInteract && CancelPressed())
+            {
+                Close();
+                return;
+            }
             if (!_selected && _transition.CanInteract && EventSystem.current != null)
             {
                 _continueButton.Select();
                 _selected = true;
             }
         }
+
+        private static bool CancelPressed() =>
+            Keyboard.current != null && Keyboard.current.escapeKey.wasPressedThisFrame ||
+            Gamepad.current != null && Gamepad.current.buttonEast.wasPressedThisFrame;
 
         private void OnDeviceChanged(bool gamepad) => RefreshGlyphs();
 

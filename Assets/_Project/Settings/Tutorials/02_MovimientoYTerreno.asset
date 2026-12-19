@@ -12,10 +12,9 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 583cae65d273414da584e46e807feb85, type: 3}
   m_Name: 02_MovimientoYTerreno
   m_EditorClassIdentifier: Assembly-CSharp::BetterTogether.UI.TutorialDefinition
-  _title: '¡Patas en marcha!'
-  _description: |-
-    {move} Muévete. {jump} Salta para superar obstáculos.
-    Pulsa correr mientras te mueves para activarlo; pulsa de nuevo o detente para parar.
-    ¡Ojo dónde pisas! Algunos objetos te impulsan o te llevan a otro lugar.
+  _title: "\xA1Patas en marcha!"
+  _description: "{move} Mu\xE9vete. {jump} Salta para superar obst\xE1culos.\nPulsa
+    correr mientras te mueves para activarlo; pulsa de nuevo o detente para parar.\n\xA1Ojo
+    d\xF3nde pisas! Algunos objetos te impulsan o te llevan a otro lugar."
   _illustration: {fileID: 21300000, guid: e967d08ba946a4948b05e62c4d4a17bf, type: 3}
   _control: 6

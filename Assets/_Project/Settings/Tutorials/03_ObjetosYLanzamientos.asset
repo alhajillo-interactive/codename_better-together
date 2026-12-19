@@ -12,10 +12,10 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 583cae65d273414da584e46e807feb85, type: 3}
   m_Name: 03_ObjetosYLanzamientos
   m_EditorClassIdentifier: Assembly-CSharp::BetterTogether.UI.TutorialDefinition
-  _title: '¡Manos a la obra!'
-  _description: |-
-    Mira un objeto y pulsa interactuar para tomarlo. Si no hay otra acción válida delante, pulsa de nuevo para soltarlo.
-    {secondary} Lanza el objeto que llevas.
-    Si una acción pide mantener, sigue pulsando hasta completar la barra.
+  _title: "\xA1Manos a la obra!"
+  _description: "Mira un objeto y pulsa interactuar para tomarlo. Si no hay otra
+    acci\xF3n v\xE1lida delante, pulsa de nuevo para soltarlo.\n{secondary} Lanza
+    el objeto que llevas.\nSi una acci\xF3n pide mantener, sigue pulsando hasta completar
+    la barra."
   _illustration: {fileID: 21300000, guid: 42437ef8e05a61b4b9e4f0d42ce900a2, type: 3}
   _control: 1
