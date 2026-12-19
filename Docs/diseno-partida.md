@@ -1,3 +1,5 @@
+> **Superado (2026-12-18):** el juego pasó a cooperativo de gnomos contra un campista bot. Estado vigente en `Docs/estado-del-juego.md`. Este documento se conserva por las piezas que se reutilizan (rutina del carro, trampas, piedra, controles).
+
 # Diseño de la partida: «El carro no arranca»
 
 Borrador 3 · 2026-12-14 · rama `unificado` · escenario Alturas.
