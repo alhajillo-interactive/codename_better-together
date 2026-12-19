@@ -274,8 +274,11 @@ namespace BetterTogether.Networking
             // Keeps why the runner stopped, so a dropped connection says why in the log and in the menu.
             _watcher = new RunnerWatcher();
             _runner.AddCallbacks(_watcher);
-            // Joins the matching voice room automatically; players' VoiceNetworkObject uses it.
-            runnerObject.AddComponent<FusionVoiceClient>();
+            // Joins the matching voice room automatically; players' VoiceNetworkObject uses it. It follows the session through
+            // the runner's callbacks (the local player joining is what sends it into the voice room), so it is registered
+            // explicitly: with another callback added above, the runner no longer picked it up by itself and voice never connected.
+            var voiceClient = runnerObject.AddComponent<FusionVoiceClient>();
+            _runner.AddCallbacks(voiceClient);
 
             // Path-based scene refs; see PathSceneManager for why the default (index-based) one must not be used.
             var sceneManager = runnerObject.AddComponent<PathSceneManager>();

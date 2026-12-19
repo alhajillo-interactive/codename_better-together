@@ -58,6 +58,8 @@ public class StartMatchUI : MonoBehaviour
         _copyAction.AddBinding("<Keyboard>/numpadEnter");
         _copyAction.AddBinding("<Gamepad>/select");
         if (copyButton != null) copyButton.onClick.AddListener(CopyCode);
+        // In the house lobby, the bottom line and a beacon tell everyone to stand at the door (added here: no prefab edit).
+        if (!openWithPause && GetComponent<LobbyDoorGuide>() == null) gameObject.AddComponent<LobbyDoorGuide>();
     }
 
     void Start()

@@ -68,6 +68,8 @@ namespace BetterTogether.Networking
         private float _nextPreload;
         private int _statusKey = -1;
         private string _status;
+        private int _guideKey = -1;
+        private string _guide;
         private float _nextExitPush;
         private float _localSeenAt = -1f;
         private const float PreloadSettleSeconds = 6f;
@@ -371,6 +373,49 @@ namespace BetterTogether.Networking
                     : seconds > 0 ? Loc.T("sala.salir_casa_tiempo", people, count, seconds)
                     : Loc.T("sala.salir_casa", people, count);
                 return _status;
+            }
+        }
+
+        /// <summary>True while the house's door lobby is on and the door is still shut: the lobby guides everyone to the door's circle.</summary>
+        public bool GuidesToDoor => _spawned && UsesDoor && !DoorOpened;
+
+        /// <summary>True while the local gnome stands in the door's start circle.</summary>
+        public bool LocalAtDoor => _spawned && IsAtDoor(PlayerCharacter.Local);
+
+        /// <summary>Centre of the door's start circle (world), where the lobby's beacon stands.</summary>
+        public Vector3 DoorAreaCentre
+        {
+            get
+            {
+                if (!UsesDoor) return DoorPosition;
+                var area = _door.StartArea;
+                return area.transform.TransformPoint(area.center);
+            }
+        }
+
+        /// <summary>
+        /// The room panel's bottom line while the door is shut: tells everyone to stand in the door's circle and how many already do.
+        /// Rebuilt only when what it says changes (the panel reads it every frame). Empty before this object is spawned.
+        /// </summary>
+        public string LobbyGuideText
+        {
+            get
+            {
+                if (!_spawned) return string.Empty;
+                var count = _waitingRoom != null ? _waitingRoom.PlayerCount : 0;
+                var minimum = _waitingRoom != null ? _waitingRoom.MinPlayers : 0;
+                var people = PlayersAtDoor;
+                var mine = LocalAtDoor;
+                var key = (((((people * 32 + count) * 32 + minimum) * 8 + (int)Loc.Current) * 2 + (mine ? 1 : 0)) * 2 +
+                           (WorldReady ? 1 : 0)) * 2 + (DoorRequested ? 1 : 0);
+                if (_guide != null && key == _guideKey) return _guide;
+                _guideKey = key;
+                _guide = count > 0 && count < minimum ? DoorPrompt
+                    : people < count ? mine ? Loc.T("sala.guia_puerta_esperar", people, count)
+                        : count > 1 ? Loc.T("sala.guia_puerta", people, count) : Loc.T("sala.guia_puerta_solo")
+                    : count == 0 || !WorldReady || DoorRequested ? DoorPrompt
+                    : Loc.T("sala.guia_puerta_abrir");
+                return _guide;
             }
         }
 

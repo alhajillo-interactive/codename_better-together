@@ -409,6 +409,10 @@ sala.salir_casa	Salgan de la casa ({0}/{1} fuera)	Leave the house ({0}/{1} outsi
 sala.salir_casa_tiempo	Salgan de la casa ({0}/{1} fuera). Quien siga dentro saldrá en {2} s	Leave the house ({0}/{1} outside). Anyone still inside goes out in {2} s	Saiam da casa ({0}/{1} fora). Quem ficar dentro sai em {2} s
 sala.fuera_casa	Te llevamos afuera: la casa se va a cerrar	We moved you outside: the house is closing	Levamos você para fora: a casa vai fechar
 sala.puerta_pendiente	Preparando la salida…	Preparing to leave…	Preparando a saída…
+sala.guia_puerta_solo	Ve a la puerta redonda y párate en el círculo de luz para empezar	Go to the round door and stand in the circle of light to start	Vá até a porta redonda e fique no círculo de luz para começar
+sala.guia_puerta	Vayan todos a la puerta redonda y párense en el círculo de luz ({0}/{1} listos)	Everyone go to the round door and stand in the circle of light ({0}/{1} ready)	Todos vão até a porta redonda e fiquem no círculo de luz ({0}/{1} prontos)
+sala.guia_puerta_esperar	¡Estás listo! Esperen a que todos lleguen al círculo de la puerta ({0}/{1})	You're ready! Wait for everyone to reach the circle at the door ({0}/{1})	Você está pronto! Esperem todos chegarem ao círculo da porta ({0}/{1})
+sala.guia_puerta_abrir	¡Todos listos! Usa la puerta para empezar la partida	Everyone's ready! Use the door to start the game	Todos prontos! Use a porta para começar a partida
 # Lista de objetivos y flecha de la reparación del carro (RepairHUD). objetivo.f_* = nombre corto bajo la flecha.
 objetivo.titulo	Objetivo	Objective	Objetivo
 objetivo.meta_campista	Repara el carro	Fix the car	Conserte o carro
