@@ -361,6 +361,8 @@ GameObject:
   - component: {fileID: 1215914628822701859}
   - component: {fileID: 4548224903537478390}
   - component: {fileID: 6725842190218486639}
+  - component: {fileID: 7091081282054529751}
+  - component: {fileID: 2656061718804333884}
   m_Layer: 8
   m_Name: CampistaBot
   m_TagString: Untagged
@@ -891,6 +893,52 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::BetterTogether.Bot.CampistaBotAnimationV2
   _bot: {fileID: 7352804792891709822}
   _animator: {fileID: 4548224903537478390}
+--- !u!114 &7091081282054529751
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3913535530055170924}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 8f5cd066f9e7a83395e286fe0b3ffe28, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::BetterTogether.Audio.Footsteps
+  _stepSfx: {fileID: 11400000, guid: 52712caf022d9e140ae29bcfa8ce9fcf, type: 2}
+  _generalStepSfx: {fileID: 0}
+  _tallGrassLoop: {fileID: 0}
+  _tallGrassVolume: 0.5
+  _runStepSfx: {fileID: 0}
+  _runSpeed: 2.8
+  _alliesHearRunning: 0
+  _strideLength: 0.7
+  _runStrideLength: 0
+  _speedSmoothing: 0.1
+  _minSpeed: 0.5
+  _teleportDistance: 2
+  _walkLoop: {fileID: 0}
+  _runLoop: {fileID: 0}
+  _walkLoopVolume: 0.5
+  _runLoopVolume: 0.55
+  _loopFade: 0.08
+--- !u!114 &2656061718804333884
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3913535530055170924}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: a4d1a3187ad743941aa88f2a0ad4546b, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::BetterTogether.Bot.CamperGrunts
+  _gruntSfx: {fileID: 11400000, guid: 4b01597e31f591e4588bc44c45cd1971, type: 2}
+  _tantrumSfx: {fileID: 11400000, guid: 0a5932353cb926048878162bf420800f, type: 2}
+  _mouthHeight: 1.6
+  _cooldown: 1.2
+  _kickSwingSfx: {fileID: 11400000, guid: 37ca6c3ab05708f41972ee71feacd15d, type: 2}
 --- !u!1 &4338353709210303492
 GameObject:
   m_ObjectHideFlags: 0

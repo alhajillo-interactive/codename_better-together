@@ -19765,6 +19765,55 @@ ParticleSystemRenderer:
   m_MeshWeighting1: 1
   m_MeshWeighting2: 1
   m_MeshWeighting3: 1
+--- !u!1 &5653756611533833917
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 6821242440070833801}
+  - component: {fileID: 2943659384352364885}
+  m_Layer: 0
+  m_Name: FogataLoop
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &6821242440070833801
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 5653756611533833917}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 5169493928205125692}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &2943659384352364885
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 5653756611533833917}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 994732992b2b469458ed7528981e5a26, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::BetterTogether.Audio.SpatialLoop
+  _clip: {fileID: 8300000, guid: c53ff395c3575a4469af92744950d015, type: 3}
+  _volume: 0.8
+  _maxDistance: 14
+  _voices: 1
+  _onlyWhileLit: {fileID: 3595480382348851240}
 --- !u!1 &5940639620954271656
 GameObject:
   m_ObjectHideFlags: 0
@@ -24801,6 +24850,7 @@ Transform:
   - {fileID: 4221697420297014718}
   - {fileID: 8707887812335598160}
   - {fileID: 3011094569660658132}
+  - {fileID: 6821242440070833801}
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!114 &3595480382348851240
@@ -24817,6 +24867,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::BetterTogether.Fireplace.FireplaceManager
   _amountLabel: {fileID: 7110843426241940737}
   _requiredWood: 5
+  _prebuilt: 1
   _fire: {fileID: 1058315466805192064}
   _logsLayer:
     serializedVersion: 2
@@ -25708,7 +25759,7 @@ MonoBehaviour:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1058315466805192064}
-  m_Enabled: 1
+  m_Enabled: 0
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: d420b08d12cdb75e3c5fd204675416a6, type: 3}
   m_Name: 

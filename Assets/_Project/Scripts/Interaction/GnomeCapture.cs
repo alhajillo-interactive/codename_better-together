@@ -1,3 +1,4 @@
+using BetterTogether.Audio;
 using BetterTogether.Localization;
 using System.Collections.Generic;
 using BetterTogether.Diagnostics;
@@ -38,6 +39,10 @@ namespace BetterTogether.Interaction
         [SerializeField] private LayerMask _geometryMask;
         [Tooltip("Players a dropped gnome may not overlap. Empty = Player + Gnome, chosen in Awake.")]
         [SerializeField] private LayerMask _playerMask;
+
+        [Header("Sound")]
+        [Tooltip("Heard by everyone near when the camper catches this stone gnome. May be empty.")]
+        [SerializeField] private Audio.SoundCue _caughtSfx;
 
         [Header("Escape")]
         [Tooltip("Upper bound in seconds of how far ahead the camper is extrapolated when the gnome breaks free (latency + interpolation).")]
@@ -569,6 +574,9 @@ namespace BetterTogether.Interaction
 
             // A held gnome neither blocks the camper's walking nor anyone else's; it is back to normal when released.
             SetCollisions(!(carried || caged));
+            // Caught by the camper: the stone clank, heard by everyone near.
+            if (carried && !_lastCarried)
+                _caughtSfx.PlayAt(transform.position);
 
             if (HasStateAuthority)
             {

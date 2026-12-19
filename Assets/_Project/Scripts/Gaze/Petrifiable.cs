@@ -107,6 +107,10 @@ namespace BetterTogether.Gaze
         [SerializeField] private SoundCue _missSfx;
         [Tooltip("Heard by everyone when this player breaks free.")]
         [SerializeField] private SoundCue _releaseSfx;
+        [Tooltip("Looping 2D source: the stone hum while you are stone or locked in the cage (the escape minigame). Only you hear it. May be empty.")]
+        [SerializeField] private AudioSource _stoneLoop;
+        [Tooltip("Volume of the stone hum.")]
+        [SerializeField, Range(0f, 1f)] private float _stoneLoopVolume = 0.45f;
 
         private static readonly List<Petrifiable> _all = new();
         private static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
@@ -683,6 +687,25 @@ namespace BetterTogether.Gaze
             return 0f;
         }
 
+        // Only the human who is stone (or caged, escaping) hears the hum, 2D, fading in and out with the replicated state.
+        private void UpdateStoneLoop(bool stone)
+        {
+            if (_stoneLoop == null)
+                return;
+
+            var target = stone && PlayerCharacter.IsLocalHumanObject(this) ? _stoneLoopVolume : 0f;
+            _stoneLoop.volume = Mathf.MoveTowards(_stoneLoop.volume, target, Time.deltaTime * Mathf.Max(_stoneLoopVolume, 0.01f) / 0.5f);
+            if (_stoneLoop.volume > 0f)
+            {
+                if (!_stoneLoop.isPlaying)
+                    _stoneLoop.Play();
+            }
+            else if (_stoneLoop.isPlaying)
+            {
+                _stoneLoop.Stop();
+            }
+        }
+
         public override void Render()
         {
             // The owner plays it when freezing; everyone else hears it when the replicated state flips.
@@ -690,6 +713,7 @@ namespace BetterTogether.Gaze
             if (petrified && !_lastPetrified && !HasStateAuthority)
                 _petrifySfx.PlayAt(transform.position);
             _lastPetrified = petrified;
+            UpdateStoneLoop((bool)petrified || IsLockedInCage);
 
             var target = (bool)petrified || (_stack != null && _stack.IsTowerFrozen) ? 1f : 0f;
             if (!_stoneSnapped)

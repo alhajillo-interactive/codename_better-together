@@ -43,6 +43,17 @@ namespace BetterTogether.Interaction
         [Tooltip("Camper only: degrees of body-cone angle one metre of distance is worth, so the nearer of two things ahead wins.")]
         [SerializeField, Min(0f)] private float _camperBodyConeDistanceWeight = 15f;
 
+        [Header("Interface sounds (only this player hears them, 2D)")]
+        [Tooltip("Grabbing any item; replaces the item's own pickup sound. May be empty.")]
+        [SerializeField] private Audio.SoundCue _grabSfx;
+        [Tooltip("Putting an item down by choice. May be empty.")]
+        [SerializeField] private Audio.SoundCue _dropSfx;
+        [Tooltip("Looping 2D source that plays while a hold-to-interact bar fills (the charging bar). May be empty.")]
+        [SerializeField] private AudioSource _chargeLoop;
+
+        public Audio.SoundCue GrabSfx => _grabSfx;
+        public Audio.SoundCue DropSfx => _dropSfx;
+
         [Header("Holding")]
         [Tooltip("Camera anchor; held items are posed in front of it. If empty, a child named CameraAnchor is used, otherwise the player root.")]
         [SerializeField] private Transform _eye;
@@ -398,6 +409,25 @@ namespace BetterTogether.Interaction
         /// <summary>Whether a collider is not geometry for a held item: this player, other players and the item itself.</summary>
         public bool IgnoresForHold(Collider collider, Carryable item) =>
             collider.transform.IsChildOf(item.transform) || collider.GetComponentInParent<PlayerInteractor>() != null;
+
+        // Local player, 2D: the charging bar sounds while a hold-to-interact fills, rising in pitch; it stops on release or completion.
+        private void LateUpdate()
+        {
+            if (_chargeLoop == null)
+                return;
+
+            var filling = Local == this && HoldProgress > 0f && HoldProgress < 1f;
+            if (filling)
+            {
+                if (!_chargeLoop.isPlaying)
+                    _chargeLoop.Play();
+                _chargeLoop.pitch = Mathf.Lerp(0.95f, 1.2f, HoldProgress);
+            }
+            else if (_chargeLoop.isPlaying)
+            {
+                _chargeLoop.Stop();
+            }
+        }
 
         private void Update()
         {

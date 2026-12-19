@@ -12,10 +12,9 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 583cae65d273414da584e46e807feb85, type: 3}
   m_Name: 04_EscapeYRescate
   m_EditorClassIdentifier: Assembly-CSharp::BetterTogether.UI.TutorialDefinition
-  _title: '¡Aquí nadie se queda!'
-  _description: |-
-    Evita la cámara del campista y busca cobertura.
-    Si te atrapa, sigue la barra: pulsa en la zona verde o repetidamente, según lo que indique.
-    {interact} Mantén para liberar a un compañero petrificado o abrir su jaula.
+  _title: "\xA1Aqu\xED nadie se queda!"
+  _description: "Evita la c\xE1mara del campista y busca cobertura.\nSi te atrapa,
+    sigue la barra: pulsa en la zona verde o repetidamente, seg\xFAn lo que indique.\n{interact}
+    Mant\xE9n para liberar a un compa\xF1ero petrificado o abrir su jaula."
   _illustration: {fileID: 21300000, guid: 1390846e0f5b44c40886c971678ff435, type: 3}
   _control: 5

@@ -1,0 +1,29 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: fd77393abf6441459fe19769897749e8, type: 3}
+  m_Name: SFX_Footstep_GnomeGeneral
+  m_EditorClassIdentifier: Assembly-CSharp::BetterTogether.Audio.SoundCue
+  Sound: {fileID: 0}
+  Variations:
+  - {fileID: 8300000, guid: 5b8e05011701a644aa65ef0afc5b5e1e, type: 3}
+  - {fileID: 8300000, guid: 0ec322a7d84670349a4e99df0538f072, type: 3}
+  - {fileID: 8300000, guid: 5777d382d3b90474e9c688bb31d5b0c1, type: 3}
+  - {fileID: 8300000, guid: 04e22b00bd1d7924eadbe9bccb7de5a6, type: 3}
+  - {fileID: 8300000, guid: de848a3a01cfec14291003422bbd2ddb, type: 3}
+  - {fileID: 8300000, guid: 29cada8b094480343b9d0c4f987c8a7a, type: 3}
+  Volume: 0.5
+  PitchRange: {x: 0.95, y: 1.08}
+  Spatial: 1
+  MaxDistance: 12
+  MinInterval: 0.08
+  FadeOutAfter: 0
+  FadeOutTime: 0.8

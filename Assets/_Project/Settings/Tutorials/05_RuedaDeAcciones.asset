@@ -12,9 +12,9 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 583cae65d273414da584e46e807feb85, type: 3}
   m_Name: 05_RuedaDeAcciones
   m_EditorClassIdentifier: Assembly-CSharp::BetterTogether.UI.TutorialDefinition
-  _title: 'Tu rueda de trucos'
-  _description: |-
-    Abre la rueda, señala una opción y suelta el botón para elegir.
-    Úsala para hacer gestos, bailar, hacerte estatua o pedir ayuda a los bots.
+  _title: Tu rueda de trucos
+  _description: "Abre la rueda, se\xF1ala una opci\xF3n y suelta el bot\xF3n para
+    elegir.\n\xDAsala para hacer gestos, bailar, hacerte estatua o pedir ayuda a
+    los bots."
   _illustration: {fileID: 21300000, guid: 1390846e0f5b44c40886c971678ff435, type: 3}
   _control: 7

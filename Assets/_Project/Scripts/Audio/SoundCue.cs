@@ -29,6 +29,12 @@ namespace BetterTogether.Audio
         [Tooltip("Ignore new plays of this cue that happen sooner than this (seconds).")]
         public float MinInterval = 0.05f;
 
+        [Header("Fade out")]
+        [Tooltip("Seconds the sound plays at full volume before it starts fading out. 0 = plays to its end (no fade).")]
+        [Min(0f)] public float FadeOutAfter;
+        [Tooltip("Seconds the fade out lasts (only when Fade Out After is above 0).")]
+        [Min(0.01f)] public float FadeOutTime = 0.8f;
+
         [System.NonSerialized] internal float LastPlayTime = float.NegativeInfinity;
         [System.NonSerialized] private int _lastVariation = -1;
 

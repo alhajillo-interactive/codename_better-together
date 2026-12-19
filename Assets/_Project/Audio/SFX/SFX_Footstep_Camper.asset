@@ -14,11 +14,15 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::BetterTogether.Audio.SoundCue
   Sound: {fileID: 0}
   Variations:
-  - {fileID: 8300000, guid: 2e8bd4657b09d964fb8eccfbf40a1e20, type: 3}
-  - {fileID: 8300000, guid: 8d0804c1d4c22a74c822a0247e52da8a, type: 3}
-  - {fileID: 8300000, guid: 55d5196609448334989a135de8d424f2, type: 3}
+  - {fileID: 8300000, guid: 23337fe4ec8fdf240b5cf3be1a3d493e, type: 3}
+  - {fileID: 8300000, guid: f71327e235068df4195d87b009dfe046, type: 3}
+  - {fileID: 8300000, guid: eaf0eca1521c97e408488bff53a74512, type: 3}
+  - {fileID: 8300000, guid: 10811cac699faac4ab56224352a24eb4, type: 3}
+  - {fileID: 8300000, guid: ca163e8e939359f42ad757e6f4fe66e5, type: 3}
   Volume: 0.7
-  PitchRange: {x: 0.9, y: 1}
+  PitchRange: {x: 0.95, y: 1.05}
   Spatial: 1
-  MaxDistance: 15
+  MaxDistance: 18
   MinInterval: 0.08
+  FadeOutAfter: 0
+  FadeOutTime: 0.8

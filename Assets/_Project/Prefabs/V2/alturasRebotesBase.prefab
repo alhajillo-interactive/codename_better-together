@@ -128,6 +128,8 @@ MonoBehaviour:
   _height: 3.4
   _push: {x: -6.5818634, y: 0, z: 3.9961314}
   _visual: {fileID: 0}
+  _popSfx: {fileID: 11400000, guid: 8a5da2dec6b75eb429420908f706a5b0, type: 2}
+  _yell: 1
 --- !u!1 &453474910769090412
 GameObject:
   m_ObjectHideFlags: 0
@@ -257,6 +259,8 @@ MonoBehaviour:
   _height: 0.8
   _push: {x: 0, y: 0, z: 0}
   _visual: {fileID: 0}
+  _popSfx: {fileID: 11400000, guid: 8a5da2dec6b75eb429420908f706a5b0, type: 2}
+  _yell: 0
 --- !u!1 &1585806151304877641
 GameObject:
   m_ObjectHideFlags: 0
@@ -535,6 +539,8 @@ MonoBehaviour:
   _height: 0.8
   _push: {x: 0, y: 0, z: 0}
   _visual: {fileID: 0}
+  _popSfx: {fileID: 11400000, guid: 8a5da2dec6b75eb429420908f706a5b0, type: 2}
+  _yell: 0
 --- !u!1 &8158513355501023873
 GameObject:
   m_ObjectHideFlags: 0
@@ -664,3 +670,5 @@ MonoBehaviour:
   _height: 0.8
   _push: {x: 0, y: 0, z: 0}
   _visual: {fileID: 0}
+  _popSfx: {fileID: 11400000, guid: 8a5da2dec6b75eb429420908f706a5b0, type: 2}
+  _yell: 0

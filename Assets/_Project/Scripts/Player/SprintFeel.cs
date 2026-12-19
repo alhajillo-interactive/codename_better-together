@@ -1,3 +1,4 @@
+using BetterTogether.Audio;
 using BetterTogether.Gaze;
 using UnityEngine;
 
@@ -9,6 +10,8 @@ namespace BetterTogether.Player
     /// The owner also exposes <see cref="SpeedFxAmount"/> (0..1, 200 ms fade) that <c>SpeedLinesHUD</c> turns into wind lines.
     /// Wind lines require the owner's actual sprint state as well, so fast walking or knockback cannot activate them.
     /// Nothing is drawn in the water, in the air, riding a stack, or while the camper has the camera raised.
+    /// The owner alone hears its running sounds, 2D, one after the other on each sprint press: the first breath, the whoosh and a
+    /// short effort loop (a press right after the last one only whooshes).
     /// A late joiner or a master change only starts measuring from the current position; a player who leaves takes it along.
     /// </summary>
     [RequireComponent(typeof(PlayerMovement))]
@@ -42,6 +45,26 @@ namespace BetterTogether.Player
         [Tooltip("Size multiplier for a gnome (they are small).")]
         [SerializeField, Min(0.05f)] private float _gnomeScale = 0.35f;
 
+        [Header("Running voice (only the player who runs hears it)")]
+        [Tooltip("2D, every time sprint is pressed on the ground (a whoosh), however short the run: after the breath, or at once when the breath rests. May be empty.")]
+        [SerializeField] private SoundCue _runStartSfx;
+        [Tooltip("2D, the moment sprint is pressed when the voice has rested: the first breath of the run. May be empty.")]
+        [SerializeField] private SoundCue _runBreathSfx;
+        [Tooltip("Seconds after the breath before the whoosh (as the breath fades, so they don't overlap).")]
+        [SerializeField, Min(0f)] private float _whooshDelay = 0.3f;
+        [Tooltip("Looping 2D source on this player (the gnome's running mimimi). It fades in a little after the start and fades out by itself, so it never plays the whole run. May be empty.")]
+        [SerializeField] private AudioSource _runLoop;
+        [Tooltip("Seconds after a running voice (breath and loop) before another one can play (limits how often it is heard).")]
+        [SerializeField, Min(0f)] private float _runVoiceCooldown = 3f;
+        [Tooltip("Seconds after pressing sprint before the effort loop fades in.")]
+        [SerializeField, Min(0f)] private float _runLoopDelay = 0.6f;
+        [Tooltip("Seconds the loop plays at most in one run.")]
+        [SerializeField, Min(0.1f)] private float _runLoopLength = 2.5f;
+        [Tooltip("Volume of the loop.")]
+        [SerializeField, Range(0f, 1f)] private float _runLoopVolume = 0.5f;
+        [Tooltip("Seconds the loop takes to fade in or out.")]
+        [SerializeField, Min(0.01f)] private float _runLoopFade = 0.3f;
+
         private PlayerMovement _movement;
         private GnomeStack _stack;
         private PlayerCharacter _character;
@@ -53,6 +76,12 @@ namespace BetterTogether.Player
         private int _puffCount;
         private float _amount;
         private ParticleSystem.EmitParams _emit;
+        private bool _wasSprinting;
+        private bool _wasPressed;
+        private float _nextRunVoice;
+        private float _whooshAt = float.PositiveInfinity;
+        private float _loopFrom = float.PositiveInfinity;
+        private float _loopUntil = float.NegativeInfinity;
 
         /// <summary>The local player's sprint feel (owner only).</summary>
         public static SprintFeel Local { get; private set; }
@@ -80,6 +109,7 @@ namespace BetterTogether.Player
         {
             if (Local == this)
                 Local = null;
+            StopRunVoice();
         }
 
         private void Update()
@@ -88,6 +118,7 @@ namespace BetterTogether.Player
             {
                 _hasLast = false;
                 _amount = 0f;
+                StopRunVoice();
                 return;
             }
 
@@ -132,6 +163,81 @@ namespace BetterTogether.Player
 
             if (sprinting && Time.time >= _nextEmit)
                 EmitFeet(position);
+
+            if (isOwner)
+                UpdateRunVoice(sprinting, dt);
+            else if (_wasSprinting || (_runLoop != null && _runLoop.isPlaying))
+                StopRunVoice();
+        }
+
+        // Owner only, 2D: the running voice is the player's own feedback, never heard by the others (they would hear it over the
+        // voice chat). One sequence per press of the sprint key on the ground, each sound after the previous one, never on top:
+        // the first breath, the whoosh as the breath fades, then the short effort loop. A press soon after the last voice skips the
+        // breath and loop (it whooshes at once), so tapping sprint does not pile them up.
+        private void UpdateRunVoice(bool sprinting, float dt)
+        {
+            var now = Time.time;
+            var pressed = _movement.IsSprinting && !_movement.IsAirborne && !_movement.InWater && (_stack == null || !_stack.IsRiding);
+            if (pressed && !_wasPressed)
+            {
+                if (now >= _nextRunVoice)
+                {
+                    _runBreathSfx.Play();
+                    _whooshAt = now + _whooshDelay;
+                    _nextRunVoice = now + _runVoiceCooldown;
+                    _loopFrom = now + _runLoopDelay;
+                    _loopUntil = _loopFrom + _runLoopLength;
+                }
+                else
+                {
+                    _whooshAt = now;
+                }
+            }
+
+            _wasPressed = pressed;
+            // The whoosh waits for its moment, unless sprint was let go first.
+            if (!pressed)
+                _whooshAt = float.PositiveInfinity;
+            else if (now >= _whooshAt)
+            {
+                _whooshAt = float.PositiveInfinity;
+                _runStartSfx.Play();
+            }
+
+            _wasSprinting = sprinting;
+            // Running here means the key held while really moving: the measured speed only reaches a sprint some time after the
+            // press, and waiting for it cut the loop before it began.
+            var running = pressed && _speed >= 1f;
+            if (!running)
+                _loopUntil = Mathf.Min(_loopUntil, now);
+
+            if (_runLoop == null)
+                return;
+
+            var target = running && now >= _loopFrom && now < _loopUntil ? _runLoopVolume : 0f;
+            _runLoop.volume = Mathf.MoveTowards(_runLoop.volume, target, dt * Mathf.Max(_runLoopVolume, 0.01f) / _runLoopFade);
+            if (_runLoop.volume > 0f)
+            {
+                if (!_runLoop.isPlaying)
+                    _runLoop.Play();
+            }
+            else if (_runLoop.isPlaying)
+            {
+                _runLoop.Stop();
+            }
+        }
+
+        private void StopRunVoice()
+        {
+            _wasSprinting = false;
+            _wasPressed = false;
+            _whooshAt = float.PositiveInfinity;
+            _loopUntil = float.NegativeInfinity;
+            if (_runLoop == null)
+                return;
+
+            _runLoop.volume = 0f;
+            _runLoop.Stop();
         }
 
         private void EmitFeet(Vector3 feet)

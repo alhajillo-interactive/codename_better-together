@@ -613,7 +613,7 @@ namespace BetterTogether.Interaction
             if (who != PlayerInteractor.Local)
                 return;
 
-            _pickupSfx.Play();
+            (who.GrabSfx != null ? who.GrabSfx : _pickupSfx).Play();
             if (_pickupFovPunch > 0f && CameraPunch.Instance != null)
                 CameraPunch.Instance.PunchFov(_pickupFovPunch, _pickupFovPunchTime);
 
@@ -656,6 +656,9 @@ namespace BetterTogether.Interaction
             if (_prediction == PredictionKind.Release || _prediction == PredictionKind.Place)
                 return;
 
+            // The player's own "put it down" sound, the instant the key is pressed (like the grab).
+            if (who == PlayerInteractor.Local && IsHeldBy(who))
+                who.DropSfx.Play();
             PredictRelease(who);
             RPC_RequestRelease(who.Id, false, default, DropReason.Voluntary);
         }

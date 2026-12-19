@@ -12,6 +12,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 4c3ee35520324d4c8c071fe2d69c9c3b, type: 3}
   m_Name: Music_Lobby
   m_EditorClassIdentifier: Assembly-CSharp::BetterTogether.Audio.MusicTrack
-  Clip: {fileID: 8300000, guid: 9275f08217d6c8743a6d5bba908802e5, type: 3}
-  Volume: 0.8
+  Intro: {fileID: 8300000, guid: b9e1c3a11d2a78f438c1667da911c5dc, type: 3}
+  Clip: {fileID: 8300000, guid: 0d418fb25bc32da48a457aa2a5f3ec67, type: 3}
+  Volume: 0.7
   Loop: 1

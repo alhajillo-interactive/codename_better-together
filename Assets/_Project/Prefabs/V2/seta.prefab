@@ -478,6 +478,12 @@ MonoBehaviour:
   _burst: {fileID: 3259903951030972143}
   _burstCount: 30
   _cooldown: 0.6
+  _touchSfx: {fileID: 11400000, guid: 8d21e354f57e90f49bc1094b81226746, type: 2}
+  _ambientSfx: {fileID: 0}
+  _ambientInterval: {x: 18, y: 40}
+  _ambientRange: 14
+  _flashColor: {r: 0, g: 0, b: 0, a: 1}
+  _flashTime: 0.8
 --- !u!136 &3892130511792951196
 CapsuleCollider:
   m_ObjectHideFlags: 0

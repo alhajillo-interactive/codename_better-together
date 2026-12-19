@@ -27,6 +27,11 @@ namespace BetterTogether.Environment
 
         public float Radius => _radius;
 
+        /// <summary>The player this toucher belongs to, or null (a thrown object).</summary>
+        public Player.PlayerCharacter Character { get; private set; }
+
+        private void Awake() => Character = GetComponentInParent<Player.PlayerCharacter>();
+
         /// <summary>Resizes the touch to the body (a gnome parts a much smaller patch than the camper).</summary>
         public void SetSize(float radius, float height)
         {

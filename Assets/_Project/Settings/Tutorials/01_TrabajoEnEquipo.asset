@@ -12,11 +12,10 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 583cae65d273414da584e46e807feb85, type: 3}
   m_Name: 01_TrabajoEnEquipo
   m_EditorClassIdentifier: Assembly-CSharp::BetterTogether.UI.TutorialDefinition
-  _title: '¡Arriba ese equipo!'
-  _description: |-
-    Mira a otro gnomo y pulsa interactuar para subirte y formar una torre.
-    {jump} Salta para bajarte.
-    {secondary} Pasa lo que llevas o lanza a tu compañero, según tu posición.
-    Trabajen juntos para alcanzar los objetos que están muy arriba.
+  _title: "\xA1Arriba ese equipo!"
+  _description: "Mira a otro gnomo y pulsa interactuar para subirte y formar una
+    torre.\n{jump} Salta para bajarte.\n{secondary} Pasa lo que llevas o lanza a
+    tu compa\xF1ero, seg\xFAn tu posici\xF3n.\nTrabajen juntos para alcanzar los
+    objetos que est\xE1n muy arriba."
   _illustration: {fileID: 21300000, guid: 62c8749be1904b34c9119380afed7252, type: 3}
   _control: 1

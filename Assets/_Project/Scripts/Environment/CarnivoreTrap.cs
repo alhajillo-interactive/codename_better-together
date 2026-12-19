@@ -1,3 +1,4 @@
+using BetterTogether.Audio;
 using UnityEngine;
 
 namespace BetterTogether.Environment
@@ -16,6 +17,18 @@ namespace BetterTogether.Environment
         [SerializeField] private Transform _lowerJaw;
         [Tooltip("Head that turns toward its target and lunges when it snaps. Optional.")]
         [SerializeField] private Transform _head;
+        [Tooltip("Spatial cue of each snap of the jaws (a bite or a snap at nothing). May be empty.")]
+        [SerializeField] private SoundCue _biteSfx;
+        [Tooltip("Optional. 3D source on the head with the sound designer's whole bite take (a stalking growl, then the bite). It " +
+                 "growls while the trap stalks someone and jumps to the bite on each snap, so the bite lands with the jaws. " +
+                 "When set, Bite Sfx is not used.")]
+        [SerializeField] private AudioSource _voice;
+        [Tooltip("Second of the take where the stalking growl starts.")]
+        [SerializeField, Min(0f)] private float _growlFrom = 1f;
+        [Tooltip("Second of the take where the jaws close (the bite).")]
+        [SerializeField, Min(0f)] private float _biteAt = 3.15f;
+        [Tooltip("Volume of the take.")]
+        [SerializeField, Range(0f, 1f)] private float _voiceVolume = 1f;
         [Tooltip("How far the head can turn to follow (degrees each side).")]
         [SerializeField, Min(0f)] private float _trackDegrees = 60f;
         [Tooltip("How fast the head follows (1/s).")]
@@ -53,6 +66,7 @@ namespace BetterTogether.Environment
         private float _snapStart = -100f;
         private float _stalkBlend;
         private float _windupStart = -1f;
+        private bool _voiceBiting;
 
         private float Scale => Mathf.Max(transform.lossyScale.x, 0.1f);
 
@@ -77,6 +91,7 @@ namespace BetterTogether.Environment
             var target = PlantToucher.Nearest(transform.position, out var distance);
             var stalking = target != null && distance < _stalkRange * Scale;
             _stalkBlend = Mathf.MoveTowards(_stalkBlend, stalking && !busy ? 1f : 0f, Time.deltaTime * 2.5f);
+            UpdateGrowl(stalking && !busy);
 
             if (!busy)
             {
@@ -124,10 +139,54 @@ namespace BetterTogether.Environment
         private void Snap(float now, Vector3 at)
         {
             _snapStart = now;
+            if (_voice != null)
+            {
+                // Straight to the bite of the take, so it lands with the jaws (from the growl if it was playing).
+                if (!_voice.isPlaying)
+                    _voice.Play();
+                _voice.time = Mathf.Max(0f, _biteAt - 0.05f);
+                _voice.volume = _voiceVolume;
+                _voiceBiting = true;
+            }
+            else
+            {
+                _biteSfx.PlayAt(_head != null ? _head.position : transform.position);
+            }
             _windupStart = -1f;
             _nextSnap = now + _snapTime + _holdTime + _reopenTime + Random.Range(_snapInterval.x, _snapInterval.y);
             if (_body != null)
                 _body.Kick(0.9f, at);
+        }
+
+        // The take's growl while stalking: it fades in from the growl, loops back before reaching the bite (only a snap plays the
+        // bite) and fades out when nobody is near. A bite plays to its end.
+        private void UpdateGrowl(bool stalking)
+        {
+            if (_voice == null)
+                return;
+
+            if (_voiceBiting)
+            {
+                if (_voice.isPlaying)
+                    return;
+                _voiceBiting = false;
+            }
+
+            if (stalking && !_voice.isPlaying)
+            {
+                _voice.volume = 0f;
+                _voice.Play();
+                _voice.time = _growlFrom;
+            }
+
+            if (!_voice.isPlaying)
+                return;
+
+            if (_voice.time >= _biteAt - 0.15f)
+                _voice.time = _growlFrom;
+            _voice.volume = Mathf.MoveTowards(_voice.volume, stalking ? _voiceVolume : 0f, Time.deltaTime * 3f);
+            if (!stalking && _voice.volume <= 0f)
+                _voice.Stop();
         }
 
         // The head follows its target (or the viewer when idle), rears back while winding up and throws itself forward on a bite.

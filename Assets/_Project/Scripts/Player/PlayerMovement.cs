@@ -78,6 +78,10 @@ namespace BetterTogether.Player
         [Header("Sound")]
         [Tooltip("Swing of the camper's kick, heard by everyone even when it misses.")]
         [SerializeField] private SoundCue _kickSwingSfx;
+        [Tooltip("Gnome: its own jump, heard only by the player who jumps. May be empty.")]
+        [SerializeField] private SoundCue _jumpSfx;
+        [Tooltip("Gnome: a partner throws it from the tower (heard by everyone near). May be empty.")]
+        [SerializeField] private SoundCue _thrownSfx;
         [Header("Heavy carry (items that need two gnomes)")]
         [Tooltip("Pair carry, gnome who turns: degrees per second the gnome orbits the leader while A/D is held.")]
         [SerializeField, Min(1f)] private float _pairTurnSpeed = 90f;
@@ -331,6 +335,9 @@ namespace BetterTogether.Player
         public IMoveIntentSource IntentSource { get; set; }
 
         private PlayerCharacter _character;
+        // Owner only, local: a jump happened this tick; Render plays its sound (presentation stays out of the simulation).
+        private bool _jumpSoundPending;
+        private bool IsLocalPlayer => _character != null && PlayerCharacter.Local == _character;
 
         // Owner only, once per tick: the continuous intent (pre-filled with the current yaw; the source overrides what it knows).
         private MoveIntent ReadIntent()
@@ -774,6 +781,8 @@ namespace BetterTogether.Player
                 _verticalVelocity = JumpSpeedForHeight(_floating ? _jumpHeight * _swimJumpMultiplier : _jumpHeight);
                 if (_floating)
                     _swimJumped = true;
+                // Heard in Render, and only by the player who jumps (a bot simulated here is an ally: silent).
+                _jumpSoundPending = IsLocalPlayer;
                 if (Telemetry.Enabled) Telemetry.Begin("jump").Int("coyote", viaCoyote ? 1 : 0).Send();
             }
 
@@ -818,7 +827,10 @@ namespace BetterTogether.Player
             {
                 // Values live on the pad, so every peer launches the same; the squash is local to the owner for now.
                 ApplyKnockback(_landedPad.Push + Vector3.up * LaunchSpeedForApex(_landedPad.Height), 0f);
-                _landedPad.Pop();
+                _landedPad.Pop(IsLocalPlayer);
+                // A big launch (a geyser, the see-saw) also yells the jump in the air; the owner alone hears it, like a jump.
+                if (_landedPad.Yell)
+                    _jumpSoundPending = IsLocalPlayer;
                 _landedPad = null;
             }
 
@@ -1012,6 +1024,12 @@ namespace BetterTogether.Player
         /// </summary>
         public float MovementTarget { get; private set; }
 
+        /// <summary>
+        /// Presentation, every peer: the replicated locomotion says this player sprints (the gnome tree sprints at 0.5, the camper's
+        /// at 1). Follows the sprint key itself, not the measured speed, so a walk is never heard as a run. False before Spawned.
+        /// </summary>
+        public bool PresentsSprint => MovementTarget > (_petrifiable != null ? 0.375f : 0.75f);
+
         public override void Render()
         {
             if (!_isSpawned)
@@ -1019,6 +1037,11 @@ namespace BetterTogether.Player
 
             ApplyCrouchShape(Crouching);
             PresentHeavyCarry();
+            if (_jumpSoundPending)
+            {
+                _jumpSoundPending = false;
+                _jumpSfx.PlayAt(transform.position);
+            }
 
             var isGnome = _petrifiable != null;
             var isStunned = isGnome && _kickable != null && _kickable.IsStunned;
@@ -1129,6 +1152,8 @@ namespace BetterTogether.Player
         private void RPC_PlayCoopGesture(CoopGesture gesture)
         {
             GestureSeen?.Invoke(this, gesture);
+            if (gesture == CoopGesture.Thrown)
+                _thrownSfx.PlayAt(transform.position);
             // The laugh is the gnome's own "Carcajada" cue (it only plays standing still on the ground).
             if (gesture == CoopGesture.Laugh)
             {
