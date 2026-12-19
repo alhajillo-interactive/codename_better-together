@@ -572,7 +572,7 @@ aviso.miel_robada_alguien	¡Le robaron la miel al campista!	The camper's honey g
 aviso.miel_escondida	{0} escondió la miel	{0} hid the honey	{0} escondeu o mel
 aviso.miel_escondida_alguien	La miel ya está escondida	The honey is hidden	O mel está escondido
 aviso.miel_recuperada	¡El campista recuperó su miel! Róbensela otra vez	The camper got his honey back! Steal it again	O campista recuperou o mel! Roubem de novo
-aviso.miel_comida	El campista se comió su miel	The camper ate his honey	O campista comeu o mel
+aviso.miel_comida	¡El campista se comió toda la miel!	The camper ate all the honey!	O campista comeu todo o mel!
 aviso.miel_al_motor	{0} va a echar la miel al motor: <color={1}>¡distraigan al campista!</color>	{0} is taking the honey to the engine: <color={1}>distract the camper!</color>	{0} vai jogar o mel no motor: <color={1}>distraiam o campista!</color>
 aviso.miel_en_motor	¡{0} echó la miel al motor!	{0} poured the honey on the engine!	{0} jogou o mel no motor!
 aviso.miel_en_motor_alguien	¡Miel en el motor!	Honey on the engine!	Mel no motor!

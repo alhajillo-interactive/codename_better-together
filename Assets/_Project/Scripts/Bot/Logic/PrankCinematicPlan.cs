@@ -30,7 +30,7 @@ namespace BetterTogether.Bot.Logic
     public static class PrankCinematicPlan
     {
         /// <summary>Default seconds of shot 1 (the honey in his face).</summary>
-        public const float CloseSeconds = 1.8f;
+        public const float CloseSeconds = 2.8f; // 1 s more on the honeyed face (Bryan, 2026-12-19).
 
         /// <summary>Default seconds of shot 2 (the bees arrive).</summary>
         public const float MediumSeconds = 1.9f;
